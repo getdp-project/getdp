@@ -275,48 +275,147 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ F e m F o r m u l a t i o n _ L o c a l T e r m     */
+/*  T r e a t m e n t _ F e m F o r m u l a t i o n                         */
 /* ------------------------------------------------------------------------ */
 
-void Treatment_FemFormulation_LocalTerm(
-  struct Element *Element, struct EquationTerm *EquationTerm_P,
-  struct QuantityStorage *QuantityStorage_P0,
-  struct QuantityStorage *QuantityStorage_P,
-  struct DefineQuantity *DefineQuantity_P0,
-  struct DefineQuantity *DefineQuantity_P, struct Formulation *Formulation_P)
+// A formulation is treated in the same way in the three passes of GetDP
+// (TreatmentStatus): the pre-processing (STATUS_PRE), which defines the Dofs,
+// the update of the constraints (STATUS_CST), and the processing
+// (STATUS_CAL), which assembles the terms in the system. Treatment_
+// FemFormulation, at the end of this section, performs the phases one after
+// the other:
+//
+//  0. a QuantityStorage is created for each quantity of the formulation: it
+//     holds the basis functions of the quantity in the current element;
+//  1. the equation terms are initialized;
+//  2. the local (Galerkin) terms are treated, in a loop on the elements;
+//  3. the global terms are treated, in a loop on their regions;
+//  4. the global equations (circuit networks) are treated.
+
+/* ------------------------------------------------------------------------ */
+/*  0. Storage of the quantities                                            */
+/* ------------------------------------------------------------------------ */
+
+// Returns the list of the QuantityStorage of the quantities of a formulation.
+// The structure that is given is used to fill the list; it is then the
+// QuantityStorage of the terms without Dof (which is left with the function
+// space and the type of the last quantity).
+static List_T *Init_QuantityStorage(struct Formulation *Formulation_P,
+                                    struct QuantityStorage *QuantityStorage_P)
 {
-  gMatrix A = Current.DofData->A;
-  gVector b = Current.DofData->b;
-  int Flag_Only = 0;
+  int Nbr_DefineQuantity = List_Nbr(Formulation_P->DefineQuantity);
+  struct DefineQuantity *DefineQuantity_P0 =
+    (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
 
-  Current.IntegrationSupportIndex = EquationTerm_P->Case.LocalTerm.InIndex;
+  List_T *QuantityStorage_L =
+    List_Create(Nbr_DefineQuantity, 1, sizeof(struct QuantityStorage));
 
-  if(EquationTerm_P->Case.LocalTerm.SubRegion >= 0) {
-    struct Group *GroupSubRegion_P = (struct Group *)List_Pointer(
-      Problem_S.Group, EquationTerm_P->Case.LocalTerm.SubRegion);
-    if(List_Nbr(GroupSubRegion_P->InitialList) == 1) {
-      List_Read(GroupSubRegion_P->InitialList, 0, &Current.SubRegion);
+  QuantityStorage_P->NumLastElementForFunctionSpace =
+    QuantityStorage_P->NumLastElementForDofDefinition =
+      QuantityStorage_P->NumLastElementForEquDefinition = 0;
+
+  for(int i = 0; i < Nbr_DefineQuantity; i++) {
+    QuantityStorage_P->DefineQuantity = DefineQuantity_P0 + i;
+
+    if(QuantityStorage_P->DefineQuantity->Type == INTEGRALQUANTITY &&
+       QuantityStorage_P->DefineQuantity->IntegralQuantity
+           .DefineQuantityIndexDof < 0) {
+      QuantityStorage_P->FunctionSpace = NULL;
+      QuantityStorage_P->TypeQuantity = VECTOR; // to change
     }
     else {
-      Message::Error("One region allowed in SubRegion");
-      Current.SubRegion = -1;
+      QuantityStorage_P->FunctionSpace = (struct FunctionSpace *)List_Pointer(
+        Problem_S.FunctionSpace,
+        QuantityStorage_P->DefineQuantity->FunctionSpaceIndex);
+      QuantityStorage_P->TypeQuantity = QuantityStorage_P->FunctionSpace->Type;
+    }
+
+    List_Add(QuantityStorage_L, QuantityStorage_P);
+  }
+  return QuantityStorage_L;
+}
+
+static void Free_QuantityStorage(List_T *QuantityStorage_L)
+{
+  for(int i = 0; i < List_Nbr(QuantityStorage_L); i++)
+    QuantityStorage_Free(
+      (struct QuantityStorage *)List_Pointer(QuantityStorage_L, i));
+  List_Delete(QuantityStorage_L);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  1. Initialization of the equation terms                                 */
+/* ------------------------------------------------------------------------ */
+
+// Each local term gets its working data (an item of FemLocalTermActive_L)
+static void Init_EquationTerms(struct Formulation *Formulation_P,
+                               struct QuantityStorage *QuantityStorage_P0,
+                               struct QuantityStorage *QuantityStorageNoDof_P,
+                               struct Dof *DofForNoDof_P,
+                               List_T *FemLocalTermActive_L)
+{
+  int Nbr_EquationTerm = List_Nbr(Formulation_P->Equation);
+  struct EquationTerm *EquationTerm_P0 =
+    (struct EquationTerm *)List_Pointer(Formulation_P->Equation, 0);
+  struct FemLocalTermActive FemLocalTermActive_S;
+
+  for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
+    List_Add(FemLocalTermActive_L, &FemLocalTermActive_S);
+    struct EquationTerm *EquationTerm_P = EquationTerm_P0 + i_EquTerm;
+
+    switch(EquationTerm_P->Type) {
+    case GALERKIN:
+      EquationTerm_P->Case.LocalTerm.Active =
+        (struct FemLocalTermActive *)List_Pointer(FemLocalTermActive_L,
+                                                  i_EquTerm);
+      switch(TreatmentStatus) {
+      case STATUS_PRE:
+        Pre_InitTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
+        break;
+      case STATUS_CAL:
+        Cal_InitGalerkinTermOfFemEquation(EquationTerm_P, QuantityStorage_P0,
+                                          QuantityStorageNoDof_P,
+                                          DofForNoDof_P);
+        break;
+      }
+      break;
+
+    case GLOBALTERM:
+      switch(TreatmentStatus) {
+      case STATUS_PRE:
+        Pre_InitGlobalTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
+        break;
+      }
+      break;
+
+    case GLOBALEQUATION: break;
+
+    default: Message::Error("Unknown type of equation term"); break;
     }
   }
-  else
-    Current.SubRegion = -1;
+}
 
-  /* ---------------------------------------------------------- */
-  /* 2.1.1.  Loop on quantities (test fcts and shape functions) */
-  /* ---------------------------------------------------------- */
+/* ------------------------------------------------------------------------ */
+/*  2. Local terms                                                          */
+/* ------------------------------------------------------------------------ */
 
-  std::vector<struct QuantityStorage *> QuantityStorageTrace;
-
+// Gets the basis functions, in the element, of the quantities of a local
+// term. The quantities that are evaluated in another element (with Trace) are
+// added to QuantityStorageTrace.
+static void Get_DofOfElementForLocalTerm(
+  struct Element *Element, struct EquationTerm *EquationTerm_P,
+  struct QuantityStorage *QuantityStorage_P0,
+  struct DefineQuantity *DefineQuantity_P0, struct Formulation *Formulation_P,
+  std::vector<struct QuantityStorage *> &QuantityStorageTrace)
+{
   for(int i = 0; i < EquationTerm_P->Case.LocalTerm.Term.NbrQuantityIndex;
       i++) {
     int Index_DefineQuantity =
       EquationTerm_P->Case.LocalTerm.Term.QuantityIndexTable[i];
-    DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
-    QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
+    struct DefineQuantity *DefineQuantity_P =
+      DefineQuantity_P0 + Index_DefineQuantity;
+    struct QuantityStorage *QuantityStorage_P =
+      QuantityStorage_P0 + Index_DefineQuantity;
 
     int TraceGroupIndex_DefineQuantity =
       EquationTerm_P->Case.LocalTerm.Term.QuantityTraceGroupIndexTable[i];
@@ -357,87 +456,110 @@ void Treatment_FemFormulation_LocalTerm(
         break;
       }
     }
-  } // for i = 0, 1 ...
+  }
+}
 
-  /* -------------------------------------- */
-  /* 2.1.2.  Treatment of the equation term */
-  /* -------------------------------------- */
+// Assembles a local term for an element
+static void
+Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
+              struct QuantityStorage *QuantityStorage_P0,
+              std::vector<struct QuantityStorage *> &QuantityStorageTrace)
+{
+  gMatrix A = Current.DofData->A;
+  gVector b = Current.DofData->b;
+
+  // with GenerateOnly, only the terms of the matrices that are asked for are
+  // assembled, in these matrices (which take the place of A and b meanwhile)
+  if(Current.DofData->Flag_Only) {
+    if(EquationTerm_P->Case.LocalTerm.MatrixIndex == -1)
+      EquationTerm_P->Case.LocalTerm.MatrixIndex = 0;
+    if(List_ISearch(Current.DofData->OnlyTheseMatrices,
+                    &EquationTerm_P->Case.LocalTerm.MatrixIndex,
+                    fcmp_int) == -1)
+      return;
+    switch(EquationTerm_P->Case.LocalTerm.MatrixIndex) {
+    case 1:
+      Current.DofData->A = Current.DofData->A1;
+      Current.DofData->b = Current.DofData->b1;
+      break;
+    case 2:
+      Current.DofData->A = Current.DofData->A2;
+      Current.DofData->b = Current.DofData->b2;
+      break;
+    case 3:
+      Current.DofData->A = Current.DofData->A3;
+      Current.DofData->b = Current.DofData->b3;
+      break;
+    }
+  }
+
+  if(EquationTerm_P->Type == GALERKIN) {
+    Cal_GalerkinTermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
+
+    // if multiple candidate Trace elements, assemble the additional
+    // contributions
+    while(Get_NextElementTrace(Element)) {
+      for(std::size_t k = 0; k < QuantityStorageTrace.size(); k++) {
+        struct QuantityStorage *QuantityStorage_P = QuantityStorageTrace[k];
+        QuantityStorage_P->NumLastElementForFunctionSpace =
+          Element->ElementTrace->Num;
+        Get_DofOfElement(
+          Element->ElementTrace, QuantityStorage_P->FunctionSpace,
+          QuantityStorage_P,
+          QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
+      }
+      Cal_GalerkinTermOfFemEquation(Element, EquationTerm_P,
+                                    QuantityStorage_P0);
+    }
+  }
+
+  if(Current.DofData->Flag_Only) {
+    Current.DofData->A = A;
+    Current.DofData->b = b;
+  }
+}
+
+// Treats a local term for an element
+static void Treatment_LocalTerm(struct Element *Element,
+                                struct EquationTerm *EquationTerm_P,
+                                struct QuantityStorage *QuantityStorage_P0,
+                                struct DefineQuantity *DefineQuantity_P0,
+                                struct Formulation *Formulation_P)
+{
+  Current.IntegrationSupportIndex = EquationTerm_P->Case.LocalTerm.InIndex;
+
+  if(EquationTerm_P->Case.LocalTerm.SubRegion >= 0) {
+    struct Group *GroupSubRegion_P = (struct Group *)List_Pointer(
+      Problem_S.Group, EquationTerm_P->Case.LocalTerm.SubRegion);
+    if(List_Nbr(GroupSubRegion_P->InitialList) == 1) {
+      List_Read(GroupSubRegion_P->InitialList, 0, &Current.SubRegion);
+    }
+    else {
+      Message::Error("One region allowed in SubRegion");
+      Current.SubRegion = -1;
+    }
+  }
+  else
+    Current.SubRegion = -1;
+
+  std::vector<struct QuantityStorage *> QuantityStorageTrace;
+  Get_DofOfElementForLocalTerm(Element, EquationTerm_P, QuantityStorage_P0,
+                               DefineQuantity_P0, Formulation_P,
+                               QuantityStorageTrace);
 
   switch(TreatmentStatus) {
   case STATUS_PRE:
     Pre_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
     break;
   case STATUS_CAL:
-    Flag_Only = 0;
-
-    if(Current.DofData->Flag_Only) {
-      A = Current.DofData->A;
-      b = Current.DofData->b;
-
-      if(EquationTerm_P->Case.LocalTerm.MatrixIndex == -1)
-        EquationTerm_P->Case.LocalTerm.MatrixIndex = 0;
-
-      int j =
-        List_ISearch(Current.DofData->OnlyTheseMatrices,
-                     &EquationTerm_P->Case.LocalTerm.MatrixIndex, fcmp_int);
-      if(j != -1) {
-        Flag_Only = 1;
-        switch(EquationTerm_P->Case.LocalTerm.MatrixIndex) {
-        case 1:
-          Current.DofData->A = Current.DofData->A1;
-          Current.DofData->b = Current.DofData->b1;
-          break;
-        case 2:
-          Current.DofData->A = Current.DofData->A2;
-          Current.DofData->b = Current.DofData->b2;
-          break;
-        case 3:
-          Current.DofData->A = Current.DofData->A3;
-          Current.DofData->b = Current.DofData->b3;
-          break;
-        }
-      }
-    } // Only the matrices that vary are recalculated
-
-    if(!Current.DofData->Flag_Only ||
-       (Current.DofData->Flag_Only && Flag_Only)) {
-      if(EquationTerm_P->Type == GALERKIN) {
-        Cal_GalerkinTermOfFemEquation(Element, EquationTerm_P,
-                                      QuantityStorage_P0);
-
-        // if multiple candidate Trace elements, assemble the additional
-        // contributions
-        while(Get_NextElementTrace(Element)) {
-          for(std::size_t k = 0; k < QuantityStorageTrace.size(); k++) {
-            QuantityStorage_P = QuantityStorageTrace[k];
-            QuantityStorage_P->NumLastElementForFunctionSpace =
-              Element->ElementTrace->Num;
-            Get_DofOfElement(
-              Element->ElementTrace, QuantityStorage_P->FunctionSpace,
-              QuantityStorage_P,
-              QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
-          }
-          Cal_GalerkinTermOfFemEquation(Element, EquationTerm_P,
-                                        QuantityStorage_P0);
-        }
-      }
-      if(Current.DofData->Flag_Only && Flag_Only) {
-        Current.DofData->A = A;
-        Current.DofData->b = b;
-      }
-
-    } // Flag_Only
+    Cal_LocalTerm(Element, EquationTerm_P, QuantityStorage_P0,
+                  QuantityStorageTrace);
     break;
-
   case STATUS_CST:
     Cst_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
     break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ F e m F o r m u l a t i o n                         */
-/* ------------------------------------------------------------------------ */
 
 // Whether an element of the current mesh has a node on a region of a Link
 // constraint (slave or reference), for any Link constraint of the problem
@@ -455,7 +577,8 @@ static bool IsElementOnLinkRegion(int i_Element)
       for(int e = 0; e < n; e++) {
         struct Geo_Element *ge = Geo_GetGeoElement(e);
         if(regions.count(ge->Region))
-          for(int k = 0; k < ge->NbrNodes; k++) nodes.insert(abs(ge->NumNodes[k]));
+          for(int k = 0; k < ge->NbrNodes; k++)
+            nodes.insert(abs(ge->NumNodes[k]));
       }
       for(int e = 0; e < n; e++) {
         struct Geo_Element *ge = Geo_GetGeoElement(e);
@@ -489,277 +612,196 @@ static bool IsElementOfAnElementOfThisRank(int i_Element)
   return contains[i_Element];
 }
 
-void Treatment_FemFormulation(struct Formulation *Formulation_P)
+// Whether this rank treats an element. In parallel each element is assembled
+// by one rank, the one of its partition, which adds all its contributions
+// (see Dof_IsPartitionOfThisRank). With rank-local Dofs this applies to all
+// the passes: the rank of the partition of an element is the only one to have
+// all its Dofs (rank 0 has them all and updates the constraints of all the
+// Dofs).
+//
+// The elements that touch the regions of the Link constraints are the
+// exception: all the ranks define their Dofs and update their constraints (not
+// their matrices), since a Dof of one rank can be linked to a Dof anywhere on
+// these regions. So do the elements that contain an element of lower dimension
+// of the partition of the rank.
+static bool IsElementOfThisRank(int i_Element)
 {
-  // with rank-local Dofs the messages of the element loop (e.g. the addition of a
-  // pre-resolution) are only printed by the ranks having the relevant elements
-  MessageLocalCpu localCpu(Dof_UseLocalDofs());
+  const bool localDofs = Dof_UseLocalDofs();
+  if(localDofs && TreatmentStatus == STATUS_CST && !Dof_HasOnlyOwnDofs())
+    return true;
+  if(Dof_IsPartitionOfThisRank(Geo_GetGeoElement(i_Element)->Partition))
+    return true;
+  return localDofs && TreatmentStatus != STATUS_CAL &&
+         (IsElementOnLinkRegion(i_Element) ||
+          IsElementOfAnElementOfThisRank(i_Element));
+}
 
-  struct QuantityStorage *QuantityStorage_P0;
-  struct QuantityStorage *QuantityStorage_P = nullptr;
-  struct QuantityStorage QuantityStorage_S, QuantityStorage_GlobalEqu_S;
-  struct Dof DofForNoDof_P[NBR_MAX_HARMONIC];
-  struct EquationTerm *EquationTerm_P0, *EquationTerm_P;
-  struct GlobalQuantity *GlobalQuantity_P;
+// The matrices of GenerateSeparate are created when a first term is assembled
+// in them (see Cal_InitSeparate). In parallel all the ranks must create the
+// same ones, in the same order, but each one only assembles its own elements:
+// the matrices of the terms that have an element in their support are thus
+// created here, which only depends on the mesh.
+static void Init_SeparateMatricesOfAllRanks(struct Formulation *Formulation_P)
+{
+  int Nbr_Element = Geo_GetNbrGeoElements();
+  std::unordered_set<int> regions;
+  for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
+    int region = Geo_GetGeoElement(i_Element)->Region;
+    if(!OpState.GenerateGroup ||
+       List_Search(OpState.GenerateGroup->InitialList, &region, fcmp_int))
+      regions.insert(region);
+  }
+  if(Geo_IsDistributed(Current.GeoData)) {
+    // each rank only has a part of the mesh: take the regions of all of them
+    std::vector<int> all(regions.begin(), regions.end());
+    Message::Gather(all, true);
+    regions.insert(all.begin(), all.end());
+  }
+  for(int i_EquTerm = 0; i_EquTerm < List_Nbr(Formulation_P->Equation);
+      i_EquTerm++) {
+    struct EquationTerm *EquationTerm_P =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+    if(EquationTerm_P->Type != GALERKIN) continue;
+    struct Group *GroupIn_P = (struct Group *)List_Pointer(
+      Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
+    bool used = (GroupIn_P->Type == ELEMENTLIST);
+    for(int i = 0; !used && i < List_Nbr(GroupIn_P->InitialList); i++)
+      used = regions.count(*(int *)List_Pointer(GroupIn_P->InitialList, i));
+    int k = Cal_GetSeparateIndex(
+      EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative);
+    if(used && k) Cal_InitSeparate(k);
+  }
+}
 
-  struct DefineQuantity *DefineQuantity_P = nullptr;
+// Instead of looping over all the equation terms for all the elements, the
+// terms that are relevant for an element (those that have the element in their
+// support) are determined once, and kept in the formulation for the next
+// assemblies. Two sets of terms are considered:
+//
+// 1. those whose support is a list of regions: the indices of the terms of
+//    each region are kept in RegionToEquationTermIDs;
+// 2. those whose support is a list of elements (ELEMENTLIST): their indices
+//    are kept in ElementListEquationTermIDs, and the support is tested for
+//    each element.
+//
+// This is particularly efficient for degenerate cases, such as when there are
+// more equation terms than elements (which happens e.g. with thin shell
+// formulations).
 
-  struct FemLocalTermActive FemLocalTermActive_S;
-  struct FemGlobalTermActive FemGlobalTermActive_S;
+static void Init_TermsOfElements(struct Formulation *Formulation_P)
+{
+  // the topology of the mesh of a moving band changes: start again at each
+  // generation of the system
+  if(Current.GeoData->HasMovingBand &&
+     Formulation_P->RegionToEquationTermIDsIsInit) {
+    delete Formulation_P->RegionToEquationTermIDs;
+    Formulation_P->RegionToEquationTermIDsIsInit = 0;
+    Formulation_P->ElementListEquationTermIDs.clear();
+    Formulation_P->ElementListEquationTermIDsIsInit = 0;
+  }
 
-  /* --------------------------------------------------------------- */
-  /* 0.  Initialization of an active zone (QuantityStorage) for each */
-  /*     DefineQuantity                                              */
-  /* --------------------------------------------------------------- */
+  if(Formulation_P->RegionToEquationTermIDsIsInit == 0) {
+    Formulation_P->RegionToEquationTermIDs =
+      new std::unordered_map<int, std::vector<int> >();
+    Formulation_P->RegionToEquationTermIDsIsInit = 1;
+  }
 
+  // the terms on a list of elements do not depend on the region
+  if(Formulation_P->ElementListEquationTermIDsIsInit == 0) {
+    Formulation_P->ElementListEquationTermIDsIsInit = 1;
+    for(int i_EquTerm = 0; i_EquTerm < List_Nbr(Formulation_P->Equation);
+        i_EquTerm++) {
+      struct EquationTerm *EquationTerm_P =
+        (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+      if(EquationTerm_P->Type != GALERKIN) continue;
+      struct Group *GroupIn_P = (struct Group *)List_Pointer(
+        Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
+      if(GroupIn_P->Type == ELEMENTLIST)
+        Formulation_P->ElementListEquationTermIDs.push_back(i_EquTerm);
+    }
+  }
+}
+
+// The terms of a region are searched when its first element is met (and not
+// once for all the regions: an assembly can be limited to a group)
+static const std::vector<int> &
+Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
+{
+  auto it = Formulation_P->RegionToEquationTermIDs->find(Region);
+  if(it == Formulation_P->RegionToEquationTermIDs->end()) {
+    it = Formulation_P->RegionToEquationTermIDs
+           ->insert({Region, std::vector<int>()})
+           .first;
+    for(int i_EquTerm = 0; i_EquTerm < List_Nbr(Formulation_P->Equation);
+        i_EquTerm++) {
+      struct EquationTerm *EquationTerm_P =
+        (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+      if(EquationTerm_P->Type != GALERKIN) continue;
+      struct Group *GroupIn_P = (struct Group *)List_Pointer(
+        Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
+      if(GroupIn_P->Type != ELEMENTLIST && List_Nbr(GroupIn_P->InitialList) &&
+         List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
+        it->second.push_back(i_EquTerm);
+    }
+  }
+  return it->second;
+}
+
+// The loop on the elements: the local terms that have the element in their
+// support are treated
+static void Treatment_LocalTerms(struct Formulation *Formulation_P,
+                                 struct QuantityStorage *QuantityStorage_P0)
+{
+  int Nbr_Element = Geo_GetNbrGeoElements();
   int Nbr_EquationTerm = List_Nbr(Formulation_P->Equation);
-  if(!Nbr_EquationTerm) {
-    Message::Error("No equation in Formulation '%s'", Formulation_P->Name);
-    return;
-  }
-
-  int Nbr_DefineQuantity = List_Nbr(Formulation_P->DefineQuantity);
-  if(!Nbr_DefineQuantity) {
-    Message::Error("No Quantity in Formulation '%s'", Formulation_P->Name);
-    return;
-  }
-
+  struct EquationTerm *EquationTerm_P0 =
+    (struct EquationTerm *)List_Pointer(Formulation_P->Equation, 0);
   struct DefineQuantity *DefineQuantity_P0 =
     (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
 
-  List_T *QuantityStorage_L =
-    List_Create(Nbr_DefineQuantity, 1, sizeof(struct QuantityStorage));
+  const bool parallelAssembly = TreatmentStatus == STATUS_CAL &&
+                                Message::GetCommSize() > 1 &&
+                                Message::GetIsCommWorld();
+  const bool oneRankPerElement = Dof_UseLocalDofs() || parallelAssembly;
 
-  QuantityStorage_S.NumLastElementForFunctionSpace =
-    QuantityStorage_S.NumLastElementForDofDefinition =
-      QuantityStorage_S.NumLastElementForEquDefinition = 0;
+  if(parallelAssembly && Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Init_SeparateMatricesOfAllRanks(Formulation_P);
 
-  for(int i = 0; i < Nbr_DefineQuantity; i++) {
-    QuantityStorage_S.DefineQuantity = DefineQuantity_P0 + i;
-
-    if(QuantityStorage_S.DefineQuantity->Type == INTEGRALQUANTITY &&
-       QuantityStorage_S.DefineQuantity->IntegralQuantity
-           .DefineQuantityIndexDof < 0) {
-      QuantityStorage_S.FunctionSpace = NULL;
-      QuantityStorage_S.TypeQuantity = VECTOR; // to change
-    }
-    else {
-      QuantityStorage_S.FunctionSpace = (struct FunctionSpace *)List_Pointer(
-        Problem_S.FunctionSpace,
-        QuantityStorage_S.DefineQuantity->FunctionSpaceIndex);
-      QuantityStorage_S.TypeQuantity = QuantityStorage_S.FunctionSpace->Type;
-    }
-
-    List_Add(QuantityStorage_L, &QuantityStorage_S);
-  }
-
-  QuantityStorage_P0 =
-    (struct QuantityStorage *)List_Pointer(QuantityStorage_L, 0);
+  Init_TermsOfElements(Formulation_P);
 
   struct Element Element;
   Get_InitDofOfElement(&Element);
 
-  /* --------------------------------------------------------------- */
-  /* 1.  Initialization of equation terms                            */
-  /* --------------------------------------------------------------- */
-
-  EquationTerm_P0 =
-    (struct EquationTerm *)List_Pointer(Formulation_P->Equation, 0);
-  List_T *FemLocalTermActive_L =
-    List_Create(Nbr_EquationTerm, 1, sizeof(struct FemLocalTermActive));
-
-  for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-    List_Add(FemLocalTermActive_L, &FemLocalTermActive_S);
-    EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-
-    switch(EquationTerm_P->Type) {
-    case GALERKIN:
-      EquationTerm_P->Case.LocalTerm.Active =
-        (struct FemLocalTermActive *)List_Pointer(FemLocalTermActive_L,
-                                                  i_EquTerm);
-      switch(TreatmentStatus) {
-      case STATUS_PRE:
-        Pre_InitTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
-        break;
-      case STATUS_CAL:
-        Cal_InitGalerkinTermOfFemEquation(EquationTerm_P, QuantityStorage_P0,
-                                          &QuantityStorage_S, DofForNoDof_P);
-        break;
-      }
-      break;
-
-    case GLOBALTERM:
-      switch(TreatmentStatus) {
-      case STATUS_PRE:
-        Pre_InitGlobalTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
-        break;
-      }
-      break;
-
-    case GLOBALEQUATION: break;
-
-    default: Message::Error("Unknown type of equation term"); break;
-    }
-  }
-
-  /* ---------------------------------------------------------- */
-  /* 2.  Loop on geometrical elements :                         */
-  /*     Treatment of eventual GALERKIN terms                   */
-  /*  --------------------------------------------------------- */
-
-  int Nbr_Element = Geo_GetNbrGeoElements();
+  auto treatTerm = [&](int i_EquTerm) {
+    if(Message::GetVerbosity() == 10)
+      printf("==> Element #%d, EquationTerm #%d/%d\n", Element.Num,
+             i_EquTerm + 1, Nbr_EquationTerm);
+    Treatment_LocalTerm(&Element, EquationTerm_P0 + i_EquTerm,
+                        QuantityStorage_P0, DefineQuantity_P0, Formulation_P);
+  };
 
   Message::ResetProgressMeter();
 
-  const bool localDofs = Dof_UseLocalDofs();
-  const bool rootTreatsAll =
-    localDofs && TreatmentStatus == STATUS_CST && !Dof_HasOnlyOwnDofs();
-  // in parallel each element is assembled by one rank, which adds all its
-  // contributions (see Dof_IsPartitionOfThisRank)
-  const bool oneRankPerElement =
-    localDofs || (TreatmentStatus == STATUS_CAL && Message::GetCommSize() > 1 &&
-                  Message::GetIsCommWorld());
-
-  if(TreatmentStatus == STATUS_CAL &&
-     Current.TypeAssembly == ASSEMBLY_SEPARATE && Message::GetCommSize() > 1 &&
-     Message::GetIsCommWorld()) {
-    // The matrices of GenerateSeparate are created when a first term is
-    // assembled in them (see Cal_InitSeparate). All the ranks must create the
-    // same ones, in the same order, but each one only assembles its own
-    // elements: the matrices of the terms that have an element in their support
-    // are thus created here, which only depends on the mesh.
-    std::unordered_set<int> regions;
-    for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-      int region = Geo_GetGeoElement(i_Element)->Region;
-      if(!OpState.GenerateGroup ||
-         List_Search(OpState.GenerateGroup->InitialList, &region, fcmp_int))
-        regions.insert(region);
-    }
-    if(Geo_IsDistributed(Current.GeoData)) {
-      // each rank only has a part of the mesh: take the regions of all of them
-      std::vector<int> all(regions.begin(), regions.end());
-      Message::Gather(all, true);
-      regions.insert(all.begin(), all.end());
-    }
-    for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-      EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-      if(EquationTerm_P->Type != GALERKIN) continue;
-      struct Group *GroupIn_P = (struct Group *)List_Pointer(
-        Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-      bool used = (GroupIn_P->Type == ELEMENTLIST);
-      for(int i = 0; !used && i < List_Nbr(GroupIn_P->InitialList); i++)
-        used = regions.count(*(int *)List_Pointer(GroupIn_P->InitialList, i));
-      int k = Cal_GetSeparateIndex(
-        EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative);
-      if(used && k) Cal_InitSeparate(k);
-    }
-  }
-
-  if(Current.GeoData->HasMovingBand) {
-    // changing mesh element topology -> maps must be re-initialized at each system generation
-    if(Formulation_P->RegionToEquationTermIDsIsInit) {
-      delete Formulation_P->RegionToEquationTermIDs;
-      Formulation_P->RegionToEquationTermIDsIsInit = 0;
-      Formulation_P->ElementListEquationTermIDs.clear();
-      Formulation_P->ElementListEquationTermIDsIsInit = 0;
-    }
-  }
-
-  if(Formulation_P->RegionToEquationTermIDsIsInit == 0)
-    Formulation_P->RegionToEquationTermIDs =
-      new std::unordered_map<int, std::vector<int> >();
-
   for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-    if(OpState.GenerateGroup) {
-      Element.Region = Geo_GetGeoElement(i_Element)->Region;
-      while(
-        i_Element < Nbr_Element &&
-        !List_Search(OpState.GenerateGroup->InitialList, &Element.Region, fcmp_int)) {
-        i_Element++;
-        if(i_Element < Nbr_Element)
-          Element.Region = Geo_GetGeoElement(i_Element)->Region;
-      }
-      if(i_Element == Nbr_Element) break;
-    }
-
     Element.GeoElement = Geo_GetGeoElement(i_Element);
     Element.Num = Element.GeoElement->Num;
     Element.Type = Element.GeoElement->Type;
-    Current.Region = Element.Region = Element.GeoElement->Region;
+    Element.Region = Element.GeoElement->Region;
 
-    /* ---------------------------- */
-    /* 2.1.  Loop on equation terms */
-    /* ---------------------------- */
+    // an assembly limited to a group of regions
+    if(OpState.GenerateGroup && !List_Search(OpState.GenerateGroup->InitialList,
+                                             &Element.Region, fcmp_int))
+      continue;
 
-    // Instead of looping over all equation terms for all elements at every
-    // assembly, in GetDP 4 we optimize the assembly by first determining which
-    // equation terms are relevant for the current element (i.e. which terms
-    // contain the element in their support), and only looping over these
-    // terms. Two sets of equation terms are considered:
-    //
-    // 1. those with GroupType != ELEMENTLIST
-    // 2. those with GroupType == ELEMENTLIST
-    //
-    // Case 1. is handled by precomputing a map from RegionID to equation term
-    // indices with this RegionID in their support of integration ->
-    // RegionToEquationTermIDs
-    //
-    // Case 2. is handled by storing separately the list of all equation term
-    // indices of type ELEMENTLIST, independent from the Element ->
-    // ElementListEquationTermIDs
-    //
-    // This is particularly efficient for handling degenerate cases, such as
-    // when there are more equation terms than elements (!) - yes that can
-    // happen e.g. in CERN's use of thin shell formulations ;-)
+    Current.Region = Element.Region;
 
-    // the terms of a region are searched when its first element is met (and
-    // not once for all the regions: an assembly can be limited to a group)
-    auto termsOfRegion =
-      Formulation_P->RegionToEquationTermIDs->find(Element.Region);
-    if(termsOfRegion == Formulation_P->RegionToEquationTermIDs->end()) {
-      termsOfRegion = Formulation_P->RegionToEquationTermIDs
-                        ->insert({Element.Region, std::vector<int>()})
-                        .first;
-      for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-        EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-        if(EquationTerm_P->Type != GALERKIN) continue;
-        struct Group *GroupIn_P = (struct Group *)List_Pointer(
-          Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-        if(GroupIn_P->Type != ELEMENTLIST && List_Nbr(GroupIn_P->InitialList) &&
-           List_Search(GroupIn_P->InitialList, &Element.Region, fcmp_int))
-          termsOfRegion->second.push_back(i_EquTerm);
-      }
-    }
-    // the terms on a list of elements do not depend on the region
-    if(Formulation_P->ElementListEquationTermIDsIsInit == 0) {
-      Formulation_P->ElementListEquationTermIDsIsInit = 1;
-      for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-        EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-        if(EquationTerm_P->Type != GALERKIN) continue;
-        struct Group *GroupIn_P = (struct Group *)List_Pointer(
-          Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-        if(GroupIn_P->Type == ELEMENTLIST)
-          Formulation_P->ElementListEquationTermIDs.push_back(i_EquTerm);
-      }
-    }
+    // (before the test of the rank: all the ranks keep the terms of all the
+    // regions)
+    const std::vector<int> &termsOfRegion =
+      Get_TermsOfRegion(Formulation_P, Element.Region);
 
     if(oneRankPerElement) {
-      // with rank-local Dofs this applies to all the passes: the rank of the
-      // partition of an element is the only one to have all its Dofs (rank 0
-      // has them all and updates the constraints of all the Dofs). This is
-      // after the setup above, which must see all the regions.
-      //
-      // The elements that touch the regions of the Link constraints are the
-      // exception: all the ranks define their Dofs and update their
-      // constraints (not their matrices), since a Dof of one rank can be
-      // linked to a Dof anywhere on these regions. So do the elements that
-      // contain an element of lower dimension of the partition of the rank.
-      if(!rootTreatsAll &&
-         !Dof_IsPartitionOfThisRank(Element.GeoElement->Partition) &&
-         !(localDofs && TreatmentStatus != STATUS_CAL &&
-           (IsElementOnLinkRegion(i_Element) ||
-            IsElementOfAnElementOfThisRank(i_Element))))
-        continue;
+      if(!IsElementOfThisRank(i_Element)) continue;
       Current.AddAllRows = true;
     }
 
@@ -767,43 +809,16 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
     // accumulated, and inserted together after the last term
     LinAlg_StartElementCache();
 
-    // first Loop for all equation terms with GroupIn_P->TYPE != ELEMENTLIST it
-    // is performed by looping only on the relevant equation terms for the
-    // current Element.Region
-    for(int i_EquTerm : termsOfRegion->second) {
-      EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-      if(Message::GetVerbosity() == 10)
-        printf("==> Element #%d, EquationTerm #%d/%d\n", Element.Num,
-               i_EquTerm + 1, Nbr_EquationTerm);
-      Treatment_FemFormulation_LocalTerm(
-        &Element, EquationTerm_P, QuantityStorage_P0, QuantityStorage_P,
-        DefineQuantity_P0, DefineQuantity_P, Formulation_P);
-    }
+    // the terms on the region of the element
+    for(int i_EquTerm : termsOfRegion) treatTerm(i_EquTerm);
 
-    // second Loop over all equation terms with a test only if GroupIn_P->TYPE
-    // == ELEMENTLIST we loop on all these terms stored in
-    // ElementListEquationTermIDs
-    for(int i_EquTermIdx = 0;
-        i_EquTermIdx < (int)Formulation_P->ElementListEquationTermIDs.size();
-        i_EquTermIdx++) {
-      int i_EquTerm = Formulation_P->ElementListEquationTermIDs[i_EquTermIdx];
-      EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-
+    // the terms on a list of elements that contains the element
+    for(int i_EquTerm : Formulation_P->ElementListEquationTermIDs) {
       struct Group *GroupIn_P = (struct Group *)List_Pointer(
-        Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-
-      if(Check_IsEntityInExtendedGroup(GroupIn_P, Element.Num, 0)) { // if Support
-        if(Message::GetVerbosity() == 10)
-          printf("==> Element #%d, EquationTerm #%d/%d\n", Element.Num,
-                 i_EquTerm + 1, Nbr_EquationTerm);
-
-        Treatment_FemFormulation_LocalTerm(
-          &Element, EquationTerm_P, QuantityStorage_P0, QuantityStorage_P,
-          DefineQuantity_P0, DefineQuantity_P, Formulation_P);
-
-      } // if Support ...
-
-    } // for i_EquTerm ...
+        Problem_S.Group, (EquationTerm_P0 + i_EquTerm)->Case.LocalTerm.InIndex);
+      if(Check_IsEntityInExtendedGroup(GroupIn_P, Element.Num, 0))
+        treatTerm(i_EquTerm);
+    }
 
     LinAlg_FlushElementCache();
 
@@ -812,208 +827,225 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
                              "Pre-processing" :
                              "Processing (Generate)");
     if(Message::GetErrorCount()) break;
-  } // for i_Element ...
+  }
   Current.AddAllRows = false;
+}
 
-  // mark as initialized for next assembly:
-  Formulation_P->RegionToEquationTermIDsIsInit = 1;
+/* ------------------------------------------------------------------------ */
+/*  3. Global terms                                                         */
+/* ------------------------------------------------------------------------ */
 
-  if(OpState.MHMovingMatrix) {
-    List_Delete(FemLocalTermActive_L);
-    for(int i = 0; i < List_Nbr(QuantityStorage_L); i++)
-      QuantityStorage_Free(
-        (struct QuantityStorage *)List_Pointer(QuantityStorage_L, i));
-    List_Delete(QuantityStorage_L);
+// Treats a global term for a region (Num_Region, of the equation) and the
+// region of its Dof (Num_Region_Dof: the same one, or another one for a
+// mutual term)
+static void Treatment_GlobalTerm(struct Formulation *Formulation_P,
+                                 struct EquationTerm *EquationTerm_P,
+                                 int Num_Region, int Num_Region_Dof,
+                                 struct QuantityStorage *QuantityStorage_P0,
+                                 struct QuantityStorage *QuantityStorageNoDof_P,
+                                 struct Dof *DofForNoDof_P)
+{
+  struct DefineQuantity *DefineQuantity_P0 =
+    (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
+  // the QuantityStorage of the equation when its region is not that of the Dof
+  struct QuantityStorage QuantityStorage_GlobalEqu_S;
+
+  Current.SubRegion = Num_Region_Dof; // used in double-piece-wise Function
+
+  // the basis functions of the quantities of the term (test and shape
+  // functions)
+  for(int i = 0; i < EquationTerm_P->Case.GlobalTerm.Term.NbrQuantityIndex;
+      i++) {
+    int Index_DefineQuantity =
+      EquationTerm_P->Case.GlobalTerm.Term.QuantityIndexTable[i];
+    struct DefineQuantity *DefineQuantity_P =
+      DefineQuantity_P0 + Index_DefineQuantity;
+    struct QuantityStorage *QuantityStorage_P =
+      QuantityStorage_P0 + Index_DefineQuantity;
+
+    if(DefineQuantity_P->Type != GLOBALQUANTITY) {
+      Message::Error("Bad kind of Quantity in Formulation '%s'",
+                     Formulation_P->Name);
+      continue;
+    }
+
+    struct GlobalQuantity *GlobalQuantity_P =
+      (struct GlobalQuantity *)List_Pointer(
+        QuantityStorage_P->FunctionSpace->GlobalQuantity,
+        *(int *)List_Pointer(DefineQuantity_P->IndexInFunctionSpace, 0));
+
+    // Only one Function space analysis
+    if(QuantityStorage_P->NumLastElementForFunctionSpace != Num_Region_Dof) {
+      QuantityStorage_P->NumLastElementForFunctionSpace = Num_Region_Dof;
+      Get_DofOfRegion(Num_Region_Dof, GlobalQuantity_P,
+                      QuantityStorage_P->FunctionSpace, QuantityStorage_P);
+    }
+
+    // Particular QuantityStorage for Equ
+    if(Num_Region != Num_Region_Dof &&
+       Index_DefineQuantity ==
+         EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexEqu)
+      Get_DofOfRegion(Num_Region, GlobalQuantity_P,
+                      QuantityStorage_P->FunctionSpace,
+                      &QuantityStorage_GlobalEqu_S);
+  }
+
+  // QuantityStorage for Equ and Dof (can differ for SubType Mutual)
+  struct FemGlobalTermActive *Active_P = EquationTerm_P->Case.GlobalTerm.Active;
+  Active_P->QuantityStorageEqu_P =
+    (Num_Region == Num_Region_Dof) ?
+      QuantityStorage_P0 +
+        EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexEqu :
+      &QuantityStorage_GlobalEqu_S;
+  Active_P->flag_Dof =
+    (EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof >= 0);
+  Active_P->QuantityStorageDof_P =
+    (Active_P->flag_Dof) ?
+      QuantityStorage_P0 +
+        EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof :
+      NULL;
+
+  switch(TreatmentStatus) {
+  case STATUS_PRE:
+    Pre_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0);
+    break;
+  case STATUS_CAL:
+    Cal_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0,
+                                QuantityStorageNoDof_P, DofForNoDof_P);
+    break;
+  case STATUS_CST:
+    Cst_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0);
+    break;
+  }
+}
+
+// The loop on the global terms, and on the regions of their support
+static void Treatment_GlobalTerms(
+  struct Formulation *Formulation_P, struct QuantityStorage *QuantityStorage_P0,
+  struct QuantityStorage *QuantityStorageNoDof_P, struct Dof *DofForNoDof_P)
+{
+  struct FemGlobalTermActive FemGlobalTermActive_S;
+
+  for(int i_EquTerm = 0; i_EquTerm < List_Nbr(Formulation_P->Equation);
+      i_EquTerm++) {
+    struct EquationTerm *EquationTerm_P =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+    if(EquationTerm_P->Type != GLOBALTERM) continue;
+
+    EquationTerm_P->Case.GlobalTerm.Active = &FemGlobalTermActive_S;
+
+    List_T *InitialListInIndex_L =
+      ((struct Group *)List_Pointer(Problem_S.Group,
+                                    EquationTerm_P->Case.GlobalTerm.InIndex))
+        ->InitialList;
+    List_Sort(InitialListInIndex_L, fcmp_int);
+    int Nbr_Region = List_Nbr(InitialListInIndex_L);
+
+    for(int i_Region = 0; i_Region < Nbr_Region; i_Region++) {
+      int Num_Region;
+      List_Read(InitialListInIndex_L, i_Region, &Num_Region);
+      Current.Region = Num_Region;
+
+      // the regions of the Dof: the region itself (Self), the other regions
+      // (Mutual, which needs a double-piece-wise Function fct[r1,r2]), or all
+      // the regions (SelfAndMutual)
+      int SubType = EquationTerm_P->Case.GlobalTerm.SubType;
+      if(SubType != EQ_ST_SELF && SubType != EQ_ST_MUTUAL &&
+         SubType != EQ_ST_SELFANDMUTUAL)
+        continue;
+      for(int i_Region_Dof = 0; i_Region_Dof < Nbr_Region; i_Region_Dof++) {
+        if(SubType == EQ_ST_SELF && i_Region_Dof != i_Region) continue;
+        if(SubType == EQ_ST_MUTUAL && i_Region_Dof == i_Region) continue;
+        int Num_Region_Dof;
+        List_Read(InitialListInIndex_L, i_Region_Dof, &Num_Region_Dof);
+        Treatment_GlobalTerm(Formulation_P, EquationTerm_P, Num_Region,
+                             Num_Region_Dof, QuantityStorage_P0,
+                             QuantityStorageNoDof_P, DofForNoDof_P);
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  4. Global equations                                                     */
+/* ------------------------------------------------------------------------ */
+
+static void
+Treatment_GlobalEquations(struct Formulation *Formulation_P,
+                          struct QuantityStorage *QuantityStorage_P0)
+{
+  struct DefineQuantity *DefineQuantity_P0 =
+    (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
+
+  for(int i_EquTerm = 0; i_EquTerm < List_Nbr(Formulation_P->Equation);
+      i_EquTerm++) {
+    struct EquationTerm *EquationTerm_P =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+    if(EquationTerm_P->Type != GLOBALEQUATION ||
+       EquationTerm_P->Case.GlobalEquation.ConstraintIndex < 0)
+      continue;
+    switch(TreatmentStatus) {
+    case STATUS_PRE:
+      Pre_FemGlobalEquation(EquationTerm_P, DefineQuantity_P0,
+                            QuantityStorage_P0);
+      break;
+    case STATUS_CAL:
+      Cal_FemGlobalEquation(EquationTerm_P, DefineQuantity_P0,
+                            QuantityStorage_P0);
+      break;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The phases, one after the other                                         */
+/* ------------------------------------------------------------------------ */
+
+void Treatment_FemFormulation(struct Formulation *Formulation_P)
+{
+  int Nbr_EquationTerm = List_Nbr(Formulation_P->Equation);
+  if(!Nbr_EquationTerm) {
+    Message::Error("No equation in Formulation '%s'", Formulation_P->Name);
+    return;
+  }
+  if(!List_Nbr(Formulation_P->DefineQuantity)) {
+    Message::Error("No Quantity in Formulation '%s'", Formulation_P->Name);
     return;
   }
 
-  /* ------------------------------------------------------ */
-  /* 3.  Loop on equation terms :                           */
-  /*     Treatment of eventual GLOBAL terms                 */
-  /* ------------------------------------------------------ */
+  // with rank-local Dofs the messages of the element loop (e.g. the addition
+  // of a pre-resolution) are only printed by the ranks having the relevant
+  // elements
+  MessageLocalCpu localCpu(Dof_UseLocalDofs());
 
-  for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-    EquationTerm_P = EquationTerm_P0 + i_EquTerm;
+  // the QuantityStorage and the Dof of the terms without Dof (the terms of
+  // the right-hand side), which the terms point to during the treatment
+  struct QuantityStorage QuantityStorageNoDof_S;
+  struct Dof DofForNoDof_P[NBR_MAX_HARMONIC];
 
-    if(EquationTerm_P->Type == GLOBALTERM) {
-      EquationTerm_P->Case.GlobalTerm.Active = &FemGlobalTermActive_S;
+  List_T *QuantityStorage_L =
+    Init_QuantityStorage(Formulation_P, &QuantityStorageNoDof_S);
+  struct QuantityStorage *QuantityStorage_P0 =
+    (struct QuantityStorage *)List_Pointer(QuantityStorage_L, 0);
 
-      List_T *InitialListInIndex_L =
-        ((struct Group *)List_Pointer(Problem_S.Group,
-                                      EquationTerm_P->Case.GlobalTerm.InIndex))
-          ->InitialList;
-      List_Sort(InitialListInIndex_L, fcmp_int);
-      int Nbr_Region = List_Nbr(InitialListInIndex_L);
+  List_T *FemLocalTermActive_L =
+    List_Create(Nbr_EquationTerm, 1, sizeof(struct FemLocalTermActive));
+  Init_EquationTerms(Formulation_P, QuantityStorage_P0, &QuantityStorageNoDof_S,
+                     DofForNoDof_P, FemLocalTermActive_L);
 
-      /* ---------------------------------------------- */
-      /* 3.1.  Loop on Regions belonging to the support */
-      /* ---------------------------------------------- */
+  Treatment_LocalTerms(Formulation_P, QuantityStorage_P0);
 
-      for(int i_Region = 0; i_Region < Nbr_Region; i_Region++) {
-        int Num_Region;
-        List_Read(InitialListInIndex_L, i_Region, &Num_Region);
-        Current.Region = Num_Region;
-
-        int i_Region_Dof_ini = 0, i_Region_Dof_end = 0, i_Region_Dof_skip = 0;
-        switch(EquationTerm_P->Case.GlobalTerm.SubType) {
-        case EQ_ST_SELF:
-          i_Region_Dof_ini = i_Region;
-          i_Region_Dof_end = i_Region + 1;
-          i_Region_Dof_skip = -1;
-          break;
-        case EQ_ST_MUTUAL:
-          i_Region_Dof_ini = 0;
-          i_Region_Dof_end = Nbr_Region;
-          i_Region_Dof_skip = i_Region;
-          break;
-        case EQ_ST_SELFANDMUTUAL:
-          i_Region_Dof_ini = 0;
-          i_Region_Dof_end = Nbr_Region;
-          i_Region_Dof_skip = -1;
-          break;
-        }
-
-        // Possible mutual terms (need of double-piece-wise Function fct[r1,r2])
-        for(int i_Region_Dof = i_Region_Dof_ini;
-            i_Region_Dof < i_Region_Dof_end; i_Region_Dof++) {
-          if(i_Region_Dof != i_Region_Dof_skip) {
-            int Num_Region_Dof;
-            List_Read(InitialListInIndex_L, i_Region_Dof, &Num_Region_Dof);
-            Current.SubRegion =
-              Num_Region_Dof; // used in double-piece-wise Function
-
-            /* -------------------------------------------------------------- */
-            /* 3.1.1.   Loop on Quantities (test and shape functions)         */
-            /* -------------------------------------------------------------- */
-
-            for(int i = 0;
-                i < EquationTerm_P->Case.GlobalTerm.Term.NbrQuantityIndex;
-                i++) {
-              int Index_DefineQuantity =
-                EquationTerm_P->Case.GlobalTerm.Term.QuantityIndexTable[i];
-              DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
-              QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
-              GlobalQuantity_P = (struct GlobalQuantity *)List_Pointer(
-                QuantityStorage_P->FunctionSpace->GlobalQuantity,
-                *(int *)List_Pointer(DefineQuantity_P->IndexInFunctionSpace,
-                                     0));
-
-              // Only one Function space analysis
-              if(QuantityStorage_P->NumLastElementForFunctionSpace !=
-                 Num_Region_Dof) {
-                QuantityStorage_P->NumLastElementForFunctionSpace =
-                  Num_Region_Dof;
-
-                switch(DefineQuantity_P->Type) {
-                case GLOBALQUANTITY:
-                  Get_DofOfRegion(Num_Region_Dof, GlobalQuantity_P,
-                                  QuantityStorage_P->FunctionSpace,
-                                  QuantityStorage_P);
-                  break;
-                default:
-                  Message::Error("Bad kind of Quantity in Formulation '%s'",
-                                 Formulation_P->Name);
-                  break;
-                }
-              }
-
-              // Particular QuantityStorage for Equ
-              if(Num_Region != Num_Region_Dof &&
-                 Index_DefineQuantity == EquationTerm_P->Case.GlobalTerm.Term
-                                           .DefineQuantityIndexEqu) {
-                switch(DefineQuantity_P->Type) {
-                case GLOBALQUANTITY:
-                  Get_DofOfRegion(Num_Region, GlobalQuantity_P,
-                                  QuantityStorage_P->FunctionSpace,
-                                  &QuantityStorage_GlobalEqu_S);
-                  break;
-                default:
-                  Message::Error("Bad kind of Quantity in Formulation '%s'",
-                                 Formulation_P->Name);
-                  break;
-                }
-              }
-
-            } // for i = 0, 1 ...
-
-            // QuantityStorage for Equ and Dof (can differ for SubType Mutual)
-            EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageEqu_P =
-              (Num_Region == Num_Region_Dof) ?
-                QuantityStorage_P0 +
-                  EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexEqu :
-                &QuantityStorage_GlobalEqu_S;
-
-            EquationTerm_P->Case.GlobalTerm.Active->flag_Dof =
-              (EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof >=
-               0);
-
-            EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageDof_P =
-              (EquationTerm_P->Case.GlobalTerm.Active->flag_Dof) ?
-                QuantityStorage_P0 +
-                  EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof :
-                NULL;
-
-            /* ------------------------------ */
-            /* 3.1.2.  Treatment of the term  */
-            /* ------------------------------ */
-
-            switch(TreatmentStatus) {
-            case STATUS_PRE:
-              Pre_GlobalTermOfFemEquation(Num_Region, EquationTerm_P,
-                                          QuantityStorage_P0);
-              break;
-            case STATUS_CAL:
-              Cal_GlobalTermOfFemEquation(Num_Region, EquationTerm_P,
-                                          QuantityStorage_P0,
-                                          &QuantityStorage_S, DofForNoDof_P);
-              break;
-            case STATUS_CST:
-              Cst_GlobalTermOfFemEquation(Num_Region, EquationTerm_P,
-                                          QuantityStorage_P0);
-              break;
-            }
-          }
-        } // for i_Region_Dof
-      } // for i_Region
-
-    } // if GLOBALTERM ...
-  } // for i_EquTerm ...
-
-  /* --------------------------------------------------------- */
-  /* 4.  Loop on equation terms :                              */
-  /*     Treatment of eventual GLOBAL EQUATION terms           */
-  /* --------------------------------------------------------- */
-
-  for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-    EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-
-    if(EquationTerm_P->Type == GLOBALEQUATION) {
-      if(EquationTerm_P->Case.GlobalEquation.ConstraintIndex >= 0)
-
-        switch(TreatmentStatus) {
-        case STATUS_PRE:
-          Pre_FemGlobalEquation(EquationTerm_P, DefineQuantity_P0,
-                                QuantityStorage_P0);
-          break;
-        case STATUS_CAL:
-          Cal_FemGlobalEquation(EquationTerm_P, DefineQuantity_P0,
-                                QuantityStorage_P0);
-          break;
-        }
-
-    } // if GLOBALEQUATION ...
-  } // for i_EquTerm ...
-
-  /* -------------------------- */
-  /* 5.   End of FEM treatment  */
-  /* -------------------------- */
+  // (the assembly of the moving band of a multi-harmonic system only has
+  // local terms)
+  if(!OpState.MHMovingMatrix) {
+    Treatment_GlobalTerms(Formulation_P, QuantityStorage_P0,
+                          &QuantityStorageNoDof_S, DofForNoDof_P);
+    Treatment_GlobalEquations(Formulation_P, QuantityStorage_P0);
+  }
 
   List_Delete(FemLocalTermActive_L);
-  for(int i = 0; i < List_Nbr(QuantityStorage_L); i++)
-    QuantityStorage_Free(
-      (struct QuantityStorage *)List_Pointer(QuantityStorage_L, i));
-  List_Delete(QuantityStorage_L);
-  Cal_EndGalerkinTermOfFemEquation();
+  Free_QuantityStorage(QuantityStorage_L);
+  if(!OpState.MHMovingMatrix) Cal_EndGalerkinTermOfFemEquation();
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1021,9 +1053,7 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
 /* ------------------------------------------------------------------------ */
 
 void Treatment_GlobalFormulation(struct Formulation *Formulation_P)
-{
-  Message::Error("You should not be here!");
-}
+{ Message::Error("You should not be here!"); }
 
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ F o r m u l a t i o n                               */

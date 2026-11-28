@@ -25,14 +25,12 @@ extern struct CurrentData Current;
 
 extern List_T *PreResolutionIndex_L;
 
-extern int Nbr_ElementaryBF;
-
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ C o n s t r a i n t F o r E l e m e n t             */
 /* ------------------------------------------------------------------------ */
 
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
-                                    struct QuantityStorage *QuantityStorage_P,
+                                    struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
                                     int i_BFunction, int TypeConstraint)
 {
@@ -43,14 +41,14 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
   struct GlobalQuantity *GlobalQuantity_P;
   struct Group *GroupEntity_Pr;
 
-  QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint = NONE;
+  BF_P->Constraint = NONE;
 
   Constraint_L = FunctionSpace_P->Constraint;
   Nbr_Constraint = List_Nbr(Constraint_L);
 
   for(i_Constraint = 0;
       i_Constraint < Nbr_Constraint &&
-      !QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint;
+      !BF_P->Constraint;
       i_Constraint++) {
     Constraint_P =
       (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
@@ -72,7 +70,7 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
             Problem_S.Group, Constraint_P->EntityIndex);
           if(Check_IsEntityInExtendedGroup(GroupEntity_Pr,
                                            abs(Num_Entity[i_Entity]), 1)) {
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
+            BF_P->Constraint =
               ConstraintPerRegion_P->Type;
 
             if(ConstraintPerRegion_P->Type == ASSIGN ||
@@ -99,32 +97,27 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
               }
               Get_ValueForConstraint(
                 Constraint_P,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value2,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex,
+                BF_P->Value,
+                BF_P->Value2,
+                &BF_P->TimeFunctionIndex,
                 KeepCurrentElement);
             }
             else if(ConstraintPerRegion_P->Type == CST_LINK ||
                     ConstraintPerRegion_P->Type == CST_LINKCPLX) {
               Get_LinkForConstraint(
                 Constraint_P, abs(Num_Entity[i_Entity]),
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                  .BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value);
+                &BF_P->CodeEntity_Link,
+                BF_P->BasisFunction->Orient,
+                BF_P->Value);
               if(abs(Num_Entity[i_Entity]) ==
-                 QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
+                 BF_P->CodeEntity_Link)
+                BF_P->Constraint =
                   NONE; // Code linked with itself not allowed
             }
             else {
               Get_PreResolutionForConstraint(
                 Constraint_P,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
+                &BF_P->TimeFunctionIndex);
             }
           }
         }
@@ -141,17 +134,16 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
 
           if(List_Search(GroupEntity_Pr->InitialList, &Num_Entity[i_Entity],
                          fcmp_int)) {
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
+            BF_P->Constraint =
               ConstraintPerRegion_P->Type;
 
             if(ConstraintPerRegion_P->Type == ASSIGN ||
                ConstraintPerRegion_P->Type == INIT) {
               Get_ValueForConstraint(
                 Constraint_P,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value2,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
+                BF_P->Value,
+                BF_P->Value2,
+                &BF_P->TimeFunctionIndex);
             }
             else if(ConstraintPerRegion_P->Type == CST_LINK ||
                     ConstraintPerRegion_P->Type == CST_LINKCPLX) {
@@ -159,22 +151,18 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
               // FIXME: to be validated
               Get_LinkForConstraint(
                 Constraint_P, abs(Num_Entity[i_Entity]),
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                  .BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value);
+                &BF_P->CodeEntity_Link,
+                BF_P->BasisFunction->Orient,
+                BF_P->Value);
               if(abs(Num_Entity[i_Entity]) ==
-                 QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
+                 BF_P->CodeEntity_Link)
+                BF_P->Constraint =
                   NONE;
             }
             else {
               Get_PreResolutionForConstraint(
                 Constraint_P,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
+                &BF_P->TimeFunctionIndex);
             }
           }
         }
@@ -197,12 +185,11 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
     Index_GeoElement = Geo_GetGeoElementIndex(Current.Element->GeoElement);
     if(Current.GeoData->P[Index_GeoElement + 1] >= 0 &&
        Current.GeoData->P[Index_GeoElement + 1] <
-         QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-           .BasisFunction->Order) {
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint = ASSIGN;
+         BF_P->BasisFunction->Order) {
+      BF_P->Constraint = ASSIGN;
       for(k = 0; k < Current.NbrHar; k++)
-        QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value[k] = 0.;
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].TimeFunctionIndex = -1;
+        BF_P->Value[k] = 0.;
+      BF_P->TimeFunctionIndex = -1;
     }
   }
 }

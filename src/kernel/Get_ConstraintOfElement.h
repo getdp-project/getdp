@@ -8,8 +8,10 @@
 
 #include "ProData.h"
 
+// Finds the constraint, if any, of a basis function of an element (BF_P),
+// borne by the entity i_Entity of the element
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
-                                    struct QuantityStorage *QuantityStorage_P,
+                                    struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
                                     int i_BFunction, int TypeConstraint);
 
