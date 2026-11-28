@@ -195,18 +195,175 @@ int fcmp_PostElement_absu0(const void *a, const void *b)
 /*  C u t _ P o s t E l e m e n t                                           */
 /* ------------------------------------------------------------------------ */
 
+// The division of an element into smaller ones (the subdivisions of a Print,
+// Depth): the points of the division, each one the mean of some vertices of the
+// element (a vertex, the middle of an edge, the center of a face or of the
+// element), and the elements of the division, given by their points. An
+// element is divided into elements of its shape (a pyramid into 6 pyramids and
+// 4 tetrahedra).
+struct Division {
+  int NbrPoints;
+  int Points[27][8]; // (the vertices of each point, -1 terminated)
+  int NbrChildren;
+  struct {
+    int Type, NbrNodes, Nodes[8];
+  } Children[10];
+};
+
+static const struct Division *Get_Division(int Type)
+{
+  static const struct Division line = {3,
+                                       {{0, -1, -1, -1, -1, -1, -1, -1},
+                                        {1, -1, -1, -1, -1, -1, -1, -1},
+                                        {0, 1, -1, -1, -1, -1, -1, -1}},
+                                       2,
+                                       {{LINE, 2, {0, 2}}, {LINE, 2, {2, 1}}}};
+  static const struct Division triangle = {6,
+                                           {{0, -1, -1, -1, -1, -1, -1, -1},
+                                            {1, -1, -1, -1, -1, -1, -1, -1},
+                                            {2, -1, -1, -1, -1, -1, -1, -1},
+                                            {0, 1, -1, -1, -1, -1, -1, -1},
+                                            {0, 2, -1, -1, -1, -1, -1, -1},
+                                            {1, 2, -1, -1, -1, -1, -1, -1}},
+                                           4,
+                                           {{TRIANGLE, 3, {0, 3, 4}},
+                                            {TRIANGLE, 3, {3, 1, 5}},
+                                            {TRIANGLE, 3, {4, 5, 2}},
+                                            {TRIANGLE, 3, {3, 5, 4}}}};
+  static const struct Division quadrangle = {9,
+                                             {{0, -1, -1, -1, -1, -1, -1, -1},
+                                              {1, -1, -1, -1, -1, -1, -1, -1},
+                                              {2, -1, -1, -1, -1, -1, -1, -1},
+                                              {3, -1, -1, -1, -1, -1, -1, -1},
+                                              {0, 1, -1, -1, -1, -1, -1, -1},
+                                              {1, 2, -1, -1, -1, -1, -1, -1},
+                                              {2, 3, -1, -1, -1, -1, -1, -1},
+                                              {0, 3, -1, -1, -1, -1, -1, -1},
+                                              {0, 2, -1, -1, -1, -1, -1, -1}},
+                                             4,
+                                             {{QUADRANGLE, 4, {0, 4, 8, 7}},
+                                              {QUADRANGLE, 4, {4, 1, 5, 8}},
+                                              {QUADRANGLE, 4, {8, 5, 2, 6}},
+                                              {QUADRANGLE, 4, {7, 8, 6, 3}}}};
+  static const struct Division tetrahedron = {10,
+                                              {{0, -1, -1, -1, -1, -1, -1, -1},
+                                               {1, -1, -1, -1, -1, -1, -1, -1},
+                                               {2, -1, -1, -1, -1, -1, -1, -1},
+                                               {3, -1, -1, -1, -1, -1, -1, -1},
+                                               {0, 1, -1, -1, -1, -1, -1, -1},
+                                               {0, 2, -1, -1, -1, -1, -1, -1},
+                                               {0, 3, -1, -1, -1, -1, -1, -1},
+                                               {1, 2, -1, -1, -1, -1, -1, -1},
+                                               {1, 3, -1, -1, -1, -1, -1, -1},
+                                               {2, 3, -1, -1, -1, -1, -1, -1}},
+                                              8,
+                                              {{TETRAHEDRON, 4, {0, 4, 5, 6}},
+                                               {TETRAHEDRON, 4, {1, 4, 7, 8}},
+                                               {TETRAHEDRON, 4, {2, 5, 7, 9}},
+                                               {TETRAHEDRON, 4, {3, 6, 8, 9}},
+                                               {TETRAHEDRON, 4, {4, 5, 6, 9}},
+                                               {TETRAHEDRON, 4, {4, 5, 7, 9}},
+                                               {TETRAHEDRON, 4, {4, 7, 8, 9}},
+                                               {TETRAHEDRON, 4, {4, 6, 8, 9}}}};
+  static const struct Division hexahedron = {
+    27,
+    {{0, -1, -1, -1, -1, -1, -1, -1}, {0, 4, -1, -1, -1, -1, -1, -1},
+     {0, 3, -1, -1, -1, -1, -1, -1},  {0, 4, 3, 7, -1, -1, -1, -1},
+     {0, 1, -1, -1, -1, -1, -1, -1},  {0, 4, 1, 5, -1, -1, -1, -1},
+     {0, 3, 1, 2, -1, -1, -1, -1},    {0, 4, 3, 7, 1, 5, 2, 6},
+     {4, -1, -1, -1, -1, -1, -1, -1}, {4, 7, -1, -1, -1, -1, -1, -1},
+     {4, 5, -1, -1, -1, -1, -1, -1},  {4, 7, 5, 6, -1, -1, -1, -1},
+     {3, -1, -1, -1, -1, -1, -1, -1}, {3, 7, -1, -1, -1, -1, -1, -1},
+     {3, 2, -1, -1, -1, -1, -1, -1},  {3, 7, 2, 6, -1, -1, -1, -1},
+     {7, -1, -1, -1, -1, -1, -1, -1}, {7, 6, -1, -1, -1, -1, -1, -1},
+     {1, -1, -1, -1, -1, -1, -1, -1}, {1, 5, -1, -1, -1, -1, -1, -1},
+     {1, 2, -1, -1, -1, -1, -1, -1},  {1, 5, 2, 6, -1, -1, -1, -1},
+     {5, -1, -1, -1, -1, -1, -1, -1}, {5, 6, -1, -1, -1, -1, -1, -1},
+     {2, -1, -1, -1, -1, -1, -1, -1}, {2, 6, -1, -1, -1, -1, -1, -1},
+     {6, -1, -1, -1, -1, -1, -1, -1}},
+    8,
+    {{HEXAHEDRON, 8, {0, 4, 6, 2, 1, 5, 7, 3}},
+     {HEXAHEDRON, 8, {1, 5, 7, 3, 8, 10, 11, 9}},
+     {HEXAHEDRON, 8, {2, 6, 14, 12, 3, 7, 15, 13}},
+     {HEXAHEDRON, 8, {3, 7, 15, 13, 9, 11, 17, 16}},
+     {HEXAHEDRON, 8, {4, 18, 20, 6, 5, 19, 21, 7}},
+     {HEXAHEDRON, 8, {5, 19, 21, 7, 10, 22, 23, 11}},
+     {HEXAHEDRON, 8, {6, 20, 24, 14, 7, 21, 25, 15}},
+     {HEXAHEDRON, 8, {7, 21, 25, 15, 11, 23, 26, 17}}}};
+  static const struct Division prism = {18,
+                                        {{0, -1, -1, -1, -1, -1, -1, -1},
+                                         {1, -1, -1, -1, -1, -1, -1, -1},
+                                         {2, -1, -1, -1, -1, -1, -1, -1},
+                                         {3, -1, -1, -1, -1, -1, -1, -1},
+                                         {4, -1, -1, -1, -1, -1, -1, -1},
+                                         {5, -1, -1, -1, -1, -1, -1, -1},
+                                         {0, 1, -1, -1, -1, -1, -1, -1},
+                                         {1, 2, -1, -1, -1, -1, -1, -1},
+                                         {0, 2, -1, -1, -1, -1, -1, -1},
+                                         {3, 4, -1, -1, -1, -1, -1, -1},
+                                         {4, 5, -1, -1, -1, -1, -1, -1},
+                                         {3, 5, -1, -1, -1, -1, -1, -1},
+                                         {0, 3, -1, -1, -1, -1, -1, -1},
+                                         {1, 4, -1, -1, -1, -1, -1, -1},
+                                         {2, 5, -1, -1, -1, -1, -1, -1},
+                                         {0, 1, 3, 4, -1, -1, -1, -1},
+                                         {1, 2, 4, 5, -1, -1, -1, -1},
+                                         {0, 2, 3, 5, -1, -1, -1, -1}},
+                                        8,
+                                        {{PRISM, 6, {0, 6, 8, 12, 15, 17}},
+                                         {PRISM, 6, {6, 1, 7, 15, 13, 16}},
+                                         {PRISM, 6, {8, 7, 2, 17, 16, 14}},
+                                         {PRISM, 6, {6, 7, 8, 15, 16, 17}},
+                                         {PRISM, 6, {12, 15, 17, 3, 9, 11}},
+                                         {PRISM, 6, {15, 13, 16, 9, 4, 10}},
+                                         {PRISM, 6, {17, 16, 14, 11, 10, 5}},
+                                         {PRISM, 6, {15, 16, 17, 9, 10, 11}}}};
+  static const struct Division pyramid = {14,
+                                          {{0, -1, -1, -1, -1, -1, -1, -1},
+                                           {1, -1, -1, -1, -1, -1, -1, -1},
+                                           {2, -1, -1, -1, -1, -1, -1, -1},
+                                           {3, -1, -1, -1, -1, -1, -1, -1},
+                                           {4, -1, -1, -1, -1, -1, -1, -1},
+                                           {0, 1, -1, -1, -1, -1, -1, -1},
+                                           {1, 2, -1, -1, -1, -1, -1, -1},
+                                           {2, 3, -1, -1, -1, -1, -1, -1},
+                                           {3, 0, -1, -1, -1, -1, -1, -1},
+                                           {0, 1, 2, 3, -1, -1, -1, -1},
+                                           {0, 4, -1, -1, -1, -1, -1, -1},
+                                           {1, 4, -1, -1, -1, -1, -1, -1},
+                                           {2, 4, -1, -1, -1, -1, -1, -1},
+                                           {3, 4, -1, -1, -1, -1, -1, -1}},
+                                          10,
+                                          {{PYRAMID, 5, {0, 5, 9, 8, 10}},
+                                           {PYRAMID, 5, {5, 1, 6, 9, 11}},
+                                           {PYRAMID, 5, {9, 6, 2, 7, 12}},
+                                           {PYRAMID, 5, {8, 9, 7, 3, 13}},
+                                           {PYRAMID, 5, {10, 11, 12, 13, 4}},
+                                           {PYRAMID, 5, {10, 13, 12, 11, 9}},
+                                           {TETRAHEDRON, 4, {5, 10, 11, 9}},
+                                           {TETRAHEDRON, 4, {6, 11, 12, 9}},
+                                           {TETRAHEDRON, 4, {7, 12, 13, 9}},
+                                           {TETRAHEDRON, 4, {8, 13, 10, 9}}}};
+
+  switch(Geo_GetFirstOrderElementType(Type)) {
+  case LINE: return &line;
+  case TRIANGLE: return &triangle;
+  case QUADRANGLE: return &quadrangle;
+  case TETRAHEDRON: return &tetrahedron;
+  case HEXAHEDRON: return &hexahedron;
+  case PRISM: return &prism;
+  case PYRAMID: return &pyramid;
+  default: return NULL;
+  }
+}
+
+// Adds to PE_L the post elements of PE (a part of the element GE, with its
+// points in the reference element of GE), divided until their depth is Depth,
+// with the coordinates of their points
 void Cut_PostElement(struct PostElement *PE, struct Geo_Element *GE,
                      List_T *PE_L, int Index, int Depth, int Skin,
                      int DecomposeInSimplex)
 {
-  struct Element E;
-  struct PostElement *C[10];
-
-  double u01, u02, u03, u12, u13, u23;
-  double v01, v02, v03, v12, v13, v23;
-  double w01, w02, w03, w12, w13, w23;
-  int i, j, NbCut = 0;
-
   // the tetrahedra of the divisions (of a tetrahedron or of a pyramid, or of
   // an element decomposed in simplices) get the orientation of the element
   if(PE->Type == TETRAHEDRON && PE->NbrNodes == 4) {
@@ -226,461 +383,77 @@ void Cut_PostElement(struct PostElement *PE, struct Geo_Element *GE,
     }
   }
 
-  /* Recursive division */
-
   if(PE->Depth < Depth) {
-    switch(PE->Type) {
-    case POINT_ELEMENT:
-      Message::Error("Impossible to divide a Point recursively");
-      break;
-
-    case LINE:
-    case LINE_2:
-    case LINE_3:
-    case LINE_4:
-      u01 = .5 * (PE->u[0] + PE->u[1]);
-      v01 = .5 * (PE->v[0] + PE->v[1]);
-      w01 = .5 * (PE->w[0] + PE->w[1]);
-
-      C[0] = Create_PostElement(Index, LINE, 2, PE->Depth);
-      C[0]->u[0] = PE->u[0];
-      C[0]->v[0] = PE->v[0];
-      C[0]->w[0] = PE->w[0];
-      C[0]->u[1] = u01;
-      C[0]->v[1] = v01;
-      C[0]->w[1] = w01;
-
-      C[1] = PE;
-      C[1]->u[0] = u01;
-      C[1]->v[0] = v01;
-      C[1]->w[0] = w01;
-
-      NbCut = 2;
-      break;
-
-    case TRIANGLE:
-    case TRIANGLE_2:
-    case TRIANGLE_3:
-    case TRIANGLE_4:
-      u01 = .5 * (PE->u[0] + PE->u[1]);
-      u02 = .5 * (PE->u[0] + PE->u[2]);
-      v01 = .5 * (PE->v[0] + PE->v[1]);
-      v02 = .5 * (PE->v[0] + PE->v[2]);
-      w01 = .5 * (PE->w[0] + PE->w[1]);
-      w02 = .5 * (PE->w[0] + PE->w[2]);
-
-      u12 = .5 * (PE->u[1] + PE->u[2]);
-      v12 = .5 * (PE->v[1] + PE->v[2]);
-      w12 = .5 * (PE->w[1] + PE->w[2]);
-
-      C[0] = Create_PostElement(Index, TRIANGLE, 3, PE->Depth);
-      C[0]->u[0] = PE->u[0];
-      C[0]->v[0] = PE->v[0];
-      C[0]->w[0] = PE->w[0];
-      C[0]->u[1] = u01;
-      C[0]->v[1] = v01;
-      C[0]->w[1] = w01;
-      C[0]->u[2] = u02;
-      C[0]->v[2] = v02;
-      C[0]->w[2] = w02;
-
-      C[1] = Create_PostElement(Index, TRIANGLE, 3, PE->Depth);
-      C[1]->u[0] = u01;
-      C[1]->v[0] = v01;
-      C[1]->w[0] = w01;
-      C[1]->u[1] = PE->u[1];
-      C[1]->v[1] = PE->v[1];
-      C[1]->w[1] = PE->w[1];
-      C[1]->u[2] = u12;
-      C[1]->v[2] = v12;
-      C[1]->w[2] = w12;
-
-      C[2] = Create_PostElement(Index, TRIANGLE, 3, PE->Depth);
-      C[2]->u[0] = u02;
-      C[2]->v[0] = v02;
-      C[2]->w[0] = w02;
-      C[2]->u[1] = u12;
-      C[2]->v[1] = v12;
-      C[2]->w[1] = w12;
-      C[2]->u[2] = PE->u[2];
-      C[2]->v[2] = PE->v[2];
-      C[2]->w[2] = PE->w[2];
-
-      C[3] = PE;
-      C[3]->u[0] = u01;
-      C[3]->v[0] = v01;
-      C[3]->w[0] = w01;
-      C[3]->u[1] = u12;
-      C[3]->v[1] = v12;
-      C[3]->w[1] = w12;
-      C[3]->u[2] = u02;
-      C[3]->v[2] = v02;
-      C[3]->w[2] = w02;
-
-      NbCut = 4;
-      break;
-
-    case QUADRANGLE:
-    case QUADRANGLE_2:
-    case QUADRANGLE_3:
-    case QUADRANGLE_4:
-      u01 = .5 * (PE->u[0] + PE->u[1]);
-      u12 = .5 * (PE->u[1] + PE->u[2]);
-      v01 = .5 * (PE->v[0] + PE->v[1]);
-      v12 = .5 * (PE->v[1] + PE->v[2]);
-      w01 = .5 * (PE->w[0] + PE->w[1]);
-      w12 = .5 * (PE->w[1] + PE->w[2]);
-
-      u23 = .5 * (PE->u[2] + PE->u[3]);
-      u03 = .5 * (PE->u[0] + PE->u[3]);
-      v23 = .5 * (PE->v[2] + PE->v[3]);
-      v03 = .5 * (PE->v[0] + PE->v[3]);
-      w23 = .5 * (PE->w[2] + PE->w[3]);
-      w03 = .5 * (PE->w[0] + PE->w[3]);
-
-      u02 = .5 * (PE->u[0] + PE->u[2]);
-      v02 = .5 * (PE->v[0] + PE->v[2]);
-      w02 = .5 * (PE->w[0] + PE->w[2]);
-
-      C[0] = Create_PostElement(Index, QUADRANGLE, 4, PE->Depth);
-      C[0]->u[0] = PE->u[0];
-      C[0]->v[0] = PE->v[0];
-      C[0]->w[0] = PE->w[0];
-      C[0]->u[1] = u01;
-      C[0]->v[1] = v01;
-      C[0]->w[1] = w01;
-      C[0]->u[2] = u02;
-      C[0]->v[2] = v02;
-      C[0]->w[2] = w02;
-      C[0]->u[3] = u03;
-      C[0]->v[3] = v03;
-      C[0]->w[3] = w03;
-
-      C[1] = Create_PostElement(Index, QUADRANGLE, 4, PE->Depth);
-      C[1]->u[0] = u01;
-      C[1]->v[0] = v01;
-      C[1]->w[0] = w01;
-      C[1]->u[1] = PE->u[1];
-      C[1]->v[1] = PE->v[1];
-      C[1]->w[1] = PE->w[1];
-      C[1]->u[2] = u12;
-      C[1]->v[2] = v12;
-      C[1]->w[2] = w12;
-      C[1]->u[3] = u02;
-      C[1]->v[3] = v02;
-      C[1]->w[3] = w02;
-
-      C[2] = Create_PostElement(Index, QUADRANGLE, 4, PE->Depth);
-      C[2]->u[0] = u02;
-      C[2]->v[0] = v02;
-      C[2]->w[0] = w02;
-      C[2]->u[1] = u12;
-      C[2]->v[1] = v12;
-      C[2]->w[1] = w12;
-      C[2]->u[2] = PE->u[2];
-      C[2]->v[2] = PE->v[2];
-      C[2]->w[2] = PE->w[2];
-      C[2]->u[3] = u23;
-      C[2]->v[3] = v23;
-      C[2]->w[3] = w23;
-
-      C[3] = Create_PostElement(Index, QUADRANGLE, 4, PE->Depth);
-      C[3]->u[0] = u03;
-      C[3]->v[0] = v03;
-      C[3]->w[0] = w03;
-      C[3]->u[1] = u02;
-      C[3]->v[1] = v02;
-      C[3]->w[1] = w02;
-      C[3]->u[2] = u23;
-      C[3]->v[2] = v23;
-      C[3]->w[2] = w23;
-      C[3]->u[3] = PE->u[3];
-      C[3]->v[3] = PE->v[3];
-      C[3]->w[3] = PE->w[3];
-
-      NbCut = 4;
-      break;
-
-    case TETRAHEDRON:
-    case TETRAHEDRON_2:
-    case TETRAHEDRON_3:
-    case TETRAHEDRON_4:
-      u01 = .5 * (PE->u[0] + PE->u[1]);
-      u02 = .5 * (PE->u[0] + PE->u[2]);
-      v01 = .5 * (PE->v[0] + PE->v[1]);
-      v02 = .5 * (PE->v[0] + PE->v[2]);
-      w01 = .5 * (PE->w[0] + PE->w[1]);
-      w02 = .5 * (PE->w[0] + PE->w[2]);
-
-      u03 = .5 * (PE->u[0] + PE->u[3]);
-      u12 = .5 * (PE->u[1] + PE->u[2]);
-      v03 = .5 * (PE->v[0] + PE->v[3]);
-      v12 = .5 * (PE->v[1] + PE->v[2]);
-      w03 = .5 * (PE->w[0] + PE->w[3]);
-      w12 = .5 * (PE->w[1] + PE->w[2]);
-
-      u13 = .5 * (PE->u[1] + PE->u[3]);
-      u23 = .5 * (PE->u[2] + PE->u[3]);
-      v13 = .5 * (PE->v[1] + PE->v[3]);
-      v23 = .5 * (PE->v[2] + PE->v[3]);
-      w13 = .5 * (PE->w[1] + PE->w[3]);
-      w23 = .5 * (PE->w[2] + PE->w[3]);
-
-      C[0] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[0]->u[0] = PE->u[0];
-      C[0]->v[0] = PE->v[0];
-      C[0]->w[0] = PE->w[0];
-      C[0]->u[1] = u01;
-      C[0]->v[1] = v01;
-      C[0]->w[1] = w01;
-      C[0]->u[2] = u02;
-      C[0]->v[2] = v02;
-      C[0]->w[2] = w02;
-      C[0]->u[3] = u03;
-      C[0]->v[3] = v03;
-      C[0]->w[3] = w03;
-
-      C[1] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[1]->u[0] = PE->u[1];
-      C[1]->v[0] = PE->v[1];
-      C[1]->w[0] = PE->w[1];
-      C[1]->u[1] = u01;
-      C[1]->v[1] = v01;
-      C[1]->w[1] = w01;
-      C[1]->u[2] = u12;
-      C[1]->v[2] = v12;
-      C[1]->w[2] = w12;
-      C[1]->u[3] = u13;
-      C[1]->v[3] = v13;
-      C[1]->w[3] = w13;
-
-      C[2] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[2]->u[0] = PE->u[2];
-      C[2]->v[0] = PE->v[2];
-      C[2]->w[0] = PE->w[2];
-      C[2]->u[1] = u02;
-      C[2]->v[1] = v02;
-      C[2]->w[1] = w02;
-      C[2]->u[2] = u12;
-      C[2]->v[2] = v12;
-      C[2]->w[2] = w12;
-      C[2]->u[3] = u23;
-      C[2]->v[3] = v23;
-      C[2]->w[3] = w23;
-
-      C[3] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[3]->u[0] = PE->u[3];
-      C[3]->v[0] = PE->v[3];
-      C[3]->w[0] = PE->w[3];
-      C[3]->u[1] = u03;
-      C[3]->v[1] = v03;
-      C[3]->w[1] = w03;
-      C[3]->u[2] = u13;
-      C[3]->v[2] = v13;
-      C[3]->w[2] = w13;
-      C[3]->u[3] = u23;
-      C[3]->v[3] = v23;
-      C[3]->w[3] = w23;
-
-      C[4] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[4]->u[0] = u01;
-      C[4]->v[0] = v01;
-      C[4]->w[0] = w01;
-      C[4]->u[1] = u02;
-      C[4]->v[1] = v02;
-      C[4]->w[1] = w02;
-      C[4]->u[2] = u03;
-      C[4]->v[2] = v03;
-      C[4]->w[2] = w03;
-      C[4]->u[3] = u23;
-      C[4]->v[3] = v23;
-      C[4]->w[3] = w23;
-
-      C[5] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[5]->u[0] = u01;
-      C[5]->v[0] = v01;
-      C[5]->w[0] = w01;
-      C[5]->u[1] = u02;
-      C[5]->v[1] = v02;
-      C[5]->w[1] = w02;
-      C[5]->u[2] = u12;
-      C[5]->v[2] = v12;
-      C[5]->w[2] = w12;
-      C[5]->u[3] = u23;
-      C[5]->v[3] = v23;
-      C[5]->w[3] = w23;
-
-      C[6] = Create_PostElement(Index, TETRAHEDRON, 4, PE->Depth);
-      C[6]->u[0] = u01;
-      C[6]->v[0] = v01;
-      C[6]->w[0] = w01;
-      C[6]->u[1] = u12;
-      C[6]->v[1] = v12;
-      C[6]->w[1] = w12;
-      C[6]->u[2] = u13;
-      C[6]->v[2] = v13;
-      C[6]->w[2] = w13;
-      C[6]->u[3] = u23;
-      C[6]->v[3] = v23;
-      C[6]->w[3] = w23;
-
-      C[7] = PE;
-      C[7]->u[0] = u01;
-      C[7]->v[0] = v01;
-      C[7]->w[0] = w01;
-      C[7]->u[1] = u03;
-      C[7]->v[1] = v03;
-      C[7]->w[1] = w03;
-      C[7]->u[2] = u13;
-      C[7]->v[2] = v13;
-      C[7]->w[2] = w13;
-      C[7]->u[3] = u23;
-      C[7]->v[3] = v23;
-      C[7]->w[3] = w23;
-
-      NbCut = 8;
-      break;
-
-    case HEXAHEDRON: {
-      // the 8 hexahedra of the grid of the vertices, of the middles of the
-      // edges and of the centers of the faces and of the element: the point (a, b, c) of the grid, with a, b, c in {0, 1, 2},
-      // is the mean of the vertices on its side in each direction
-      static const int vertex[2][2][2] = {{{0, 4}, {3, 7}}, {{1, 5}, {2, 6}}};
-      const int n3 = 2;
-      for(int c0 = 0; c0 < 2; c0++)
-        for(int c1 = 0; c1 < 2; c1++)
-          for(int c2 = 0; c2 < n3; c2++) {
-            struct PostElement *c =
-              Create_PostElement(Index, PE->Type, PE->NbrNodes, PE->Depth);
-            for(int i = 0; i < 2; i++)
-              for(int j = 0; j < 2; j++)
-                for(int k = 0; k < n3; k++) {
-                  const int g[3] = {c0 + i, c1 + j, c2 + k};
-                  double uvw[3] = {0., 0., 0.};
-                  int num = 0;
-                  for(int a = 0; a < 2; a++)
-                    for(int b = 0; b < 2; b++)
-                      for(int d = 0; d < n3; d++) {
-                        if(g[0] == 2 * (1 - a) || g[1] == 2 * (1 - b) ||
-                           (n3 == 2 && g[2] == 2 * (1 - d)))
-                          continue;
-                        const int v = vertex[a][b][d];
-                        uvw[0] += PE->u[v];
-                        uvw[1] += PE->v[v];
-                        uvw[2] += PE->w[v];
-                        num++;
-                      }
-                  const int v = vertex[i][j][k];
-                  c->u[v] = uvw[0] / num;
-                  c->v[v] = uvw[1] / num;
-                  c->w[v] = uvw[2] / num;
-                }
-            C[NbCut++] = c;
-          }
-      Destroy_PostElement(PE);
-    } break;
-
-    case PRISM:
-    case PYRAMID: {
-      // the points of the division, as means of vertices: for the prism, the
-      // vertices (0-5), the middles of the edges of the triangles (6-8 and
-      // 9-11) and the same points at mid-height (12-17); for the pyramid, the
-      // vertices (0-4), the middles of the edges of the base (5-8), its center
-      // (9) and the middles of the edges to the apex (10-13)
-      static const int prismPoints[18][4] = {
-        {0, -1},  {1, -1},  {2, -1},     {3, -1},     {4, -1},       {5, -1},
-        {0, 1, -1}, {1, 2, -1}, {0, 2, -1}, {3, 4, -1}, {4, 5, -1}, {3, 5, -1},
-        {0, 3, -1}, {1, 4, -1}, {2, 5, -1}, {0, 1, 3, 4}, {1, 2, 4, 5},
-        {0, 2, 3, 5}};
-      static const int pyramidPoints[14][4] = {
-        {0, -1},    {1, -1},    {2, -1},      {3, -1},    {4, -1},
-        {0, 1, -1}, {1, 2, -1}, {2, 3, -1},   {3, 0, -1}, {0, 1, 2, 3},
-        {0, 4, -1}, {1, 4, -1}, {2, 4, -1},   {3, 4, -1}};
-      // 8 prisms; 6 pyramids and 4 tetrahedra
-      static const int prisms[8][6] = {
-        {0, 6, 8, 12, 15, 17},    {6, 1, 7, 15, 13, 16},
-        {8, 7, 2, 17, 16, 14},    {6, 7, 8, 15, 16, 17},
-        {12, 15, 17, 3, 9, 11},   {15, 13, 16, 9, 4, 10},
-        {17, 16, 14, 11, 10, 5},  {15, 16, 17, 9, 10, 11}};
-      static const int pyramids[10][5] = {
-        {0, 5, 9, 8, 10},     {5, 1, 6, 9, 11},     {9, 6, 2, 7, 12},
-        {8, 9, 7, 3, 13},     {10, 11, 12, 13, 4},  {10, 13, 12, 11, 9},
-        {5, 10, 11, 9, -1},   {6, 11, 12, 9, -1},   {7, 12, 13, 9, -1},
-        {8, 13, 10, 9, -1}};
-      const bool prism = (PE->Type == PRISM);
-      const int numPoints = prism ? 18 : 14;
-      double P[18][3];
-      for(int i = 0; i < numPoints; i++) {
-        const int *v = prism ? prismPoints[i] : pyramidPoints[i];
-        int num = 0;
-        P[i][0] = P[i][1] = P[i][2] = 0.;
-        for(int j = 0; j < 4 && v[j] >= 0; j++, num++) {
-          P[i][0] += PE->u[v[j]];
-          P[i][1] += PE->v[v[j]];
-          P[i][2] += PE->w[v[j]];
-        }
-        for(int j = 0; j < 3; j++) P[i][j] /= num;
-      }
-      for(int k = 0; k < (prism ? 8 : 10); k++) {
-        const int *nodes = prism ? prisms[k] : pyramids[k];
-        const int num = prism ? 6 : ((nodes[4] < 0) ? 4 : 5);
-        struct PostElement *c = Create_PostElement(
-          Index, prism ? PRISM : ((num == 4) ? TETRAHEDRON : PYRAMID), num,
-          PE->Depth);
-        for(int i = 0; i < num; i++) {
-          c->u[i] = P[nodes[i]][0];
-          c->v[i] = P[nodes[i]][1];
-          c->w[i] = P[nodes[i]][2];
-        }
-        C[NbCut++] = c;
-      }
-      Destroy_PostElement(PE);
-    } break;
-
-    default:
-      Message::Error("Recursive division not implemented for elements of "
-                     "type %s",
-                     Get_StringForDefine(Element_Type, PE->Type));
-      break;
+    const struct Division *D = Get_Division(PE->Type);
+    if(!D) {
+      if(PE->Type == POINT_ELEMENT)
+        Message::Error("Impossible to divide a Point recursively");
+      else
+        Message::Error("Recursive division not implemented for elements of "
+                       "type %s",
+                       Get_StringForDefine(Element_Type, PE->Type));
+      return;
     }
+    // the points of the division
+    double P[27][3];
+    for(int i = 0; i < D->NbrPoints; i++) {
+      int num = 0;
+      P[i][0] = P[i][1] = P[i][2] = 0.;
+      for(int j = 0; j < 8 && D->Points[i][j] >= 0; j++, num++) {
+        P[i][0] += PE->u[D->Points[i][j]];
+        P[i][1] += PE->v[D->Points[i][j]];
+        P[i][2] += PE->w[D->Points[i][j]];
+      }
+      for(int j = 0; j < 3; j++) P[i][j] /= num;
+    }
+    // the elements of the division, divided in turn
+    const int ChildDepth = PE->Depth + 1;
+    Destroy_PostElement(PE);
+    for(int k = 0; k < D->NbrChildren; k++) {
+      const int n = D->Children[k].NbrNodes;
+      struct PostElement *C =
+        Create_PostElement(Index, D->Children[k].Type, n, ChildDepth);
+      for(int i = 0; i < n; i++) {
+        C->NumNodes[i] = -1;
+        C->u[i] = P[D->Children[k].Nodes[i]][0];
+        C->v[i] = P[D->Children[k].Nodes[i]][1];
+        C->w[i] = P[D->Children[k].Nodes[i]][2];
+      }
+      Cut_PostElement(C, GE, PE_L, Index, Depth, Skin, DecomposeInSimplex);
+    }
+    return;
+  }
 
-    for(i = 0; i < NbCut; i++) {
-      C[i]->Depth++;
-      for(j = 0; j < C[i]->NbrNodes; j++) C[i]->NumNodes[j] = -1;
-      Cut_PostElement(C[i], GE, PE_L, Index, Depth, Skin, DecomposeInSimplex);
+  // the coordinates of the points: those of the nodes of the element if the
+  // post element is the element itself, otherwise by interpolation
+  struct Element E;
+  Get_InitDofOfElement(&E);
+  E.GeoElement = GE;
+  E.Num = E.GeoElement->Num;
+  E.Type = E.GeoElement->Type;
+  E.Region = E.GeoElement->Region;
+  Get_NodesCoordinatesOfElement(&E);
+
+  for(int i = 0; i < PE->NbrNodes; i++) {
+    if(Skin == 0 && PE->Depth == 1 &&
+       (DecomposeInSimplex == 0 || E.GeoElement->Type == LINE ||
+        E.GeoElement->Type == TRIANGLE || E.GeoElement->Type == TETRAHEDRON)) {
+      PE->x[i] = E.x[i];
+      PE->y[i] = E.y[i];
+      PE->z[i] = E.z[i];
+    }
+    else {
+      Get_BFGeoElement(&E, PE->u[i], PE->v[i], PE->w[i]);
+      PE->x[i] = PE->y[i] = PE->z[i] = 0.;
+      for(int j = 0; j < E.GeoElement->NbrNodes; j++) {
+        PE->x[i] += E.x[j] * E.n[j];
+        PE->y[i] += E.y[j] * E.n[j];
+        PE->z[i] += E.z[j] * E.n[j];
+      }
     }
   }
-  else {
-    Get_InitDofOfElement(&E);
-    E.GeoElement = GE;
-    E.Num = E.GeoElement->Num;
-    E.Type = E.GeoElement->Type;
-    E.Region = E.GeoElement->Region;
-    Get_NodesCoordinatesOfElement(&E);
 
-    for(i = 0; i < PE->NbrNodes; i++) {
-      if(Skin == 0 && PE->Depth == 1 &&
-         (DecomposeInSimplex == 0 || E.GeoElement->Type == LINE ||
-          E.GeoElement->Type == TRIANGLE ||
-          E.GeoElement->Type == TETRAHEDRON)) {
-        PE->x[i] = E.x[i];
-        PE->y[i] = E.y[i];
-        PE->z[i] = E.z[i];
-      }
-      else {
-        Get_BFGeoElement(&E, PE->u[i], PE->v[i], PE->w[i]);
-
-        PE->x[i] = PE->y[i] = PE->z[i] = 0.;
-        for(j = 0; j < E.GeoElement->NbrNodes; j++) {
-          PE->x[i] += E.x[j] * E.n[j];
-          PE->y[i] += E.y[j] * E.n[j];
-          PE->z[i] += E.z[j] * E.n[j];
-        }
-      }
-    }
-
-    List_Add(PE_L, &PE);
-  }
+  List_Add(PE_L, &PE);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -753,8 +526,7 @@ Get_LagrangePostElement(struct Geo_Element *GE, int Order)
     return NULL;
   }
   L.Points.ElementType = GE->Type;
-  L.Points.NumberOfPoints = L.Points.MaxNumberOfPoints =
-    basis->points.size1();
+  L.Points.NumberOfPoints = L.Points.MaxNumberOfPoints = basis->points.size1();
   L.Points.NumberOfDivisions = L.Points.MaxNumberOfDivisions = 1;
   L.Points.StoppingCriterion = 0.;
   L.Points.Function = (void (*)())Get_LagrangePostPoint;
@@ -790,8 +562,8 @@ Get_LagrangePostElement(struct Geo_Element *GE, int Order)
 }
 
 // The post element of the Lagrange element of a given order on GE
-static struct PostElement *
-Create_LagrangePostElement(struct Geo_Element *GE, int Index, int Order)
+static struct PostElement *Create_LagrangePostElement(struct Geo_Element *GE,
+                                                      int Index, int Order)
 {
   const struct LagrangePostElement *L = Get_LagrangePostElement(GE, Order);
   if(!L) return NULL;
@@ -857,7 +629,10 @@ static const struct ReferenceElement *Get_ReferenceElement(int Type)
     {{-1., -1., 0.}, {1., -1., 0.}, {1., 1., 0.}, {-1., 1., 0.}},
     {0., 0., 0.},
     {{TRIANGLE, 3, {0, 1, 3}}, {TRIANGLE, 3, {1, 2, 3}}},
-    {{LINE, 2, {0, 1}}, {LINE, 2, {1, 2}}, {LINE, 2, {2, 3}}, {LINE, 2, {3, 0}}},
+    {{LINE, 2, {0, 1}},
+     {LINE, 2, {1, 2}},
+     {LINE, 2, {2, 3}},
+     {LINE, 2, {3, 0}}},
     {}};
 
   static const struct ReferenceElement tetrahedron = {
@@ -875,27 +650,49 @@ static const struct ReferenceElement *Get_ReferenceElement(int Type)
   static const struct ReferenceElement hexahedron = {
     HEXAHEDRON,
     8,
-    {{-1., -1., -1.}, {1., -1., -1.}, {1., 1., -1.}, {-1., 1., -1.},
-     {-1., -1., 1.},  {1., -1., 1.},  {1., 1., 1.},  {-1., 1., 1.}},
+    {{-1., -1., -1.},
+     {1., -1., -1.},
+     {1., 1., -1.},
+     {-1., 1., -1.},
+     {-1., -1., 1.},
+     {1., -1., 1.},
+     {1., 1., 1.},
+     {-1., 1., 1.}},
     {0., 0., 0.},
-    {{TETRAHEDRON, 4, {0, 1, 2, 5}}, {TETRAHEDRON, 4, {0, 2, 5, 6}},
-     {TETRAHEDRON, 4, {0, 4, 5, 6}}, {TETRAHEDRON, 4, {0, 2, 3, 6}},
-     {TETRAHEDRON, 4, {0, 4, 6, 7}}, {TETRAHEDRON, 4, {0, 3, 6, 7}}},
-    {{QUADRANGLE, 4, {0, 1, 5, 4}}, {QUADRANGLE, 4, {0, 3, 2, 1}},
-     {QUADRANGLE, 4, {0, 4, 7, 3}}, {QUADRANGLE, 4, {1, 2, 6, 5}},
-     {QUADRANGLE, 4, {2, 3, 7, 6}}, {QUADRANGLE, 4, {4, 5, 6, 7}}},
-    {{TRIANGLE, 3, {0, 3, 1}}, {TRIANGLE, 3, {1, 3, 2}},
-     {TRIANGLE, 3, {4, 5, 7}}, {TRIANGLE, 3, {5, 6, 7}},
-     {TRIANGLE, 3, {0, 4, 3}}, {TRIANGLE, 3, {4, 7, 3}},
-     {TRIANGLE, 3, {1, 2, 5}}, {TRIANGLE, 3, {5, 2, 6}},
-     {TRIANGLE, 3, {4, 0, 5}}, {TRIANGLE, 3, {5, 0, 1}},
-     {TRIANGLE, 3, {7, 6, 3}}, {TRIANGLE, 3, {6, 2, 3}}}};
+    {{TETRAHEDRON, 4, {0, 1, 2, 5}},
+     {TETRAHEDRON, 4, {0, 2, 5, 6}},
+     {TETRAHEDRON, 4, {0, 4, 5, 6}},
+     {TETRAHEDRON, 4, {0, 2, 3, 6}},
+     {TETRAHEDRON, 4, {0, 4, 6, 7}},
+     {TETRAHEDRON, 4, {0, 3, 6, 7}}},
+    {{QUADRANGLE, 4, {0, 1, 5, 4}},
+     {QUADRANGLE, 4, {0, 3, 2, 1}},
+     {QUADRANGLE, 4, {0, 4, 7, 3}},
+     {QUADRANGLE, 4, {1, 2, 6, 5}},
+     {QUADRANGLE, 4, {2, 3, 7, 6}},
+     {QUADRANGLE, 4, {4, 5, 6, 7}}},
+    {{TRIANGLE, 3, {0, 3, 1}},
+     {TRIANGLE, 3, {1, 3, 2}},
+     {TRIANGLE, 3, {4, 5, 7}},
+     {TRIANGLE, 3, {5, 6, 7}},
+     {TRIANGLE, 3, {0, 4, 3}},
+     {TRIANGLE, 3, {4, 7, 3}},
+     {TRIANGLE, 3, {1, 2, 5}},
+     {TRIANGLE, 3, {5, 2, 6}},
+     {TRIANGLE, 3, {4, 0, 5}},
+     {TRIANGLE, 3, {5, 0, 1}},
+     {TRIANGLE, 3, {7, 6, 3}},
+     {TRIANGLE, 3, {6, 2, 3}}}};
 
   static const struct ReferenceElement prism = {
     PRISM,
     6,
-    {{0., 0., -1.}, {1., 0., -1.}, {0., 1., -1.},
-     {0., 0., 1.},  {1., 0., 1.},  {0., 1., 1.}},
+    {{0., 0., -1.},
+     {1., 0., -1.},
+     {0., 1., -1.},
+     {0., 0., 1.},
+     {1., 0., 1.},
+     {0., 1., 1.}},
     {1. / 3., 1. / 3., 0.},
     {{TETRAHEDRON, 4, {0, 1, 2, 4}},
      {TETRAHEDRON, 4, {0, 2, 4, 5}},
@@ -905,10 +702,14 @@ static const struct ReferenceElement *Get_ReferenceElement(int Type)
      {QUADRANGLE, 4, {0, 1, 4, 3}},
      {QUADRANGLE, 4, {0, 3, 5, 2}},
      {QUADRANGLE, 4, {1, 2, 5, 4}}},
-    {{TRIANGLE, 3, {0, 2, 1}}, {TRIANGLE, 3, {3, 4, 5}},
-     {TRIANGLE, 3, {0, 1, 4}}, {TRIANGLE, 3, {0, 4, 3}},
-     {TRIANGLE, 3, {0, 5, 2}}, {TRIANGLE, 3, {0, 3, 5}},
-     {TRIANGLE, 3, {1, 2, 4}}, {TRIANGLE, 3, {2, 5, 4}}}};
+    {{TRIANGLE, 3, {0, 2, 1}},
+     {TRIANGLE, 3, {3, 4, 5}},
+     {TRIANGLE, 3, {0, 1, 4}},
+     {TRIANGLE, 3, {0, 4, 3}},
+     {TRIANGLE, 3, {0, 5, 2}},
+     {TRIANGLE, 3, {0, 3, 5}},
+     {TRIANGLE, 3, {1, 2, 4}},
+     {TRIANGLE, 3, {2, 5, 4}}}};
 
   static const struct ReferenceElement pyramid = {
     PYRAMID,
@@ -921,9 +722,12 @@ static const struct ReferenceElement *Get_ReferenceElement(int Type)
      {TRIANGLE, 3, {2, 3, 4}},
      {TRIANGLE, 3, {3, 0, 4}},
      {QUADRANGLE, 4, {0, 3, 2, 1}}},
-    {{TRIANGLE, 3, {0, 1, 4}}, {TRIANGLE, 3, {1, 2, 4}},
-     {TRIANGLE, 3, {2, 3, 4}}, {TRIANGLE, 3, {3, 0, 4}},
-     {TRIANGLE, 3, {0, 2, 1}}, {TRIANGLE, 3, {0, 3, 2}}}};
+    {{TRIANGLE, 3, {0, 1, 4}},
+     {TRIANGLE, 3, {1, 2, 4}},
+     {TRIANGLE, 3, {2, 3, 4}},
+     {TRIANGLE, 3, {3, 0, 4}},
+     {TRIANGLE, 3, {0, 2, 1}},
+     {TRIANGLE, 3, {0, 3, 2}}}};
 
   switch(Geo_GetFirstOrderElementType(Type)) {
   case POINT_ELEMENT: return &point;
@@ -939,9 +743,10 @@ static const struct ReferenceElement *Get_ReferenceElement(int Type)
 }
 
 // The post element of a piece of an element
-static struct PostElement *Create_PiecePostElement(
-  struct Geo_Element *GE, int Index, const struct ReferenceElement *R,
-  const struct ReferencePiece &P)
+static struct PostElement *
+Create_PiecePostElement(struct Geo_Element *GE, int Index,
+                        const struct ReferenceElement *R,
+                        const struct ReferencePiece &P)
 {
   struct PostElement *PE = Create_PostElement(Index, P.Type, P.NbrNodes, 1);
   for(int i = 0; i < P.NbrNodes; i++) {
@@ -980,8 +785,7 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
   if(Gauss > 0) {
     int error;
     void (*f)(int, int, double *, double *, double *, double *);
-    Get_FunctionForDefine(FunctionForGauss, GE->Type, &error,
-                          (void (**)()) & f);
+    Get_FunctionForDefine(FunctionForGauss, GE->Type, &error, (void (**)())&f);
     if(!error) {
       double dummy;
       for(int i = 0; i < Gauss; i++) {
@@ -1024,13 +828,13 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
       }
     }
     else {
-      struct ReferencePiece P = {R->Type, R->NbrNodes, {0, 1, 2, 3, 4, 5, 6, 7}};
+      struct ReferencePiece P = {
+        R->Type, R->NbrNodes, {0, 1, 2, 3, 4, 5, 6, 7}};
       PE = Create_PiecePostElement(GE, Index, R, P);
       Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
     }
   }
 }
-
 
 /* ------------------------------------------------------------------------ */
 /*  S o r t B y C o n n e c t i v i t y                                     */

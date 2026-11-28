@@ -6,7 +6,6 @@
 #ifndef POS_PRINT_H
 #define POS_PRINT_H
 
-#include <vector>
 #include "ProData.h"
 
 #define ARG                                                                    \
@@ -26,30 +25,10 @@ void Pos_PrintWithArgument(ARG);
 // coordinates, in registers (StoreMinInRegister, StoreMaxXinRegister, ...)
 bool Pos_StoresMinMax(struct PostSubOperation *PostSubOperation_P);
 
-// whether a Print can be evaluated by each rank on its mesh partition (see
-// Pos_Print.cpp), the condition shared by Pos_IsGathered,
-// Pos_IsStoredByPartition and Pos_IsParallelView
-bool Pos_IsLocalPrint(struct PostSubOperation *PostSubOperation_P);
-
-bool Pos_IsGathered(struct PostSubOperation *PostSubOperation_P);
-
-// A field stored by a Print on the elements, evaluated by each rank on its
-// mesh partition (see Pos_Print.cpp); while the file of such a Print is
-// written, the fields are not stored (Pos_SetStoreFields(false))
-bool Pos_IsStoredByPartition(struct PostSubOperation *PostSubOperation_P);
-void Pos_SetStoreFields(bool store);
-bool Pos_GetStoreFields();
-
-// The phases of a Print gathered on the first rank: evaluated and written at
-// once, or evaluated by all the ranks and written later, when the
-// post-operation reaches a point where the files must be complete (see
-// Treatment_PostOperation)
-enum { POS_EVALUATE_AND_WRITE, POS_EVALUATE, POS_WRITE };
-void Pos_SetGatherPhase(int phase);
-int Pos_GetGatherPhase();
-bool Pos_IsWrittenLater(struct PostSubOperation *PostSubOperation_P);
-bool Pos_MustWriteBefore(struct PostSubOperation *PostSubOperation_P,
-                         const std::vector<struct PostSubOperation *> &later);
+// the vector product c = a x b, and the normalization of a (see
+// Pos_PrintOnSection.cpp)
+void prodvec(double *a, double *b, double *c);
+void normvec(double *a);
 
 void Pos_PrintGroup(struct PostSubOperation *PostSubOperation_P);
 void Pos_PrintExpression(struct PostSubOperation *PostSubOperation_P);

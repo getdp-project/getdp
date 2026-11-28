@@ -16,6 +16,7 @@
 #include "BF.h"
 #include "Cal_Quantity.h"
 #include "Pos_Print.h"
+#include "Pos_Parallel.h"
 #include "Pos_Format.h"
 #include "ListUtils.h"
 #include "Message.h"
@@ -390,46 +391,6 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 /*  P o s _ F o r m u l a t i o n                                           */
 /* ------------------------------------------------------------------------ */
 
-// With rank-local Dofs the quantities on regions are integrated by all the
-// ranks, each one on the elements of its mesh partition, and the Prints at
-// given points (OnPoint, OnLine, OnPlane, OnGrid) are evaluated by all the
-// ranks, each one at the points that are in its mesh partition. A mesh-based
-// Gmsh view of a single local quantity is also evaluated by all the ranks, each
-// one on the elements of its mesh partition, and written by all of them in the
-// file (with or without rank-local Dofs).
-bool Pos_IsParallelView(struct Formulation *Formulation_P,
-                        struct PostSubOperation *PostSubOperation_P)
-{
-  return Pos_IsLocalPrint(PostSubOperation_P) &&
-         Format_CanGmshParallel(PostSubOperation_P) &&
-         Formulation_P->Type == FEMEQUATION;
-}
-
-// The other Prints on the mesh are evaluated by all the ranks and written by
-// the first rank (see Pos_IsGathered), or stored in a field by each rank for
-// its partition (see Pos_IsStoredByPartition), or, for the few that need the
-// elements of several partitions at once or store other results, by the first
-// rank alone, which needs the Dofs of all the ranks for that: the others have
-// nothing to do. (A SingleProcess Print is done by a single rank, with all the
-// Dofs, see Treatment_PostOperation.)
-bool Pos_IsOnFirstRankOnly(struct Formulation *Formulation_P,
-                           struct PostSubOperation *PostSubOperation_P)
-{
-  if(!Dof_UseLocalDofs() || PostSubOperation_P->Type != POP_PRINT) return false;
-  switch(PostSubOperation_P->SubType) {
-  case PRINT_ONREGION:
-  case PRINT_ONGRID_0D:
-  case PRINT_ONGRID_1D:
-  case PRINT_ONGRID_2D:
-  case PRINT_ONGRID_3D:
-  case PRINT_ONGRID_PARAM: return false;
-  default:
-    return !Pos_IsParallelView(Formulation_P, PostSubOperation_P) &&
-           !Pos_IsGathered(PostSubOperation_P) &&
-           !Pos_IsStoredByPartition(PostSubOperation_P);
-  }
-}
-
 // The order of the elements on which a Print with Order exports its field
 // (ExportOrder): the one that is given or, with Auto, the highest order of the
 // basis functions of the quantities of the Print and of the elements of its
@@ -500,7 +461,7 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
 #if defined(HAVE_MPI)
     // (a view written by all the ranks: each one has the elements of its
     // partition)
-    if(Pos_IsParallelView(Formulation_P, PSO_P))
+    if(Pos_GetPrintMode(Formulation_P, PSO_P) == POS_MODE_ALL_RANKS_WRITE)
       MPI_Allreduce(MPI_IN_PLACE, &order, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
 #endif
     order = std::min(order, 9);
@@ -521,59 +482,38 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
                 order, PSO_P->Depth);
 }
 
-void Pos_Formulation(struct Formulation *Formulation_P,
-                     struct PostProcessing *PostProcessing_P,
-                     struct PostSubOperation *PostSubOperation_P)
+// The post-operations on files (MergeFile, DeleteFile, CreateDir): returns
+// whether the sub-operation is one of them
+static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
 {
-  struct PostQuantity *PQ_P = NULL;
-  double Pulsation;
-  int i;
-
   if(PostSubOperation_P->Type == POP_MERGE) {
     Message::SendMergeFileRequest(
       Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path));
-    return;
+    return true;
   }
 
   if(PostSubOperation_P->Type == POP_DELETEFILE) {
     std::string name = Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path);
     Message::Info("DeleteFile[%s]", name.c_str());
     RemoveFile(name);
-    return;
+    return true;
   }
 
   if(PostSubOperation_P->Type == POP_CREATEDIR) {
     std::string name = Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path);
     Message::Info("CreateDir[%s]", name.c_str());
     CreateDirs(name);
-    return;
+    return true;
   }
 
-  // a field stored by each rank for its partition, with a file: the field is
-  // stored first (without the file), then the file is written as a gathered
-  // Print (without storing the field), as without MPI
-  if(Pos_IsStoredByPartition(PostSubOperation_P) &&
-     PostSubOperation_P->FileOut && Pos_GetStoreFields()) {
-    struct PostSubOperation field = *PostSubOperation_P;
-    field.FileOut = NULL;
-    Pos_Formulation(Formulation_P, PostProcessing_P, &field);
-    Pos_SetStoreFields(false);
-    Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
-    Pos_SetStoreFields(true);
-    return;
-  }
+  return false;
+}
 
-  Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
-
-  bool parallelView = Pos_IsParallelView(Formulation_P, PostSubOperation_P);
-  Format_SetGmshParallel(parallelView);
-  bool rootOnly = Pos_IsOnFirstRankOnly(Formulation_P, PostSubOperation_P);
-  if(rootOnly && !Dof_GetAllDofsOnFirstRank()) {
-    Message::Error("This Print needs all the Dofs on the first rank (use "
-                   "-all-dofs)");
-    return;
-  }
-
+// The file of a Print (FileOut, with the expression, the time step or the
+// string appended to its name): PostStream, or NULL for a rank that does not
+// write it
+static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
+{
   if(PostSubOperation_P->FileOut) {
     strcpy(PostFileName,
            Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path).c_str());
@@ -640,7 +580,12 @@ void Pos_Formulation(struct Formulation *Formulation_P,
   else {
     PostStream = stdout;
   }
+}
 
+// The options of a Print that are not compatible
+static void Pos_CheckOptions(struct PostSubOperation *PostSubOperation_P,
+                             int mode)
+{
   if(PostSubOperation_P->StoreInField >= 0 &&
      PostSubOperation_P->Format != FORMAT_GMSH)
     Message::Warning("StoreInField only available with Gmsh output format");
@@ -652,42 +597,45 @@ void Pos_Formulation(struct Formulation *Formulation_P,
         "StoreInMeshBasedField not compatible with selected options");
   }
 
-  if(PostStream && PostSubOperation_P->CatFile == 2)
-    fprintf(PostStream, "\n\n");
-  /*  two blanks lines for -index in gnuplot  */
+  if(Dof_UseLocalDofs() && PostSubOperation_P->Type == POP_PRINT &&
+     PostSubOperation_P->SubType != PRINT_ONREGION &&
+     mode != POS_MODE_BY_PARTITION && Pos_GetStoreFields() &&
+     (PostSubOperation_P->StoreInField >= 0 ||
+      PostSubOperation_P->StoreInMeshBasedField >= 0 ||
+      (PostSubOperation_P->SubType != PRINT_ONGRID_0D &&
+       (PostSubOperation_P->StoreInRegister >= 0 ||
+        PostSubOperation_P->StoreInVariable))))
+    Message::Error(
+      "Rank-local Dofs (use -all-dofs) do not handle stored Print other than "
+      "OnRegion or OnPoint yet");
+}
 
-  Format_PostFormat(PostSubOperation_P);
-
-  // the quantity of the Print (integrated over a support, cumulative, if
-  // PostQuantitySupport is given)
-  if(PostSubOperation_P->PostQuantityIndex >= 0)
-    PQ_P = (struct PostQuantity *)List_Pointer(
-      PostProcessing_P->PostQuantity, PostSubOperation_P->PostQuantityIndex);
-
+// The frequencies given to a Print (Frequency): they replace those of the
+// system
+static void Pos_SetFrequencies(struct PostSubOperation *PostSubOperation_P)
+{
   if(List_Nbr(PostSubOperation_P->Frequency_L)) {
     if(List_Nbr(PostSubOperation_P->Frequency_L) >
        List_Nbr(Current.DofData->Pulsation))
       Message::Error("Too many frequencies specified in PostOperation");
     else {
-      for(i = 0; i < List_Nbr(PostSubOperation_P->Frequency_L); i++) {
-        Pulsation =
+      for(int i = 0; i < List_Nbr(PostSubOperation_P->Frequency_L); i++) {
+        double Pulsation =
           *((double *)List_Pointer(PostSubOperation_P->Frequency_L, i)) *
           TWO_PI;
         List_Write(Current.DofData->Pulsation, i, &Pulsation);
       }
     }
   }
+}
 
-  if(Dof_UseLocalDofs() && PostSubOperation_P->Type == POP_PRINT &&
-     PostSubOperation_P->SubType != PRINT_ONREGION &&
-     !Pos_IsStoredByPartition(PostSubOperation_P) &&
-     (PostSubOperation_P->StoreInField >= 0 ||
-      PostSubOperation_P->StoreInMeshBasedField >= 0 ||
-      (PostSubOperation_P->SubType != PRINT_ONGRID_0D &&
-       (PostSubOperation_P->StoreInRegister >= 0 ||
-        PostSubOperation_P->StoreInVariable))))
-    Message::Error("Rank-local Dofs (use -all-dofs) do not handle stored Print other than "
-                   "OnRegion or OnPoint yet");
+// The evaluation of a Print (with the Dofs of all the ranks on the first one
+// if it is done by the first rank alone)
+static void Pos_Evaluate(struct Formulation *Formulation_P,
+                         struct PostQuantity *PQ_P,
+                         struct PostSubOperation *PostSubOperation_P,
+                         bool rootOnly)
+{
   Dof_SetPostOnRootOnly(rootOnly);
 
   {
@@ -709,7 +657,67 @@ void Pos_Formulation(struct Formulation *Formulation_P,
       break;
     }
   }
+}
 
+// NewCoordinates: a new mesh, written in NewCoordinatesFile, with the
+// coordinates of its nodes given by the vector view of the Print
+static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
+{
+  if(PostSubOperation_P->NewCoordinates) {
+#if defined(HAVE_GMSH)
+
+    GmshMergeFile(std::string(PostFileName));
+    int iview = PView::list.size() - 1;
+    PViewData *data = PView::list[iview]->getData();
+
+    GModel *m = new GModel();
+    m->readMSH(std::string(Current.GeoData->Name));
+
+    std::vector<GEntity *> entities;
+    m->getEntities(entities);
+    std::map<MVertex *, std::vector<double>, MVertexPtrLessThan> newcoords;
+    for(unsigned int i = 0; i < entities.size(); i++) {
+      for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
+        MVertex *v = entities[i]->mesh_vertices[j];
+        std::vector<double> xyz(3);
+        if(!data->searchVector(v->x(), v->y(), v->z(), &xyz[0]))
+          Message::Error(
+            "Did not find new coordinate Vector at point (%g,%g,%g) "
+            "from file %s",
+            v->x(), v->y(), v->z(), PostFileName);
+        newcoords[v] = xyz;
+      }
+    }
+
+    for(std::map<MVertex *, std::vector<double>, MVertexPtrLessThan>::iterator
+          it = newcoords.begin();
+        it != newcoords.end(); it++) {
+      it->first->x() = it->second[0];
+      it->first->y() = it->second[1];
+      it->first->z() = it->second[2];
+    }
+
+    char NewCoordsFileName[256];
+    strcpy(NewCoordsFileName,
+           Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Name_Path)
+             .c_str());
+    m->writeMSH(NewCoordsFileName);
+    Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
+    delete m;
+    delete PView::list[iview];
+    PView::list.pop_back();
+
+#else
+    Message::Error(
+      "You need to compile GetDP with Gmsh support to use 'NewCoordinates'");
+#endif
+  }
+}
+
+// The end of the file of a Print: it is closed, merged in Gmsh and given to
+// ONELAB as an output file
+static void Pos_CloseFile(struct PostSubOperation *PostSubOperation_P)
+{
   if(PostStream && PostSubOperation_P->FileOut) {
     fclose(PostStream);
 
@@ -726,55 +734,62 @@ void Pos_Formulation(struct Formulation *Formulation_P,
                                      "file", PostFileName, true, true);
     }
 
-    /* NewCoordinates print option: write a new mesh */
-    if(PostSubOperation_P->NewCoordinates) {
-#if defined(HAVE_GMSH)
-
-      GmshMergeFile(std::string(PostFileName));
-      int iview = PView::list.size() - 1;
-      PViewData *data = PView::list[iview]->getData();
-
-      GModel *m = new GModel();
-      m->readMSH(std::string(Current.GeoData->Name));
-
-      std::vector<GEntity *> entities;
-      m->getEntities(entities);
-      std::map<MVertex *, std::vector<double>, MVertexPtrLessThan> newcoords;
-      for(unsigned int i = 0; i < entities.size(); i++) {
-        for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
-          MVertex *v = entities[i]->mesh_vertices[j];
-          std::vector<double> xyz(3);
-          if(!data->searchVector(v->x(), v->y(), v->z(), &xyz[0]))
-            Message::Error(
-              "Did not find new coordinate Vector at point (%g,%g,%g) "
-              "from file %s",
-              v->x(), v->y(), v->z(), PostFileName);
-          newcoords[v] = xyz;
-        }
-      }
-
-      for(std::map<MVertex *, std::vector<double>, MVertexPtrLessThan>::iterator
-            it = newcoords.begin();
-          it != newcoords.end(); it++) {
-        it->first->x() = it->second[0];
-        it->first->y() = it->second[1];
-        it->first->z() = it->second[2];
-      }
-
-      char NewCoordsFileName[256];
-      strcpy(NewCoordsFileName,
-             Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Name_Path)
-               .c_str());
-      m->writeMSH(NewCoordsFileName);
-      Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
-      delete m;
-      delete PView::list[iview];
-      PView::list.pop_back();
-
-#else
-      Message::Error(
-        "You need to compile GetDP with Gmsh support to use 'NewCoordinates'");
-#endif
-    }
+    // NewCoordinates: a new mesh, with the coordinates of the view
+    if(PostSubOperation_P->NewCoordinates)
+      Pos_WriteNewCoordinates(PostSubOperation_P);
   }
+}
+
+void Pos_Formulation(struct Formulation *Formulation_P,
+                     struct PostProcessing *PostProcessing_P,
+                     struct PostSubOperation *PostSubOperation_P)
+{
+  if(Pos_FileOperation(PostSubOperation_P)) return;
+
+  // a field stored by each rank for its partition, with a file: the field is
+  // stored first (without the file), then the file is written as a gathered
+  // Print (without storing the field), as without MPI
+  const int mode = Pos_GetPrintMode(Formulation_P, PostSubOperation_P);
+  if(mode == POS_MODE_BY_PARTITION && PostSubOperation_P->FileOut) {
+    struct PostSubOperation field = *PostSubOperation_P;
+    field.FileOut = NULL;
+    Pos_Formulation(Formulation_P, PostProcessing_P, &field);
+    Pos_SetStoreFields(false);
+    Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
+    Pos_SetStoreFields(true);
+    return;
+  }
+
+  Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
+
+  Pos_SetCurrentPrintMode(mode);
+  Format_SetGmshParallel(mode == POS_MODE_ALL_RANKS_WRITE);
+  const bool rootOnly = (mode == POS_MODE_FIRST_RANK);
+  if(rootOnly && !Dof_GetAllDofsOnFirstRank()) {
+    Message::Error("This Print needs all the Dofs on the first rank (use "
+                   "-all-dofs)");
+    return;
+  }
+
+  Pos_OpenFile(PostSubOperation_P);
+  Pos_CheckOptions(PostSubOperation_P, mode);
+
+  if(PostStream && PostSubOperation_P->CatFile == 2)
+    fprintf(PostStream, "\n\n");
+  /*  two blanks lines for -index in gnuplot  */
+
+  Format_PostFormat(PostSubOperation_P);
+
+  // the quantity of the Print (integrated over a support, cumulative, if
+  // PostQuantitySupport is given)
+  struct PostQuantity *PQ_P = NULL;
+  if(PostSubOperation_P->PostQuantityIndex >= 0)
+    PQ_P = (struct PostQuantity *)List_Pointer(
+      PostProcessing_P->PostQuantity, PostSubOperation_P->PostQuantityIndex);
+
+  Pos_SetFrequencies(PostSubOperation_P);
+
+  Pos_Evaluate(Formulation_P, PQ_P, PostSubOperation_P, rootOnly);
+
+  Pos_CloseFile(PostSubOperation_P);
 }

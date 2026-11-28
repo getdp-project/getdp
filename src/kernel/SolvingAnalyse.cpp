@@ -22,6 +22,7 @@
 #include "Cal_Quantity.h"
 #include "Pos_Formulation.h"
 #include "Pos_Print.h"
+#include "Pos_Parallel.h"
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
 #include "Message.h"
@@ -338,7 +339,7 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
     Message::Info("PostSubOperation '%s' %d/%d", PostOperation_P->Name,
                   i_POP + 1, Nbr_PostSubOperation);
     if(Pos_MustWriteBefore(PostSubOperation_P, later)) writeLater();
-    if(Pos_IsWrittenLater(PostSubOperation_P)) {
+    if(Pos_IsWrittenLater(Formulation_P, PostSubOperation_P)) {
       Pos_SetGatherPhase(POS_EVALUATE);
       Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
       Pos_SetGatherPhase(POS_EVALUATE_AND_WRITE);
@@ -668,6 +669,11 @@ static const char *WhatNeedsAllDofs()
     struct PostOperation *po =
       (struct PostOperation *)List_Pointer(Problem_S.PostOperation, i);
     if(!PostOperationNames.count(po->Name)) continue;
+    struct Formulation *f = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation,
+      ((struct PostProcessing *)List_Pointer(Problem_S.PostProcessing,
+                                             po->PostProcessingIndex))
+        ->FormulationIndex);
     for(int j = 0; j < List_Nbr(po->PostSubOperation); j++) {
       struct PostSubOperation *p =
         (struct PostSubOperation *)List_Pointer(po->PostSubOperation, j);
@@ -683,9 +689,10 @@ static const char *WhatNeedsAllDofs()
       // gathered on the first rank are found there and sent to all, see
       // Pos_PrintOnElementsOf)
       const bool point = (p->SubType == PRINT_ONGRID_0D);
-      const bool gathered = Pos_IsGathered(p);
-      // (a field stored by partition, see Pos_IsStoredByPartition)
-      const bool byPartition = Pos_IsStoredByPartition(p);
+      // (see Pos_Parallel.cpp)
+      const int mode = Pos_GetPrintMode(f, p);
+      const bool gathered = (mode == POS_MODE_GATHERED);
+      const bool byPartition = (mode == POS_MODE_BY_PARTITION);
       if(p->Type == POP_PRINT && p->SubType != PRINT_ONREGION &&
          ((p->StoreInField >= 0 && !byPartition) ||
           p->StoreInMeshBasedField >= 0 ||
@@ -714,8 +721,8 @@ static const char *WhatNeedsAllDofsOnFirstRank()
                                              po->PostProcessingIndex))
         ->FormulationIndex);
     for(int j = 0; j < List_Nbr(po->PostSubOperation); j++)
-      if(Pos_IsOnFirstRankOnly(
-           f, (struct PostSubOperation *)List_Pointer(po->PostSubOperation, j)))
+      if(Pos_GetPrintMode(f, (struct PostSubOperation *)List_Pointer(
+                               po->PostSubOperation, j)) == POS_MODE_FIRST_RANK)
         return "a Print that is not evaluated by all the ranks";
   }
   return NULL;

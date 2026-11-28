@@ -6,6 +6,7 @@
 #include <math.h>
 #include "ProData.h"
 #include "Pos_Element.h"
+#include "Pos_Print.h"
 #include "Message.h"
 
 #define PSCA3(a, b) ((a)[0] * (b)[0] + (a)[1] * (b)[1] + (a)[2] * (b)[2])
@@ -111,7 +112,6 @@ void Fill_Iso(struct PostElement *PE, int nb, int *index, double *x, double *y,
   }
 }
 
-void normvec(double *a);
 
 void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
              double vmax, int DecomposeInSimplex)

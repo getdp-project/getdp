@@ -51,8 +51,9 @@ set(SRC
       EigenSolve.cpp EigenSolve_ARPACK.cpp EigenSolve_SLEPC.cpp
     Pos_FemInterpolation.cpp
     Pos_Formulation.cpp
-      Pos_Print.cpp
-        Pos_Element.cpp Pos_Format.cpp Pos_Iso.cpp Pos_Search.cpp BoxTree.cpp
+      Pos_Print.cpp Pos_PrintOnElementsOf.cpp Pos_PrintOnSection.cpp
+      Pos_PrintOnGrid.cpp Pos_PrintOnRegion.cpp Pos_Parallel.cpp
+        Pos_Element.cpp Pos_Format.cpp Pos_FormatGmsh.cpp Pos_FormatTable.cpp Pos_Iso.cpp Pos_Search.cpp BoxTree.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
