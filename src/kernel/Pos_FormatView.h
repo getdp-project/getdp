@@ -88,12 +88,12 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
                           int NbrTimeSteps, int NbrHarmonics,
                           int HarmonicToTime, int ElementType, int NumElement,
                           int NbrNodes, double *x, double *y, double *z,
-                          double *Dummy, struct Value *Value);
+                          double *ExtraColumns, struct Value *Value);
 void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                           double Time, int TimeStep, int NbrTimeSteps,
                           int NbrHarmonics, int HarmonicToTime, int ElementType,
                           int NumElement, int NbrNodes, double *x, double *y,
-                          double *z, double *Dummy, struct Value *Value);
+                          double *z, double *ExtraColumns, struct Value *Value);
 void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                             struct PostElement *PE,
                             bool StoreElementNodes = false);

@@ -37,7 +37,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
                           int NbrTimeSteps, int NbrHarmonics,
                           int HarmonicToTime, int ElementType, int NumElement,
                           int NbrNodes, double *x, double *y, double *z,
-                          double *Dummy, struct Value *Value)
+                          double *ExtraColumns, struct Value *Value)
 {
   static int Size, TmpIndex;
   static double *TmpValues;
@@ -74,16 +74,18 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 
       fprintf(PostStream, "%d %d ", GetDP2Gmsh(ElementType), NumElement);
       fprintf(PostStream, " %.16g %.16g %.16g ", x[i2], y[i2], z[i2]);
-      if(Dummy) {
-        if(Dummy[3] < 0) {
+      if(ExtraColumns) {
+        if(ExtraColumns[3] < 0) {
           if(!i)
-            fprintf(PostStream, " %.16g %.16g 0 ", Dummy[0], Dummy[2]);
+            fprintf(PostStream, " %.16g %.16g 0 ", ExtraColumns[0],
+                    ExtraColumns[2]);
           else
-            fprintf(PostStream, " %.16g %.16g 0 ", Dummy[1], Dummy[2]);
+            fprintf(PostStream, " %.16g %.16g 0 ", ExtraColumns[1],
+                    ExtraColumns[2]);
         }
         else
-          fprintf(PostStream, " %.16g %.16g %.16g ", Dummy[0], Dummy[1],
-                  Dummy[2]);
+          fprintf(PostStream, " %.16g %.16g %.16g ", ExtraColumns[0],
+                  ExtraColumns[1], ExtraColumns[2]);
       }
       else
         fprintf(PostStream, " 0 0 0 ");
@@ -136,7 +138,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                           double Time, int TimeStep, int NbrTimeSteps,
                           int NbrHarmonics, int HarmonicToTime, int ElementType,
                           int NumElement, int NbrNodes, double *x, double *y,
-                          double *z, double *Dummy, struct Value *Value)
+                          double *z, double *ExtraColumns, struct Value *Value)
 {
   static int Size;
   int i, j, k;
@@ -168,12 +170,12 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
           View.Table.push_back(z[i]);
         }
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
-        if(Dummy) {
-          fprintf(PostStream, "%.16g %.16g %.16g  ", Dummy[0], Dummy[1],
-                  Dummy[2]);
-          View.Table.push_back(Dummy[0]);
-          View.Table.push_back(Dummy[1]);
-          View.Table.push_back(Dummy[2]);
+        if(ExtraColumns) {
+          fprintf(PostStream, "%.16g %.16g %.16g  ", ExtraColumns[0],
+                  ExtraColumns[1], ExtraColumns[2]);
+          View.Table.push_back(ExtraColumns[0]);
+          View.Table.push_back(ExtraColumns[1]);
+          View.Table.push_back(ExtraColumns[2]);
         }
         else {
           fprintf(PostStream, "0 0 0  ");

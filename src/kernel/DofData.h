@@ -24,6 +24,52 @@ struct Solution {
   gVector x;
 };
 
+// Real and complex values. A Dof is identified by its basis function
+// (NumType), its entity (Entity) and its harmonic (Harmonic). A system without
+// frequency has one harmonic (NbrHar = 1, real values); a system with n
+// frequencies (DefineSystem{... Frequency ...}) has NbrHar = 2 n harmonics,
+// the real and the imaginary parts of the field at each frequency (for one
+// frequency, the complex value of a time-harmonic problem). How these are
+// stored depends on the arithmetic of the solver (see LinAlg.h):
+//
+//  - with complex arithmetic (gSCALAR_SIZE == 2), a Dof holds a complex value:
+//    there is one Dof for each pair of harmonics (Harmonic = 0, 2, 4...), and
+//    one row of the system for it;
+//
+//  - with real arithmetic (gSCALAR_SIZE == 1), a Dof holds a real value: there
+//    is one Dof for each harmonic (Harmonic = 0, 1, 2, 3...), the imaginary
+//    part of a Dof being the next Dof (Dof_P + 1) in the sorted DofList, and
+//    a complex coefficient is assembled as a 2 x 2 real block (see
+//    LinAlg_AddComplexInMatrix).
+//
+// Loops over the harmonics thus go by steps of gSCALAR_SIZE, and the values
+// of the harmonics k and k + 1 are in the Dof of harmonic k with complex
+// arithmetic.
+//
+// Parallel computations (MPI). The code specific to several ranks is in a few
+// places:
+//
+//  - the mesh: GeoData.cpp partitions it, or distributes its parts to the
+//    ranks (Geo_SendParts, Geo_RankOfPartition); GeoEntity.cpp gives the
+//    edges and facets the same numbers on all the ranks; GeoTree.cpp builds
+//    the trees of edges over the ranks (see also ExtendedGroup.cpp);
+//
+//  - the Dofs: SolvingAnalyse.cpp decides whether each rank only defines the
+//    Dofs of its partition (Dof_UseLocalDofs) and does the SingleProcess
+//    operations; this file numbers the Dofs by partition (PartitionSplit, see
+//    Dof_NumberUnknownDof) and writes and reads the .pre file by sections;
+//
+//  - the assembly: each element is assembled by the rank of its partition
+//    (Dof_IsPartitionOfThisRank, and Treatment_Formulation.cpp for the
+//    elements a rank treats); LinAlg_PETSC.cpp holds the distributed matrices
+//    and vectors, and the values of the other ranks that a rank reads (the
+//    "ghosts");
+//
+//  - the post-processing: Pos_Parallel.cpp (how each Print is shared between
+//    the ranks), Cal_PostQuantity.cpp (integrals summed over the ranks), and
+//    a few functions that sum over the whole mesh (F_Geometry.cpp,
+//    Cal_SolutionErrorRatio.cpp, Operation_Broadcast.cpp).
+
 struct Dof {
   int NumType; /* Key 1 */
   int Entity; /* Key 2 */
@@ -155,8 +201,6 @@ int fcmp_Dof(const void *a, const void *b);
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile);
 void Dof_FreeDofData(struct DofData *DofData_P);
-
-void Dof_SetCurrentDofData(struct DofData *DofData_P);
 
 void Dof_OpenFile(int Type, char *Name, const char *Mode);
 void Dof_CloseFile(int Type);

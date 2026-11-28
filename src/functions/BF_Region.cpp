@@ -175,7 +175,7 @@ void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
 
   QuantityStorage_P->BasisFunction = NULL;
   QuantityStorage_P->NbrMaxBasisFunction = 0;
-  QuantityStorage_P->NumLastElementForFunctionSpace = 0;
+  QuantityStorage_P->BasisFunctionsFor = 0;
 
   Formulation_P = (struct Formulation *)List_Pointer(
     Problem_S.Formulation, GlobalBasisFunction_P->FormulationIndex);
@@ -209,8 +209,8 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
 
   QuantityStorage_P = GlobalBasisFunction_P->QuantityStorage;
 
-  if(QuantityStorage_P->NumLastElementForFunctionSpace != Element->Num) {
-    QuantityStorage_P->NumLastElementForFunctionSpace = Element->Num;
+  if(QuantityStorage_P->BasisFunctionsFor != Element->Num) {
+    QuantityStorage_P->BasisFunctionsFor = Element->Num;
 
     Get_DofOfElement(Element, QuantityStorage_P->FunctionSpace,
                      QuantityStorage_P,

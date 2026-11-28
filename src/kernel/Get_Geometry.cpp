@@ -30,8 +30,8 @@
 
 void Get_NodesCoordinatesOfElement(struct Element *Element)
 {
-  if(Element->NumLastElementForNodesCoordinates != Element->Num) {
-    Element->NumLastElementForNodesCoordinates = Element->Num;
+  if(Element->NodesCoordinatesFor != Element->Num) {
+    Element->NodesCoordinatesFor = Element->Num;
     Geo_GetNodesCoordinates(Element->GeoElement->NbrNodes,
                             Element->GeoElement->NumNodes, Element->x,
                             Element->y, Element->z);

@@ -667,9 +667,14 @@ struct QuantityStorageBasisFunction {
 struct QuantityStorage {
   struct DefineQuantity *DefineQuantity;
 
-  int NumLastElementForFunctionSpace;
-  int NumLastElementForDofDefinition;
-  int NumLastElementForEquDefinition;
+  // What is computed once for all the terms on an element, and for which
+  // element it was computed (its number): the basis functions below (for a
+  // global quantity, those of a region, and the number of the region), and,
+  // in the pre-processing, the Dofs and the equations of the quantity (see
+  // Pre_TermOfFemEquation.cpp); 0 if nothing was computed
+  int BasisFunctionsFor;
+  int DofsDefinedFor;
+  int EquationsDefinedFor;
 
   struct FunctionSpace *FunctionSpace;
 
@@ -1891,15 +1896,18 @@ struct Element {
 
   std::vector<Element *> ElementTraceCandidates;
 
-  int NumLastElementForNodesCoordinates;
+  // The data below are computed when they are first needed for the element,
+  // and the ...For members give the number of the element they were computed
+  // for (they are reset to -1 by Get_InitDofOfElement)
+  int NodesCoordinatesFor;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
   double z[NBR_MAX_NODES_IN_ELEMENT];
 
-  int NumLastElementForSolidAngle;
+  int SolidAngleFor;
   double angle[NBR_MAX_NODES_IN_ELEMENT];
 
-  int NumLastElementForSortedNodesByFacet;
+  int SortedNodesByFacetFor;
   struct TwoInt SortedNodesByFacet[6][NBR_MAX_SUBENTITIES_IN_ELEMENT];
 
   double n[NBR_MAX_NODES_IN_ELEMENT];
@@ -1910,7 +1918,7 @@ struct Element {
   double DetJac;
   MATRIX3x3 InvJac;
 
-  int NumLastElementForGroupsOfEntities;
+  int GroupsOfEntitiesFor;
   int NbrGroupsOfEntities;
   int NumGroupsOfEntities[NBR_MAX_GROUPS_IN_ELEMENT];
   int NbrEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT];

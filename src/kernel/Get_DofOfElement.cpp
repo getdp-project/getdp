@@ -55,7 +55,7 @@ static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
                                  struct Group *GroupEntity_P);
 static void Get_CodesOfElement(const struct DofOfElementContext &Context,
                                int Nbr_Entity, int Num_Entity[],
-                               int StartingIndex, int TypeConstraint,
+                               int StartingIndex, int EntityType,
                                int *Num_SubFunction);
 static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
                                                     int StartingIndex,
@@ -68,10 +68,10 @@ static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
 void Get_InitDofOfElement(struct Element *Element)
 {
   Element->ElementTrace = NULL;
-  Element->NumLastElementForNodesCoordinates = -1;
-  Element->NumLastElementForGroupsOfEntities = -1;
-  Element->NumLastElementForSolidAngle = -1;
-  Element->NumLastElementForSortedNodesByFacet = -1;
+  Element->NodesCoordinatesFor = -1;
+  Element->GroupsOfEntitiesFor = -1;
+  Element->SolidAngleFor = -1;
+  Element->SortedNodesByFacetFor = -1;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -278,8 +278,8 @@ void Get_DofOfElement(struct Element *Element,
 // that a new BasisFunction will add (0 for a new element)
 static int Start_GroupsOfEntities(struct Element *Element)
 {
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
+  if(Element->GroupsOfEntitiesFor != Element->Num) {
+    Element->GroupsOfEntitiesFor = Element->Num;
     Element->NbrGroupsOfEntities = 0;
   }
   return Element->NbrGroupsOfEntities;
@@ -579,7 +579,7 @@ static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
 
 static void Get_CodesOfElement(const struct DofOfElementContext &Context,
                                int Nbr_Entity, int Num_Entity[],
-                               int StartingIndex, int TypeConstraint,
+                               int StartingIndex, int EntityType,
                                int *Num_SubFunction)
 {
   struct FunctionSpace *FunctionSpace_P = Context.FunctionSpace;
@@ -597,7 +597,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
     // a basis function borne by some of the entities only: the triangular or
     // the quadrangular facets, or the vertices of a high order element
     if(BasisFunction_P->EntityFilter != ENTITYFILTER_NONE) {
-      if(TypeConstraint == FACETSOF &&
+      if(EntityType == FACETSOF &&
          BasisFunction_P->EntityFilter != ENTITYFILTER_VERTICES) {
         int *n =
           Geo_GetNodesOfFacetInElement(Current.Element->GeoElement, i_Entity);
@@ -605,7 +605,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
         while(nbr < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[nbr]) nbr++;
         if(nbr != BasisFunction_P->EntityFilter) continue;
       }
-      else if(TypeConstraint == NODESOF &&
+      else if(EntityType == NODESOF &&
               BasisFunction_P->EntityFilter == ENTITYFILTER_VERTICES &&
               i_Entity >=
                 Geo_GetNbrVerticesOfElementType(Current.Element->Type))
@@ -674,7 +674,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
       if(TreatmentStatus == STATUS_PRE || TreatmentStatus == STATUS_CST)
         Treatment_ConstraintForElement(FunctionSpace_P, BF, Num_Entity,
                                        i_Entity, Context.BasisFunctionIndex,
-                                       TypeConstraint);
+                                       EntityType);
 
       QuantityStorage_P->NbrElementaryBasisFunction = n + 1;
 

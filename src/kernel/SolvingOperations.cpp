@@ -83,7 +83,7 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
   Current.DefineSystem_P = *DefineSystem_P;
 
   *DofData_P = DofData_P0 + Operation_P->DefineSystemIndex;
-  Dof_SetCurrentDofData(Current.DofData = *DofData_P);
+  Current.DofData = *DofData_P;
   Current.NbrHar = Current.DofData->NbrHar;
 
   Geo_SetCurrentGeoData(Current.GeoData =

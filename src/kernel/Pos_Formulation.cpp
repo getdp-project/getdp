@@ -86,7 +86,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
           ->Type;
     }
 
-    QuantityStorage.NumLastElementForFunctionSpace = 0;
+    QuantityStorage.BasisFunctionsFor = 0;
     List_Add(QuantityStorage_L, &QuantityStorage);
   }
 
@@ -396,9 +396,9 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 // basis functions of the quantities of the Print and of the elements of its
 // region. The field is then evaluated at the nodes of the Lagrange elements of
 // that order, which are written as the mesh of the view: this is only possible
-// in a mesh-based Gmsh view of a quantity without cumulative part. The other
-// Prints on the elements of a region divide the elements instead (Depth), so
-// that there are as many intervals along an edge.
+// in a mesh-based Gmsh view of a quantity not integrated over a support. The
+// other Prints on the elements of a region divide the elements instead (Depth),
+// so that there are as many intervals along an edge.
 static void Pos_SetExportOrder(struct Formulation *Formulation_P,
                                struct PostProcessing *PostProcessing_P,
                                struct PostSubOperation *PSO_P)
@@ -780,7 +780,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
 
   Format_PostFormat(PostSubOperation_P);
 
-  // the quantity of the Print (integrated over a support, cumulative, if
+  // the quantity of the Print (integrated over a support, if
   // PostQuantitySupport is given)
   struct PostQuantity *PQ_P = NULL;
   if(PostSubOperation_P->PostQuantityIndex >= 0)

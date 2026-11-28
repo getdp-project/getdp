@@ -257,9 +257,9 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
                      struct PostSubOperation *PSO_P)
 {
   // (the quantity is integrated over a support)
-  const bool Cumulative = (PSO_P->PostQuantitySupport >= 0);
+  const bool Integrated = (PSO_P->PostQuantitySupport >= 0);
   struct Element Element;
-  struct Value *CumulativeValues = NULL;
+  struct Value *IntegratedValues = NULL;
   struct PostElement *PE;
 
   int NbTimeStep;
@@ -270,10 +270,10 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
 
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 
-  if(Cumulative) {
-    Cal_PostCumulativeQuantity(NULL, PSO_P->PostQuantitySupport,
+  if(Integrated) {
+    Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
                                PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &CumulativeValues);
+                               QuantityStorage_P0, &IntegratedValues);
   }
 
   // With rank-local Dofs the points are visited twice. All the ranks first
@@ -316,9 +316,9 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
           ARRAY(i1, i2, k, ts) = (float)PE->Value[0].Val[MAX_DIM * k];
     };
 
-    if(Cumulative) { // the same cumulative value at all the points
+    if(Integrated) { // the same integrated value at all the points
       for(int ts = 0; ts < NbTimeStep && print; ts++) {
-        PE->Value[0] = CumulativeValues[ts];
+        PE->Value[0] = IntegratedValues[ts];
         output(ts);
       }
       return;
@@ -458,7 +458,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
 
   if(printHere) Format_PostFooter(PSO_P, 0);
 
-  if(Cumulative) Free(CumulativeValues);
+  if(Integrated) Free(IntegratedValues);
 }
 
 #undef ARRAY

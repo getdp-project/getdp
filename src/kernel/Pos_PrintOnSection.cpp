@@ -197,10 +197,10 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
                         struct PostSubOperation *PSO_P)
 {
   // (the quantity is integrated over a support)
-  const bool Cumulative = (PSO_P->PostQuantitySupport >= 0);
+  const bool Integrated = (PSO_P->PostQuantitySupport >= 0);
   struct CutEdge e[NBR_MAX_CUT];
   struct Element Element;
-  struct Value *CumulativeValues;
+  struct Value *IntegratedValues;
   List_T *PE_L;
 
   int NbGeoElement, NbTimeStep, NbCut;
@@ -223,10 +223,10 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
     Format_PostHeader(PSO_P, NbTimeStep,
                       PSO_P->Label ? PSO_P->Label : PQ_P->Name);
 
-  if(Cumulative) {
-    Cal_PostCumulativeQuantity(NULL, PSO_P->PostQuantitySupport,
+  if(Integrated) {
+    Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
                                PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &CumulativeValues);
+                               QuantityStorage_P0, &IntegratedValues);
   }
 
   // evaluates the quantity on PE, the post element of a cut of Element (or on
@@ -245,7 +245,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
       for(int iTime = 0; iTime < NbTimeStep; iTime++) {
         Pos_InitAllSolutions(PSO_P->TimeStep_L, iTime);
         for(int iNode = 0; iNode < PE->NbrNodes; iNode++) {
-          if(!Cumulative) {
+          if(!Integrated) {
             Current.x = PE->x[iNode];
             Current.y = PE->y[iNode];
             Current.z = PE->z[iNode];
@@ -254,7 +254,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
                              PE->v[iNode], PE->w[iNode], &PE->Value[iNode]);
           }
           else
-            Cal_CopyValue(&CumulativeValues[iTime], &PE->Value[iNode]);
+            Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
         }
         if(gather)
           evaluated.addValues(PE);
@@ -308,7 +308,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
          (PSO_P->Dimension == DIM_2D &&
           (Element.GeoElement->Type & (TRIANGLE | QUADRANGLE))) ||
          (PSO_P->Dimension == DIM_1D && (Element.GeoElement->Type & LINE))) {
-        NbCut = Pos_CutElement(&Element, A, B, C, D, !Cumulative, e);
+        NbCut = Pos_CutElement(&Element, A, B, C, D, !Integrated, e);
 
         // the cut: a polygon, divided into triangles from its first point, or
         // a segment (or their centers, with a Depth < 1)
@@ -346,7 +346,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
   }
 
   List_Delete(PE_L);
-  if(Cumulative) Free(CumulativeValues);
+  if(Integrated) Free(IntegratedValues);
 }
 
 #undef NBR_MAX_CUT

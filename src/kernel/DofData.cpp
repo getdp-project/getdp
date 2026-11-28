@@ -45,8 +45,6 @@ extern struct CurrentData Current;
 
 FILE *File_PRE = 0, *File_RES = 0, *File_TMP = 0;
 
-struct DofData *CurrentDofData;
-
 // Hash index of the Dofs of a DofData, i.e. of its DofTree while the Dofs are
 // being defined and of its sorted DofList afterwards: looking Dofs up in the
 // avl tree or by binary search in the list is cache-unfriendly and dominated
@@ -340,15 +338,6 @@ void Dof_FreeDofData(struct DofData *DofData_P)
 
 
   // TODO: handle MH data and CorrectionSolutions
-}
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ S e t C u r r e n t D o f D a t a                               */
-/* ------------------------------------------------------------------------ */
-
-void Dof_SetCurrentDofData(struct DofData *DofData_P)
-{
-  CurrentDofData = DofData_P;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1627,13 +1616,13 @@ void Dof_InitDofType(struct DofData *DofData_P)
 
 void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace)
 {
-  if(CurrentDofData->FunctionSpaceIndex == NULL)
-    CurrentDofData->FunctionSpaceIndex = List_Create(10, 5, sizeof(int));
+  if(Current.DofData->FunctionSpaceIndex == NULL)
+    Current.DofData->FunctionSpaceIndex = List_Create(10, 5, sizeof(int));
 
-  if(List_PQuery(CurrentDofData->FunctionSpaceIndex, &Index_FunctionSpace,
+  if(List_PQuery(Current.DofData->FunctionSpaceIndex, &Index_FunctionSpace,
                  fcmp_int) == NULL) {
-    List_Add(CurrentDofData->FunctionSpaceIndex, &Index_FunctionSpace);
-    List_Sort(CurrentDofData->FunctionSpaceIndex, fcmp_int);
+    List_Add(Current.DofData->FunctionSpaceIndex, &Index_FunctionSpace);
+    List_Sort(Current.DofData->FunctionSpaceIndex, fcmp_int);
   }
 }
 
@@ -1643,10 +1632,10 @@ void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace)
 
 void Dof_AddTimeFunctionIndex(int Index_TimeFunction)
 {
-  if(List_PQuery(CurrentDofData->TimeFunctionIndex, &Index_TimeFunction,
+  if(List_PQuery(Current.DofData->TimeFunctionIndex, &Index_TimeFunction,
                  fcmp_int) == NULL) {
-    List_Add(CurrentDofData->TimeFunctionIndex, &Index_TimeFunction);
-    List_Sort(CurrentDofData->TimeFunctionIndex, fcmp_int);
+    List_Add(Current.DofData->TimeFunctionIndex, &Index_TimeFunction);
+    List_Sort(Current.DofData->TimeFunctionIndex, fcmp_int);
   }
 }
 
@@ -1685,9 +1674,9 @@ static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set)
   Dof.Entity = D2;
   for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    if(Dof_Find(CurrentDofData, &Dof, true)) continue;
+    if(Dof_Find(Current.DofData, &Dof, true)) continue;
     Set(Dof, k);
-    Dof_Add(CurrentDofData, &Dof);
+    Dof_Add(Current.DofData, &Dof);
   }
 }
 
@@ -1706,10 +1695,10 @@ void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
   Dof.Entity = D2;
   for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    struct Dof *Dof_P = Dof_Find(CurrentDofData, &Dof, true);
+    struct Dof *Dof_P = Dof_Find(Current.DofData, &Dof, true);
     if(!Dof_P) {
       setFixed(Dof, k);
-      Dof_Add(CurrentDofData, &Dof);
+      Dof_Add(Current.DofData, &Dof);
     }
     else if(Dof_P->Type == DOF_UNKNOWN) {
       if(Message::GetVerbosity() == 10)
@@ -2020,7 +2009,7 @@ Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
   // the first number of each block on this home rank, and the partition split
   std::vector<int> next(blocks);
   split.assign(1, 0);
-  int total = CurrentDofData->NbrDof;
+  int total = Current.DofData->NbrDof;
   for(int b = 0; b < blocks; b++) {
     next[b] = total;
     for(int h = 0; h < np; h++) {
@@ -2067,11 +2056,12 @@ static void Dof_ShareGlobalDofs()
   Message::Gather(globals, true);
   std::set<int> nonLocalEquations;
   for(struct Dof &d : globals) {
-    if(!Dof_Find(CurrentDofData, &d, true)) Dof_Add(CurrentDofData, &d);
+    if(!Dof_Find(Current.DofData, &d, true)) Dof_Add(Current.DofData, &d);
     if(d.Case.Unknown.PartitionOrNonLocal < 0)
       nonLocalEquations.insert(d.Case.Unknown.NumDof);
   }
-  for(int n : nonLocalEquations) CurrentDofData->NonLocalEquations.push_back(n);
+  for(int n : nonLocalEquations)
+    Current.DofData->NonLocalEquations.push_back(n);
 }
 
 // Numbers the unknown Dofs with rank-local Dofs, when each rank has only
@@ -2092,13 +2082,13 @@ static void Dof_ShareGlobalDofs()
 static void Dof_NumberUnknownDofLocal(void)
 {
   UnnumberedLocalDofs.clear();
-  Tree_Action(CurrentDofData->DofTree, GetUnnumberedLocalDofs);
+  Tree_Action(Current.DofData->DofTree, GetUnnumberedLocalDofs);
 
   // The associated Dofs of global quantities have already been numbered, first
   // (see Dof_DefineAssociateDof), and they belong to the first rank as with
   // all the Dofs on all the ranks. All the ranks treat the global terms, in the
   // same order, so that they must all have given the same numbers.
-  int base[2] = {CurrentDofData->NbrDof, -CurrentDofData->NbrDof};
+  int base[2] = {Current.DofData->NbrDof, -Current.DofData->NbrDof};
   MPI_Allreduce(MPI_IN_PLACE, base, 2, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
   if(base[0] != -base[1]) {
     Message::Error("Rank-local Dofs (use -all-dofs): the ranks have numbered "
@@ -2122,9 +2112,9 @@ static void Dof_NumberUnknownDofLocal(void)
   Dof_ShareGlobalDofs();
   UnnumberedLocalDofs.clear();
 
-  CurrentDofData->NbrDof = split.back();
-  CurrentDofData->PartitionSplit = split;
-  Dof_InfoPartitionSplit(CurrentDofData);
+  Current.DofData->NbrDof = split.back();
+  Current.DofData->PartitionSplit = split;
+  Dof_InfoPartitionSplit(Current.DofData);
 }
 #endif
 
@@ -2150,22 +2140,22 @@ void Dof_NumberUnknownDof(void)
   }
 #endif
   UnnumberedDofs.clear();
-  if(CurrentDofData->DofTree)
-    Tree_Action(CurrentDofData->DofTree, GetUnnumberedDofs);
+  if(Current.DofData->DofTree)
+    Tree_Action(Current.DofData->DofTree, GetUnnumberedDofs);
   else
-    List_Action(CurrentDofData->DofList, GetUnnumberedDofs);
+    List_Action(Current.DofData->DofList, GetUnnumberedDofs);
 
-  CurrentDofData->PartitionSplit.clear();
-  CurrentDofData->PartitionSplit.push_back(0);
+  Current.DofData->PartitionSplit.clear();
+  Current.DofData->PartitionSplit.push_back(0);
   // number dofs by partition and keep track of last dof in each partition
   for(auto &p : UnnumberedDofs) {
     if(p.first > 0) {
       Message::Debug("Numbering %lu dofs in partition %d", p.second.size(),
                      p.first);
       for(auto &d : p.second) {
-        d->Case.Unknown.NumDof = ++(CurrentDofData->NbrDof);
+        d->Case.Unknown.NumDof = ++(Current.DofData->NbrDof);
       }
-      CurrentDofData->PartitionSplit.push_back(CurrentDofData->NbrDof);
+      Current.DofData->PartitionSplit.push_back(Current.DofData->NbrDof);
     }
   }
 
@@ -2175,16 +2165,16 @@ void Dof_NumberUnknownDof(void)
       Message::Debug("Numbering %lu global or non-partitioned dofs",
                      p.second.size());
       for(auto &d : p.second) {
-        d->Case.Unknown.NumDof = ++(CurrentDofData->NbrDof);
+        d->Case.Unknown.NumDof = ++(Current.DofData->NbrDof);
         if(p.first < 0)
-          CurrentDofData->NonLocalEquations.push_back(CurrentDofData->NbrDof);
+          Current.DofData->NonLocalEquations.push_back(Current.DofData->NbrDof);
       }
     }
   }
 
-  CurrentDofData->PartitionSplit.push_back(CurrentDofData->NbrDof);
+  Current.DofData->PartitionSplit.push_back(Current.DofData->NbrDof);
   UnnumberedDofs.clear();
-  Dof_InfoPartitionSplit(CurrentDofData);
+  Dof_InfoPartitionSplit(Current.DofData);
 }
 
 
@@ -2209,7 +2199,7 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
 
   for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Equ.Harmonic = k;
-    if(!(Equ_P = Dof_Find(CurrentDofData, &Equ, true))) continue;
+    if(!(Equ_P = Dof_Find(Current.DofData, &Equ, true))) continue;
     switch(Equ_P->Type) {
     case DOF_FIXED:
     case DOF_FIXED_SOLVE:
@@ -2217,21 +2207,21 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
                                                  DOF_FIXEDWITHASSOCIATE_SOLVE;
       // (FIXME: the equation is numbered even if the associated Dof exists
       // already)
-      Equ_P->Case.FixedAssociate.NumDof = ++(CurrentDofData->NbrDof);
+      Equ_P->Case.FixedAssociate.NumDof = ++(Current.DofData->NbrDof);
       Dof.NumType = D1;
       Dof.Entity = D2;
       Dof.Harmonic = k;
-      if(!Dof_Find(CurrentDofData, &Dof, true)) {
+      if(!Dof_Find(Current.DofData, &Dof, true)) {
         if(!init) { Dof.Type = DOF_UNKNOWN; }
         else {
           Dof.Type = DOF_UNKNOWN_INIT;
           LinAlg_SetScalar(&Dof.Val, &Val[k]);
           LinAlg_ZeroScalar(&Dof.Val2);
         }
-        Dof.Case.Unknown.NumDof = CurrentDofData->NbrDof;
+        Dof.Case.Unknown.NumDof = Current.DofData->NbrDof;
         Dof.Case.Unknown.PartitionOrNonLocal = -1;
-        CurrentDofData->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
-        Dof_Add(CurrentDofData, &Dof);
+        Current.DofData->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
+        Dof_Add(Current.DofData, &Dof);
       }
       else {
         Message::Warning("Associated Dof of a fixed Dof already defined");
@@ -2244,11 +2234,11 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
       Unknown.NumType = D1;
       Unknown.Entity = D2;
       Unknown.Harmonic = k;
-      if(!Dof_Find(CurrentDofData, &Unknown, true)) {
+      if(!Dof_Find(Current.DofData, &Unknown, true)) {
         Unknown.Type = DOF_UNKNOWN;
         Unknown.Case.Unknown.NumDof = -1;
         Unknown.Case.Unknown.PartitionOrNonLocal = 0;
-        Dof_Add(CurrentDofData, &Unknown);
+        Dof_Add(Current.DofData, &Unknown);
       }
     } break;
     }
@@ -2289,7 +2279,7 @@ void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
 
   for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    Dof_P = Dof_Find(CurrentDofData, &Dof, CurrentDofData->DofTree != NULL);
+    Dof_P = Dof_Find(Current.DofData, &Dof, Current.DofData->DofTree != NULL);
     LinAlg_SetScalar(&Dof_P->Val, &Val[Dof_P->Harmonic]);
     LinAlg_SetScalar(&Dof_P->Val2, &Val2[Dof_P->Harmonic]);
   }
@@ -2309,7 +2299,7 @@ void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
 
   for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    Dof_P = Dof_Find(CurrentDofData, &Dof, CurrentDofData->DofTree != NULL);
+    Dof_P = Dof_Find(Current.DofData, &Dof, Current.DofData->DofTree != NULL);
 
     if(Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX) {
       /*
@@ -2389,7 +2379,7 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
           if(Val[0]) {
             LinAlg_ProdScalarDouble(
               &Dof_P->Val,
-              CurrentDofData->CurrentSolution->TimeFunctionValues
+              Current.DofData->CurrentSolution->TimeFunctionValues
                 [Dof_P->Case.FixedAssociate.TimeFunctionIndex],
               &tmp);
             LinAlg_ProdScalarDouble(&tmp, -Val[0], &tmp);
@@ -2412,7 +2402,7 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
         else {
           LinAlg_ProdScalarDouble(
             &Dof_P->Val,
-            CurrentDofData->CurrentSolution->TimeFunctionValues
+            Current.DofData->CurrentSolution->TimeFunctionValues
               [Dof_P->Case.FixedAssociate.TimeFunctionIndex],
             &tmp);
           if(gSCALAR_SIZE == 2) {
@@ -2423,7 +2413,7 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
             LinAlg_GetDoubleInScalar(&d1, &tmp);
             LinAlg_ProdScalarDouble(
               &(Dof_P + 1)->Val,
-              CurrentDofData->CurrentSolution->TimeFunctionValues
+              Current.DofData->CurrentSolution->TimeFunctionValues
                 [Dof_P->Case.FixedAssociate.TimeFunctionIndex],
               &tmp2);
             LinAlg_GetDoubleInScalar(&d2, &tmp2);

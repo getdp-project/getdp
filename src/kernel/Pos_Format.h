@@ -21,10 +21,16 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
 void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
                        bool SendToServer = true);
 
+// Writes a post element in the format of the Print. ExtraColumns (or NULL for
+// 0 0 0) gives the three values written after the coordinates of each node in
+// the Gnuplot and Table formats: the parameters of a grid (OnLine, OnPlane,
+// OnGrid), or, with ExtraColumns[3] < 0, the curvilinear coordinate of a
+// sorted segment (ExtraColumns[0] at its first node, [1] at its second node)
+// and its parametric coordinate ([2])
 void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                         double Time, int TimeStep, int NbTimeStep,
-                        int NbrHarmonics, int HarmonicToTime, double *Dummy,
-                        struct PostElement *PE);
+                        int NbrHarmonics, int HarmonicToTime,
+                        double *ExtraColumns, struct PostElement *PE);
 
 void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                       int Format, char *Comma, int Group_FunctionType,

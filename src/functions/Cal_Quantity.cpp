@@ -237,7 +237,7 @@ void Cal_SolidAngle(int Source, struct Element *Element,
     In = Current.IntegrationSupportIndex;
   }
 
-  if(Elt->NumLastElementForSolidAngle == Elt->Num) {
+  if(Elt->SolidAngleFor == Elt->Num) {
     for(i = 0; i < Nbr_Dof; i++) {
       Stack[i][Index].Type = SCALAR;
       Stack[i][Index].Val[0] = Elt->angle[i];
@@ -311,8 +311,8 @@ void Cal_SolidAngle(int Source, struct Element *Element,
     }
   }
 
-  if(Elt->NumLastElementForSolidAngle != Elt->Num) {
-    Elt->NumLastElementForSolidAngle = Elt->Num;
+  if(Elt->SolidAngleFor != Elt->Num) {
+    Elt->SolidAngleFor = Elt->Num;
     for(i = 0; i < Nbr_Dof; i++) Elt->angle[i] = Stack[i][Index].Val[0];
   }
 #endif

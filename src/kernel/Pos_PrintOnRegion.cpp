@@ -31,7 +31,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
                        struct PostSubOperation *PSO_P)
 {
   // (the quantity is integrated over a support)
-  const bool Cumulative = (PSO_P->PostQuantitySupport >= 0);
+  const bool Integrated = (PSO_P->PostQuantitySupport >= 0);
   struct Element Element;
   struct Value Value, ValueSummed;
   struct Group *Group_P;
@@ -44,7 +44,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
 
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 
-  if(Cumulative) {
+  if(Integrated) {
     /*
        If the PostQuantityTerm is an Integral quantity to be integrated
        over a support in this 'Print' PostOperation
@@ -261,7 +261,7 @@ void Pos_PrintWithArgument(struct PostQuantity *PQ_P,
                            struct PostSubOperation *PSO_P)
 {
   // (the quantity is integrated over a support)
-  const bool Cumulative = (PSO_P->PostQuantitySupport >= 0);
+  const bool Integrated = (PSO_P->PostQuantitySupport >= 0);
   struct Element Element;
   struct Value Value;
 
@@ -270,9 +270,9 @@ void Pos_PrintWithArgument(struct PostQuantity *PQ_P,
   int i, N, Num_Region;
   double X[2], S, x;
 
-  if(Cumulative) {
-    Message::Error(
-      "Cumulative PostProcessing Quantity in PrintWithArgument not done");
+  if(Integrated) {
+    Message::Error("PostProcessing Quantity integrated over a support in "
+                   "PrintWithArgument not done");
     return;
   }
 

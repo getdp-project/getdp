@@ -32,7 +32,7 @@ extern List_T *PreResolutionIndex_L;
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
-                                    int i_BFunction, int TypeConstraint)
+                                    int i_BFunction, int EntityType)
 {
   const int Entity = abs(Num_Entity[i_Entity]);
 
@@ -90,7 +90,7 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
       // the element for a volume, or on an edge of the element
       bool KeepCurrentElement = false;
       if(Local) {
-        switch(TypeConstraint) {
+        switch(EntityType) {
         case NODESOF:
         case GROUPSOFEDGESONNODESOF:
           Current.NumEntity = Entity;

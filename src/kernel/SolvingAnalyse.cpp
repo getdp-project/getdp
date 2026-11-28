@@ -117,7 +117,7 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
   for(i = 0; i < Nbr_DefineSystem; i++) {
     DefineSystem_P = DefineSystem_P0 + i;
     DofData_P = DofData_P0 + i;
-    Dof_SetCurrentDofData(Current.DofData = DofData_P);
+    Current.DofData = DofData_P;
 
     Geo_SetCurrentGeoData(Current.GeoData =
                             GeoData_P0 + DofData_P->GeoDataIndex);
@@ -927,7 +927,6 @@ static void Run_PreResolutions(struct Analysis &A)
     Current.NbrSystem = A.Nbr_DefineSystem;
     Current.DofData_P0 = A.DofData_P0;
     Current.DofData = A.DofData_P0;
-    Dof_SetCurrentDofData(A.DofData_P0);
 
     Message::Direct("E n d   P r e - R e s o l u t i o n  (%d/%d)", i + 1,
                     Nbr_PreResolution);

@@ -65,8 +65,8 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
     DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
     QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
 
-    if(QuantityStorage_P->NumLastElementForFunctionSpace != Element->Num) {
-      QuantityStorage_P->NumLastElementForFunctionSpace = Element->Num;
+    if(QuantityStorage_P->BasisFunctionsFor != Element->Num) {
+      QuantityStorage_P->BasisFunctionsFor = Element->Num;
 
       if(Type_Quantity != INTEGRALQUANTITY) {
         QuantityStorage_P->FunctionSpace = FunctionSpace_P =
@@ -315,8 +315,8 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
       DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
       QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
 
-      if(QuantityStorage_P->NumLastElementForFunctionSpace != Current.Region) {
-        QuantityStorage_P->NumLastElementForFunctionSpace = Current.Region;
+      if(QuantityStorage_P->BasisFunctionsFor != Current.Region) {
+        QuantityStorage_P->BasisFunctionsFor = Current.Region;
         QuantityStorage_P->FunctionSpace = FunctionSpace_P =
           (struct FunctionSpace *)List_Pointer(
             Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
@@ -572,10 +572,10 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  C a l _ P o s t C u m u l a t i v e Q u a n t i t y                     */
+/*  C a l _ P o s t I n t e g r a t e d Q u a n t i t y                     */
 /* ------------------------------------------------------------------------ */
 
-void Cal_PostCumulativeQuantity(List_T *Region_L, int SupportIndex,
+void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 List_T *TimeStep_L,
                                 struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,

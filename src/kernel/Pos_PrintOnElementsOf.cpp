@@ -307,12 +307,13 @@ static void Pos_Smooth(List_T *PostElement_L, int NbrPost)
 }
 
 // Prints the stored post elements, sorted (Sort), with their curvilinear
-// coordinate (Sort by connectivity)
+// coordinate (Sort by connectivity) in the extra columns of the Gnuplot and
+// Table formats (see Gnuplot_PrintElement)
 static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
                                         List_T *PostElement_L, int NbrPost)
 {
   struct PostElement *PE;
-  double Dummy[5];
+  double ExtraColumns[4];
   int iPost;
 
   /* Sort the elements */
@@ -324,23 +325,24 @@ static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
     break;
   }
 
-  Dummy[0] = Dummy[1] = Dummy[2] = Dummy[3] = Dummy[4] = 0.;
+  ExtraColumns[0] = ExtraColumns[1] = ExtraColumns[2] = ExtraColumns[3] = 0.;
 
   for(iPost = 0; iPost < NbrPost; iPost++) {
     PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
 
-    /* Compute curvilinear coord if connection sort */
+    // the curvilinear coordinates of the two ends of the segment, and the
+    // parametric coordinate
     if(PSO_P->Sort == SORT_BY_CONNECTIVITY) {
-      Dummy[0] = Dummy[1];
-      Dummy[1] =
-        Dummy[0] + sqrt(SQU(PE->x[1] - PE->x[0]) + SQU(PE->y[1] - PE->y[0]) +
-                        SQU(PE->z[1] - PE->z[0]));
-      Dummy[2] = PE->v[0];
-      Dummy[3] = -1.;
+      ExtraColumns[0] = ExtraColumns[1];
+      ExtraColumns[1] = ExtraColumns[0] + sqrt(SQU(PE->x[1] - PE->x[0]) +
+                                               SQU(PE->y[1] - PE->y[0]) +
+                                               SQU(PE->z[1] - PE->z[0]));
+      ExtraColumns[2] = PE->v[0];
+      ExtraColumns[3] = -1.;
     }
 
     Format_PostElement(PSO_P, PSO_P->Iso, 1, Current.Time, 0, 1, Current.NbrHar,
-                       PSO_P->HarmonicToTime, Dummy, PE);
+                       PSO_P->HarmonicToTime, ExtraColumns, PE);
   }
 }
 
@@ -350,13 +352,13 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
                            struct PostSubOperation *PSO_P)
 {
   // (the quantity is integrated over a support)
-  const bool Cumulative = (PSO_P->PostQuantitySupport >= 0);
+  const bool Integrated = (PSO_P->PostQuantitySupport >= 0);
   List_T *PostElement_L, *Region_L;
   struct Group *Group_P;
 
   struct Element Element;
   struct PostElement *PE;
-  struct Value *CumulativeValues;
+  struct Value *IntegratedValues;
   struct ValMinMax ValueMin, ValueMax;
   int NbrGeo, iGeo, incGeo, NbrPost = 0, iPost;
   int NbrTimeStep, iTime, iNode;
@@ -392,12 +394,12 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   Region_L = Group_P->InitialList;
   Get_InitDofOfElement(&Element);
 
-  /* Compute the Cumulative quantity, if any */
+  /* Compute the quantity integrated over a support (q[Support]), if any */
 
-  if(Cumulative) {
-    Cal_PostCumulativeQuantity(Region_L, PSO_P->PostQuantitySupport,
+  if(Integrated) {
+    Cal_PostIntegratedQuantity(Region_L, PSO_P->PostQuantitySupport,
                                PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &CumulativeValues);
+                               QuantityStorage_P0, &IntegratedValues);
   }
 
   /* If we compute a skin, apply smoothing or sort the results, we'll need to
@@ -505,10 +507,10 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     for(iPost = 0; iPost < NbrPost; iPost++) {
       PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
 
-      if(Cumulative) { /* a value integrated over a support */
+      if(Integrated) { /* a value integrated over a support */
         for(iTime = 0; iTime < NbrTimeStep; iTime++) {
           for(iNode = 0; iNode < PE->NbrNodes; iNode++)
-            Cal_CopyValue(&CumulativeValues[iTime], &PE->Value[iNode]);
+            Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
           if(!Store)
             Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, iTime,
                                NbrTimeStep, Current.NbrHar,
@@ -637,5 +639,5 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
   List_Delete(PostElement_L);
 
-  if(Cumulative) Free(CumulativeValues);
+  if(Integrated) Free(IntegratedValues);
 }

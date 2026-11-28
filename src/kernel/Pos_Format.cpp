@@ -242,8 +242,8 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
 
 void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                         double Time, int TimeStep, int NbTimeStep,
-                        int NbrHarmonics, int HarmonicToTime, double *Dummy,
-                        struct PostElement *PE)
+                        int NbrHarmonics, int HarmonicToTime,
+                        double *ExtraColumns, struct PostElement *PE)
 {
   int i, j, k, l, Num_Element;
   struct PostElement *PE2;
@@ -366,7 +366,8 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   case FORMAT_GNUPLOT:
     Gnuplot_PrintElement(PSO_P->Format, Time, TimeStep, NbTimeStep,
                          NbrHarmonics, HarmonicToTime, PE->Type, Num_Element,
-                         PE->NbrNodes, PE->x, PE->y, PE->z, Dummy, PE->Value);
+                         PE->NbrNodes, PE->x, PE->y, PE->z, ExtraColumns,
+                         PE->Value);
     break;
   case FORMAT_SPACE_TABLE:
   case FORMAT_TIME_TABLE:
@@ -374,7 +375,8 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   case FORMAT_VALUE_ONLY:
     Tabular_PrintElement(PSO_P, PSO_P->Format, Time, TimeStep, NbTimeStep,
                          NbrHarmonics, HarmonicToTime, PE->Type, Num_Element,
-                         PE->NbrNodes, PE->x, PE->y, PE->z, Dummy, PE->Value);
+                         PE->NbrNodes, PE->x, PE->y, PE->z, ExtraColumns,
+                         PE->Value);
     break;
   case FORMAT_NODE_TABLE:
     NodeTable_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, PE);

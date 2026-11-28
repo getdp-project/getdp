@@ -310,9 +310,8 @@ static List_T *Init_QuantityStorage(struct Formulation *Formulation_P,
   List_T *QuantityStorage_L =
     List_Create(Nbr_DefineQuantity, 1, sizeof(struct QuantityStorage));
 
-  QuantityStorage_P->NumLastElementForFunctionSpace =
-    QuantityStorage_P->NumLastElementForDofDefinition =
-      QuantityStorage_P->NumLastElementForEquDefinition = 0;
+  QuantityStorage_P->BasisFunctionsFor = QuantityStorage_P->DofsDefinedFor =
+    QuantityStorage_P->EquationsDefinedFor = 0;
 
   for(int i = 0; i < Nbr_DefineQuantity; i++) {
     QuantityStorage_P->DefineQuantity = DefineQuantity_P0 + i;
@@ -424,7 +423,7 @@ static void Get_DofOfElementForLocalTerm(
     // that a quantity involved in a Trace cannot appear in the same term
     // outside of a Trace)
 
-    if(QuantityStorage_P->NumLastElementForFunctionSpace != Element->Num ||
+    if(QuantityStorage_P->BasisFunctionsFor != Element->Num ||
        TraceGroupIndex_DefineQuantity >= 0) {
       switch(DefineQuantity_P->Type) {
       case LOCALQUANTITY:
@@ -433,15 +432,14 @@ static void Get_DofOfElementForLocalTerm(
           // Fill QuantityStorage for the first trace element; others (e.g. for
           // mortaring on nonconformal meshes) will be handled in a loop over
           // the Cal_GalerkinTermOfFemEquation
-          QuantityStorage_P->NumLastElementForFunctionSpace =
-            Element->ElementTrace->Num;
+          QuantityStorage_P->BasisFunctionsFor = Element->ElementTrace->Num;
           Get_DofOfElement(Element->ElementTrace,
                            QuantityStorage_P->FunctionSpace, QuantityStorage_P,
                            DefineQuantity_P->IndexInFunctionSpace);
           QuantityStorageTrace.push_back(QuantityStorage_P);
         }
         else {
-          QuantityStorage_P->NumLastElementForFunctionSpace = Element->Num;
+          QuantityStorage_P->BasisFunctionsFor = Element->Num;
           Get_DofOfElement(Element, QuantityStorage_P->FunctionSpace,
                            QuantityStorage_P,
                            DefineQuantity_P->IndexInFunctionSpace);
@@ -495,8 +493,7 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
     while(Get_NextElementTrace(Element)) {
       for(std::size_t k = 0; k < QuantityStorageTrace.size(); k++) {
         struct QuantityStorage *QuantityStorage_P = QuantityStorageTrace[k];
-        QuantityStorage_P->NumLastElementForFunctionSpace =
-          Element->ElementTrace->Num;
+        QuantityStorage_P->BasisFunctionsFor = Element->ElementTrace->Num;
         Get_DofOfElement(
           Element->ElementTrace, QuantityStorage_P->FunctionSpace,
           QuantityStorage_P,
@@ -869,8 +866,8 @@ static void Treatment_GlobalTerm(struct Formulation *Formulation_P,
         *(int *)List_Pointer(DefineQuantity_P->IndexInFunctionSpace, 0));
 
     // Only one Function space analysis
-    if(QuantityStorage_P->NumLastElementForFunctionSpace != Num_Region_Dof) {
-      QuantityStorage_P->NumLastElementForFunctionSpace = Num_Region_Dof;
+    if(QuantityStorage_P->BasisFunctionsFor != Num_Region_Dof) {
+      QuantityStorage_P->BasisFunctionsFor = Num_Region_Dof;
       Get_DofOfRegion(Num_Region_Dof, GlobalQuantity_P,
                       QuantityStorage_P->FunctionSpace, QuantityStorage_P);
     }

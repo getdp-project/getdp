@@ -126,8 +126,8 @@ void Pre_TermOfFemEquation(struct Element *Element,
         EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexDof :
       NULL;
 
-  if(QuantityStorageEqu_P->NumLastElementForEquDefinition != Element->Num) {
-    QuantityStorageEqu_P->NumLastElementForEquDefinition = Element->Num;
+  if(QuantityStorageEqu_P->EquationsDefinedFor != Element->Num) {
+    QuantityStorageEqu_P->EquationsDefinedFor = Element->Num;
 
     // (the type of the quantity, not QuantityStorage.TypeQuantity, which is
     // the type of the field: Form3 has the value of INTEGRALQUANTITY)
@@ -148,8 +148,8 @@ void Pre_TermOfFemEquation(struct Element *Element,
   }
 
   if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P) &&
-     (QuantityStorageDof_P->NumLastElementForDofDefinition != Element->Num)) {
-    QuantityStorageDof_P->NumLastElementForDofDefinition = Element->Num;
+     (QuantityStorageDof_P->DofsDefinedFor != Element->Num)) {
+    QuantityStorageDof_P->DofsDefinedFor = Element->Num;
 
     for(i = 0; i < QuantityStorageDof_P->NbrElementaryBasisFunction; i++) {
       struct QuantityStorageBasisFunction *BF =
@@ -391,16 +391,16 @@ void Cst_TermOfFemEquation(struct Element *Element,
         EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexDof :
       NULL;
 
-  if(QuantityStorageEqu_P->NumLastElementForEquDefinition != Element->Num) {
-    QuantityStorageEqu_P->NumLastElementForEquDefinition = Element->Num;
+  if(QuantityStorageEqu_P->EquationsDefinedFor != Element->Num) {
+    QuantityStorageEqu_P->EquationsDefinedFor = Element->Num;
 
     for(i = 0; i < QuantityStorageEqu_P->NbrElementaryBasisFunction; i++)
       Cst_UpdateDof(&QuantityStorageEqu_P->BasisFunction[i], true);
   }
 
   if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P) &&
-     (QuantityStorageDof_P->NumLastElementForDofDefinition != Element->Num)) {
-    QuantityStorageDof_P->NumLastElementForDofDefinition = Element->Num;
+     (QuantityStorageDof_P->DofsDefinedFor != Element->Num)) {
+    QuantityStorageDof_P->DofsDefinedFor = Element->Num;
 
     for(i = 0; i < QuantityStorageDof_P->NbrElementaryBasisFunction; i++)
       Cst_UpdateDof(&QuantityStorageDof_P->BasisFunction[i], true);

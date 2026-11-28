@@ -12,11 +12,13 @@
 #include <string>
 #include "GetDPConfig.h"
 
-// GetDP only uses a predefined set of acces routines to scalars
-// (double precision floating point real or complex values), vectors
-// of scalars and matrices of scalars. Thse routines are redefined for
-// each solver interface, currently Sparskit (LinAlg_SPARSKIT.cpp) and
-// PETSc (LinAlg_PETSC.cpp)
+// GetDP only uses a predefined set of access routines to scalars (double
+// precision floating point real or complex values), vectors of scalars and
+// matrices of scalars. These routines are redefined for each solver interface,
+// currently Sparskit (LinAlg_SPARSKIT.cpp) and PETSc (LinAlg_PETSC.cpp). A
+// scalar is complex (gSCALAR_SIZE == 2) only with a PETSc built with complex
+// arithmetic; see DofData.h for how the real and imaginary parts of the
+// unknowns are stored in either case.
 
 #if defined(HAVE_SPARSKIT)
 

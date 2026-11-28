@@ -25,7 +25,7 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
   return 0;
 #else
 
-  if(Element->NumLastElementForSortedNodesByFacet != Element->Num) {
+  if(Element->SortedNodesByFacetFor != Element->Num) {
     for(int i = 0; i < Element->GeoElement->NbrFacets; i++) {
       int *NumNodes = Geo_GetNodesOfFacetInElement(Element->GeoElement, i);
       // Sort the nodes of the facet so that a facet and its periodic
@@ -49,7 +49,7 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
       }
     }
 
-    Element->NumLastElementForSortedNodesByFacet = Element->Num;
+    Element->SortedNodesByFacetFor = Element->Num;
   }
 
   return Element->SortedNodesByFacet[NumEntity - 1][NumIndex - 1].Int1;
