@@ -477,19 +477,13 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
                     &EquationTerm_P->Case.LocalTerm.MatrixIndex,
                     fcmp_int) == -1)
       return;
-    switch(EquationTerm_P->Case.LocalTerm.MatrixIndex) {
-    case 1:
-      Current.DofData->A = Current.DofData->A1;
-      Current.DofData->b = Current.DofData->b1;
-      break;
-    case 2:
-      Current.DofData->A = Current.DofData->A2;
-      Current.DofData->b = Current.DofData->b2;
-      break;
-    case 3:
-      Current.DofData->A = Current.DofData->A3;
-      Current.DofData->b = Current.DofData->b3;
-      break;
+    const int k = EquationTerm_P->Case.LocalTerm.MatrixIndex;
+    if(k >= 1 && k <= 3) {
+      gMatrix *Ak;
+      gVector *bk;
+      Dof_GetOnlyMatrix(Current.DofData, k, &Ak, &bk);
+      Current.DofData->A = *Ak;
+      Current.DofData->b = *bk;
     }
   }
 

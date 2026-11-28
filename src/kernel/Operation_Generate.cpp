@@ -57,18 +57,18 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
     LinAlg_CreateVector(&DofData_P->dx, &DofData_P->Solver, DofData_P->NbrDof);
   }
 
-  /* GenerateOnly: Taking advantage of the invariant parts of the matrix in
-     every time-step */
-
-  gMatrix *As[3] = {&DofData_P->A1, &DofData_P->A2, &DofData_P->A3};
-  gVector *bs[3] = {&DofData_P->b1, &DofData_P->b2, &DofData_P->b3};
-  for(int k = 0; k < 3; k++) {
-    if(DofData_P->Flag_InitOnly[k] != 1) continue;
-    DofData_P->Flag_InitOnly[k] = 2;
-    Message::Info("Initializing System {A%d,b%d}", k + 1, k + 1);
-    LinAlg_CreateMatrix(As[k], &DofData_P->Solver, DofData_P->NbrDof,
+  // the matrices of GenerateOnly, which hold the parts of the system that do
+  // not change at every time step
+  for(int k = 1; k <= 3; k++) {
+    if(DofData_P->Flag_InitOnly[k - 1] != 1) continue;
+    DofData_P->Flag_InitOnly[k - 1] = 2;
+    Message::Info("Initializing System {A%d,b%d}", k, k);
+    gMatrix *A;
+    gVector *b;
+    Dof_GetOnlyMatrix(DofData_P, k, &A, &b);
+    LinAlg_CreateMatrix(A, &DofData_P->Solver, DofData_P->NbrDof,
                         DofData_P->NbrDof);
-    LinAlg_CreateVector(bs[k], &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(b, &DofData_P->Solver, DofData_P->NbrDof);
   }
 
   if(DofData_P->Flag_Init[0] < 2 && Flag_Jac) {
@@ -182,33 +182,25 @@ void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
   delete[] jvalid;
 }
 
-void Generate_System(struct DefineSystem *DefineSystem_P,
-                     struct DofData *DofData_P, struct DofData *DofData_P0,
-                     int Flag_Jac, int Flag_Separate, int Flag_Cumulative)
+// The generation (assembly) of a system has four steps: the solution of the
+// current time step is found or created (Init_CurrentSolution), the matrices
+// and the vectors to assemble are zeroed (Zero_System), the formulations of
+// the system are treated, which assembles their terms (Assemble_System), and
+// the matrices and the vectors are finalized (Finalize_System).
+
+// The solution of the current time step, created if needed: from the last
+// solution, or extrapolated from the previous ones (SetExtrapolationOrder)
+static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
 {
-  // the solution may have been changed by arithmetic vector operations since
-  // the start of the current operation (e.g. the trial solutions of a line
-  // search or the stages of a Runge-Kutta scheme): update the entries that the
-  // ranks read from each other before the assembly reads them (all ranks are
-  // here)
-  LinAlg_UpdateGhosts();
-
-  int Nbr_Formulation, Index_Formulation, i_TimeStep, iMat;
-  struct Solution *Solution_P, Solution_S;
-  struct Formulation *Formulation_P;
-
-  /* (Re)creates the links between the function spaces and the DofData: only
-     the function spaces that are not used in the current DofData can point
-     to another one */
-  Init_DofDataInFunctionSpace(1, DofData_P);
-
   if(!DofData_P->Solutions)
     DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));
 
-  i_TimeStep = (int)Current.TimeStep;
+  int i_TimeStep = (int)Current.TimeStep;
+  struct Solution *Solution_P = (struct Solution *)List_PQuery(
+    DofData_P->Solutions, &i_TimeStep, fcmp_int);
 
-  if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
-                                                   &i_TimeStep, fcmp_int))) {
+  if(!Solution_P) {
+    struct Solution Solution_S;
     Init_Solution(&Solution_S, DofData_P);
     if(List_Nbr(DofData_P->Solutions)) {
       if(OpState.ExtrapolationOrder <= 0) {
@@ -246,16 +238,33 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
     Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
   }
 
+  // the matrices of GenerateSeparate are multiplied by the time functions
+  // when the system is solved: they are assembled with time functions equal
+  // to 1
   if(Flag_Separate) {
     for(int i = 0; i < List_Nbr(DofData_P->TimeFunctionIndex); i++)
       if(*(int *)List_Pointer(DofData_P->TimeFunctionIndex, i) > 0)
         Message::Warning(
           "Ignored TimeFunction in Constraint for GenerateSeparate");
-    for(int i = 0; i < List_Nbr(Problem_S.Expression); i++) {
+    for(int i = 0; i < List_Nbr(Problem_S.Expression); i++)
       DofData_P->CurrentSolution->TimeFunctionValues[i] = 1.;
-    }
+  }
+}
+
+// The matrices and the vectors that the assembly adds to: the matrices of
+// GenerateSeparate, or the system (A, b) with the matrices of GenerateOnly
+// and the list of right-hand sides, and the Jacobian matrix. They are kept
+// with Flag_Cumulative, the assembly adding to their current values; the
+// matrix is kept as well when only the right-hand side is generated
+// (GenerateRHS).
+static void Zero_System(struct DofData *DofData_P, int Flag_Jac,
+                        int Flag_Separate, int Flag_Cumulative)
+{
+  if(Flag_Cumulative) return;
+
+  if(Flag_Separate) {
     for(int k = 1; k <= 7; k++) {
-      if(!DofData_P->Flag_Init[k] || Flag_Cumulative) continue;
+      if(!DofData_P->Flag_Init[k]) continue;
       gMatrix *M;
       gVector *m;
       List_T **ms;
@@ -267,65 +276,56 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
     }
   }
   else {
-    if(!Current.DofData->Flag_RHS && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->A, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-    }
-    if(!Flag_Cumulative) {
-      LinAlg_ZeroVector(&Current.DofData->b);
-      if(Current.DofData->Flag_ListOfRHS) {
-        for(int i = 0; i < Current.DofData->TotalNumberOfRHS; i++) {
-          gVector m;
-          LinAlg_CreateVector(&m, &Current.DofData->Solver,
-                              Current.DofData->NbrDof);
-          LinAlg_ZeroVector(&m);
-          Current.DofData->ListOfRHS.push_back(m);
-        }
+    if(!DofData_P->Flag_RHS)
+      ZeroMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_ZeroVector(&DofData_P->b);
+    if(DofData_P->Flag_ListOfRHS) {
+      for(int i = 0; i < DofData_P->TotalNumberOfRHS; i++) {
+        gVector m;
+        LinAlg_CreateVector(&m, &DofData_P->Solver, DofData_P->NbrDof);
+        LinAlg_ZeroVector(&m);
+        DofData_P->ListOfRHS.push_back(m);
       }
     }
     if(DofData_P->Flag_Only) {
       for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+        int iMat;
         List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
-        if(iMat && !Flag_Cumulative) {
-          switch(iMat) {
-          case 1:
-            ZeroMatrix(&Current.DofData->A1, &Current.DofData->Solver,
-                       Current.DofData->NbrDof);
-            LinAlg_ZeroVector(&Current.DofData->b1);
-            break;
-          case 2:
-            ZeroMatrix(&Current.DofData->A2, &Current.DofData->Solver,
-                       Current.DofData->NbrDof);
-            LinAlg_ZeroVector(&Current.DofData->b2);
-            break;
-          case 3:
-            ZeroMatrix(&Current.DofData->A3, &Current.DofData->Solver,
-                       Current.DofData->NbrDof);
-            LinAlg_ZeroVector(&Current.DofData->b3);
-            break;
-          }
-        }
+        if(iMat < 1 || iMat > 3) continue;
+        gMatrix *A;
+        gVector *b;
+        Dof_GetOnlyMatrix(DofData_P, iMat, &A, &b);
+        ZeroMatrix(A, &DofData_P->Solver, DofData_P->NbrDof);
+        LinAlg_ZeroVector(b);
       }
     }
   }
 
-  if(Flag_Jac && !Flag_Cumulative)
-    ZeroMatrix(&Current.DofData->Jac, &Current.DofData->Solver,
-               Current.DofData->NbrDof);
+  if(Flag_Jac)
+    ZeroMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof);
+}
 
-  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
-
-  for(int i = 0; i < Nbr_Formulation; i++) {
+// The treatment of the formulations of the system, which assembles their
+// terms in the matrices and the vectors of the current DofData
+static void Assemble_System(struct DefineSystem *DefineSystem_P,
+                            struct DofData *DofData_P0)
+{
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
     List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
-    Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
-                                                       Index_Formulation);
+    struct Formulation *Formulation_P = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation);
     Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
     Treatment_Formulation(Formulation_P);
   }
+}
 
+// The matrices and the vectors are finalized after their assembly (the
+// entries added by the ranks are communicated in parallel)
+static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
+                            int Flag_Separate)
+{
   if(Flag_Separate) {
-    DofData_P->CurrentSolution->TimeFunctionValues =
-      Get_TimeFunctionValues(DofData_P);
     for(int k = 1; k <= 7; k++) {
       if(!DofData_P->Flag_Init[k]) continue;
       gMatrix *M;
@@ -346,43 +346,34 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
                         &DofData_P->ListOfRHS[DofData_P->CounterOfRHS]);
       Message::Info("There are now %d RHS terms", DofData_P->CounterOfRHS + 1);
     }
-    int i;
-    LinAlg_GetVectorSize(&DofData_P->b, &i);
-    if(!i) Message::Info("Generated system is of dimension zero");
-
+    int n;
+    LinAlg_GetVectorSize(&DofData_P->b, &n);
+    if(!n) Message::Info("Generated system is of dimension zero");
     if(DofData_P->Flag_Only) {
       for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+        int iMat;
         List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
-        switch(iMat) {
-        case 1:
-          LinAlg_AssembleMatrix(&Current.DofData->A1);
-          LinAlg_AssembleVector(&Current.DofData->b1);
-          break;
-        case 2:
-          LinAlg_AssembleMatrix(&Current.DofData->A2);
-          LinAlg_AssembleVector(&Current.DofData->b2);
-          break;
-        case 3:
-          LinAlg_AssembleMatrix(&Current.DofData->A3);
-          LinAlg_AssembleVector(&Current.DofData->b3);
-          break;
-        }
+        if(iMat < 1 || iMat > 3) continue;
+        gMatrix *A;
+        gVector *b;
+        Dof_GetOnlyMatrix(DofData_P, iMat, &A, &b);
+        LinAlg_AssembleMatrix(A);
+        LinAlg_AssembleVector(b);
       }
     }
   }
 
-  if(Flag_Jac) {
-    // This should in fact only be done if a JacNL term exists in the
-    // formulation...
-    LinAlg_AssembleMatrix(&DofData_P->Jac);
-  }
-
-  Free_UnusedSolutions(DofData_P);
+  // (only needed if the formulation has a JacNL term)
+  if(Flag_Jac) LinAlg_AssembleMatrix(&DofData_P->Jac);
 }
 
-void ReGenerate_System(struct DefineSystem *DefineSystem_P,
-                       struct DofData *DofData_P, struct DofData *DofData_P0,
-                       int Flag_Jac)
+// Generates the system of DofData_P, which must be the current one: in the
+// matrices of GenerateSeparate (Flag_Separate) or in the system, and in the
+// Jacobian matrix (Flag_Jac); with Flag_Cumulative the terms are added to the
+// current matrices and vectors
+void Generate_System(struct DefineSystem *DefineSystem_P,
+                     struct DofData *DofData_P, struct DofData *DofData_P0,
+                     int Flag_Jac, int Flag_Separate, int Flag_Cumulative)
 {
   // the solution may have been changed by arithmetic vector operations since
   // the start of the current operation (e.g. the trial solutions of a line
@@ -391,39 +382,47 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // here)
   LinAlg_UpdateGhosts();
 
-  int Nbr_Formulation, Index_Formulation;
-  struct Formulation *Formulation_P;
+  /* (Re)creates the links between the function spaces and the DofData: only
+     the function spaces that are not used in the current DofData can point
+     to another one */
+  Init_DofDataInFunctionSpace(1, DofData_P);
 
-  ZeroMatrix(&Current.DofData->A, &Current.DofData->Solver,
-             Current.DofData->NbrDof);
-  LinAlg_ZeroVector(&Current.DofData->b);
-
-  if(Flag_Jac)
-    ZeroMatrix(&Current.DofData->Jac, &Current.DofData->Solver,
-               Current.DofData->NbrDof);
-
-  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
-
-  for(int i = 0; i < Nbr_Formulation; i++) {
-    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
-    Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
-                                                       Index_Formulation);
-
-    Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
-    Treatment_Formulation(Formulation_P);
+  Init_CurrentSolution(DofData_P, Flag_Separate);
+  Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
+  Assemble_System(DefineSystem_P, DofData_P0);
+  if(Flag_Separate) {
+    Free(DofData_P->CurrentSolution->TimeFunctionValues);
+    DofData_P->CurrentSolution->TimeFunctionValues =
+      Get_TimeFunctionValues(DofData_P);
   }
+  Finalize_System(DofData_P, Flag_Jac, Flag_Separate);
+
+  Free_UnusedSolutions(DofData_P);
+}
+
+// Generates the system (A, b) of DofData_P again, for the current solution,
+// and the Jacobian matrix with Flag_Jac (e.g. for the residual of a nonlinear
+// iteration)
+void ReGenerate_System(struct DefineSystem *DefineSystem_P,
+                       struct DofData *DofData_P, struct DofData *DofData_P0,
+                       int Flag_Jac)
+{
+  // (see Generate_System)
+  LinAlg_UpdateGhosts();
+
+  ZeroMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof);
+  LinAlg_ZeroVector(&DofData_P->b);
+  if(Flag_Jac)
+    ZeroMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof);
+
+  Assemble_System(DefineSystem_P, DofData_P0);
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
-  int i;
-  LinAlg_GetVectorSize(&DofData_P->b, &i);
-  if(!i) Message::Info("ReGenerated system is of dimension zero");
-
-  if(Flag_Jac) {
-    // This should in fact only be done if a JacNL term exists in the
-    // formulation...
-    LinAlg_AssembleMatrix(&DofData_P->Jac);
-  }
+  int n;
+  LinAlg_GetVectorSize(&DofData_P->b, &n);
+  if(!n) Message::Info("ReGenerated system is of dimension zero");
+  if(Flag_Jac) LinAlg_AssembleMatrix(&DofData_P->Jac);
 }
 
 // The residual and the Jacobian of SolveNL (PETSc SNES), at a point x of SNES:
@@ -665,20 +664,17 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
     Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
     Resolution2_P);
 
-  if(DofData_P->Flag_Only < 2) DofData_P->Flag_Only += 1;
+  DofData_P->Flag_Only = 1;
 
   DofData_P->OnlyTheseMatrices =
     Operation_P->Case.GenerateOnly.MatrixIndex_L;
 
-  if(DofData_P->Flag_Only <= 2)
-    for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
-      List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
-      switch(iMat) {
-      case 1: DofData_P->Flag_InitOnly[0] = 1; break;
-      case 2: DofData_P->Flag_InitOnly[1] = 1; break;
-      case 3: DofData_P->Flag_InitOnly[2] = 1; break;
-      }
-    }
+  // the matrices that are asked for are created (once) by Init_SystemData
+  for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+    List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
+    if(iMat >= 1 && iMat <= 3 && !DofData_P->Flag_InitOnly[iMat - 1])
+      DofData_P->Flag_InitOnly[iMat - 1] = 1;
+  }
 
   Current.TypeAssembly = ASSEMBLY_AGGREGATE;
 

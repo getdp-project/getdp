@@ -328,19 +328,14 @@ void Dof_FreeDofData(struct DofData *DofData_P)
     List_Delete(DofData_P->m7s);
   }
 
-  if(DofData_P->Flag_Only) {
-    if(DofData_P->Flag_InitOnly[0] == 1) {
-      LinAlg_DestroyMatrix(&DofData_P->A1);
-      LinAlg_DestroyVector(&DofData_P->b1);
-    }
-    if(DofData_P->Flag_InitOnly[1] == 1) {
-      LinAlg_DestroyMatrix(&DofData_P->A2);
-      LinAlg_DestroyVector(&DofData_P->b2);
-    }
-    if(DofData_P->Flag_InitOnly[2] == 1) {
-      LinAlg_DestroyMatrix(&DofData_P->A3);
-      LinAlg_DestroyVector(&DofData_P->b3);
-    }
+  // (the matrices of GenerateOnly that have been created)
+  for(int k = 1; k <= 3; k++) {
+    if(DofData_P->Flag_InitOnly[k - 1] != 2) continue;
+    gMatrix *A;
+    gVector *b;
+    Dof_GetOnlyMatrix(DofData_P, k, &A, &b);
+    LinAlg_DestroyMatrix(A);
+    LinAlg_DestroyVector(b);
   }
 
 
@@ -3273,4 +3268,18 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
   }
 
   Message::Info("N: %d - N with FrequencySpectrum: %d", DofData_P->NbrDof, i);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  D o f _ G e t O n l y M a t r i x                                       */
+/* ------------------------------------------------------------------------ */
+
+void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,
+                       gVector **b)
+{
+  switch(k) {
+  case 1: *A = &DofData_P->A1; *b = &DofData_P->b1; break;
+  case 2: *A = &DofData_P->A2; *b = &DofData_P->b2; break;
+  default: *A = &DofData_P->A3; *b = &DofData_P->b3; break;
+  }
 }

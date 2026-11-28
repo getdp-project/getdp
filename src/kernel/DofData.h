@@ -132,7 +132,10 @@ struct DofData {
   gVector m1, m2, m3, m4, m5, m6, m7;
   List_T *m1s, *m2s, *m3s, *m4s, *m5s, *m6s, *m7s;
 
-  // Flag_Only and Flag_InitOnly[0,1,2]
+  // The matrices of GenerateOnly: with Flag_Only, the system (A, b) is the
+  // sum of the parts that change (A, b) and of those that are assembled
+  // only when asked (Ak, bk, k = 1, 2, 3, created when Flag_InitOnly[k-1]
+  // is 2, see Dof_GetOnlyMatrix)
   gMatrix A1, A2, A3;
   gVector b1, b2, b3;
 
@@ -254,5 +257,9 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
 void Dof_InitDofForNoDof(struct Dof *DofForNoDof, int NbrHar);
 
 void Print_DofNumber(struct Dof *Dof_P);
+
+// The matrix and the right-hand side of GenerateOnly number k (1, 2 or 3)
+void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,
+                       gVector **b);
 
 #endif

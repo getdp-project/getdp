@@ -176,6 +176,23 @@ void Operation_SetGlobalSolverOptions(struct Resolution *Resolution_P,
     Operation_P->Case.SetGlobalSolverOptions.String);
 }
 
+// With GenerateOnly, the system (A, b) is the sum of its parts: the matrices
+// and the vectors of GenerateOnly are added to it before it is solved
+// (FIXME: this should be an operation of its own, so that Solve only solves)
+static void Add_OnlyMatrices(struct DofData *DofData_P)
+{
+  for(int k = 1; k <= 3; k++) {
+    if(!DofData_P->Flag_InitOnly[k - 1]) continue;
+    gMatrix *A;
+    gVector *b;
+    Dof_GetOnlyMatrix(DofData_P, k, &A, &b);
+    LinAlg_AddMatrixMatrix(&DofData_P->A, A, &DofData_P->A);
+    LinAlg_AddVectorVector(&DofData_P->b, b, &DofData_P->b);
+  }
+  LinAlg_AssembleMatrix(&DofData_P->A);
+  LinAlg_AssembleVector(&DofData_P->b);
+}
+
 /*  -->  S o l v e                              */
 /*  ------------------------------------------  */
 void Operation_Solve(struct Resolution *Resolution_P,
@@ -204,26 +221,7 @@ void Operation_Solve(struct Resolution *Resolution_P,
     return;
   }
 
-  if(DofData_P->Flag_Only) {
-    // FIXME: this should move to a separate operation, so that solve
-    // does just solve...
-    if(DofData_P->Flag_InitOnly[0]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A1, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b1, &DofData_P->b);
-    }
-
-    if(DofData_P->Flag_InitOnly[1]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A2, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b2, &DofData_P->b);
-    }
-    if(DofData_P->Flag_InitOnly[2]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A3, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b3, &DofData_P->b);
-    }
-
-    LinAlg_AssembleMatrix(&DofData_P->A);
-    LinAlg_AssembleVector(&DofData_P->b);
-  }
+  if(DofData_P->Flag_Only) Add_OnlyMatrices(DofData_P);
 
   // In prevision to build 'dx' in the following (needed for
   // "IterativeLoopPro")
@@ -312,23 +310,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
   }
 
   if(DofData_P->Flag_Only) {
-    // FIXME: this should move to a separate operation, so that solve
-    // does just solve...
-    if(DofData_P->Flag_InitOnly[0]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A1, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b1, &DofData_P->b);
-    }
-
-    if(DofData_P->Flag_InitOnly[1]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A2, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b2, &DofData_P->b);
-    }
-    if(DofData_P->Flag_InitOnly[2]) {
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A3, &DofData_P->A);
-      LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b3, &DofData_P->b);
-    }
-    LinAlg_AssembleMatrix(&DofData_P->A);
-    LinAlg_AssembleVector(&DofData_P->b);
+    Add_OnlyMatrices(DofData_P);
 
     // for normal (without Flag_Only) assemblies, the full Jacobian is
     // computed at the end of GenerateJac, as it should be.
