@@ -24,6 +24,428 @@ extern List_T *GeoData_L;
 /*  P o s _ F e m I n t e r p o l a t i o n                                 */
 /* ------------------------------------------------------------------------ */
 
+// Pos_FemInterpolation, at the end of this file, computes the value of a
+// quantity at a point of an element: the sum, over its basis functions, of
+// the value of the function times the value of its Dof. There is one function
+// for each kind of quantity:
+//
+// - a global quantity (a current, a voltage...) is the value of its Dof;
+// - a local quantity (a field) is interpolated with the basis functions of
+//   the element;
+// - an integral quantity is the sum, over the elements of its source, of the
+//   integrals of the basis functions of these elements times a kernel.
+//
+// The value has Current.NbrHar parts (1 for a real value; the real and the
+// imaginary parts of each frequency otherwise), of MAX_DIM components each.
+
+// Whether the functions of a form have scalar or vector values (NONE if the
+// form is unknown)
+static int Get_TypeOfValueOfForm(int Type_Form)
+{
+  switch(Type_Form) {
+  case FORM0:
+  case FORM3:
+  case FORM3P:
+  case SCALAR: return SCALAR;
+  case FORM1:
+  case FORM1P:
+  case FORM2:
+  case FORM2P:
+  case FORM1S:
+  case FORM2S:
+  case VECTOR:
+  case VECTORP: return VECTOR;
+  default: return NONE;
+  }
+}
+
+// The Current.NbrHar parts of the value of the Dof of a basis function of a
+// quantity. With QUANTITY_BF the basis function itself is asked for, not the
+// field: the value is then 1 for the function of the current sub-region and 0
+// for the others.
+static void
+Get_DofValueOfBasisFunction(struct QuantityStorage *QuantityStorage_P, int j,
+                            int Type_Quantity, double *Value)
+{
+  struct Dof *Dof_P = QuantityStorage_P->BasisFunction[j].Dof;
+  if(Type_Quantity == QUANTITY_BF) {
+    for(int k = 0; k < Current.NbrHar; k++) Value[k] = 0.;
+    const double one = (Dof_P->Entity == Current.SubRegion) ? 1. : 0.;
+    for(int k = 0; k < Current.NbrHar; k += 2) Value[k] = one;
+  }
+  else if(Current.NbrHar == 1)
+    Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData, Dof_P,
+                        Value);
+  else
+    for(int k = 0; k < Current.NbrHar; k += 2)
+      Dof_GetComplexDofValue(QuantityStorage_P->FunctionSpace->DofData,
+                             Dof_P + k / 2 * gCOMPLEX_INCREMENT, &Value[k],
+                             &Value[k + 1]);
+}
+
+// Adds to Val the product of the real value of a function (BF: NbrComp
+// components) by the value of its Dof
+static inline void Add_RealFunctionTimesDof(const double *BF, int NbrComp,
+                                            const double *DofValue, double *Val)
+{
+  for(int k = 0; k < Current.NbrHar; k++)
+    for(int c = 0; c < NbrComp; c++)
+      Val[MAX_DIM * k + c] += BF[c] * DofValue[k];
+}
+
+// The same for a function that has a value of Current.NbrHar parts, like the
+// value of the Dof
+static inline void Add_FunctionTimesDof(const double *BF, int NbrComp,
+                                        const double *DofValue, double *Val)
+{
+  if(Current.NbrHar == 1) {
+    for(int c = 0; c < NbrComp; c++) Val[c] += BF[c] * DofValue[0];
+    return;
+  }
+  for(int k = 0; k < Current.NbrHar; k += 2) {
+    const double *BF_r = &BF[MAX_DIM * k], *BF_i = &BF[MAX_DIM * (k + 1)];
+    const double Dof_r = DofValue[k], Dof_i = DofValue[k + 1];
+    for(int c = 0; c < NbrComp; c++) {
+      Val[MAX_DIM * k + c] += BF_r[c] * Dof_r - BF_i[c] * Dof_i;
+      Val[MAX_DIM * (k + 1) + c] += BF_r[c] * Dof_i + BF_i[c] * Dof_r;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The element of the interpolation                                        */
+/* ------------------------------------------------------------------------ */
+
+// Returns the element in which the quantity is interpolated, or NULL after an
+// error. It is the element that is given, unless the quantity is asked for at
+// given coordinates (UseXYZ) or lives on another mesh than the current one:
+// the element that contains the point is then searched (it becomes
+// TheElement, with (u, v, w) the point in its reference element), in that
+// other mesh if need be, which becomes the current one: *PreviousGeoData is
+// then the mesh to restore after the interpolation (NULL otherwise).
+static struct Element *Get_ElementOfInterpolation(
+  struct Element *Element, struct QuantityStorage *QuantityStorage_P,
+  int Type_Dimension, int UseXYZ, double *u, double *v, double *w, double x,
+  double y, double z, struct Element *TheElement,
+  struct GeoData **PreviousGeoData)
+{
+  *PreviousGeoData = NULL;
+
+  if(!QuantityStorage_P->FunctionSpace) {
+    Message::Error("No available function space for quantity");
+    return NULL;
+  }
+  if(!QuantityStorage_P->FunctionSpace->DofData) {
+    Message::Error("No available data to interpolate quantity");
+    return NULL;
+  }
+
+  int GeoDataNum = QuantityStorage_P->FunctionSpace->DofData->GeoDataIndex;
+  bool UseNewGeo = (GeoDataNum != Current.GeoData->Num);
+
+  if(!UseXYZ && !UseNewGeo) return Element;
+
+  if(Dof_UseLocalDofs()) {
+    // the point can be anywhere in the mesh, in an element whose Dofs (or
+    // that itself) this rank does not have
+    Message::Error("A quantity evaluated at given coordinates or on "
+                   "another mesh needs all the Dofs on all the ranks "
+                   "(use -all-dofs)");
+    return NULL;
+  }
+  if(UseNewGeo) {
+    *PreviousGeoData = Current.GeoData;
+    Geo_SetCurrentGeoData(
+      Current.GeoData = (struct GeoData *)List_Pointer(GeoData_L, GeoDataNum));
+  }
+  if(!UseXYZ) {
+    x = y = z = 0.;
+    for(int i = 0; i < Element->GeoElement->NbrNodes; i++) {
+      x += Element->x[i] * Element->n[i];
+      y += Element->y[i] * Element->n[i];
+      z += Element->z[i] * Element->n[i];
+    }
+  }
+  InWhichElement(Current.GeoData, NULL, TheElement,
+                 (Type_Dimension >= 0) ? Type_Dimension : DIM_ALL, x, y, z, u,
+                 v, w);
+  Get_InitDofOfElement(TheElement);
+  Get_DofOfElement(TheElement, QuantityStorage_P->FunctionSpace,
+                   QuantityStorage_P,
+                   QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
+  return TheElement;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Global quantity                                                         */
+/* ------------------------------------------------------------------------ */
+
+static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
+                                    int Type_Quantity, double Val[],
+                                    int *Type_Value)
+{
+  double DofValue[NBR_MAX_HARMONIC];
+  for(int k = 0; k < Current.NbrHar; k++) DofValue[k] = 0.;
+  if(QuantityStorage_P->NbrElementaryBasisFunction)
+    Get_DofValueOfBasisFunction(QuantityStorage_P, 0, Type_Quantity, DofValue);
+  for(int k = 0; k < Current.NbrHar; k++) Val[MAX_DIM * k] = DofValue[k];
+  *Type_Value = SCALAR;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Local quantity                                                          */
+/* ------------------------------------------------------------------------ */
+
+// At the points of a set given for the element (the nodes of the element on
+// which a field is exported, the points of a quadrature) the values of the
+// Dofs of a quantity are those of the first point: they are kept (for a few
+// quantities), and returned here; NULL if the point is not one of a set
+static const double *
+Get_KeptDofValuesOfElement(struct Element *Element,
+                           struct QuantityStorage *QuantityStorage_P)
+{
+  const unsigned long long pass = Cal_GetReferencePointPass(Element);
+  if(!pass) return NULL;
+
+  struct DofValuesOfElement {
+    struct QuantityStorage *Quantity;
+    struct Solution *Solution;
+    unsigned long long Pass;
+    int NbrDof, NbrHar;
+    std::vector<double> Values;
+  };
+  static std::vector<DofValuesOfElement> Kept(4);
+  static int Next = 0;
+
+  const int Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction;
+  struct DofData *DofData_P = QuantityStorage_P->FunctionSpace->DofData;
+  for(auto &d : Kept)
+    if(d.Pass == pass && d.Quantity == QuantityStorage_P &&
+       d.Solution == DofData_P->CurrentSolution && d.NbrDof == Nbr_Dof &&
+       d.NbrHar == Current.NbrHar)
+      return d.Values.data();
+
+  DofValuesOfElement *D = &Kept[Next];
+  Next = (Next + 1) % Kept.size();
+  D->Pass = pass;
+  D->Quantity = QuantityStorage_P;
+  D->Solution = DofData_P->CurrentSolution;
+  D->NbrDof = Nbr_Dof;
+  D->NbrHar = Current.NbrHar;
+  D->Values.resize((std::size_t)Nbr_Dof * Current.NbrHar);
+  for(int j = 0; j < Nbr_Dof; j++)
+    Get_DofValueOfBasisFunction(QuantityStorage_P, j, QUANTITY_SIMPLE,
+                                &D->Values[(std::size_t)j * Current.NbrHar]);
+  return D->Values.data();
+}
+
+static void Pos_LocalInterpolation(struct Element *Element,
+                                   struct QuantityStorage *QuantityStorage_P,
+                                   int Type_Quantity, int Type_Operator,
+                                   double u, double v, double w, double Val[],
+                                   int *Type_Value,
+                                   int Flag_ChangeOfCoordinates)
+{
+  typedef void (*BF_Function)(struct Element *, int, double, double, double,
+                              double[]);
+  typedef void (*ChangeOfCoordinates_Function)(struct Element *, double *,
+                                               double *);
+
+  for(int k = 0; k < Current.NbrHar * MAX_DIM; k++) Val[k] = 0.;
+
+  if(Element->Num == NO_ELEMENT) {
+    Message::Warning(
+      "No element found in mesh for LocalQuantity interpolation");
+    *Type_Value = VECTOR;
+    return;
+  }
+
+  // the basis functions (with the operator applied) and their change of
+  // coordinates from the reference element
+  const int Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction;
+  StackArray<BF_Function, NBR_BASISFUNCTIONS_ON_STACK> xFunctionBF;
+  xFunctionBF.resize(Nbr_Dof);
+  int Type_Form;
+  Get_FunctionValue(Nbr_Dof, (void (**)())xFunctionBF.data(), Type_Operator,
+                    QuantityStorage_P, &Type_Form);
+  ChangeOfCoordinates_Function xChangeOfCoordinates =
+    (ChangeOfCoordinates_Function)Get_ChangeOfCoordinates(
+      Flag_ChangeOfCoordinates, Type_Form);
+
+  *Type_Value = Get_TypeOfValueOfForm(Type_Form);
+  if(*Type_Value == NONE) {
+    Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
+    return;
+  }
+  const int NbrComp = (*Type_Value == SCALAR) ? 1 : 3;
+
+  // the values of the Dofs can be at hand
+  const double *DofValues =
+    (Type_Quantity != QUANTITY_BF) ?
+      Get_KeptDofValuesOfElement(Element, QuantityStorage_P) :
+      NULL;
+
+  // and so can the values of the functions in the reference element, at an
+  // integration point of a Galerkin term
+  const double *Ref = Cal_GetReferenceValuesAtIntegrationPoint(
+    Element, u, v, w, Nbr_Dof, (void (**)())xFunctionBF.data(),
+    QuantityStorage_P);
+
+  if(Ref && DofValues) {
+    // with both, the field is interpolated in the reference element, and the
+    // result (each of its parts) is mapped to the element once: the change of
+    // coordinates is linear
+    const int nh = Current.NbrHar;
+    for(int k = 0; k < nh; k++) {
+      double r[3] = {0., 0., 0.}, m[MAX_DIM] = {0., 0., 0.};
+      for(int j = 0; j < Nbr_Dof; j++) {
+        const double d = DofValues[j * nh + k];
+        r[0] += Ref[3 * j] * d;
+        r[1] += Ref[3 * j + 1] * d;
+        r[2] += Ref[3 * j + 2] * d;
+      }
+      xChangeOfCoordinates(Element, r, m);
+      for(int c = 0; c < NbrComp; c++) Val[MAX_DIM * k + c] += m[c];
+    }
+    return;
+  }
+
+  // otherwise each function is mapped to the element, and multiplied by the
+  // value of its Dof
+  for(int j = 0; j < Nbr_Dof; j++) {
+    double BFu[MAX_DIM], BF[MAX_DIM], DofValue[NBR_MAX_HARMONIC];
+    if(Ref) {
+      BFu[0] = Ref[3 * j];
+      BFu[1] = Ref[3 * j + 1];
+      BFu[2] = Ref[3 * j + 2];
+    }
+    else
+      xFunctionBF[j](Element,
+                     QuantityStorage_P->BasisFunction[j].NumEntityInElement + 1,
+                     u, v, w, BFu);
+    xChangeOfCoordinates(Element, BFu, BF);
+    if(DofValues)
+      Add_RealFunctionTimesDof(BF, NbrComp, &DofValues[j * Current.NbrHar],
+                               Val);
+    else {
+      Get_DofValueOfBasisFunction(QuantityStorage_P, j, Type_Quantity,
+                                  DofValue);
+      Add_RealFunctionTimesDof(BF, NbrComp, DofValue, Val);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  Integral quantity                                                       */
+/* ------------------------------------------------------------------------ */
+
+// FIXME: the local quantity of an integral quantity should not be
+// interpolated here: Cal_Quantity, called by Cal_IntegralQuantity, should
+// interpolate it when it is needed (but how, with the analytic integration?)
+
+static void
+Pos_IntegralInterpolation(struct Element *Element,
+                          struct QuantityStorage *QuantityStorage_P0,
+                          struct QuantityStorage *QuantityStorage_P,
+                          int Type_Operator, double Val[], int *Type_Value)
+{
+  typedef void (*BF_Function)(struct Element *, int, double, double, double,
+                              double[]);
+  StackArray<BF_Function, NBR_BASISFUNCTIONS_ON_STACK> xFunctionBF;
+  // the integrals of the functions of an element of the source
+  StackArray<struct Value, NBR_BASISFUNCTIONS_ON_STACK> vBFxDof;
+
+  struct IntegralQuantity *IQ_P =
+    &QuantityStorage_P->DefineQuantity->IntegralQuantity;
+  // an integral quantity without Dof is the integral of an expression
+  const bool NoDof = (IQ_P->DefineQuantityIndexDof < 0);
+
+  if(Type_Operator != NOOP)
+    Message::Error("Operator acting on Integral Quantity");
+
+  Get_InitElementSource(Element, IQ_P->InIndex);
+
+  struct IntegralQuantityActive IQA;
+  struct IntegrationMethod *IntegrationMethod_P =
+    (struct IntegrationMethod *)List_Pointer(Problem_S.IntegrationMethod,
+                                             IQ_P->IntegrationMethodIndex);
+  IQA.IntegrationCase_L = IntegrationMethod_P->IntegrationCase;
+  IQA.CriterionIndex = IntegrationMethod_P->CriterionIndex;
+  IQA.JacobianCase_L = ((struct JacobianMethod *)List_Pointer(
+                          Problem_S.JacobianMethod, IQ_P->JacobianMethodIndex))
+                         ->JacobianCase;
+
+  for(int k = 0; k < Current.NbrHar * MAX_DIM; k++) Val[k] = 0.;
+
+  // the loop on the elements of the source
+  while(Get_NextElementSource(Element->ElementSource)) {
+    Get_NodesCoordinatesOfElement(Element->ElementSource);
+
+    int Nbr_Dof;
+    if(!NoDof) {
+      Get_DofOfElement(Element->ElementSource, QuantityStorage_P->FunctionSpace,
+                       QuantityStorage_P,
+                       QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
+      Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction;
+      xFunctionBF.resize(Nbr_Dof);
+      vBFxDof.resize(Nbr_Dof);
+      Get_FunctionValue(Nbr_Dof, (void (**)())xFunctionBF.data(),
+                        IQ_P->TypeOperatorDof, QuantityStorage_P,
+                        &IQA.Type_FormDof);
+    }
+    else {
+      Nbr_Dof = 1;
+      xFunctionBF[0] = NULL; // for analytic integration tests
+      IQA.Type_FormDof = VECTOR; // form type unknown
+      // the quantities of the expression, in the element of the source
+      for(int j = 0; j < IQ_P->NbrQuantityIndex; j++) {
+        struct QuantityStorage *QS_P =
+          QuantityStorage_P0 + IQ_P->QuantityIndexTable[j];
+        Get_DofOfElement(Element->ElementSource, QS_P->FunctionSpace, QS_P,
+                         QS_P->DefineQuantity->IndexInFunctionSpace);
+      }
+    }
+
+    Cal_InitIntegralQuantity(Element, &IQA, QuantityStorage_P);
+
+    // the integrals (their values can be complex)
+    if(IQA.IntegrationCase_P->Type == ANALYTIC)
+      Cal_AnalyticIntegralQuantity(Current.Element = Element, QuantityStorage_P,
+                                   Nbr_Dof, (void (**)())xFunctionBF.data(),
+                                   vBFxDof);
+    else
+      Cal_NumericalIntegralQuantity(Current.Element = Element, &IQA,
+                                    QuantityStorage_P0, QuantityStorage_P,
+                                    NoDof ? NODOF : INTEGRALQUANTITY, Nbr_Dof,
+                                    (void (**)())xFunctionBF.data(), vBFxDof);
+
+    *Type_Value = Get_TypeOfValueOfForm(vBFxDof[0].Type);
+    if(*Type_Value == NONE) {
+      Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
+      continue;
+    }
+    const int NbrComp = (*Type_Value == SCALAR) ? 1 : 3;
+
+    if(NoDof) {
+      for(int k = 0; k < Current.NbrHar; k++)
+        for(int c = 0; c < NbrComp; c++)
+          Val[MAX_DIM * k + c] += vBFxDof[0].Val[MAX_DIM * k + c];
+    }
+    else {
+      for(int j = 0; j < Nbr_Dof; j++) {
+        double DofValue[NBR_MAX_HARMONIC];
+        Get_DofValueOfBasisFunction(QuantityStorage_P, j, QUANTITY_SIMPLE,
+                                    DofValue);
+        Add_FunctionTimesDof(vBFxDof[j].Val, NbrComp, DofValue, Val);
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  The interpolation of a quantity                                         */
+/* ------------------------------------------------------------------------ */
+
 void Pos_FemInterpolation(struct Element *Element,
                           struct QuantityStorage *QuantityStorage_P0,
                           struct QuantityStorage *QuantityStorage_P,
@@ -32,649 +454,36 @@ void Pos_FemInterpolation(struct Element *Element,
                           double w, double x, double y, double z, double Val[],
                           int *Type_Value, int Flag_ChangeOfCoordinates)
 {
-  typedef void (*BF_Function)(struct Element *, int, double, double, double,
-                              double[]);
-  StackArray<BF_Function, NBR_BASISFUNCTIONS_ON_STACK> xFunctionBF;
-  void (*xChangeOfCoordinates)() = 0;
+  const int Type_DefineQuantity = QuantityStorage_P->DefineQuantity->Type;
 
-  struct IntegralQuantityActive IQA;
-  StackArray<struct Value, NBR_BASISFUNCTIONS_ON_STACK> vBFxDof;
-  struct GeoData *GeoData_P;
-  struct Element TheElement, *TheElement_P;
-  struct QuantityStorage *QS_P;
+  struct Element TheElement, *TheElement_P = Element;
+  struct GeoData *PreviousGeoData = NULL;
 
-  StackArray<double[MAX_DIM], NBR_BASISFUNCTIONS_ON_STACK> vBFu;
-  double Val_Dof, Val_Dof_r, Val_Dof_i;
-
-  int Type_DefineQuantity, SubType_DefineQuantity, Type_Form;
-  int i, j, k, Nbr_Dof = 0;
-  int GeoDataNum = 0, UseNewGeo = 0;
-
-  // get room for n basis functions
-  auto resizeBF = [&](int n) {
-    xFunctionBF.resize(n);
-    vBFxDof.resize(n);
-    vBFu.resize(n);
-  };
-
-  /* -------------
-     Quantity Type
-     ------------- */
-
-  Type_DefineQuantity = QuantityStorage_P->DefineQuantity->Type;
-
-  if(Type_DefineQuantity == INTEGRALQUANTITY) {
-    if(QuantityStorage_P->DefineQuantity->IntegralQuantity
-         .DefineQuantityIndexDof < 0) {
-      SubType_DefineQuantity = NODOF;
-    }
-    else {
-      SubType_DefineQuantity = INTEGRALQUANTITY;
-    }
-  }
-  else {
-    SubType_DefineQuantity = Type_DefineQuantity;
+  // (an integral quantity without Dof has no function space)
+  if(!(Type_DefineQuantity == INTEGRALQUANTITY &&
+       QuantityStorage_P->DefineQuantity->IntegralQuantity
+           .DefineQuantityIndexDof < 0)) {
+    TheElement_P = Get_ElementOfInterpolation(
+      Element, QuantityStorage_P, Type_Dimension, UseXYZ, &u, &v, &w, x, y, z,
+      &TheElement, &PreviousGeoData);
+    if(!TheElement_P) return;
   }
 
-  /* ---------------
-     Get The Element
-     --------------- */
-
-  if(SubType_DefineQuantity != NODOF) {
-    if(!QuantityStorage_P->FunctionSpace) {
-      Message::Error("No available function space for quantity");
-      return;
-    }
-
-    if(!QuantityStorage_P->FunctionSpace->DofData) {
-      Message::Error("No available data to interpolate quantity");
-      return;
-    }
-
-    GeoDataNum = QuantityStorage_P->FunctionSpace->DofData->GeoDataIndex;
-    UseNewGeo = (GeoDataNum != Current.GeoData->Num);
-
-    if(UseXYZ || UseNewGeo) {
-      if(Dof_UseLocalDofs()) {
-        // the point can be anywhere in the mesh, in an element whose Dofs (or
-        // that itself) this rank does not have
-        Message::Error("A quantity evaluated at given coordinates or on "
-                       "another mesh needs all the Dofs on all the ranks "
-                       "(use -all-dofs)");
-        return;
-      }
-      if(UseNewGeo) {
-        GeoData_P = (struct GeoData *)List_Pointer(GeoData_L, GeoDataNum);
-        GeoDataNum = Current.GeoData->Num;
-        Geo_SetCurrentGeoData(Current.GeoData = GeoData_P);
-      }
-      if(!UseXYZ) {
-        x = y = z = 0.;
-        for(i = 0; i < Element->GeoElement->NbrNodes; i++) {
-          x += Element->x[i] * Element->n[i];
-          y += Element->y[i] * Element->n[i];
-          z += Element->z[i] * Element->n[i];
-        }
-      }
-      InWhichElement(Current.GeoData, NULL, &TheElement,
-                     (Type_Dimension >= 0) ? Type_Dimension : DIM_ALL, x, y, z,
-                     &u, &v, &w);
-      TheElement_P = &TheElement;
-      Get_InitDofOfElement(&TheElement);
-      Get_DofOfElement(&TheElement, QuantityStorage_P->FunctionSpace,
-                       QuantityStorage_P,
-                       QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
-    }
-    else {
-      TheElement_P = Element;
-    }
-  }
-  else {
-    TheElement_P = Element;
+  switch(Type_DefineQuantity) {
+  case GLOBALQUANTITY:
+    Pos_GlobalInterpolation(QuantityStorage_P, Type_Quantity, Val, Type_Value);
+    break;
+  case LOCALQUANTITY:
+    Pos_LocalInterpolation(TheElement_P, QuantityStorage_P, Type_Quantity,
+                           Type_Operator, u, v, w, Val, Type_Value,
+                           Flag_ChangeOfCoordinates);
+    break;
+  case INTEGRALQUANTITY:
+    Pos_IntegralInterpolation(TheElement_P, QuantityStorage_P0,
+                              QuantityStorage_P, Type_Operator, Val,
+                              Type_Value);
+    break;
   }
 
-  /* ------------------
-     Init LocalQuantity
-     ------------------ */
-
-  if(Type_DefineQuantity == LOCALQUANTITY) {
-    if(TheElement_P->Num != NO_ELEMENT) {
-      Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction;
-      resizeBF(Nbr_Dof);
-      Get_FunctionValue(Nbr_Dof, (void (**)())xFunctionBF.data(), Type_Operator,
-                        QuantityStorage_P, &Type_Form);
-      xChangeOfCoordinates = (void (*)())Get_ChangeOfCoordinates(
-        (Flag_ChangeOfCoordinates && TheElement_P->Num != NO_ELEMENT),
-        Type_Form);
-    }
-    else {
-      Message::Warning(
-        "No element found in mesh for LocalQuantity interpolation");
-      Nbr_Dof = 0;
-      Type_Form = VECTOR;
-    }
-  }
-
-  /* ---------------------
-     Init IntegralQuantity
-     --------------------- */
-
-  else if(Type_DefineQuantity == INTEGRALQUANTITY) {
-    if(Type_Operator != NOOP) {
-      Message::Error("Operator acting on Integral Quantity");
-    }
-    Type_Form = VECTOR;
-    Get_InitElementSource(
-      TheElement_P,
-      QuantityStorage_P->DefineQuantity->IntegralQuantity.InIndex);
-
-    IQA.IntegrationCase_L = ((struct IntegrationMethod *)List_Pointer(
-                               Problem_S.IntegrationMethod,
-                               QuantityStorage_P->DefineQuantity
-                                 ->IntegralQuantity.IntegrationMethodIndex))
-                              ->IntegrationCase;
-    IQA.CriterionIndex = ((struct IntegrationMethod *)List_Pointer(
-                            Problem_S.IntegrationMethod,
-                            QuantityStorage_P->DefineQuantity->IntegralQuantity
-                              .IntegrationMethodIndex))
-                           ->CriterionIndex;
-    IQA.JacobianCase_L =
-      ((struct JacobianMethod *)List_Pointer(
-         Problem_S.JacobianMethod, QuantityStorage_P->DefineQuantity
-                                     ->IntegralQuantity.JacobianMethodIndex))
-        ->JacobianCase;
-
-    xChangeOfCoordinates = (void (*)())Get_ChangeOfCoordinates(0, Type_Form);
-  }
-
-  /* ----------------------
-     Compute GlobalQuantity
-     ---------------------- */
-
-  if(Type_DefineQuantity == GLOBALQUANTITY) {
-    if(Current.NbrHar == 1) {
-      if(QuantityStorage_P->NbrElementaryBasisFunction) {
-        if(Type_Quantity == QUANTITY_BF)
-          Val[0] = (QuantityStorage_P->BasisFunction[0].Dof->Entity ==
-                    Current.SubRegion) ?
-                     1. :
-                     0.;
-        else
-          Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                              QuantityStorage_P->BasisFunction[0].Dof, &Val[0]);
-      }
-      else
-        Val[0] = 0.;
-    }
-    else {
-      for(k = 0; k < Current.NbrHar; k += 2) {
-        if(QuantityStorage_P->NbrElementaryBasisFunction) {
-          if(Type_Quantity == QUANTITY_BF) {
-            Val[MAX_DIM * k] =
-              (QuantityStorage_P->BasisFunction[0].Dof->Entity ==
-               Current.SubRegion) ?
-                1. :
-                0.;
-            Val[MAX_DIM * (k + 1)] = 0.;
-          }
-          else {
-            Dof_GetComplexDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                                   QuantityStorage_P->BasisFunction[0].Dof +
-                                     k / 2 * gCOMPLEX_INCREMENT,
-                                   &Val[MAX_DIM * k], &Val[MAX_DIM * (k + 1)]);
-          }
-        }
-        else {
-          Val[MAX_DIM * k] = 0.;
-          Val[MAX_DIM * (k + 1)] = 0.;
-        }
-      }
-    }
-    *Type_Value = SCALAR;
-    return;
-  }
-
-  /* -----------------------------------
-     Compute Local / Integral Quantities
-     ----------------------------------- */
-
-  i = Current.NbrHar * MAX_DIM;
-  for(k = 0; k < i; k++) Val[k] = 0.;
-
-  while(1) {
-    if(Type_DefineQuantity == INTEGRALQUANTITY) {
-      if(Get_NextElementSource(TheElement_P->ElementSource)) {
-        Get_NodesCoordinatesOfElement(TheElement_P->ElementSource);
-
-        if(SubType_DefineQuantity != NODOF) {
-          Get_DofOfElement(
-            TheElement_P->ElementSource, QuantityStorage_P->FunctionSpace,
-            QuantityStorage_P,
-            QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
-          Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction;
-          resizeBF(Nbr_Dof);
-          Get_FunctionValue(
-            Nbr_Dof, (void (**)())xFunctionBF.data(),
-            QuantityStorage_P->DefineQuantity->IntegralQuantity.TypeOperatorDof,
-            QuantityStorage_P, &IQA.Type_FormDof);
-          Type_Form = IQA.Type_FormDof; /* good form */
-        }
-        else {
-          Nbr_Dof = 1;
-          xFunctionBF[0] = NULL; /* for analytic integration tests */
-          Type_Form = IQA.Type_FormDof = VECTOR; /* form type unknown */
-
-          for(j = 0; j < QuantityStorage_P->DefineQuantity->IntegralQuantity
-                           .NbrQuantityIndex;
-              j++) {
-            QS_P =
-              QuantityStorage_P0 + QuantityStorage_P->DefineQuantity
-                                     ->IntegralQuantity.QuantityIndexTable[j];
-            Get_DofOfElement(TheElement_P->ElementSource, QS_P->FunctionSpace,
-                             QS_P, QS_P->DefineQuantity->IndexInFunctionSpace);
-          }
-        }
-
-        Cal_InitIntegralQuantity(TheElement_P, &IQA, QuantityStorage_P);
-      }
-      else
-        break;
-    }
-
-    /* -----
-       Local
-       ----- */
-
-    if(Type_DefineQuantity == LOCALQUANTITY) {
-      // at the points of a set given for the element (the nodes of the
-      // element on which a field is exported) the values of the Dofs are
-      // those of the first point
-      const double *DofValues = NULL;
-      if(Type_Quantity != QUANTITY_BF && TheElement_P->Num != NO_ELEMENT) {
-        const unsigned long long pass =
-          Cal_GetReferencePointPass(TheElement_P);
-        if(pass) {
-          struct DofValuesOfElement {
-            struct QuantityStorage *Quantity;
-            struct Solution *Solution;
-            unsigned long long Pass;
-            int NbrDof, NbrHar;
-            std::vector<double> Values;
-          };
-          static std::vector<DofValuesOfElement> Kept(4);
-          static int Next = 0;
-          struct DofData *DofData_P = QuantityStorage_P->FunctionSpace->DofData;
-          DofValuesOfElement *D = NULL;
-          for(auto &d : Kept)
-            if(d.Pass == pass && d.Quantity == QuantityStorage_P &&
-               d.Solution == DofData_P->CurrentSolution &&
-               d.NbrDof == Nbr_Dof && d.NbrHar == Current.NbrHar)
-              D = &d;
-          if(!D) {
-            D = &Kept[Next];
-            Next = (Next + 1) % Kept.size();
-            D->Pass = pass;
-            D->Quantity = QuantityStorage_P;
-            D->Solution = DofData_P->CurrentSolution;
-            D->NbrDof = Nbr_Dof;
-            D->NbrHar = Current.NbrHar;
-            D->Values.resize((std::size_t)Nbr_Dof * Current.NbrHar);
-            for(j = 0; j < Nbr_Dof; j++) {
-              double *d = &D->Values[(std::size_t)j * Current.NbrHar];
-              if(Current.NbrHar == 1)
-                Dof_GetRealDofValue(DofData_P,
-                                    QuantityStorage_P->BasisFunction[j].Dof, d);
-              else
-                for(k = 0; k < Current.NbrHar; k += 2)
-                  Dof_GetComplexDofValue(
-                    DofData_P,
-                    QuantityStorage_P->BasisFunction[j].Dof +
-                      k / 2 * gCOMPLEX_INCREMENT,
-                    &d[k], &d[k + 1]);
-            }
-          }
-          DofValues = D->Values.data();
-        }
-      }
-
-      // whether the value is that of a scalar or of a vector
-      int Type_Interpolated = NONE;
-      switch(Type_Form) {
-      case FORM0:
-      case FORM3:
-      case FORM3P:
-      case SCALAR: Type_Interpolated = SCALAR; break;
-      case FORM1:
-      case FORM1P:
-      case FORM2:
-      case FORM2P:
-      case FORM1S:
-      case FORM2S:
-      case VECTOR:
-      case VECTORP: Type_Interpolated = VECTOR; break;
-      }
-      bool Interpolated = false;
-
-      if(TheElement_P->Num != NO_ELEMENT) {
-        // at an integration point of a Galerkin term the values of the
-        // functions in the reference element can be known already
-        const double *Ref = Cal_GetReferenceValuesAtIntegrationPoint(
-          TheElement_P, u, v, w, Nbr_Dof, (void (**)())xFunctionBF.data(),
-          QuantityStorage_P);
-        if(Ref && DofValues && Type_Interpolated != NONE) {
-          // with the values of the functions and of the Dofs at hand the
-          // field is interpolated in the reference element, and the result
-          // (its real and imaginary parts) is mapped to the element once: the
-          // change of coordinates is linear
-          const int nh = Current.NbrHar;
-          for(k = 0; k < nh; k++) {
-            double r[3] = {0., 0., 0.}, m[MAX_DIM] = {0., 0., 0.};
-            for(j = 0; j < Nbr_Dof; j++) {
-              const double d = DofValues[j * nh + k];
-              r[0] += Ref[3 * j] * d;
-              r[1] += Ref[3 * j + 1] * d;
-              r[2] += Ref[3 * j + 2] * d;
-            }
-            ((void (*)(struct Element *, double *,
-                       double *))xChangeOfCoordinates)(TheElement_P, r, m);
-            Val[MAX_DIM * k] += m[0];
-            if(Type_Interpolated == VECTOR) {
-              Val[MAX_DIM * k + 1] += m[1];
-              Val[MAX_DIM * k + 2] += m[2];
-            }
-          }
-          *Type_Value = Type_Interpolated;
-          Interpolated = true;
-        }
-        for(j = 0; !Interpolated && j < Nbr_Dof; j++) {
-          if(Ref) {
-            vBFu[j][0] = Ref[3 * j];
-            vBFu[j][1] = Ref[3 * j + 1];
-            vBFu[j][2] = Ref[3 * j + 2];
-          }
-          else
-            xFunctionBF[j](
-              TheElement_P,
-              QuantityStorage_P->BasisFunction[j].NumEntityInElement + 1, u, v,
-              w, vBFu[j]);
-          ((void (*)(struct Element *, double *,
-                     double *))xChangeOfCoordinates)(TheElement_P, vBFu[j],
-                                                     vBFxDof[j].Val);
-        }
-      }
-
-      /* interpolate (vBFxDof is real-valued) */
-
-      if(!Interpolated) switch(Type_Form) {
-      case FORM0:
-      case FORM3:
-      case FORM3P:
-      case SCALAR:
-        if(Current.NbrHar == 1) {
-          for(j = 0; j < Nbr_Dof; j++) {
-            if(Type_Quantity == QUANTITY_BF)
-              Val_Dof = (QuantityStorage_P->BasisFunction[j].Dof->Entity ==
-                         Current.SubRegion) ?
-                          1. :
-                          0.;
-            else if(DofValues)
-              Val_Dof = DofValues[j];
-            else
-              Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                                  QuantityStorage_P->BasisFunction[j].Dof,
-                                  &Val_Dof);
-            Val[0] += vBFxDof[j].Val[0] * Val_Dof;
-          }
-        }
-        else {
-          for(j = 0; j < Nbr_Dof; j++) {
-            for(k = 0; k < Current.NbrHar; k += 2) {
-              if(Type_Quantity == QUANTITY_BF) {
-                Val_Dof_r = (QuantityStorage_P->BasisFunction[j].Dof->Entity ==
-                             Current.SubRegion) ?
-                              1. :
-                              0.;
-                Val_Dof_i = 0.;
-              }
-              else if(DofValues) {
-                Val_Dof_r = DofValues[j * Current.NbrHar + k];
-                Val_Dof_i = DofValues[j * Current.NbrHar + k + 1];
-              }
-              else {
-                Dof_GetComplexDofValue(
-                  QuantityStorage_P->FunctionSpace->DofData,
-                  QuantityStorage_P->BasisFunction[j].Dof +
-                    k / 2 * gCOMPLEX_INCREMENT,
-                  &Val_Dof_r, &Val_Dof_i);
-              }
-              Val[MAX_DIM * k] += vBFxDof[j].Val[0] * Val_Dof_r;
-              Val[MAX_DIM * (k + 1)] += vBFxDof[j].Val[0] * Val_Dof_i;
-            }
-          }
-        }
-        *Type_Value = SCALAR;
-        break;
-
-      case FORM1:
-      case FORM1P:
-      case FORM2:
-      case FORM2P:
-      case FORM1S:
-      case FORM2S:
-      case VECTOR:
-      case VECTORP:
-        if(Current.NbrHar == 1) {
-          for(j = 0; j < Nbr_Dof; j++) {
-            if(Type_Quantity == QUANTITY_BF)
-              Val_Dof = (QuantityStorage_P->BasisFunction[j].Dof->Entity ==
-                         Current.SubRegion) ?
-                          1. :
-                          0.;
-            else if(DofValues)
-              Val_Dof = DofValues[j];
-            else
-              Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                                  QuantityStorage_P->BasisFunction[j].Dof,
-                                  &Val_Dof);
-            Val[0] += vBFxDof[j].Val[0] * Val_Dof;
-            Val[1] += vBFxDof[j].Val[1] * Val_Dof;
-            Val[2] += vBFxDof[j].Val[2] * Val_Dof;
-          }
-        }
-        else {
-          for(j = 0; j < Nbr_Dof; j++) {
-            for(k = 0; k < Current.NbrHar; k += 2) {
-              if(Type_Quantity == QUANTITY_BF) {
-                Val_Dof_r = (QuantityStorage_P->BasisFunction[j].Dof->Entity ==
-                             Current.SubRegion) ?
-                              1. :
-                              0.;
-                Val_Dof_i = 0.;
-              }
-              else if(DofValues) {
-                Val_Dof_r = DofValues[j * Current.NbrHar + k];
-                Val_Dof_i = DofValues[j * Current.NbrHar + k + 1];
-              }
-              else {
-                Dof_GetComplexDofValue(
-                  QuantityStorage_P->FunctionSpace->DofData,
-                  QuantityStorage_P->BasisFunction[j].Dof +
-                    k / 2 * gCOMPLEX_INCREMENT,
-                  &Val_Dof_r, &Val_Dof_i);
-              }
-              Val[MAX_DIM * k] += vBFxDof[j].Val[0] * Val_Dof_r;
-              Val[MAX_DIM * k + 1] += vBFxDof[j].Val[1] * Val_Dof_r;
-              Val[MAX_DIM * k + 2] += vBFxDof[j].Val[2] * Val_Dof_r;
-              Val[MAX_DIM * (k + 1)] += vBFxDof[j].Val[0] * Val_Dof_i;
-              Val[MAX_DIM * (k + 1) + 1] += vBFxDof[j].Val[1] * Val_Dof_i;
-              Val[MAX_DIM * (k + 1) + 2] += vBFxDof[j].Val[2] * Val_Dof_i;
-            }
-          }
-        }
-        *Type_Value = VECTOR;
-        break;
-
-      default:
-        Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
-        break;
-      }
-    }
-
-    /* --------
-       Integral
-       -------- */
-
-    /*
-      FIXME: the local quantity of an integral quantity should not be
-      interpolated here: Cal_Quantity, called by Cal_IntegralQuantity, should
-      interpolate it when it is needed (but how, with the analytic
-      integration?)
-    */
-
-    else {
-      if(IQA.IntegrationCase_P->Type == ANALYTIC)
-        Cal_AnalyticIntegralQuantity(Current.Element = TheElement_P,
-                                     QuantityStorage_P, Nbr_Dof,
-                                     (void (**)())xFunctionBF.data(), vBFxDof);
-      else
-        Cal_NumericalIntegralQuantity(Current.Element = TheElement_P, &IQA,
-                                      QuantityStorage_P0, QuantityStorage_P,
-                                      SubType_DefineQuantity, Nbr_Dof,
-                                      (void (**)())xFunctionBF.data(), vBFxDof);
-
-      Type_Form = vBFxDof[0].Type;
-
-      /* interpolate (vBFxDof can be complex-valued) */
-
-      if(SubType_DefineQuantity == NODOF) {
-        switch(Type_Form) {
-        case FORM0:
-        case FORM3:
-        case FORM3P:
-        case SCALAR:
-          for(k = 0; k < Current.NbrHar; k++)
-            Val[MAX_DIM * k] += vBFxDof[0].Val[MAX_DIM * k];
-          *Type_Value = SCALAR;
-          break;
-
-        case FORM1:
-        case FORM1P:
-        case FORM2:
-        case FORM2P:
-        case FORM1S:
-        case FORM2S:
-        case VECTOR:
-        case VECTORP:
-          for(k = 0; k < Current.NbrHar; k++) {
-            Val[MAX_DIM * k] += vBFxDof[0].Val[MAX_DIM * k];
-            Val[MAX_DIM * k + 1] += vBFxDof[0].Val[MAX_DIM * k + 1];
-            Val[MAX_DIM * k + 2] += vBFxDof[0].Val[MAX_DIM * k + 2];
-          }
-          *Type_Value = VECTOR;
-          break;
-
-        default:
-          Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
-          break;
-        }
-      }
-      else {
-        switch(Type_Form) {
-        case FORM0:
-        case FORM3:
-        case FORM3P:
-        case SCALAR:
-          if(Current.NbrHar == 1) {
-            for(j = 0; j < Nbr_Dof; j++) {
-              Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                                  QuantityStorage_P->BasisFunction[j].Dof,
-                                  &Val_Dof);
-              Val[0] += vBFxDof[j].Val[0] * Val_Dof;
-            }
-          }
-          else {
-            for(j = 0; j < Nbr_Dof; j++) {
-              for(k = 0; k < Current.NbrHar; k += 2) {
-                Dof_GetComplexDofValue(
-                  QuantityStorage_P->FunctionSpace->DofData,
-                  QuantityStorage_P->BasisFunction[j].Dof +
-                    k / 2 * gCOMPLEX_INCREMENT,
-                  &Val_Dof_r, &Val_Dof_i);
-                Val[MAX_DIM * k] +=
-                  vBFxDof[j].Val[MAX_DIM * k] * Val_Dof_r -
-                  vBFxDof[j].Val[MAX_DIM * (k + 1)] * Val_Dof_i;
-                Val[MAX_DIM * (k + 1)] +=
-                  vBFxDof[j].Val[MAX_DIM * k] * Val_Dof_i +
-                  vBFxDof[j].Val[MAX_DIM * (k + 1)] * Val_Dof_r;
-              }
-            }
-          }
-          *Type_Value = SCALAR;
-          break;
-
-        case FORM1:
-        case FORM1P:
-        case FORM2:
-        case FORM2P:
-        case FORM1S:
-        case FORM2S:
-        case VECTOR:
-        case VECTORP:
-          if(Current.NbrHar == 1) {
-            for(j = 0; j < Nbr_Dof; j++) {
-              Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                                  QuantityStorage_P->BasisFunction[j].Dof,
-                                  &Val_Dof);
-              Val[0] += vBFxDof[j].Val[0] * Val_Dof;
-              Val[1] += vBFxDof[j].Val[1] * Val_Dof;
-              Val[2] += vBFxDof[j].Val[2] * Val_Dof;
-            }
-          }
-          else {
-            for(j = 0; j < Nbr_Dof; j++) {
-              for(k = 0; k < Current.NbrHar; k += 2) {
-                Dof_GetComplexDofValue(
-                  QuantityStorage_P->FunctionSpace->DofData,
-                  QuantityStorage_P->BasisFunction[j].Dof +
-                    k / 2 * gCOMPLEX_INCREMENT,
-                  &Val_Dof_r, &Val_Dof_i);
-                Val[MAX_DIM * k] +=
-                  vBFxDof[j].Val[MAX_DIM * k] * Val_Dof_r -
-                  vBFxDof[j].Val[MAX_DIM * (k + 1)] * Val_Dof_i;
-                Val[MAX_DIM * (k + 1)] +=
-                  vBFxDof[j].Val[MAX_DIM * k] * Val_Dof_i +
-                  vBFxDof[j].Val[MAX_DIM * (k + 1)] * Val_Dof_r;
-                Val[MAX_DIM * k + 1] +=
-                  vBFxDof[j].Val[MAX_DIM * k + 1] * Val_Dof_r -
-                  vBFxDof[j].Val[MAX_DIM * (k + 1) + 1] * Val_Dof_i;
-                Val[MAX_DIM * (k + 1) + 1] +=
-                  vBFxDof[j].Val[MAX_DIM * k + 1] * Val_Dof_i +
-                  vBFxDof[j].Val[MAX_DIM * (k + 1) + 1] * Val_Dof_r;
-                Val[MAX_DIM * k + 2] +=
-                  vBFxDof[j].Val[MAX_DIM * k + 2] * Val_Dof_r -
-                  vBFxDof[j].Val[MAX_DIM * (k + 1) + 2] * Val_Dof_i;
-                Val[MAX_DIM * (k + 1) + 2] +=
-                  vBFxDof[j].Val[MAX_DIM * k + 2] * Val_Dof_i +
-                  vBFxDof[j].Val[MAX_DIM * (k + 1) + 2] * Val_Dof_r;
-              }
-            }
-          }
-          *Type_Value = VECTOR;
-          break;
-
-        default:
-          Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
-          break;
-        }
-      }
-    }
-
-    if(Type_DefineQuantity != INTEGRALQUANTITY) break;
-
-  } /* while (1) ... */
-
-  if(UseNewGeo) {
-    GeoData_P = (struct GeoData *)List_Pointer(GeoData_L, GeoDataNum);
-    Geo_SetCurrentGeoData(Current.GeoData = GeoData_P);
-  }
+  if(PreviousGeoData) Geo_SetCurrentGeoData(Current.GeoData = PreviousGeoData);
 }
