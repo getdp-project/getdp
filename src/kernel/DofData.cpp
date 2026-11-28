@@ -1669,183 +1669,128 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e A s s i g n F i x e d D o f                         */
+/*  D o f _ D e f i n e X X X                                               */
 /* ------------------------------------------------------------------------ */
 
+// The Dofs of the pre-processing: there is one Dof for each harmonic
+// (Harmonic = 0, 2, 4... with complex values, gSCALAR_SIZE being 2) of the
+// basis function D1 on the entity D2. A Dof is defined once, by the first
+// constraint (or the absence of constraint) found for it; Set gives its type
+// and its data, for the harmonic k.
+template <class SetFunction>
+static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set)
+{
+  struct Dof Dof;
+  Dof.NumType = D1;
+  Dof.Entity = D2;
+  for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
+    Dof.Harmonic = k;
+    if(Dof_Find(CurrentDofData, &Dof, true)) continue;
+    Set(Dof, k);
+    Dof_Add(CurrentDofData, &Dof);
+  }
+}
+
+// A fixed value (Assign), which also replaces an unknown defined before
 void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               int Index_TimeFunction)
 {
-  struct Dof Dof, *Dof_P;
-  int k;
-
+  auto setFixed = [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_FIXED;
+    LinAlg_SetScalar(&Dof.Val, &Val[k]);
+    Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
+    Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+  };
+  struct Dof Dof;
   Dof.NumType = D1;
   Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
+  for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    if(!(Dof_P = Dof_Find(CurrentDofData, &Dof, true))) {
-      Dof.Type = DOF_FIXED;
-      LinAlg_SetScalar(&Dof.Val, &Val[k]);
-      Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
-      Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+    struct Dof *Dof_P = Dof_Find(CurrentDofData, &Dof, true);
+    if(!Dof_P) {
+      setFixed(Dof, k);
       Dof_Add(CurrentDofData, &Dof);
     }
     else if(Dof_P->Type == DOF_UNKNOWN) {
       if(Message::GetVerbosity() == 10)
         Message::Info("Overriding unknown Dof with fixed Dof");
-      Dof_P->Type = DOF_FIXED;
-      LinAlg_SetScalar(&Dof_P->Val, &Val[k]);
-      Dof_P->Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
-      Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+      setFixed(*Dof_P, k);
     }
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e A s s i g n S o l v e D o f                         */
-/* ------------------------------------------------------------------------ */
-
+// A fixed value given by another resolution (AssignFromResolution)
 void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
                               int Index_TimeFunction)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_FIXED_SOLVE;
-      Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
-      Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_FIXED_SOLVE;
+    Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
+    Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+  });
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e I n i t F i x e d D o f                             */
-/* ------------------------------------------------------------------------ */
-
+// An unknown with an initial value (Init)
 void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
                             double *Val2, int PartitionOrNonLocal)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_UNKNOWN_INIT;
-      LinAlg_SetScalar(&Dof.Val, &Val[k]);
-      LinAlg_SetScalar(&Dof.Val2, &Val2[k]);
-      Dof.Case.Unknown.NumDof = -1;
-      Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_UNKNOWN_INIT;
+    LinAlg_SetScalar(&Dof.Val, &Val[k]);
+    LinAlg_SetScalar(&Dof.Val2, &Val2[k]);
+    Dof.Case.Unknown.NumDof = -1;
+    Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
+  });
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e I n i t S o l v e D o f                             */
-/* ------------------------------------------------------------------------ */
-
+// An unknown with an initial value given by another resolution
+// (InitFromResolution)
 void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
                             int PartitionOrNonLocal)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_UNKNOWN_INIT;
-      // the values are set by the resolution that computes them; zero them
-      // until then, so that the .pre file does not contain uninitialized data
-      LinAlg_ZeroScalar(&Dof.Val);
-      LinAlg_ZeroScalar(&Dof.Val2);
-      Dof.Case.Unknown.NumDof = -1;
-      Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_UNKNOWN_INIT;
+    // the values are set by the resolution that computes them; zero them
+    // until then, so that the .pre file does not contain uninitialized data
+    LinAlg_ZeroScalar(&Dof.Val);
+    LinAlg_ZeroScalar(&Dof.Val2);
+    Dof.Case.Unknown.NumDof = -1;
+    Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
+  });
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e L i n k D o f                                       */
-/* ------------------------------------------------------------------------ */
-
+// A Dof linked to the Dof of another entity, times a real coefficient (Link)
 void Dof_DefineLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_LINK;
-      Dof.Case.Link.Coef = Value[0];
-      Dof.Case.Link.EntityRef = D2_Link;
-      Dof.Case.Link.Dof = NULL;
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_LINK;
+    Dof.Case.Link.Coef = Value[0];
+    Dof.Case.Link.EntityRef = D2_Link;
+    Dof.Case.Link.Dof = NULL;
+  });
 }
 
+// The same with a complex coefficient (LinkCplx)
 void Dof_DefineLinkCplxDof(int D1, int D2, int NbrHar, double Value[],
                            int D2_Link)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_LINKCPLX;
-      Dof.Case.Link.Coef = Value[0];
-      Dof.Case.Link.Coef2 = Value[1];
-      Dof.Case.Link.EntityRef = D2_Link;
-      Dof.Case.Link.Dof = NULL;
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_LINKCPLX;
+    Dof.Case.Link.Coef = Value[0];
+    Dof.Case.Link.Coef2 = Value[1];
+    Dof.Case.Link.EntityRef = D2_Link;
+    Dof.Case.Link.Dof = NULL;
+  });
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e U n k n o w n D o f                                 */
-/* ------------------------------------------------------------------------ */
-
+// An unknown, numbered later (see Dof_NumberUnknownDof)
 void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal)
 {
-  struct Dof Dof;
-  int k;
-
-  Dof.NumType = D1;
-  Dof.Entity = D2;
-
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
-    Dof.Harmonic = k;
-    if(!Dof_Find(CurrentDofData, &Dof, true)) {
-      Dof.Type = DOF_UNKNOWN;
-      Dof.Case.Unknown.NumDof = -1;
-      Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-      Dof_Add(CurrentDofData, &Dof);
-    }
-  }
+  Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
+    Dof.Type = DOF_UNKNOWN;
+    Dof.Case.Unknown.NumDof = -1;
+    Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
+  });
 }
 
 bool Dof_UseLocalDofs()
@@ -2247,68 +2192,65 @@ void Dof_NumberUnknownDof(void)
 /*  D o f _ D e f i n e A s s o c i a t e D o f                             */
 /* ------------------------------------------------------------------------ */
 
+// The Dof associated with a fixed Dof of a global quantity (e.g. the current
+// of a region whose voltage is imposed): the fixed Dof (E1, E2), whose
+// equation would otherwise be dropped, gets an equation of its own, for the
+// associated unknown (D1, D2). Unlike the other unknowns, the associated ones
+// are numbered here, when they are defined: before the unknowns numbered by
+// Dof_NumberUnknownDof, and in the same order on all the ranks, which all treat
+// the global terms.
 void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
                             int init, double *Val)
 {
   struct Dof Dof, Equ, *Equ_P;
-  int k;
 
   Equ.NumType = E1;
   Equ.Entity = E2;
 
-  for(k = 0; k < NbrHar; k += gSCALAR_SIZE) {
+  for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Equ.Harmonic = k;
-    if((Equ_P = Dof_Find(CurrentDofData, &Equ, true))) {
-      switch(Equ_P->Type) {
-      case DOF_FIXED:
-        Equ_P->Type = DOF_FIXEDWITHASSOCIATE;
-        Equ_P->Case.FixedAssociate.NumDof = ++(CurrentDofData->NbrDof);
-        /* To be modified (Patrick): strange to define a new NumDof for Equ if
-           associate-Dof already exists */
-        Dof.NumType = D1;
-        Dof.Entity = D2;
-        Dof.Harmonic = k;
-        if(!Dof_Find(CurrentDofData, &Dof, true)) {
-          if(!init) { Dof.Type = DOF_UNKNOWN; }
-          else {
-            Dof.Type = DOF_UNKNOWN_INIT;
-            LinAlg_SetScalar(&Dof.Val, &Val[k]);
-            LinAlg_ZeroScalar(&Dof.Val2);
-          }
-          Dof.Case.Unknown.NumDof = CurrentDofData->NbrDof;
-          Dof.Case.Unknown.PartitionOrNonLocal = -1;
-          CurrentDofData->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
-          Dof_Add(CurrentDofData, &Dof);
+    if(!(Equ_P = Dof_Find(CurrentDofData, &Equ, true))) continue;
+    switch(Equ_P->Type) {
+    case DOF_FIXED:
+    case DOF_FIXED_SOLVE:
+      Equ_P->Type = (Equ_P->Type == DOF_FIXED) ? DOF_FIXEDWITHASSOCIATE :
+                                                 DOF_FIXEDWITHASSOCIATE_SOLVE;
+      // (FIXME: the equation is numbered even if the associated Dof exists
+      // already)
+      Equ_P->Case.FixedAssociate.NumDof = ++(CurrentDofData->NbrDof);
+      Dof.NumType = D1;
+      Dof.Entity = D2;
+      Dof.Harmonic = k;
+      if(!Dof_Find(CurrentDofData, &Dof, true)) {
+        if(!init) { Dof.Type = DOF_UNKNOWN; }
+        else {
+          Dof.Type = DOF_UNKNOWN_INIT;
+          LinAlg_SetScalar(&Dof.Val, &Val[k]);
+          LinAlg_ZeroScalar(&Dof.Val2);
         }
-        else{
-          Message::Warning("Fixed with associate Equ for non-existing Dof!");
-        }
-        break;
-      case DOF_FIXED_SOLVE:
-        Equ_P->Type = DOF_FIXEDWITHASSOCIATE_SOLVE;
-        Equ_P->Case.FixedAssociate.NumDof = ++(CurrentDofData->NbrDof);
-        Dof.NumType = D1;
-        Dof.Entity = D2;
-        Dof.Harmonic = k;
-        if(!Dof_Find(CurrentDofData, &Dof, true)) {
-          if(!init) { Dof.Type = DOF_UNKNOWN; }
-          else {
-            Dof.Type = DOF_UNKNOWN_INIT;
-            LinAlg_SetScalar(&Dof.Val, &Val[k]);
-            LinAlg_ZeroScalar(&Dof.Val2);
-          }
-          Dof.Case.Unknown.NumDof = CurrentDofData->NbrDof;
-          Dof.Case.Unknown.PartitionOrNonLocal = -1;
-          CurrentDofData->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
-          Dof_Add(CurrentDofData, &Dof);
-        }
-        else{
-          Message::Warning("Fixed with associate Equ for non-existing Dof!");
-        }
-        break;
-      case DOF_UNKNOWN:
-      case DOF_UNKNOWN_INIT: Dof_DefineUnknownDof(D1, D2, NbrHar); break;
+        Dof.Case.Unknown.NumDof = CurrentDofData->NbrDof;
+        Dof.Case.Unknown.PartitionOrNonLocal = -1;
+        CurrentDofData->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
+        Dof_Add(CurrentDofData, &Dof);
       }
+      else {
+        Message::Warning("Associated Dof of a fixed Dof already defined");
+      }
+      break;
+    case DOF_UNKNOWN:
+    case DOF_UNKNOWN_INIT: {
+      // the associated Dof of an unknown is an unknown (of this harmonic)
+      struct Dof Unknown;
+      Unknown.NumType = D1;
+      Unknown.Entity = D2;
+      Unknown.Harmonic = k;
+      if(!Dof_Find(CurrentDofData, &Unknown, true)) {
+        Unknown.Type = DOF_UNKNOWN;
+        Unknown.Case.Unknown.NumDof = -1;
+        Unknown.Case.Unknown.PartitionOrNonLocal = 0;
+        Dof_Add(CurrentDofData, &Unknown);
+      }
+    } break;
     }
   }
 }

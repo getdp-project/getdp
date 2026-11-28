@@ -34,160 +34,105 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     int Num_Entity[], int i_Entity,
                                     int i_BFunction, int TypeConstraint)
 {
-  int Nbr_Constraint, i_Constraint, k, Index_GeoElement;
-  List_T *Constraint_L;
-  struct ConstraintInFS *Constraint_P;
-  struct ConstraintPerRegion *ConstraintPerRegion_P;
-  struct GlobalQuantity *GlobalQuantity_P;
-  struct Group *GroupEntity_Pr;
+  const int Entity = abs(Num_Entity[i_Entity]);
 
   BF_P->Constraint = NONE;
 
-  Constraint_L = FunctionSpace_P->Constraint;
-  Nbr_Constraint = List_Nbr(Constraint_L);
-
-  for(i_Constraint = 0;
-      i_Constraint < Nbr_Constraint &&
-      !BF_P->Constraint;
+  // the first constraint of the function space that applies to the function
+  for(int i_Constraint = 0; i_Constraint < List_Nbr(FunctionSpace_P->Constraint) &&
+                            !BF_P->Constraint;
       i_Constraint++) {
-    Constraint_P =
-      (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
-    ConstraintPerRegion_P = Constraint_P->ConstraintPerRegion;
+    struct ConstraintInFS *Constraint_P = (struct ConstraintInFS *)List_Pointer(
+      FunctionSpace_P->Constraint, i_Constraint);
+    const int Type = Constraint_P->ConstraintPerRegion->Type;
 
-    switch(ConstraintPerRegion_P->Type) {
-    case ASSIGN:
-    case INIT:
-    case ASSIGNFROMRESOLUTION:
-    case INITFROMRESOLUTION:
-    case CST_LINK:
-    case CST_LINKCPLX:
-
-      switch(Constraint_P->QuantityType) {
-      case LOCALQUANTITY:
-
-        if(Constraint_P->ReferenceIndex == i_BFunction) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
-          if(Check_IsEntityInExtendedGroup(GroupEntity_Pr,
-                                           abs(Num_Entity[i_Entity]), 1)) {
-            BF_P->Constraint =
-              ConstraintPerRegion_P->Type;
-
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              bool KeepCurrentElement = false;
-              switch(TypeConstraint) {
-              case NODESOF:
-              case GROUPSOFEDGESONNODESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                // Note: Current.Element will be set to 0 in
-                // Get_ValueForConstraint so that Current.{x,y,z} will be used
-                // in CoordXYZ[] functions
-                Geo_GetNodesCoordinates(1, &Current.NumEntity, &Current.x,
-                                        &Current.y, &Current.z);
-                break;
-              case VOLUMESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                KeepCurrentElement = true;
-                break;
-              case EDGESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                Current.NumEntityInElement = i_Entity;
-                break;
-              }
-              Get_ValueForConstraint(
-                Constraint_P,
-                BF_P->Value,
-                BF_P->Value2,
-                &BF_P->TimeFunctionIndex,
-                KeepCurrentElement);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              Get_LinkForConstraint(
-                Constraint_P, abs(Num_Entity[i_Entity]),
-                &BF_P->CodeEntity_Link,
-                BF_P->BasisFunction->Orient,
-                BF_P->Value);
-              if(abs(Num_Entity[i_Entity]) ==
-                 BF_P->CodeEntity_Link)
-                BF_P->Constraint =
-                  NONE; // Code linked with itself not allowed
-            }
-            else {
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &BF_P->TimeFunctionIndex);
-            }
-          }
-        }
-        break; /* LOCALQUANTITY */
-
-      case GLOBALQUANTITY:
-
-        GlobalQuantity_P = (struct GlobalQuantity *)List_Pointer(
-          FunctionSpace_P->GlobalQuantity, Constraint_P->ReferenceIndex);
-        if((GlobalQuantity_P->Type == ALIASOF) &&
-           (GlobalQuantity_P->ReferenceIndex == i_BFunction)) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
-
-          if(List_Search(GroupEntity_Pr->InitialList, &Num_Entity[i_Entity],
-                         fcmp_int)) {
-            BF_P->Constraint =
-              ConstraintPerRegion_P->Type;
-
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              Get_ValueForConstraint(
-                Constraint_P,
-                BF_P->Value,
-                BF_P->Value2,
-                &BF_P->TimeFunctionIndex);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              // Message::Error("CST_LINK for GlobalQuantity not done yet") ;
-              // FIXME: to be validated
-              Get_LinkForConstraint(
-                Constraint_P, abs(Num_Entity[i_Entity]),
-                &BF_P->CodeEntity_Link,
-                BF_P->BasisFunction->Orient,
-                BF_P->Value);
-              if(abs(Num_Entity[i_Entity]) ==
-                 BF_P->CodeEntity_Link)
-                BF_P->Constraint =
-                  NONE;
-            }
-            else {
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &BF_P->TimeFunctionIndex);
-            }
-          }
-        }
-        break; /* GLOBALQUANTITY */
-
-      default:
-        Message::Error("Unknown type of Quantity in Constraint of type Fixed");
-        break;
-      }
-
-      break; /* ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION */
-
-    default: Message::Error("Unknown type of Constraint"); break;
+    if(Type != ASSIGN && Type != INIT && Type != ASSIGNFROMRESOLUTION &&
+       Type != INITFROMRESOLUTION && Type != CST_LINK && Type != CST_LINKCPLX) {
+      Message::Error("Unknown type of Constraint");
+      continue;
     }
 
-  } /* for i_Constraint ... */
+    // whether the constraint applies to the basis function on the entity: a
+    // constraint on a local quantity refers to the basis function, and gives
+    // the entities in a group; a constraint on a global quantity refers to
+    // the global quantity of the basis function (AliasOf), and gives the
+    // entities (regions) in a list
+    bool Local = false, Applies = false;
+    auto GroupEntity = [&]() {
+      return (struct Group *)List_Pointer(Problem_S.Group,
+                                          Constraint_P->EntityIndex);
+    };
+    switch(Constraint_P->QuantityType) {
+    case LOCALQUANTITY:
+      Local = true;
+      Applies = (Constraint_P->ReferenceIndex == i_BFunction &&
+                 Check_IsEntityInExtendedGroup(GroupEntity(), Entity, 1));
+      break;
+    case GLOBALQUANTITY: {
+      struct GlobalQuantity *GlobalQuantity_P =
+        (struct GlobalQuantity *)List_Pointer(FunctionSpace_P->GlobalQuantity,
+                                              Constraint_P->ReferenceIndex);
+      Applies = (GlobalQuantity_P->Type == ALIASOF &&
+                 GlobalQuantity_P->ReferenceIndex == i_BFunction &&
+                 List_Search(GroupEntity()->InitialList, &Num_Entity[i_Entity],
+                             fcmp_int));
+    } break;
+    default:
+      Message::Error("Unknown type of Quantity in Constraint of type Fixed");
+      break;
+    }
+    if(!Applies) continue;
+
+    BF_P->Constraint = Type;
+
+    if(Type == ASSIGN || Type == INIT) {
+      // the value, evaluated at the entity: at the coordinates of a node, in
+      // the element for a volume, or on an edge of the element
+      bool KeepCurrentElement = false;
+      if(Local) {
+        switch(TypeConstraint) {
+        case NODESOF:
+        case GROUPSOFEDGESONNODESOF:
+          Current.NumEntity = Entity;
+          // Note: Current.Element will be set to 0 in Get_ValueForConstraint
+          // so that Current.{x,y,z} will be used in CoordXYZ[] functions
+          Geo_GetNodesCoordinates(1, &Current.NumEntity, &Current.x, &Current.y,
+                                  &Current.z);
+          break;
+        case VOLUMESOF:
+          Current.NumEntity = Entity;
+          KeepCurrentElement = true;
+          break;
+        case EDGESOF:
+          Current.NumEntity = Entity;
+          Current.NumEntityInElement = i_Entity;
+          break;
+        }
+      }
+      Get_ValueForConstraint(Constraint_P, BF_P->Value, BF_P->Value2,
+                             &BF_P->TimeFunctionIndex, KeepCurrentElement);
+    }
+    else if(Type == CST_LINK || Type == CST_LINKCPLX) {
+      // (FIXME: to be validated for global quantities)
+      Get_LinkForConstraint(Constraint_P, Entity, &BF_P->CodeEntity_Link,
+                            BF_P->BasisFunction->Orient, BF_P->Value);
+      // an entity linked with itself is not constrained
+      if(Entity == BF_P->CodeEntity_Link) BF_P->Constraint = NONE;
+    }
+    else {
+      Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
+    }
+  }
 
   /* Constraints due to P-refinement */
   if(Current.GeoData->P) {
-    Index_GeoElement = Geo_GetGeoElementIndex(Current.Element->GeoElement);
+    int Index_GeoElement =
+      Geo_GetGeoElementIndex(Current.Element->GeoElement);
     if(Current.GeoData->P[Index_GeoElement + 1] >= 0 &&
        Current.GeoData->P[Index_GeoElement + 1] <
          BF_P->BasisFunction->Order) {
       BF_P->Constraint = ASSIGN;
-      for(k = 0; k < Current.NbrHar; k++)
+      for(int k = 0; k < Current.NbrHar; k++)
         BF_P->Value[k] = 0.;
       BF_P->TimeFunctionIndex = -1;
     }
