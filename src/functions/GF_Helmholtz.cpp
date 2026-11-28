@@ -116,7 +116,7 @@ void GF_HelmholtzThinWire(GF_ARG)
 /*  G F _ G r a d H e l m h o l t z                                         */
 /* ------------------------------------------------------------------------ */
 
-/* the gradient is taken relative to the destination point (x,y,z) */
+// the gradient is taken relative to the destination point (x,y,z)
 
 void GF_GradHelmholtz(GF_ARG)
 {
@@ -191,7 +191,7 @@ void GF_NPxGradHelmholtz(GF_ARG)
   double N[3];
   struct Value ValGrad;
 
-  /* Vectorial product N[] /\ Grad G */
+  // Vectorial product N[] /\ Grad G
   if(Current.NbrHar != 2)
     Message::Error("Wrong Number of Harmonics in 'GF_NPxGradHelmholtz'");
 

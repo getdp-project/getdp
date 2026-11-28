@@ -15,8 +15,8 @@
 
 extern struct CurrentData Current;
 
-/* The non-symmetric facet functions are selected according to the NumIndex^th
-   smallest global node number */
+// The non-symmetric facet functions are selected according to the NumIndex^th
+// smallest global node number
 
 int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 {
@@ -61,7 +61,7 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Edge_3E'")
@@ -75,7 +75,7 @@ void BF_Edge_3E(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_3F'")
@@ -288,7 +288,7 @@ void BF_Edge_3F_c(struct Element *Element, int NumEntity, double u, double v,
 }
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_Edge_3V(struct Element *Element, int NumEntity, double u, double v,
@@ -302,7 +302,7 @@ void BF_Edge_3V(struct Element *Element, int NumEntity, double u, double v,
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_CurlEdge_3E'")
@@ -316,7 +316,7 @@ void BF_CurlEdge_3E(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_CurlEdge_3F'")
@@ -529,7 +529,7 @@ void BF_CurlEdge_3F_c(struct Element *Element, int NumEntity, double u,
 }
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_CurlEdge_3V(struct Element *Element, int NumEntity, double u, double v,

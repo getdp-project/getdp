@@ -27,7 +27,7 @@
 #define MAX_NODES 6
 #define EPSILON 1.e-8
 #define EPSILON2 1.e-20
-#define RADIUS 0.154797 /* this is a hack... */
+#define RADIUS 0.154797 // this is a hack...
 
 /* ------------------------------------------------------------------------ */
 /*  G F _ L a p l a c e x F o r m                                           */
@@ -183,30 +183,30 @@ void GF_LaplacexForm(GF_ARGX)
       };
 
       for(i = j; i < 2; i++) {
-        /* triangle side lengths */
+        // triangle side lengths
         a = sqrt(SQU(xs[1] - xs[0]) + SQU(ys[1] - ys[0]) + SQU(zs[1] - zs[0]));
         b = sqrt(SQU(xs[2] - xs[1]) + SQU(ys[2] - ys[1]) + SQU(zs[2] - zs[1]));
         c = sqrt(SQU(xs[2] - xs[0]) + SQU(ys[2] - ys[0]) + SQU(zs[2] - zs[0]));
 
-        /* local system (u,v,w) centered at (xs[0],ys[0],zs[0]) */
+        // local system (u,v,w) centered at (xs[0],ys[0],zs[0])
         u[0] = (xs[1] - xs[0]) / a;
         u[1] = (ys[1] - ys[0]) / a;
         u[2] = (zs[1] - zs[0]) / a;
 
-        /* triangle normal */
+        // triangle normal
         Geo_CreateNormal(Element->ElementSource->Type, xs, ys, zs, n);
 
-        /* v = n /\ u */
+        // v = n /\ u
         v[0] = n[1] * u[2] - n[2] * u[1];
         v[1] = n[2] * u[0] - n[0] * u[2];
         v[2] = n[0] * u[1] - n[1] * u[0];
 
         u2 = (xs[2] - xs[0]) * u[0] + (ys[2] - ys[0]) * u[1] +
-             (zs[2] - zs[0]) * u[2]; /* u2 coordinate */
+             (zs[2] - zs[0]) * u[2]; // u2 coordinate
         v2 = (xs[2] - xs[0]) * v[0] + (ys[2] - ys[0]) * v[1] +
-             (zs[2] - zs[0]) * v[2]; /* triangle height, v2 coordinate */
+             (zs[2] - zs[0]) * v[2]; // triangle height, v2 coordinate
 
-        /* local coordinates of the observation point (xl, yl, zl) */
+        // local coordinates of the observation point (xl, yl, zl)
         xl = u[0] * (x - xs[0]) + u[1] * (y - ys[0]) + u[2] * (z - zs[0]);
         yl = v[0] * (x - xs[0]) + v[1] * (y - ys[0]) + v[2] * (z - zs[0]);
         zl = n[0] * (x - xs[0]) + n[1] * (y - ys[0]) + n[2] * (z - zs[0]);
@@ -218,9 +218,9 @@ void GF_LaplacexForm(GF_ARGX)
         s2m = -xl;
         s2p = a - xl;
 
-        /* distance observation point projection on triangle plane to triangle
-         * local vertices*/
-        /* t1m = t0p ; t2p = t0m ; t2m = t1p ; */
+        // distance observation point projection on triangle plane to triangle
+        // local vertices
+        // t1m = t0p ; t2p = t0m ; t2m = t1p ;
         t00 = (yl * (u2 - a) + v2 * (a - xl)) / b;
         t10 = (xl * v2 - yl * u2) / c;
         t20 = yl;
@@ -229,14 +229,14 @@ void GF_LaplacexForm(GF_ARGX)
         t0p_2 = (u2 - xl) * (u2 - xl) + (v2 - yl) * (v2 - yl);
         t1p_2 = xl * xl + yl * yl;
 
-        /* minimum distances^2 from the observation point to each triangle
-         * side*/
+        // minimum distances^2 from the observation point to each triangle
+        // side
         zl_2 = SQU(zl);
         r00_2 = SQU(t00) + zl_2;
         r10_2 = SQU(t10) + zl_2;
         r20_2 = SQU(t20) + zl_2;
 
-        /* distances from observation point to the vertices*/
+        // distances from observation point to the vertices
         r0p = sqrt(t0p_2 + zl_2);
         r0m = sqrt(t0m_2 + zl_2);
         r1p = sqrt(t1p_2 + zl_2);
@@ -245,7 +245,7 @@ void GF_LaplacexForm(GF_ARGX)
         r10 = sqrt(r10_2);
         r20 = sqrt(r20_2);
 
-        /* intermediate functions */
+        // intermediate functions
         if(r00 <= EPSILON * (fabs(s0m) + fabs(s0p))) {
           f20 = log(s0m / s0p);
           B0 = 0;
@@ -289,7 +289,7 @@ void GF_LaplacexForm(GF_ARGX)
         }
 
         I1 += -fabs(zl) * (B0 + B1 + B2) + t00 * f20 + t10 * f21 +
-              t20 * f22; /* 1/r integral solution*/
+              t20 * f22; // 1/r integral solution
 
         if(j == 0) {
           xs[1] = xs[2];
@@ -302,17 +302,17 @@ void GF_LaplacexForm(GF_ARGX)
       }
 
       switch(Type_Int) {
-      case 1: /* BF_Volume */
-        Area = a * v2 / 2; /* Triangle area */
+      case 1: // BF_Volume
+        Area = a * v2 / 2; // Triangle area
         Val->Val[0] = I1 / Area;
         break;
 
-      case 2: /* BF_Node */
+      case 2: // BF_Node
         if(!v2)
           Message::Error("1/0 in GF_LaplacexForm (case _3D TRIANGLE) v2 %e",
                          v2);
 
-        f30 = (s0p * r0p - s0m * r0m) + r00_2 * f20; /* f3i */
+        f30 = (s0p * r0p - s0m * r0m) + r00_2 * f20; // f3i
         f31 = (s1p * r1p - s1m * r0p) + r10_2 * f21;
         f32 = (s2p * r0m - s2m * r1p) + r20_2 * f22;
 
@@ -479,17 +479,17 @@ void GF_GradLaplacexForm(GF_ARGX)
       if(xFunctionBF == (void (*)())BF_Volume) Type_Int = 1;
       if(xFunctionBF == (void (*)())BF_Node) Type_Int = 2;
 
-      /* triangle side lengths */
+      // triangle side lengths
       a = sqrt(SQU(xs[1] - xs[0]) + SQU(ys[1] - ys[0]) + SQU(zs[1] - zs[0]));
       b = sqrt(SQU(xs[2] - xs[1]) + SQU(ys[2] - ys[1]) + SQU(zs[2] - zs[1]));
       c = sqrt(SQU(xs[2] - xs[0]) + SQU(ys[2] - ys[0]) + SQU(zs[2] - zs[0]));
 
-      /* local system (u,v,w) centered at (xs[0],ys[0],zs[0]) */
+      // local system (u,v,w) centered at (xs[0],ys[0],zs[0])
       u[0] = (xs[1] - xs[0]) / a;
       u[1] = (ys[1] - ys[0]) / a;
       u[2] = (zs[1] - zs[0]) / a;
 
-      /* triangle normal */
+      // triangle normal
       Geo_CreateNormal(Element->ElementSource->Type, xs, ys, zs, n);
 
       v[0] = n[1] * u[2] - n[2] * u[1];
@@ -497,16 +497,16 @@ void GF_GradLaplacexForm(GF_ARGX)
       v[2] = n[0] * u[1] - n[1] * u[0];
 
       u2 = (xs[2] - xs[0]) * u[0] + (ys[2] - ys[0]) * u[1] +
-           (zs[2] - zs[0]) * u[2]; /* u2 coordinate */
+           (zs[2] - zs[0]) * u[2]; // u2 coordinate
       v2 = (xs[2] - xs[0]) * v[0] + (ys[2] - ys[0]) * v[1] +
-           (zs[2] - zs[0]) * v[2]; /* triangle height, v2 coordinate*/
+           (zs[2] - zs[0]) * v[2]; // triangle height, v2 coordinate
 
-      /* local coordinates of the observation point (xl, yl, zl)*/
+      // local coordinates of the observation point (xl, yl, zl)
       xl = u[0] * (x - xs[0]) + u[1] * (y - ys[0]) + u[2] * (z - zs[0]);
       yl = v[0] * (x - xs[0]) + v[1] * (y - ys[0]) + v[2] * (z - zs[0]);
       zl = n[0] * (x - xs[0]) + n[1] * (y - ys[0]) + n[2] * (z - zs[0]);
 
-      area = a * v2 / 2; /* Triangle area */
+      area = a * v2 / 2; // Triangle area
       if(!zl) zl = sqrt(area) * 1e-15;
 
       s0m = -((a - xl) * (a - u2) + yl * v2) / b;
@@ -516,8 +516,8 @@ void GF_GradLaplacexForm(GF_ARGX)
       s2m = -xl;
       s2p = a - xl;
 
-      /* distance observation point projection on triangle plane to triangle
-       * local vertices*/
+      // distance observation point projection on triangle plane to triangle
+      // local vertices
       t00 = (yl * (u2 - a) + v2 * (a - xl)) / b;
       t10 = (xl * v2 - yl * u2) / c;
       t20 = yl;
@@ -526,7 +526,7 @@ void GF_GradLaplacexForm(GF_ARGX)
       t0p_2 = ((u2 - xl) * (u2 - xl) + (v2 - yl) * (v2 - yl));
       t1p_2 = (xl * xl + yl * yl);
 
-      /* minimum distances^2 from the observation point to each triangle side*/
+      // minimum distances^2 from the observation point to each triangle side
       zl_2 = SQU(zl);
       r00_2 = SQU(t00) + zl_2;
       r10_2 = SQU(t10) + zl_2;
@@ -536,7 +536,7 @@ void GF_GradLaplacexForm(GF_ARGX)
       r10 = sqrt(r10_2);
       r20 = sqrt(r20_2);
 
-      /* distances from observation point to the vertices*/
+      // distances from observation point to the vertices
       r0p = sqrt(t0p_2 + zl_2);
       r0m = sqrt(t0m_2 + zl_2);
       r1p = sqrt(t1p_2 + zl_2);
@@ -585,7 +585,7 @@ void GF_GradLaplacexForm(GF_ARGX)
       m2[1] = u[2] * n[0] - u[0] * n[2];
       m2[2] = u[0] * n[1] - u[1] * n[0];
 
-      /* Grad(1/r) integral solution*/
+      // Grad(1/r) integral solution
       I[0] =
         -n[0] * THESIGN(zl) * B - (m0[0] * f20 + m1[0] * f21 + m2[0] * f22);
       I[1] =
@@ -594,18 +594,18 @@ void GF_GradLaplacexForm(GF_ARGX)
         -n[2] * THESIGN(zl) * B - (m0[2] * f20 + m1[2] * f21 + m2[2] * f22);
 
       switch(Type_Int) {
-      case 1: /* BF_Volume */
+      case 1: // BF_Volume
         Val->Val[0] = I[0] / area;
         Val->Val[1] = I[1] / area;
         Val->Val[2] = I[2] / area;
         break;
 
-      case 2: /* BF_Node */
+      case 2: // BF_Node
         if(!v2)
           Message::Error("1/0 in GF_LaplacexForm (case _3D TRIANGLE) v2 %e",
                          v2);
 
-        f0[0] = s0[0] * t00 * f20 - m0[0] * (r0p - r0m); /* fi */
+        f0[0] = s0[0] * t00 * f20 - m0[0] * (r0p - r0m); // fi
         f0[1] = s0[1] * t00 * f20 - m0[1] * (r0p - r0m);
         f0[2] = s0[2] * t00 * f20 - m0[2] * (r0p - r0m);
 

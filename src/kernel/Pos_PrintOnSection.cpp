@@ -271,7 +271,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
   switch(PSO_P->SubType) {
   case PRINT_ONSECTION_2D:
 
-    /* Ax+By+Cz+D=0  from  (x0,y0,z0),(x1,y1,z1),(x2,y2,z2) */
+    // Ax+By+Cz+D=0  from  (x0,y0,z0),(x1,y1,z1),(x2,y2,z2)
 
     x[0] = PSO_P->Case.OnSection.x[0];
     y[0] = PSO_P->Case.OnSection.y[0];
@@ -287,7 +287,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
     C = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
     D = -A * x[0] - B * y[0] - C * z[0];
 
-    /* Cut each element */
+    // Cut each element
 
     NbGeoElement = Geo_GetNbrGeoElements();
 

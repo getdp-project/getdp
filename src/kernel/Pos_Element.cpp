@@ -30,13 +30,13 @@
 extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
-/*  Create/Destroy/Compare                                                  */
+// Create/Destroy/Compare
 /* ------------------------------------------------------------------------ */
 
 void Alloc_PostElement(struct PostElement *PostElement)
 {
   PostElement->NumNodes = (int *)Malloc(PostElement->NbrNodes * sizeof(int));
-  /* allocate as much as possible in one step */
+  // allocate as much as possible in one step
   PostElement->u = (double *)Malloc(6 * PostElement->NbrNodes * sizeof(double));
   PostElement->v = &PostElement->u[PostElement->NbrNodes];
   PostElement->w = &PostElement->u[2 * PostElement->NbrNodes];
@@ -68,9 +68,9 @@ void Destroy_PostElement(struct PostElement *PostElement)
   if(PostElement->NbrNodes > 0) {
     Free(PostElement->NumNodes);
     if(PostElement->u)
-      Free(PostElement->u); /* normal case */
+      Free(PostElement->u); // normal case
     else if(PostElement->x)
-      Free(PostElement->x); /* partial copy */
+      Free(PostElement->x); // partial copy
     Free(PostElement->Value);
   }
   Free(PostElement);
@@ -117,7 +117,7 @@ struct PostElement *PartialCopy_PostElement(struct PostElement *PostElement)
   if(Copy->NbrNodes > 0) {
     Copy->NumNodes = NULL;
     Copy->u = Copy->v = Copy->w = NULL;
-    /* allocate as much as possible in one step */
+    // allocate as much as possible in one step
     Copy->x = (double *)Malloc(3 * Copy->NbrNodes * sizeof(double));
     Copy->y = &Copy->x[Copy->NbrNodes];
     Copy->z = &Copy->x[2 * Copy->NbrNodes];
@@ -133,7 +133,7 @@ struct PostElement *PartialCopy_PostElement(struct PostElement *PostElement)
   return Copy;
 }
 
-/* 2 PostElements never have the same barycenter unless they are identical */
+// 2 PostElements never have the same barycenter unless they are identical
 
 int fcmp_PostElement(const void *a, const void *b)
 {
@@ -859,12 +859,10 @@ void Sort_PostElement_Connectivity(List_T *PostElement_L)
   NbrPost = List_Nbr(PostElement_L);
   if(!NbrPost) return;
 
-  /*
-     u[0] = 1 if the element is in the ordered list, with natural orientation
-           -1 if the element is in the ordered list, but with opposite
-     orientation 0 if the element is not in the list v[0] = relative index (to
-     the first element) in the ordered list
-  */
+  // u[0] = 1 if the element is in the ordered list, with natural orientation
+  //       -1 if the element is in the ordered list, but with opposite
+  // orientation 0 if the element is not in the list v[0] = relative index (to
+  // the first element) in the ordered list
 
   for(ii = 0; ii < NbrPost; ii++) {
     PE = *(struct PostElement **)List_Pointer(PostElement_L, ii);

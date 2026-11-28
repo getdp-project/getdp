@@ -490,13 +490,11 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
              Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
   MPI_Gather(&numid, 1, MPI_INT, vnumid_gathered, 1, MPI_INT,
              Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-  /*
-  if (commrank==Operation_P->Case.ScatterVariables.from && numidtot==0){
-    Message::Warning("ScatterVariables: missing information on how to scatter
-  the id numbers from root %d towards other ranks\n"
-                     "=> ScatterVariables cannot be applied", commrank);
-  }
-  */
+  // if (commrank==Operation_P->Case.ScatterVariables.from && numidtot==0){
+  //   Message::Warning("ScatterVariables: missing information on how to scatter
+  // the id numbers from root %d towards other ranks\n"
+  //                    "=> ScatterVariables cannot be applied", commrank);
+  // }
 
   /////////////////////////////////////////////////////////////////////////////////////
   // (Before Scatter): Gather all vid vectors in vid_gathered in the root rank
@@ -756,36 +754,34 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
     }
   }
 
-  /*
-  if (0) {
-  for(int rank = 0; rank < commsize; rank++){
-    if (Operation_P->Case.BroadcastVariables.from==-1 ||
-        rank==Operation_P->Case.BroadcastVariables.from ){
-
-      int numValues;
-      if(rank == commrank)
-        numValues = names.size();
-      MPI_Bcast(&numValues, 1, MPI_INT, rank, MPI_COMM_WORLD);
-
-      for(std::size_t i = 0; i < names.size(); i++){
-        char key[STRING_SIZE];
-        struct Value v;
-        if(rank == commrank){
-          strncpy(key, names[i].c_str(), STRING_SIZE - 1);
-	  key[STRING_SIZE - 1] = '\0';
-          v = values[key];
-        }
-        MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-        MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
-                  rank, MPI_COMM_WORLD);
-        if(rank != commrank)
-          values[key] = v;
-      }
-    }
-  }
-  } //endif(0)
-  */
+  // if (0) {
+  // for(int rank = 0; rank < commsize; rank++){
+  //   if (Operation_P->Case.BroadcastVariables.from==-1 ||
+  //       rank==Operation_P->Case.BroadcastVariables.from ){
+  //
+  //     int numValues;
+  //     if(rank == commrank)
+  //       numValues = names.size();
+  //     MPI_Bcast(&numValues, 1, MPI_INT, rank, MPI_COMM_WORLD);
+  //
+  //     for(std::size_t i = 0; i < names.size(); i++){
+  //       char key[STRING_SIZE];
+  //       struct Value v;
+  //       if(rank == commrank){
+  //         strncpy(key, names[i].c_str(), STRING_SIZE - 1);
+  //  key[STRING_SIZE - 1] = '\0';
+  //         v = values[key];
+  //       }
+  //       MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
+  //       MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
+  //       MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
+  //                 rank, MPI_COMM_WORLD);
+  //       if(rank != commrank)
+  //         values[key] = v;
+  //     }
+  //   }
+  // }
+  // } //endif(0)
 
   return 0;
 }

@@ -30,7 +30,7 @@ extern FILE *PostStream;
 // loop, Loop)
 
 /* ------------------------------------------------------------------------ */
-/*  Gnuplot format                                                          */
+// Gnuplot format
 /* ------------------------------------------------------------------------ */
 
 void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
@@ -61,7 +61,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 
   if(TimeStep == NbrTimeSteps - 1) {
     for(i = 0; i <= NbrNodes;
-        i++) { /* New line for each node, closed loop for tri/qua */
+        i++) { // New line for each node, closed loop for tri/qua
 
       if(i != NbrNodes)
         i2 = i;
@@ -118,10 +118,10 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
         }
         fprintf(PostStream, " ");
 
-      } /* for t */
+      } // for t
       fprintf(PostStream, "\n");
 
-    } /* for i */
+    } // for i
     if(NbrNodes > 1) fprintf(PostStream, "\n");
 
     Free(TmpValues);
@@ -129,7 +129,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  Tabular format                                                          */
+// Tabular format
 /* ------------------------------------------------------------------------ */
 
 // the values of a table, kept in GetDPNumbers (see Format_PostFooter)
@@ -251,7 +251,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  View.NodeTable format */
+// View.NodeTable format
 /* ------------------------------------------------------------------------ */
 
 // global static map for node table output (cannot be saved incrementally for
@@ -291,7 +291,7 @@ void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  View.ElementTable format */
+// View.ElementTable format
 /* ------------------------------------------------------------------------ */
 
 // global static map for element table output (cannot be saved incrementally for
@@ -375,7 +375,7 @@ void StorePostOpResult(int NbrHarmonics, struct Value *Value)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  UNV format                                                              */
+// UNV format
 /* ------------------------------------------------------------------------ */
 
 double NXUnv_UnitFactor = 1;
@@ -404,7 +404,7 @@ void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
 #endif
 
 /* ------------------------------------------------------------------------ */
-/*  VTU (Unstructured VTK) format                                           */
+// VTU (Unstructured VTK) format
 /* ------------------------------------------------------------------------ */
 
 void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep)

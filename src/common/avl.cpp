@@ -1,27 +1,25 @@
-/*
- * avl package
- *
- * Copyright (c) 1988-1993, The Regents of the University of California.
- *
- * Permission to use, copy, modify, and distribute this software and its
- * documentation for any purpose and without fee is hereby granted, provided
- * that the above copyright notice appear in all copies and that both that
- * copyright notice and this permission notice appear in supporting
- * documentation, and that the name of the University of California not
- * be used in advertising or publicity pertaining to distribution of
- * the software without specific, written prior permission.  The University
- * of California makes no representations about the suitability of this
- * software for any purpose.  It is provided "as is" without express or
- * implied warranty.
- *
- * THE UNIVERSITY OF CALIFORNIA DISCLAIMS ALL WARRANTIES WITH REGARD TO
- * THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
- * FITNESS, IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE FOR
- * ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER
- * RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
- * CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
- * CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
- */
+// avl package
+//
+// Copyright (c) 1988-1993, The Regents of the University of California.
+//
+// Permission to use, copy, modify, and distribute this software and its
+// documentation for any purpose and without fee is hereby granted, provided
+// that the above copyright notice appear in all copies and that both that
+// copyright notice and this permission notice appear in supporting
+// documentation, and that the name of the University of California not
+// be used in advertising or publicity pertaining to distribution of
+// the software without specific, written prior permission.  The University
+// of California makes no representations about the suitability of this
+// software for any purpose.  It is provided "as is" without express or
+// implied warranty.
+//
+// THE UNIVERSITY OF CALIFORNIA DISCLAIMS ALL WARRANTIES WITH REGARD TO
+// THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+// FITNESS, IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE FOR
+// ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER
+// RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+// CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+// CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 // Modified for GetDP (C++ and 64 bit compatibility)
 
@@ -84,9 +82,9 @@ int avl_lookup(avl_tree *tree, void *key, void **value_p)
     while (node != NIL(avl_node)) {
         diff = COMPARE(key, node->key, compare);
         if (diff == 0) {
-            /* got a match, give the user a 'value' only if non-null */
-            if (value_p != NIL(void *)) *value_p = node->value;
-            return 1;
+          // got a match, give the user a 'value' only if non-null
+          if(value_p != NIL(void *)) *value_p = node->value;
+          return 1;
         }
         node = (diff < 0) ? node->left : node->right;
     }
@@ -103,7 +101,7 @@ int avl_insert(avl_tree *tree, void *key, void *value)
 
     node_p = &tree->root;
 
-    /* walk down the tree (saving the path); stop at insertion point */
+    // walk down the tree (saving the path); stop at insertion point
     status = 0;
     while ((node = *node_p) != NIL(avl_node)) {
         stack_nodep[stack_n++] = node_p;
@@ -112,7 +110,7 @@ int avl_insert(avl_tree *tree, void *key, void *value)
         node_p = (diff < 0) ? &node->left : &node->right;
     }
 
-    /* insert the item and re-balance the tree */
+    // insert the item and re-balance the tree
     *node_p = new_node(key, value);
     do_rebalance(stack_nodep, stack_n);
     tree->num_entries++;
@@ -130,16 +128,16 @@ int avl_delete(avl_tree *tree, void **key_p, void **value_p)
 
     node_p = &tree->root;
 
-    /* Walk down the tree saving the path; return if not found */
+    // Walk down the tree saving the path; return if not found
     while ((node = *node_p) != NIL(avl_node)) {
         diff = COMPARE(key, node->key, compare);
         if (diff == 0) goto delete_item;
         stack_nodep[stack_n++] = node_p;
         node_p = (diff < 0) ? &node->left : &node->right;
     }
-    return 0;           /* not found */
+    return 0; // not found
 
-    /* prepare to delete node and replace it with rightmost of left tree */
+    // prepare to delete node and replace it with rightmost of left tree
   delete_item:
     *key_p = node->key;
     if (value_p != 0) *value_p = node->value;
@@ -149,13 +147,13 @@ int avl_delete(avl_tree *tree, void **key_p, void **value_p)
         rightmost = find_rightmost(&node->left);
         rightmost->left = node->left;
         rightmost->right = node->right;
-        rightmost->height = -2;         /* mark bogus height for do_rebal */
+        rightmost->height = -2; // mark bogus height for do_rebal
         *node_p = rightmost;
         stack_nodep[stack_n++] = node_p;
     }
     FREE(node);
 
-    /* work our way back up, re-balancing the tree */
+    // work our way back up, re-balancing the tree
     do_rebalance(stack_nodep, stack_n);
     tree->num_entries--;
     tree->modified = 1;
@@ -184,7 +182,7 @@ avl_generator *avl_init_gen(avl_tree *tree, int dir)
 {
     avl_generator *gen;
 
-    /* what a hack */
+    // what a hack
     gen = ALLOC(avl_generator, 1);
     gen->tree = tree;
     gen->nodelist = ALLOC(avl_node *, avl_count(tree));
@@ -196,7 +194,7 @@ avl_generator *avl_init_gen(avl_tree *tree, int dir)
     }
     gen->count = 0;
 
-    /* catch any attempt to modify the tree while we generate */
+    // catch any attempt to modify the tree while we generate
     tree->modified = 0;
     return gen;
 }
@@ -245,12 +243,12 @@ static void do_rebalance(avl_node ***stack_nodep, int stack_n)
     int hl, hr;
     int height;
 
-    /* work our way back up, re-balancing the tree */
+    // work our way back up, re-balancing the tree
     while (--stack_n >= 0) {
         node_p = stack_nodep[stack_n];
         node = *node_p;
-        hl = HEIGHT(node->left);                /* watch for NIL */
-        hr = HEIGHT(node->right);               /* watch for NIL */
+        hl = HEIGHT(node->left); // watch for NIL
+        hr = HEIGHT(node->right); // watch for NIL
         if ((hr - hl) < -1) {
             rotate_right(node_p);
         } else if ((hr - hl) > 1) {

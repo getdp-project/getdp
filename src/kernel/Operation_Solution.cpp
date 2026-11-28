@@ -117,7 +117,7 @@ void Operation_SelectCorrection(struct Resolution *Resolution_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
   if(!Operation_P->Case.SelectCorrection.Iteration) {
-    /* Full solution to be considered again */
+    // Full solution to be considered again
     Message::Info("  Full solution to be considered again");
     if(DofData_P->CorrectionSolutions.Flag) {
       DofData_P->CorrectionSolutions.Flag = 0;
@@ -133,7 +133,7 @@ void Operation_SelectCorrection(struct Resolution *Resolution_P,
     }
   }
   else {
-    /* Last correction to be considered */
+    // Last correction to be considered
     if(!DofData_P->CorrectionSolutions.Flag) {
       DofData_P->CorrectionSolutions.Flag = 1;
       DofData_P->CorrectionSolutions.Save_FullSolutions =
@@ -141,7 +141,7 @@ void Operation_SelectCorrection(struct Resolution *Resolution_P,
       DofData_P->CorrectionSolutions.Save_CurrentFullSolution =
         DofData_P->CurrentSolution;
 
-      /* last correction solutions */
+      // last correction solutions
       int i;
       if((i = List_Nbr(DofData_P->CorrectionSolutions.AllSolutions) - 1) >=
          0) {
@@ -156,14 +156,14 @@ void Operation_SelectCorrection(struct Resolution *Resolution_P,
                  &DofData_P->Solutions);
       }
 
-      /* last time step correction */
+      // last time step correction
       if((i = List_Nbr(DofData_P->Solutions) - 1) >= 0) {
         DofData_P->CurrentSolution =
           (struct Solution *)List_Pointer(DofData_P->Solutions, i);
       }
       else {
         DofData_P->CurrentSolution = NULL;
-        /* CurrentSolution will be defined later */
+        // CurrentSolution will be defined later
       }
     }
     else {
@@ -250,7 +250,7 @@ void Operation_InitCorrection(struct Resolution *Resolution_P,
   if(DofData_P->CorrectionSolutions.Flag) {
     Init_Solution(&Solution_S, DofData_P);
 
-    /* The last full solution, if any, initializes the current correction */
+    // The last full solution, if any, initializes the current correction
     if(List_Nbr(DofData_P->CorrectionSolutions.Save_FullSolutions)) {
       LinAlg_CopyVector(
         &((struct Solution *)List_Pointer(
@@ -329,7 +329,7 @@ void Operation_SetRHSAsSolution(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
-  /*  Compute : x <- b  */
+  // Compute : x <- b
   Init_OperationOnSystem("SetRHSAsSolution", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
@@ -351,7 +351,7 @@ void Operation_SetSolutionAsRHS(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
-  /*  Compute : b <- x  */
+  // Compute : b <- x
   Init_OperationOnSystem("SetSolutionAsRHS", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
@@ -373,7 +373,7 @@ void Operation_SetIncrementAsSolution(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
-  /*  Compute : x <- dx  */
+  // Compute : x <- dx
   Init_OperationOnSystem("SetIncrementAsSolution", Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
@@ -545,7 +545,7 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, i);
       Free(Solution_P->TimeFunctionValues);
       Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-      /* The last solution is the current one */
+      // The last solution is the current one
       if(i == List_Nbr(DofData_P->Solutions) - 1)
         DofData_P->CurrentSolution = Solution_P;
     }
@@ -557,10 +557,9 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
 
     Init_Solution(&Solution_S, DofData_P);
 
-    /* The last solution, if any, initializes the current one.  Otherwise a
-       null solution is used.  a revoir qd les conditions initiales
-       multiples seront mieux traitees
-     */
+    // The last solution, if any, initializes the current one.  Otherwise a
+    // null solution is used.  a revoir qd les conditions initiales
+    // multiples seront mieux traitees
     if(List_Nbr(DofData_P->Solutions)) {
       LinAlg_CopyVector(
         &((struct Solution *)List_Pointer(
@@ -574,7 +573,7 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
 
     for(int i = 0; i < DofData_P->NbrAnyDof; i++) {
       Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, i);
-      if(Dof_P->Type == DOF_UNKNOWN_INIT) { /* Init values loaded */
+      if(Dof_P->Type == DOF_UNKNOWN_INIT) { // Init values loaded
         if(Operation_P->Type == OPERATION_INITSOLUTION) {
           Dof_P->Type = DOF_UNKNOWN;
           LinAlg_SetScalarInVector(&Dof_P->Val, &Solution_S.x,
@@ -753,14 +752,14 @@ void Operation_TransferSolution(struct Resolution *Resolution_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
 
-  if(Resolution2_P) { /* pre-resolution */
+  if(Resolution2_P) { // pre-resolution
     DofData2_P = DofData2_P0 + DefineSystem_P->DestinationSystemIndex;
     Dof_TransferDof(DofData_P, &DofData2_P);
   }
   else {
-    /* transfers the last solution of a DofData to another one of the same
-       resolution, based on the same function space (what Dof_TransferDof
-       should do in general remains to be settled) */
+    // transfers the last solution of a DofData to another one of the same
+    // resolution, based on the same function space (what Dof_TransferDof
+    // should do in general remains to be settled)
     DofData2_P = DofData_P0 + DefineSystem_P->DestinationSystemIndex;
 
     // with rank-local Dofs a rank only knows the number of unknowns

@@ -297,7 +297,7 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
     struct Dof *Dof;
   };
 
-  /* Liste des Regions auxquelles on associe des Equations de Type 'Network' */
+  // Liste des Regions auxquelles on associe des Equations de Type 'Network'
 
   RegionIndex_L = List_Create(50, 50, sizeof(int));
 
@@ -329,7 +329,7 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
   Nbr_EquAndDof = List_Nbr(RegionIndex_L);
   if(!Nbr_EquAndDof) { return; }
 
-  /* the codes of the global Dofs for Equ, DofNode and DofLoop */
+  // the codes of the global Dofs for Equ, DofNode and DofLoop
 
   Nbr_GlobalEqu = 0;
   Nbr_GlobalEquationTerm =

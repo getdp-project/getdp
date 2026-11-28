@@ -174,13 +174,13 @@ void F_ElementVol(F_ARG)
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)
     Message::Error("No element on which to compute 'F_ElementVol'");
 
-  /* It would be more efficient to compute the volumes directly from
-     the node coordinates, but I'm lazy... */
+  // It would be more efficient to compute the volumes directly from
+  // the node coordinates, but I'm lazy...
 
   Get_NodesCoordinatesOfElement(Current.Element);
   Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
 
-  /* we use the most general case (3D embedding) */
+  // we use the most general case (3D embedding)
 
   switch(Current.Element->Type) {
   case LINE: Vol = 2. * JacobianLin3D(Current.Element, &Jac); break;
@@ -771,7 +771,7 @@ void F_ProjectPointOnEllipse(F_ARG)
   x = ELLIPSE_PARAMETERS[0] * cos(t);
   y = ELLIPSE_PARAMETERS[1] * sin(t);
 
-  /* printf("SL(%g,%g,0,%g,%g,0){1,1};\n", A->Val[0], A->Val[1], x, y); */
+  // printf("SL(%g,%g,0,%g,%g,0){1,1};\n", A->Val[0], A->Val[1], x, y);
 
   for(k = 0; k < Current.NbrHar; k++) {
     V->Val[MAX_DIM * k] = 0.;

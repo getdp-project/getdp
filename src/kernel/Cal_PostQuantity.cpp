@@ -57,8 +57,8 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
   void (*Get_IntPoint)(int Nbr_Points, int Num, double *u, double *v, double *w,
                        double *wght);
 
-  /* Get the functionspaces
-     Get the DoF for local quantities */
+  // Get the functionspaces
+  // Get the DoF for local quantities
 
   for(i = 0; i < PostQuantityTerm_P->NbrQuantityIndex; i++) {
     Index_DefineQuantity = PostQuantityTerm_P->QuantityIndexTable[i];
@@ -76,12 +76,12 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
           Get_DofOfElement(Element, FunctionSpace_P, QuantityStorage_P,
                            DefineQuantity_P->IndexInFunctionSpace);
       }
-      else { /* INTEGRALQUANTITY */
+      else { // INTEGRALQUANTITY
         if(DefineQuantity_P->IntegralQuantity.DefineQuantityIndexDof >= 0)
           QuantityStorage_P->FunctionSpace =
             (struct FunctionSpace *)List_Pointer(
               Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
-        /* Get the function space for the associated local quantities */
+        // Get the function space for the associated local quantities
         for(j = 0; j < DefineQuantity_P->IntegralQuantity.NbrQuantityIndex;
             j++) {
           Index_DefineQuantity =
@@ -96,7 +96,7 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
     }
   }
 
-  /* get the jacobian */
+  // get the jacobian
 
   if(Element->Num != NO_ELEMENT) {
     if(PostQuantityTerm_P->JacobianMethodIndex >= 0) {
@@ -139,7 +139,7 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
     Get_NodesCoordinatesOfElement(Element);
   }
 
-  /* local evaluation at one point */
+  // local evaluation at one point
 
   if(PostQuantityTerm_P->EvaluationType == LOCAL) {
     if(Element->Num != NO_ELEMENT) {
@@ -155,7 +155,7 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
                       Current.v = v, Current.w = w, -1, -1, &TermValue);
   }
 
-  /* integral evaluation over the element */
+  // integral evaluation over the element
 
   else if(PostQuantityTerm_P->EvaluationType == INTEGRAL) {
     if(Element->Num == NO_ELEMENT) {
@@ -337,7 +337,7 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     Value->Type = TermValue.Type;
     Cal_AddValue(Value, &TermValue, Value);
 
-  } /* if LOCAL && ... */
+  } // if LOCAL && ...
 
   else if(PostQuantityTerm_P->EvaluationType == INTEGRAL) {
     Nbr_Element = Geo_GetNbrGeoElements();
@@ -412,7 +412,7 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                                     &Element, Type_Quantity, 0., 0., 0.,
                                     &Integral);
       }
-    } /* for i_Element ... */
+    } // for i_Element ...
 
     // A rank without any element of the support still has the default
     // scalar zero: the type is the one of the ranks that have some (the types
@@ -435,7 +435,7 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
       Cal_AddValue(Value, &Integral, Value);
     }
 
-  } /* if INTEGRAL ... */
+  } // if INTEGRAL ...
 }
 
 /* ------------------------------------------------------------------------ */
@@ -456,10 +456,10 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
   List_T *InRegion_L;
   int i_PQT, Type_Quantity, Type_InRegion;
-  struct Group *Group_P; /* For generating extended group */
+  struct Group *Group_P; // For generating extended group
 
-  /* mettre tout a zero: on ne connait pas a priori le type de retour */
-  /* (default type and value returned if Type_Quantity == -1) */
+  // mettre tout a zero: on ne connait pas a priori le type de retour
+  // (default type and value returned if Type_Quantity == -1)
 
   Cal_ZeroValue(Value);
   Value->Type = SCALAR;
@@ -478,17 +478,15 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     partitioned = false;
   }
 
-  /* Loop on PostQuantity Terms */
-  /* ... with sum of results if common supports (In ...) */
+  // Loop on PostQuantity Terms
+  // ... with sum of results if common supports (In ...)
 
   for(i_PQT = 0; i_PQT < List_Nbr(PostQuantity_P->PostQuantityTerm); i_PQT++) {
     List_Read(PostQuantity_P->PostQuantityTerm, i_PQT, &PostQuantityTerm);
 
-    /*
-    InRegion_L = (PostQuantityTerm.InIndex < 0)?  NULL :
-      ((struct Group *)List_Pointer(Problem_S.Group,
-                    PostQuantityTerm.InIndex))->InitialList ;
-    */
+    // InRegion_L = (PostQuantityTerm.InIndex < 0)?  NULL :
+    //   ((struct Group *)List_Pointer(Problem_S.Group,
+    //                 PostQuantityTerm.InIndex))->InitialList ;
 
     Group_P =
       (PostQuantityTerm.InIndex < 0) ?
@@ -510,7 +508,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     Type_InRegion = Group_P ? Group_P->FunctionType : REGION;
 
-    /* Generating Extended Group if necessary */
+    // Generating Extended Group if necessary
     if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
       if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
       InRegion_L = Group_P->ExtendedList;
@@ -519,15 +517,14 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     if(!Support_L)
       Type_Quantity = PostQuantityTerm.Type;
     else
-      Type_Quantity = GLOBALQUANTITY; /* Always if Support */
+      Type_Quantity = GLOBALQUANTITY; // Always if Support
 
     if(InRegion_L) {
       if(Element->Num != NO_ELEMENT) {
-        /* not correct for ElementsOf (i.e. ELEMENTLIST)
-        if (!List_Search(InRegion_L, &Element->Region, fcmp_int)) {
-          Type_Quantity = -1 ;
-        }
-        */
+        // not correct for ElementsOf (i.e. ELEMENTLIST)
+        // if (!List_Search(InRegion_L, &Element->Region, fcmp_int)) {
+        //   Type_Quantity = -1 ;
+        // }
         if(!((Group_P->Type != ELEMENTLIST &&
               List_Search(Group_P->InitialList, &Element->Region, fcmp_int)) ||
              (Group_P->Type == ELEMENTLIST &&
@@ -537,19 +534,19 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
       }
       else {
         if(Type_Quantity == GLOBALQUANTITY) {
-          /* (no test on the region here: the OnRegion of the PostOperation
-             is not the support of the integration. Whether a region of
-             InRegion_L is in Support_L is checked later, for each element) */
+          // (no test on the region here: the OnRegion of the PostOperation
+          // is not the support of the integration. Whether a region of
+          // InRegion_L is in Support_L is checked later, for each element)
         }
         else if(Type_Quantity != INTEGRALQUANTITY) {
           Type_Quantity = -1;
         }
       }
     }
-    /* else if !InRegion_L -> No filter, i.e. globally defined quantity */
+    // else if !InRegion_L -> No filter, i.e. globally defined quantity
 
     /* ---------------------------- */
-    /* Local or Integral quantities */
+    // Local or Integral quantities
     /* ---------------------------- */
 
     if(Type_Quantity == LOCALQUANTITY || Type_Quantity == INTEGRALQUANTITY) {
@@ -559,7 +556,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     }
 
     /* ----------------- */
-    /* Global quantities */
+    // Global quantities
     /* ----------------- */
 
     else if(Type_Quantity == GLOBALQUANTITY) {
@@ -568,7 +565,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                          Value, Type_InRegion, partitioned);
     }
 
-  } /* for i_PQT ... */
+  } // for i_PQT ...
 }
 
 /* ------------------------------------------------------------------------ */

@@ -24,18 +24,18 @@ void GF_Laplace(GF_ARG)
   double d;
 
   switch((int)Fct->Para[0]) {
-  case DIM_1D: /* r/2 */
+  case DIM_1D: // r/2
     V->Val[0] = 0.5 * sqrt(SQU(Current.x - Current.xs));
     break;
 
-  case DIM_2D: /* 1/(2*Pi) * ln(1/r) = -1/(4*Pi)*ln(r^2) */
+  case DIM_2D: // 1/(2*Pi) * ln(1/r) = -1/(4*Pi)*ln(r^2)
     d = SQU(Current.x - Current.xs) + SQU(Current.y - Current.ys);
     if(!d) Message::Error("Log(0) in 'GF_Laplace'");
     V->Val[0] = -ONE_OVER_FOUR_PI * log(d);
     V->Val[MAX_DIM] = 0.;
     break;
 
-  case DIM_3D: /* 1/(4*Pi*r) */
+  case DIM_3D: // 1/(4*Pi*r)
     d = SQU(Current.x - Current.xs) + SQU(Current.y - Current.ys) +
         SQU(Current.z - Current.zs);
     if(!d) Message::Error("1/0 in 'GF_Laplace'");
@@ -56,7 +56,7 @@ void GF_Laplace(GF_ARG)
 /*  G F _ G r a d L a p l a c e                                             */
 /* ------------------------------------------------------------------------ */
 
-/* the gradient is taken relative to the destination point (x,y,z) */
+// the gradient is taken relative to the destination point (x,y,z)
 
 void GF_GradLaplace(GF_ARG)
 {

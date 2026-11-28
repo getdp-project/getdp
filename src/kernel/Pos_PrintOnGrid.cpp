@@ -205,7 +205,7 @@ static void Pos_PrintOnBox(struct PostSubOperation *PSO_P, bool print,
       if(print && PostStream && !Flag_BIN) fprintf(PostStream, "\n");
     }
     if(print && PostStream && !Flag_BIN) fprintf(PostStream, "\n\n");
-    /*  two blanks lines for -index in gnuplot  */
+    // two blanks lines for -index in gnuplot
   }
 }
 
@@ -247,7 +247,7 @@ static void Pos_PrintOnParamGrid(struct PostSubOperation *PSO_P, bool print,
     if(print && PostStream &&
        List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[1]) > 1 && !Flag_BIN)
       fprintf(PostStream, "\n\n");
-    /*  two blanks lines for -index in gnuplot  */
+    // two blanks lines for -index in gnuplot
   }
 }
 

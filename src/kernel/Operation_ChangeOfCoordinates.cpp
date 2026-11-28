@@ -220,13 +220,13 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
           ((struct Dof *)List_Pointer(FunctionSpace_P->DofData->DofList, i)),
           &Value);
 
-        /* Reference mesh */
+        // Reference mesh
         Geo_SetCurrentGeoData(Current.GeoData =
                                 GeoData_P0 +
                                 Operation_P->Case.DeformMesh.GeoDataIndex);
         Geo_GetNodesCoordinates(1, &Num_Node, &un_x, &un_y, &un_z);
 
-        /* Mesh associated to the electromechanical system */
+        // Mesh associated to the electromechanical system
         if(GeoData_P0 + DofData_P->GeoDataIndex !=
            GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex)
           Geo_SetCurrentGeoData(Current.GeoData =

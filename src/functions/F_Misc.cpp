@@ -334,7 +334,7 @@ void F_VirtualWork(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_VirtualWork'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // +++prov
 
   int numNode = Current.NumEntity;
 
@@ -405,7 +405,7 @@ void F_NodeForceDensity(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_NodeForceDensity'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // +++prov
 
   int numNode = Current.NumEntity;
 
@@ -486,7 +486,7 @@ void F_Felec(F_ARG)
 
   if(!Current.Element) Message::Error("Uninitialized Element in 'F_Felec'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // +++prov
 
   int numNode = Current.NumEntity;
 
@@ -1517,7 +1517,7 @@ void F_AssDiag(F_ARG)
   if(Fct->NbrParameters == 1)
     Current.flagAssDiag = Fct->Para[0];
   else
-    Current.flagAssDiag = 2; /*+++prov*/
+    Current.flagAssDiag = 2; // +++prov
 
   V->Val[0] = 1.;
 

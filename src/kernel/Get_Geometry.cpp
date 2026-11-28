@@ -720,15 +720,13 @@ double Transformation(int Dim, int Type, struct Element *Element,
          dRdz = 0.;
   double DetJac = 0.;
 
-  /*
-    A          = interior radius (positive)
-    B          = exterior radius (non-negative; can be 0 for Kelvin transform)
-    Ca         = position of axis
-    Cx, Cy, Cz = coord of centre
-    Axis       = direction of the transformation
-    p          = exponant
-    1/L        = f(B)
-  */
+  // A          = interior radius (positive)
+  // B          = exterior radius (non-negative; can be 0 for Kelvin transform)
+  // Ca         = position of axis
+  // Cx, Cy, Cz = coord of centre
+  // Axis       = direction of the transformation
+  // p          = exponant
+  // 1/L        = f(B)
 
   for(i = 0; i < Element->GeoElement->NbrNodes; i++) {
     X += Element->x[i] * Element->n[i];
@@ -821,16 +819,16 @@ double Transformation(int Dim, int Type, struct Element *Element,
     Message::Error("Unknown type of transformation Jacobian");
 
   if(L) B = (B * B - A * A * L) / (B - A * L);
-  
-  /* used for bounds checking only, to allow inversion-type
-     transforms to go through (i.e. when B < A) */
+
+  // used for bounds checking only, to allow inversion-type
+  // transforms to go through (i.e. when B < A)
   minAB = std::min(A, B);
   maxAB = std::max(A, B);
 
   if(Type == JACOBIAN_VOL_UNI_DIR_SHELL) {
-    /* R is the distance from the plane whose normal vector is parallel to the
-       axis and which contains the point (Ca,0,0),(0,Ca,0) or (0,0,Ca), for Axis
-       equal to 1, 2, 3 respectively*/
+    // R is the distance from the plane whose normal vector is parallel to the
+    // axis and which contains the point (Ca,0,0),(0,Ca,0) or (0,0,Ca), for Axis
+    // equal to 1, 2, 3 respectively
 
     switch(Axis) {
     case 1: R = fabs(X - Ca); break;
@@ -1086,11 +1084,9 @@ double Transformation(int Dim, int Type, struct Element *Element,
     case DIM_AXI: DetJac = f * f * f * (1.0 - theta); break;
     default:
       DetJac = f * f * f * (1.0 - theta);
-      /*
-        DetJac =  Jac->c11 * (Jac->c22 * Jac->c33 - Jac->c23*Jac->c32)
-                - Jac->c12 * (Jac->c21 * Jac->c33 - Jac->c23*Jac->c31)
-                + Jac->c13 * (Jac->c21 * Jac->c32 - Jac->c22*Jac->c31);
-      */
+      // DetJac =  Jac->c11 * (Jac->c22 * Jac->c33 - Jac->c23*Jac->c32)
+      //         - Jac->c12 * (Jac->c21 * Jac->c33 - Jac->c23*Jac->c31)
+      //         + Jac->c13 * (Jac->c21 * Jac->c32 - Jac->c22*Jac->c31);
       break;
     }
   }
@@ -1145,7 +1141,7 @@ double PlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
 /*  J a c o b i a n V o l                                                   */
 /* ------------------------------------------------------------------------ */
 
-/* 0D */
+// 0D
 
 double JacobianVol0D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1162,7 +1158,7 @@ double JacobianVol0D(struct Element *Element, MATRIX3x3 *Jac)
   return (1.);
 }
 
-/* 1D */
+// 1D
 
 double JacobianVol1D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1188,7 +1184,7 @@ double JacobianVol1D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* 2D */
+// 2D
 
 double JacobianVol2D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1274,7 +1270,7 @@ double JacobianVolPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 1D & 2D Axi (Attention, l'axe doit etre x=z=0) */
+// 1D & 2D Axi (Attention, l'axe doit etre x=z=0)
 
 double JacobianVolAxi1D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1286,7 +1282,7 @@ double JacobianVolAxi1D(struct Element *Element, MATRIX3x3 *Jac)
   for(i = 0; i < Element->GeoElement->NbrNodes; i++)
     s += Element->x[i] * Element->n[i];
 
-  /* Warning! For evaluations on the symmetry axis */
+  // Warning! For evaluations on the symmetry axis
   if(s == 0.0) {
     for(i = 0; i < Element->GeoElement->NbrNodes; i++) s += Element->x[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1307,7 +1303,7 @@ double JacobianVolAxi2D(struct Element *Element, MATRIX3x3 *Jac)
   for(i = 0; i < Element->GeoElement->NbrNodes; i++)
     s += Element->x[i] * Element->n[i];
 
-  /* Warning! For evaluations on the symmetry axis */
+  // Warning! For evaluations on the symmetry axis
   if(s == 0.0) {
     for(i = 0; i < Element->GeoElement->NbrNodes; i++) s += Element->x[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1375,8 +1371,8 @@ double JacobianVolAxiPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 1D & 2D Axi avec transformation quadratique (Attention, l'axe doit etre
- * x=z=0) */
+// 1D & 2D Axi avec transformation quadratique (Attention, l'axe doit etre
+// x=z=0)
 double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
 {
   int i;
@@ -1524,7 +1520,7 @@ double JacobianVolAxiSquRectShell2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 3D */
+// 3D
 
 double JacobianVol3D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -2064,13 +2060,13 @@ void ChangeOfCoord_Form3(struct Element *Element, double vBFu[], double vBFx[])
   vBFx[0] = vBFu[0] / Element->DetJac;
 }
 
-/* Form1P, 2P, 1S : valid in 2D only ! */
+// Form1P, 2P, 1S : valid in 2D only !
 
 void ChangeOfCoord_Form1P(struct Element *Element, double vBFu[], double vBFx[])
 {
   vBFx[0] = 0.;
   vBFx[1] = 0.;
-  vBFx[2] = vBFu[2] / Element->Jac.c33; /* ... * Element->InvJac.c33 */
+  vBFx[2] = vBFu[2] / Element->Jac.c33; // ... * Element->InvJac.c33
 }
 
 void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[], double vBFx[])

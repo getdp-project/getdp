@@ -1039,8 +1039,8 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    /*  E l e m e n t s X E d g e s  (elements given by their position, as */
-    /*  written by the previous versions)                                  */
+    // E l e m e n t s X E d g e s  (elements given by their position, as
+    // written by the previous versions)
 
     else if(!strncmp(&String[1], "ElementsXEdges", 14)) {
       if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
@@ -1149,7 +1149,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       if(!fgets(String, sizeof(String), File_PRE) || feof(File_PRE)) break;
     } while(String[0] != '$');
 
-  } /* while 1 ... */
+  } // while 1 ...
 }
 
 /* ------------------------------------------------------------------------ */

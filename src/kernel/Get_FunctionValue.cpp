@@ -50,10 +50,8 @@ int Get_ValueFromForm(int Form)
 /*  G e t _ I n t e g r a t i o n C a s e                                   */
 /* ------------------------------------------------------------------------ */
 
-/*
-   Il faudrait reorganiser les 'Current.XXX'
-   Ca devient un peu le bordel.
-   */
+// Il faudrait reorganiser les 'Current.XXX'
+// Ca devient un peu le bordel.
 
 struct IntegrationCase *Get_IntegrationCase(struct Element *Element,
                                             List_T *IntegrationCase_L,

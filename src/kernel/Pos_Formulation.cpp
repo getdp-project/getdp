@@ -76,7 +76,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
     if(QuantityStorage.DefineQuantity->Type == INTEGRALQUANTITY &&
        QuantityStorage.DefineQuantity->IntegralQuantity.DefineQuantityIndexDof <
          0) {
-      QuantityStorage.TypeQuantity = VECTOR; /* (unknown at this point) */
+      QuantityStorage.TypeQuantity = VECTOR; // (unknown at this point)
     }
     else {
       QuantityStorage.TypeQuantity =
@@ -776,7 +776,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
 
   if(PostStream && PostSubOperation_P->CatFile == 2)
     fprintf(PostStream, "\n\n");
-  /*  two blanks lines for -index in gnuplot  */
+  // two blanks lines for -index in gnuplot
 
   Format_PostFormat(PostSubOperation_P);
 

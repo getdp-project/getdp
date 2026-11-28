@@ -384,7 +384,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
           Flag_POS = 1;
           *lpos = -atoi(argv[i] + 1);
           i++;
-        } /* Only one numbered (#) PostOperation allowed */
+        } // Only one numbered (#) PostOperation allowed
         else {
           while(i < argc && argv[i][0] != '-') {
             Name_PostOperation[j] = strSave(argv[i]);

@@ -294,8 +294,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!OpState.UpdateInitialized) {
       OpState.UpdateInitialized = 1;
 
-      /* bidouillage provisoire : a revoir qd les conditions initiales multiples
-         seront mieux traitees */
+      // bidouillage provisoire : a revoir qd les conditions initiales multiples
+      // seront mieux traitees
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
@@ -306,7 +306,6 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-      /* */
 
       LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
 
@@ -346,8 +345,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!OpState.UpdateInitialized) {
       OpState.UpdateInitialized = 1;
 
-      /* bidouillage provisoire : a revoir qd les conditions initiales multiples
-         seront mieux traitees */
+      // bidouillage provisoire : a revoir qd les conditions initiales multiples
+      // seront mieux traitees
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
@@ -360,7 +359,6 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-      /* */
 
       LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
 

@@ -88,7 +88,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       "FIXME: Cal_CompareGlobalQuantity might return strange results"
       " in complex arithmetic");
 
-  /* test */
+  // test
   v_k = 1. / 27.2836;
   v_ke = 18.518519;
   v_fz = 1. / (5.e3 * 1.5e-9);
@@ -132,7 +132,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       val0 = ChangeOfState_P->ActiveList[0];
       val1 = ChangeOfState_P->ActiveList[1];
 
-      /* debug */
+      // debug
 
       if(Type_Analyse == 999 && i_COS == 0 &&
          ChangeOfState_P->Type == CHANGEOFSTATE_CHANGEREFERENCE2) {
@@ -167,26 +167,22 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
         Val0_E = (Val0_Ref - v_k * Val0_Dof) * v_ke;
 
         Val_S = Val1_E + (Val1_E - Val0_E) / Current.DTime / (TWO_PI * v_fz);
-        /*
-          fprintf(FilePWM, "%.16g %g %g", Current.Time, Val1_E, Val_S) ;
-        */
+        // fprintf(FilePWM, "%.16g %g %g", Current.Time, Val1_E, Val_S) ;
         Val_S += Val1_Ref;
         if(Val_S > v_sat)
           Val_S = v_sat;
         else if(Val_S < -v_sat)
           Val_S = -v_sat;
-        /*
-          fprintf(FilePWM, " %g %g\n", Val_S,
-          ((struct Expression *)
-          List_Pointer(Problem_S.Expression, ChangeOfState_P->FlagIndex))
-          ->Case.Constant
-          ) ;
-
-          fflush(FilePWM) ;
-        */
+        // fprintf(FilePWM, " %g %g\n", Val_S,
+        // ((struct Expression *)
+        // List_Pointer(Problem_S.Expression, ChangeOfState_P->FlagIndex))
+        // ->Case.Constant
+        // ) ;
+        //
+        // fflush(FilePWM) ;
         break;
       }
-      /* else if (Type_Analyse == 999 && i_COS > 0) break ; */
+      // else if (Type_Analyse == 999 && i_COS > 0) break ;
 
       /* ----- */
 
@@ -200,7 +196,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
           Get_DofOfRegion(Current.Region, GlobalQuantity_P, FunctionSpace_P,
                           &QuantityStorage_S);
           switch(Type_Analyse) {
-          case COMPARE_CHANGE: /* Compare values at times t-dt and t */
+          case COMPARE_CHANGE: // Compare values at times t-dt and t
             Dof_GetRealDofValue(QuantityStorage_S.FunctionSpace->DofData,
                                 QuantityStorage_S.BasisFunction[0].Dof,
                                 &Val1_Dof);
@@ -261,8 +257,8 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
             }
             break;
 
-          case COMPARE_CONVERGENCE: /* Compare values at time t, for 2
-                                       iterations */
+          case COMPARE_CONVERGENCE: // Compare values at time t, for 2
+                                    // iterations
             Val0_Dof = val1[i];
             Dof_GetRealDofValue(QuantityStorage_S.FunctionSpace->DofData,
                                 QuantityStorage_S.BasisFunction[0].Dof,
@@ -275,7 +271,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
 
         val0[i] = Val0_Dof;
         val1[i] = Val1_Dof;
-      } /* for i -> Nbr_Region ... */
+      } // for i -> Nbr_Region ...
 
       /*  A n a l y s e   v a l e u r s   . . .  */
 
@@ -303,7 +299,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
                 break;
               }
             }
-            else { /* New: Absolute change (Criterion < 0) */
+            else { // New: Absolute change (Criterion < 0)
               v0 = (val0[i]);
               v1 = (val1[i]);
               if(fabs(v1 - v0) > fabs(ChangeOfState_P->Criterion)) {
@@ -311,7 +307,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
                 break;
               }
             }
-          } /* Attention: test a affiner ... choix du Criterion ... */
+          } // Attention: test a affiner ... choix du Criterion ...
           break;
 
         case CHANGEOFSTATE_CHANGEREFERENCE:
@@ -354,15 +350,15 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       case COMPARE_CONVERGENCE:
         Cal_SolutionErrorX(Nbr_Region, val1, val0, &MeanError);
         if(MeanError > 1.e-8) *Type_ChangeOfState = !CHANGEOFSTATE_NOCHANGE;
-        break; /* critere a revoir, avant 1.e-14 */
+        break; // critere a revoir, avant 1.e-14
       }
 
       if(*Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE) break;
 
-    } /* if Nbr_Region > 0 ... */
-  } /* for i_COS ... */
+    } // if Nbr_Region > 0 ...
+  } // for i_COS ...
 
-  /* Attention: d e b u g  (fprintf)*/
+  // Attention: d e b u g  (fprintf)
 
   if((Type_Analyse == COMPARE_CHANGE &&
       (*Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE || !Flag_First)) ||
@@ -431,20 +427,19 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.OperationEnd,
                         DofData_P0, GeoData_P0, NULL, NULL);
-    /* debug */
+    // debug
     Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState, &FlagIndex,
                               1);
 
     return;
   }
 
-  Time_LimitHi = Current.Time; /* Sera initialise correctement par apres. */
-  Type_LimitHi = Type_ChangeOfState; /* Mais boin, c'est pour la rigueur */
+  Time_LimitHi = Current.Time; // Sera initialise correctement par apres.
+  Type_LimitHi = Type_ChangeOfState; // Mais boin, c'est pour la rigueur
 
-  /* Recherche de l'intervalle de temps [Time_LimitLo, Time_LimitHi] < Criterion
-     sur lequel un changement d'etat de grandeurs globales specifiees a lieu
-     (e.g. utilisation pour les circuits avec diodes et thyristors)
-  */
+  // Recherche de l'intervalle de temps [Time_LimitLo, Time_LimitHi] < Criterion
+  // sur lequel un changement d'etat de grandeurs globales specifiees a lieu
+  // (e.g. utilisation pour les circuits avec diodes et thyristors)
 
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeTimeReduction.NbrMaxIteration;
@@ -471,13 +466,13 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           LinAlg_DestroyVector(&Solution_P->x);
           Free(Solution_P->TimeFunctionValues);
           Solution_P->SolutionExist = 0;
-          List_Pop(Current.DofData->Solutions); /* Attention: a changer ! */
+          List_Pop(Current.DofData->Solutions); // Attention: a changer !
         }
 
         if(Flag_TimeLimLo == TIMELO_NEW) {
-          /* Recalcul en Time_LimitLo */
-          /* Attention: a changer... plutot recuperer solution en
-           * Time_LimitLo... */
+          // Recalcul en Time_LimitLo
+          // Attention: a changer... plutot recuperer solution en
+          // Time_LimitLo...
           Message::Debug("==> Re-calculation at Time_LimitLo ... (%.16g)",
                          Time_LimitLo);
           Current.Time = Time_LimitLo;
@@ -496,7 +491,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
         Treatment_Operation(
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
           DofData_P0, GeoData_P0, NULL, NULL);
-        /* debug */
+        // debug
         Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
                                   &FlagIndex, 1);
       }
@@ -511,16 +506,14 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           Expression_P = (struct Expression *)List_Pointer(Problem_S.Expression,
                                                            abs(FlagIndex));
           Expression_P->Case.Constant = (FlagIndex > 0) ? 1. : 0.;
-          /*
-            Expression_P->Case.Constant =
-            (double)(!((int)Expression_P->Case.Constant)) ;
-          */
+          // Expression_P->Case.Constant =
+          // (double)(!((int)Expression_P->Case.Constant)) ;
           Message::Debug("===> Flag -> %g", Expression_P->Case.Constant);
         }
 
         if(Operation_P->Case.IterativeTimeReduction.Flag) Current.Theta = 1.;
-        /* New: Theta is also changed for this time !
-           OK because dt is then very small also in this case ! */
+        // New: Theta is also changed for this time !
+        // OK because dt is then very small also in this case !
         Current.Time = Time_LimitHi;
         Current.DTime = Time_LimitHi - Time_LimitLo;
         Current.SubTimeStep++;
@@ -537,36 +530,35 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                                     &Type_ChangeOfState, &FlagIndex, 0);
         } while((Flag_TimeLimLo == TIMELO_NEW && i == 1) ||
                 (Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE && i < 9));
-        /* Attention: critere (NbrMax 9) a revoir */
+        // Attention: critere (NbrMax 9) a revoir
 
         Treatment_Operation(
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
           DofData_P0, GeoData_P0, NULL, NULL);
-        /* debug */
+        // debug
         Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
                                   &FlagIndex, 1);
 
-        if(Operation_P->Case.IterativeTimeReduction
-             .Flag) { /* Attention: Test */
+        if(Operation_P->Case.IterativeTimeReduction.Flag) { // Attention: Test
           Message::Debug("=====> Theta = %g -> 1.", Current.Theta);
           OpState.NextThetaFixed = 1;
           Current.Theta = 1.;
           if(Operation_P->Case.IterativeTimeReduction.Flag > 0) {
             Current.DTime *=
               (double)Operation_P->Case.IterativeTimeReduction.Flag;
-            OpState.NextThetaFixed = 2; /* Theta is fixed, DTime is also fixed */
+            OpState.NextThetaFixed = 2; // Theta is fixed, DTime is also fixed
           }
         }
       }
 
-      break; /* Out of loop 'for Num_Iteration' */
-    } /* if Time_LimitHi - Time_LimitLo << ... */
+      break; // Out of loop 'for Num_Iteration'
+    } // if Time_LimitHi - Time_LimitLo << ...
 
     if(Operation_P->Case.IterativeTimeReduction.DivisionCoefficient > 0.) {
       if(Type_ChangeOfState == CHANGEOFSTATE_NOCHANGE) DTime0 += DTime1;
       DTime1 /= Operation_P->Case.IterativeTimeReduction.DivisionCoefficient;
     }
-    else { /* Technique de Pkp ... "un peu trop prudente" */
+    else { // Technique de Pkp ... "un peu trop prudente"
       if(Type_ChangeOfState == CHANGEOFSTATE_NOCHANGE)
         DTime0 += DTime1;
       else
@@ -583,12 +575,12 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
     LinAlg_DestroyVector(&Solution_P->x);
     Free(Solution_P->TimeFunctionValues);
     Solution_P->SolutionExist = 0;
-    List_Pop(Current.DofData->Solutions); /* Attention: a changer ! */
+    List_Pop(Current.DofData->Solutions); // Attention: a changer !
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.Operation,
                         DofData_P0, GeoData_P0, NULL, NULL);
     Cal_CompareGlobalQuantity(Operation_P, COMPARE_CHANGE, &Type_ChangeOfState,
                               &FlagIndex, 0);
-  } /* for Num_Iteration ... */
+  } // for Num_Iteration ...
 }

@@ -45,19 +45,17 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 
   if(Integrated) {
-    /*
-       If the PostQuantityTerm is an Integral quantity to be integrated
-       over a support in this 'Print' PostOperation
-       (i.e. syntax: PQ[ Support ]), the InitialList (list of regions) of the
-       group 'Support' is affected to Support_L.
-       If however the group 'Support' is of type ELEMENTLIST,
-       the latter is substituted to the ->InIndex of the PostQuantityTerm here,
-       i.e., just before evaluation.
-
-       For consistency, it should be checked that all ellements
-       in the ELEMENTLIST Support are indeed in the region
-       PostQuantityTerm->InIndex. This is not done.
-    */
+    // If the PostQuantityTerm is an Integral quantity to be integrated
+    // over a support in this 'Print' PostOperation
+    // (i.e. syntax: PQ[ Support ]), the InitialList (list of regions) of the
+    // group 'Support' is affected to Support_L.
+    // If however the group 'Support' is of type ELEMENTLIST,
+    // the latter is substituted to the ->InIndex of the PostQuantityTerm here,
+    // i.e., just before evaluation.
+    //
+    // For consistency, it should be checked that all ellements
+    // in the ELEMENTLIST Support are indeed in the region
+    // PostQuantityTerm->InIndex. This is not done.
 
     // FIXME reuse Group_P instead of definig a specific variable ?
     struct Group *SupportGroup_P =
@@ -139,7 +137,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
     }
     else if(Group_P->FunctionType == NODESOF) {
       if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-      Region_L = Group_P->ExtendedList; /* (a new Region_L) */
+      Region_L = Group_P->ExtendedList; // (a new Region_L)
       Nbr_Region = List_Nbr(Region_L);
     }
     else {
@@ -171,10 +169,9 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
         List_Read(Region_L, i, &Num_Region);
       else
         Num_Region = NO_REGION;
-      Current.SubRegion =
-        Num_Region; /* Region being a GlobalQuantity Entity no */
+      Current.SubRegion = Num_Region; // Region being a GlobalQuantity Entity no
 
-      Current.NumEntity = Num_Region; /* for OnRegion NodesOf */
+      Current.NumEntity = Num_Region; // for OnRegion NodesOf
 
       Element.GeoElement = NULL;
       Element.Num = NO_ELEMENT;

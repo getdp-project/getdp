@@ -11,7 +11,7 @@
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Node_3E'")
@@ -105,7 +105,7 @@ void BF_Node_3E(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Node_3F'")
@@ -181,7 +181,7 @@ void BF_Node_3F(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_Node_3V(struct Element *Element, int NumEntity, double u, double v,
@@ -237,7 +237,7 @@ void BF_Node_3V(struct Element *Element, int NumEntity, double u, double v,
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_GradNode_3E'")
@@ -369,7 +369,7 @@ void BF_GradNode_3E(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_GradNode_3F'")
@@ -466,7 +466,7 @@ void BF_GradNode_3F(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_GradNode_3V(struct Element *Element, int NumEntity, double u, double v,

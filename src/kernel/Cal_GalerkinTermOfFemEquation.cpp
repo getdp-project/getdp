@@ -339,7 +339,7 @@ void Cal_InitGalerkinTermOfFemEquation(
     if(EquationTerm_P->Case.LocalTerm.Term.TypeOperatorDof != NOOP) {
       Message::Error("No operator can act on an Integral Quantity");
     }
-    FI->Type_FormDof = VECTOR; /* we don't know the type a priori */
+    FI->Type_FormDof = VECTOR; // we don't know the type a priori
     FI->IntegralQuantityActive.IntegrationCase_L =
       ((struct IntegrationMethod *)List_Pointer(
          Problem_S.IntegrationMethod,
@@ -406,24 +406,21 @@ void Cal_InitGalerkinTermOfFemEquation(
   FI->Flag_ChangeCoord =
     (!(((FI->Type_FormEqu == FORM0 || FI->Type_FormEqu == FORM0P) &&
         (FI->Type_FormDof == FORM3 || FI->Type_FormDof == FORM3P)) ||
-       /*
-         ( (FI->Type_FormEqu == FORM1 || FI->Type_FormEqu == FORM1P)  &&
-         (FI->Type_FormDof == FORM2 || FI->Type_FormDof == FORM2P) ) ||
-         ( (FI->Type_FormEqu == FORM2 || FI->Type_FormEqu == FORM2P)  &&
-         (FI->Type_FormDof == FORM1 || FI->Type_FormDof == FORM1P) ) ||
-       */
+       // ( (FI->Type_FormEqu == FORM1 || FI->Type_FormEqu == FORM1P)  &&
+       // (FI->Type_FormDof == FORM2 || FI->Type_FormDof == FORM2P) ) ||
+       // ( (FI->Type_FormEqu == FORM2 || FI->Type_FormEqu == FORM2P)  &&
+       // (FI->Type_FormDof == FORM1 || FI->Type_FormDof == FORM1P) ) ||
        ((FI->Type_FormEqu == FORM3 || FI->Type_FormEqu == FORM3P) &&
         (FI->Type_FormDof == FORM0 ||
          FI->Type_FormDof ==
-           FORM0P)))) || /* For operators on VECTOR's (To be extended) */
+           FORM0P)))) || // For operators on VECTOR's (To be extended)
     (FI->Type_FormEqu == VECTOR || FI->Type_FormDof == VECTOR) ||
     (FI->Type_DefineQuantityDof == INTEGRALQUANTITY);
 
   if(FI->Flag_ChangeCoord) {
     FI->Flag_InvJac =
-      ((FI->Type_FormEqu == FORM1) ||
-       (FI->Type_FormDof == FORM1) ||
-       /* For operators on VECTOR's (To be extended) */
+      ((FI->Type_FormEqu == FORM1) || (FI->Type_FormDof == FORM1) ||
+       // For operators on VECTOR's (To be extended)
        (FI->Type_FormEqu == VECTOR || FI->Type_FormDof == VECTOR) ||
        (EquationTerm_P->Case.LocalTerm.Term.QuantityIndexPost == 1));
   }
@@ -693,12 +690,12 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
         QuantityStorageDof_P, FI->Type_DefineQuantityDof, Nbr_Dof,
         (void (**)())xFunctionBFDof, vBFxDof);
     FI->Type_ValueDof = FI->Type_FormDof =
-      vBFxDof[0].Type; /* now this type is correct */
+      vBFxDof[0].Type; // now this type is correct
     break;
   case NODOF: break;
   }
 
-  /* Compute remaining factors in the term */
+  // Compute remaining factors in the term
 
   if(EquationTerm_P->Case.LocalTerm.Term.CanonicalWholeQuantity ==
      CWQ_EXP_TIME_DOF) {
@@ -719,7 +716,7 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
       Nbr_Dof, vBFxDof);
   }
 
-  /* Compute using metric tensor if defined */
+  // Compute using metric tensor if defined
   Cal_applyMetricTensor(EquationTerm_P, FI, QuantityStorage_P0, Nbr_Dof,
                         vBFxDof);
 
@@ -1070,7 +1067,7 @@ namespace {
         integrationPoint.w = Current.w;
         integrationPoint.hasCoordinates = false;
 
-        /* Geometry */
+        // Geometry
 
         if(ConstantJacobian && i_IntPoint) {
           // (the derivatives of the geometrical functions are constant too)
@@ -1096,7 +1093,7 @@ namespace {
                               &Element->Jac, &Element->InvJac);
         }
 
-        /* Test functions */
+        // Test functions
 
         Get_ReferenceValues(
           RefEqu ? RefEqu + (std::size_t)i_IntPoint * Nbr_Equ * 3 : NULL,
@@ -1104,7 +1101,7 @@ namespace {
           Current.u, Current.v, Current.w, vBFuEqu.data());
         testFunctions();
 
-        /* Shape functions, with the rest of the term */
+        // Shape functions, with the rest of the term
 
         Current.Element = Element;
         double *RowsDof = &TableDof[NbrRows];
@@ -1145,7 +1142,7 @@ namespace {
             }
         }
 
-        /* The test functions, times the weight */
+        // The test functions, times the weight
 
         const double Factor =
           FI->CoefJac *
@@ -1382,31 +1379,31 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
 
   Current.flagAssDiag = 0;
 
-  /* the terms of the Jacobian matrix are not computed if there is none */
+  // the terms of the Jacobian matrix are not computed if there is none
   if((FI->Function_AssembleTerm == Cal_AssembleTerm_JacNL ||
       FI->Function_AssembleTerm == Cal_AssembleTerm_DtDofJacNL ||
       (FI->MHBilinear && FI->MHBilinear_JacNL)) &&
      !Cal_HasJacobianMatrix())
     return;
 
-  /* treatment of MHBilinear-term in separate routine */
+  // treatment of MHBilinear-term in separate routine
   if(FI->MHBilinear) {
-    /* if only the RHS of the system is to be calculated
-       (in case of adaptive relaxation of the Newton-Raphson scheme)
-       the (expensive and redundant) calculation of this term can be skipped */
+    // if only the RHS of the system is to be calculated
+    // (in case of adaptive relaxation of the Newton-Raphson scheme)
+    // the (expensive and redundant) calculation of this term can be skipped
     if(!OpState.OnlyRHS)
       Cal_GalerkinTermOfFemEquation_MHBilinear(Element, EquationTerm_P,
                                                QuantityStorage_P0);
     return;
   }
 
-  /* skip computation completely if term does not contribute to RHS. This is OK,
-     but the speed-up is not the best, due to the time-consuming--but
-     necessary-- initializations that still need to be done before arriving at
-     this point in the assembly process. For best performance use
-     GenerateRHSGroup instead of GenerateRHS, and include any RHS-contributions
-     (elements containing fixed dofs or non-dof expressions) in the given
-     groups  */
+  // skip computation completely if term does not contribute to RHS. This is OK,
+  // but the speed-up is not the best, due to the time-consuming--but
+  // necessary-- initializations that still need to be done before arriving at
+  // this point in the assembly process. For best performance use
+  // GenerateRHSGroup instead of GenerateRHS, and include any RHS-contributions
+  // (elements containing fixed dofs or non-dof expressions) in the given
+  // groups
   if(Current.DofData->Flag_RHS &&
      FI->Type_DefineQuantityDof == LOCALQUANTITY) {
     struct QuantityStorage *Q = FI->QuantityStorageDof_P;

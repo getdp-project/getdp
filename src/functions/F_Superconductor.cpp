@@ -129,10 +129,9 @@ void F_drhodj_times_j_PowerLaw_TS_2D(F_ARG)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  Current-sharing Homogenization factor
-    paper: L. Bortot et al. https://doi.org/10.1109/TASC.2020.2969476
-    Function credits: CernGetDP - https://gitlab.cern.ch/steam/cerngetdp
-    */
+// Current-sharing Homogenization factor
+// paper: L. Bortot et al. https://doi.org/10.1109/TASC.2020.2969476
+// Function credits: CernGetDP - https://gitlab.cern.ch/steam/cerngetdp
 /* ------------------------------------------------------------------------ */
 
 void F_LambdaCurrentSharingHom(F_ARG)

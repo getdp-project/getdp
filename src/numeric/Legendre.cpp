@@ -17,7 +17,7 @@
 
 double Factorial(double n)
 {
-  /* FACTORIAL(n) is the product of all the integers from 1 to n */
+  // FACTORIAL(n) is the product of all the integers from 1 to n
   double F;
 
   if(n < 0) {
@@ -38,8 +38,8 @@ double Factorial(double n)
 
 double BinomialCoef(double n, double m)
 {
-  /* Binomial Coefficients: (n m) Computes de number of ways of
-     choosing m objects from a collection of n distinct objects */
+  // Binomial Coefficients: (n m) Computes de number of ways of
+  // choosing m objects from a collection of n distinct objects
   int i;
   double B = 1.;
 
@@ -51,9 +51,9 @@ double BinomialCoef(double n, double m)
 
 double Legendre(int l, int m, double x)
 {
-  /* Computes the associated Legendre polynomial P_l^m(x).  Here the
-     degree l and the order m are the integers satisfying -l<=m<=l,
-     while x lies in the range -1<=x<=1 */
+  // Computes the associated Legendre polynomial P_l^m(x).  Here the
+  // degree l and the order m are the integers satisfying -l<=m<=l,
+  // while x lies in the range -1<=x<=1
 
   double fact, pll = 0., pmm, pmmp1, somx2, Cte;
   int i, ll;
@@ -98,12 +98,12 @@ double Legendre(int l, int m, double x)
 
 void LegendreRecursive(int l, int m, double x, double P[])
 {
-  /* Computes recursively a (l+1)-terms sequence of the associated
-     Legendre polynomial P_l^m(x).
-
-     l and m are the integers satisfying 0<=m<=l
-     x lies in the range -1<=x<=1
-     l = maximum order considered, m = invariable */
+  // Computes recursively a (l+1)-terms sequence of the associated
+  // Legendre polynomial P_l^m(x).
+  //
+  // l and m are the integers satisfying 0<=m<=l
+  // x lies in the range -1<=x<=1
+  // l = maximum order considered, m = invariable
 
   int il;
   double Pl_m, Plm1_m;
@@ -122,10 +122,10 @@ void LegendreRecursive(int l, int m, double x, double P[])
 
 void LegendreRecursiveM(int l, double x, double P[])
 {
-  /* Computes recursively a (l+1)-terms sequence of the associated
-     Legendre polynomial P_l^m(x).
-
-     x lies in the range -1<=x<=1, l = invariable, -l<=m<=l */
+  // Computes recursively a (l+1)-terms sequence of the associated
+  // Legendre polynomial P_l^m(x).
+  //
+  // x lies in the range -1<=x<=1, l = invariable, -l<=m<=l
   int m;
   double Pl_m, Plm1_m;
 
@@ -153,8 +153,8 @@ void LegendreRecursiveM(int l, double x, double P[])
 
 double dLegendre(int l, int m, double x)
 {
-  /* Computes the derivative of the associated Legendre polynomial
-     P_l^m(x) */
+  // Computes the derivative of the associated Legendre polynomial
+  // P_l^m(x)
 
   double dpl;
 
@@ -178,9 +178,9 @@ double dLegendre(int l, int m, double x)
 
 double dLegendreFinDif(int l, int m, double x)
 {
-  /* Computes the derivative of the associated Legendre polynomial
-   P_l^m(x) using Finite Differences: f'(x) = (f(x+\delta
-   x)-f(x-\delta x))/(2 \delta) */
+  // Computes the derivative of the associated Legendre polynomial
+  // P_l^m(x) using Finite Differences: f'(x) = (f(x+\delta
+  // x)-f(x-\delta x))/(2 \delta)
 
   double dpl, delta = 1e-6;
 
@@ -201,7 +201,7 @@ void SphericalHarmonics(int l, int m, double Theta, double Phi, double Yl_m[])
   int am;
   double cn, Pl_m, F, cRe;
 
-  cn = sqrt((2 * l + 1) * ONE_OVER_FOUR_PI); /* Normalization Factor */
+  cn = sqrt((2 * l + 1) * ONE_OVER_FOUR_PI); // Normalization Factor
   am = THESIGN(m) * m;
 
   F = sqrt(Factorial((double)(l - am)) / Factorial((double)(l + am)));

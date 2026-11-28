@@ -11,7 +11,7 @@
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Edge_4E'")
@@ -155,7 +155,7 @@ void BF_Edge_4E(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_4F'")
@@ -249,7 +249,7 @@ void BF_Edge_4F(struct Element *Element, int NumEntity, double u, double v,
 #undef WrongNumEntity
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_Edge_4V(struct Element *Element, int NumEntity, double u, double v,
@@ -263,7 +263,7 @@ void BF_Edge_4V(struct Element *Element, int NumEntity, double u, double v,
 /* ------------------------------------------------------------------------ */
 
 /* ------- */
-/*  Edges  */
+// Edges
 /* ------- */
 
 void BF_CurlEdge_4E(struct Element *Element, int NumEntity, double u, double v,
@@ -275,7 +275,7 @@ void BF_CurlEdge_4E(struct Element *Element, int NumEntity, double u, double v,
 }
 
 /* -------- */
-/*  Facets  */
+// Facets
 /* -------- */
 
 void BF_CurlEdge_4F(struct Element *Element, int NumEntity, double u, double v,
@@ -287,7 +287,7 @@ void BF_CurlEdge_4F(struct Element *Element, int NumEntity, double u, double v,
 }
 
 /* -------- */
-/*  Volume  */
+// Volume
 /* -------- */
 
 void BF_CurlEdge_4V(struct Element *Element, int NumEntity, double u, double v,

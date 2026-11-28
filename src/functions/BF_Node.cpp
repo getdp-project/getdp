@@ -700,9 +700,9 @@ void BF_GradNode(struct Element *Element, int NumNode, double u, double v,
 /*  B F _ N o d e _ 1 N                                                     */
 /* ------------------------------------------------------------------------ */
 
-/* The first order nodal functions, whatever the order of the element (BF_Node
-   gives the functions of the order of the element): the functions of its
-   vertices, the other nodes bearing no function */
+// The first order nodal functions, whatever the order of the element (BF_Node
+// gives the functions of the order of the element): the functions of its
+// vertices, the other nodes bearing no function
 
 void BF_Node_1N(struct Element *Element, int NumNode, double u, double v,
                 double w, double *s)

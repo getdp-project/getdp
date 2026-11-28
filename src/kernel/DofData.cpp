@@ -1420,10 +1420,10 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
     /*  S o l u t i o n  */
 
     if(!strncmp(&String[1], "Solution", 8)) {
-      /* don't use fscanf directly on the stream here: the data that
-     follows can be binary, and the first character could be
-     e.g. 0x0d, which would cause fscanf to eat-up one character
-     too much, leading to an offset in fread */
+      // don't use fscanf directly on the stream here: the data that
+      // follows can be binary, and the first character could be
+      // e.g. 0x0d, which would cause fscanf to eat-up one character
+      // too much, leading to an offset in fread
       if(!fgets(String, sizeof(String), File_RES)) {
         Message::Error("Could not read Solution");
         return;
@@ -1473,7 +1473,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
       }
     } while(String[0] != '$');
 
-  } /* while 1 ... */
+  } // while 1 ...
 
   *Time = Val_Time;
   *TimeImag = Val_TimeImag;
@@ -1595,11 +1595,10 @@ void Dof_InitDofType(struct DofData *DofData_P)
             "Wrong Link Constraint: reference Dof (%d %d %d) does not exist",
             Dof_P->NumType, Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
       }
-      /*
-      if(Dof_P->Case.Link.Dof == NULL)
-    Message::Error("Wrong Link Constraint: reference Dof (%d %d %d) does not
-    exist", Dof_P->NumType, Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
-      */
+      //   if(Dof_P->Case.Link.Dof == NULL)
+      // Message::Error("Wrong Link Constraint: reference Dof (%d %d %d) does
+      // not exist", Dof_P->NumType, Dof_P->Case.Link.EntityRef,
+      // Dof_P->Harmonic);
       break;
     default: break;
     }
@@ -1648,13 +1647,11 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
   if(DofData_P->Pulsation == NULL)
     DofData_P->Pulsation = List_Create(1, 2, sizeof(double));
   List_Add(DofData_P->Pulsation, &Val_Pulsation);
-  /*
-  if(List_PQuery
-      (DofData_P->Pulsation, &Val_Pulsation, fcmp_double) == NULL) {
-    List_Add(DofData_P->Pulsation, &Val_Pulsation) ;
-    List_Sort(DofData_P->Pulsation, fcmp_double) ;
-  }
-  */
+  // if(List_PQuery
+  //     (DofData_P->Pulsation, &Val_Pulsation, fcmp_double) == NULL) {
+  //   List_Add(DofData_P->Pulsation, &Val_Pulsation) ;
+  //   List_Sort(DofData_P->Pulsation, fcmp_double) ;
+  // }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -2302,10 +2299,8 @@ void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
     Dof_P = Dof_Find(Current.DofData, &Dof, Current.DofData->DofTree != NULL);
 
     if(Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX) {
-      /*
-        fprintf(stderr,"===> %d %d %.16g\n", Dof_P->NumType, Dof_P->Entity,
-        Value[0]) ;
-      */
+      // fprintf(stderr,"===> %d %d %.16g\n", Dof_P->NumType, Dof_P->Entity,
+      // Value[0]) ;
       Dof_P->Case.Link.Coef = Value[0];
       if(Dof_P->Type == DOF_LINKCPLX) Dof_P->Case.Link.Coef2 = Value[1];
       Dof_P->Case.Link.EntityRef = D2_Link;
@@ -2479,7 +2474,7 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   case DOF_LINKCPLX:
     if(NbrHar == 1)
       Message::Error("LinkCplx only valid for Complex systems");
-    else { /* Warning: conjugate! */
+    else { // Warning: conjugate!
       valtmp[0] =
         Val[0] * Equ_P->Case.Link.Coef + Val[1] * Equ_P->Case.Link.Coef2;
       valtmp[1] =
@@ -2706,7 +2701,7 @@ void Dof_AssembleInVec(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   case DOF_LINKCPLX:
     if(NbrHar == 1)
       Message::Error("LinkCplx only valid for Complex systems");
-    else { /* Warning: conjugate! */
+    else { // Warning: conjugate!
       valtmp[0] =
         Val[0] * Equ_P->Case.Link.Coef + Val[1] * Equ_P->Case.Link.Coef2;
       valtmp[1] =
@@ -2798,7 +2793,7 @@ gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P)
     break;
 
   case DOF_LINKCPLX:
-    /* Too soon to treat LinkCplx: we need the real and imaginary parts */
+    // Too soon to treat LinkCplx: we need the real and imaginary parts
     Message::Error("Cannot call Dof_GetDofValue for LinkCplx");
     break;
 
@@ -2829,8 +2824,8 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
   double valtmp[2];
 
   if(gSCALAR_SIZE == 1) {
-    if(Dof_P->Type == DOF_LINKCPLX) { /* Can only be done here */
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { /* recurse */
+    if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
+      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { // recurse
         Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
       }
       else {
@@ -2848,8 +2843,8 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
     }
   }
   else {
-    if(Dof_P->Type == DOF_LINKCPLX) { /* Can only be done here */
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { /* recurse */
+    if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
+      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { // recurse
         Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
       }
       else {
@@ -2872,7 +2867,7 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
 }
 
 /* ------------------------------------------------------------------------- */
-/*  D o f _ D e f i n e Unknown D o f F r o m Solve o r Init D o f           */
+// D o f _ D e f i n e Unknown D o f F r o m Solve o r Init D o f
 /* ------------------------------------------------------------------------- */
 
 void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P)
@@ -2914,9 +2909,9 @@ static void Dof_TransferValues(struct Dof *Dof_P, gScalar Val, gScalar Val2)
     Dof_P->Val = Val;
     break;
   case DOF_UNKNOWN_INIT:
-    /* A DOF_UNKNOWN_INIT will always use the value obtained by
-       pre-resolution even if a simple Init contraint is given; we should
-       introduce DOF_UNKNOWN_INIT_SOLVE */
+    // A DOF_UNKNOWN_INIT will always use the value obtained by
+    // pre-resolution even if a simple Init contraint is given; we should
+    // introduce DOF_UNKNOWN_INIT_SOLVE
     Dof_P->Val = Val;
     Dof_P->Val2 = Val2;
     break;
@@ -3183,10 +3178,10 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
                 ((struct GlobalQuantity *)GlobalQuantity_P)->Num, ii, iit);
           }
 
-        } /*  end FrequencySpectrum in DofData */
-      } /* end FrequencySpectrum in Quantity */
-    } /* end Quantity */
-  } /* end Formulation */
+        } // end FrequencySpectrum in DofData
+      } // end FrequencySpectrum in Quantity
+    } // end Quantity
+  } // end Formulation
 
   i = 0;
   for(iDof = 0; iDof < DofData_P->NbrDof; iDof++) {

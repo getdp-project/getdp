@@ -53,7 +53,7 @@ bool Cal_GetReferencePointCoordinates(struct Element *Element, double u,
                                       double v, double w, double *x, double *y,
                                       double *z);
 
-/* In F_MultiHar */
+// In F_MultiHar
 void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   struct EquationTerm *EquationTerm_P);
 void Cal_GalerkinTermOfFemEquation_MHBilinear(

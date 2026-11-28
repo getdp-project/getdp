@@ -16,13 +16,12 @@ extern char *Name_Path;
 /*  G e n e r a t e _ N e t w o r k                                         */
 /* ------------------------------------------------------------------------ */
 
-/* Determination of the matrix 'Loop - Branch' from the matrix 'Node - Branch'
- */
+// Determination of the matrix 'Loop - Branch' from the matrix 'Node - Branch'
 
 struct ConstraintActive *Generate_Network(char *Name,
                                           List_T *ConstraintPerRegion_L)
 {
-  /* List of the Nodes of the Network */
+  // List of the Nodes of the Network
 
   List_T *ListInt_L = List_Create(10, 10, sizeof(int));
   int Nbr_Branch = List_Nbr(ConstraintPerRegion_L);
@@ -36,14 +35,14 @@ struct ConstraintActive *Generate_Network(char *Name,
   }
   if(Nbr_Branch) List_Sort(ListInt_L, fcmp_int);
 
-  int n = List_Nbr(ListInt_L) - 1; /* Nbr_Node - 1 */
-  int Nbr_Loop = Nbr_Branch - n; /* Nbr of independent loops */
+  int n = List_Nbr(ListInt_L) - 1; // Nbr_Node - 1
+  int Nbr_Loop = Nbr_Branch - n; // Nbr of independent loops
 
   Message::Info("Generating network %s (%d branch%s, %d node%s and %d loop%s)...",
                 Name, Nbr_Branch, (Nbr_Branch > 1) ? "es" : "", n + 1,
                 (n + 1) > 1 ? "s" : "", Nbr_Loop, (Nbr_Loop > 1) ? "s" : "");
 
-  /* Active data */
+  // Active data
 
   struct ConstraintActive *Active =
     (struct ConstraintActive *)Malloc(sizeof(struct ConstraintActive));
@@ -63,7 +62,7 @@ struct ConstraintActive *Generate_Network(char *Name,
     for(int j = 0; j < Nbr_Branch; j++) MatLoop[i][j] = 0;
   }
 
-  /* Fill matrix MatNode */
+  // Fill matrix MatNode
 
   for(int i = 0; i < n; i++)
     for(int j = 0; j < Nbr_Branch; j++) MatNode[i][j] = 0;
@@ -72,12 +71,12 @@ struct ConstraintActive *Generate_Network(char *Name,
     CPR = (struct ConstraintPerRegion *)List_Pointer(ConstraintPerRegion_L, j);
     int i;
     if((i = List_ISearch(ListInt_L, &(CPR->Case.Network.Node1), fcmp_int)) > 0)
-      MatNode[i - 1][j] = -1; /* skip index 0, i.e. node 1 */
+      MatNode[i - 1][j] = -1; // skip index 0, i.e. node 1
     if((i = List_ISearch(ListInt_L, &(CPR->Case.Network.Node2), fcmp_int)) > 0)
       MatNode[i - 1][j] = 1;
   }
 
-  /* Fill matrix MatLoop */
+  // Fill matrix MatLoop
 
   char FileName[256];
   strcpy(FileName, Name_Path);
@@ -110,7 +109,7 @@ struct ConstraintActive *Generate_Network(char *Name,
     }
   }
 
-  /* Transformation of MatNode -> MatA ... Welsh algorithm */
+  // Transformation of MatNode -> MatA ... Welsh algorithm
 
   int **MatA = (int **)Malloc(n * sizeof(int *));
   for(int i = 0; i < n; i++) MatA[i] = (int *)Malloc(Nbr_Branch * sizeof(int));
@@ -132,7 +131,7 @@ struct ConstraintActive *Generate_Network(char *Name,
     while(i < n && (Flag_row[i] || MatA[i][j] == 0)) { i++; };
 
     if(i < n) {
-      Num_col[j_col1++] = j; /* Column for the regular part of the matrix */
+      Num_col[j_col1++] = j; // Column for the regular part of the matrix
       Flag_row[i] = 1;
       int vi = MatA[i][j], vk;
       for(int k = 0; k < n; k++) {
@@ -151,7 +150,7 @@ struct ConstraintActive *Generate_Network(char *Name,
     else {
       if(j_col2 < Nbr_Branch)
         Num_col[j_col2++] =
-          j; /* Column for the complementary part of the matrix */
+          j; // Column for the complementary part of the matrix
       else
         Message::Error("Bad network");
     }
@@ -159,23 +158,21 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   Message::Info("... end Welsh algorithm");
 
-  /*
-  printf ("\nMatNode transformed:\n\n") ;
-  for (i=0 ; i<n ; i++) {
-    for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", MatA[i][j]) ;
-    printf("\n") ;
-  }
-  printf("\nIndex columns (the first %d columns define a tree in the graph)\n",
-  n) ; for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", Num_col[j]) ;
-  printf("\n\n") ;
-  */
+  // printf ("\nMatNode transformed:\n\n") ;
+  // for (i=0 ; i<n ; i++) {
+  //   for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", MatA[i][j]) ;
+  //   printf("\n") ;
+  // }
+  // printf("\nIndex columns (the first %d columns define a tree in the
+  // graph)\n", n) ; for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", Num_col[j])
+  // ; printf("\n\n") ;
 
-  /* Matrix Loop - Branch */
+  // Matrix Loop - Branch
 
   //#pragma omp parallel for
   for(int i = 0; i < Nbr_Loop; i++) {
     int ni = Num_col[n + i];
-    for(int j = 0; j < n; j++) { /* rectangular part */
+    for(int j = 0; j < n; j++) { // rectangular part
       int nj = Num_col[j];
       int a, b, vsum = 0;
       for(int k = 0; k < n; k++) {
@@ -183,7 +180,7 @@ struct ConstraintActive *Generate_Network(char *Name,
       }
       MatLoop[i][nj] = -vsum;
     }
-    for(int j = 0; j < Nbr_Loop; j++) /* Unit matrix */
+    for(int j = 0; j < Nbr_Loop; j++) // Unit matrix
       MatLoop[i][Num_col[n + j]] = (j == i) ? 1 : 0;
   }
 

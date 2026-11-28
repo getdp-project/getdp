@@ -42,7 +42,7 @@
 /*  V a l u e                                                               */
 /* ------------------------------------------------------------------------ */
 
-#define MAX_DIM 9 /* second-rank tensor of order 3 : 3^2 = 9  */
+#define MAX_DIM 9 // second-rank tensor of order 3 : 3^2 = 9
 
 // - NBR_MAX_HARMONIC controls the size of a 'Value' ; keep this small by
 // default for efficient operations in recursive expression evaluation and
@@ -130,12 +130,12 @@ struct MovingBand2D {
   int *b1_p1, *b1_p2, *b1_p3, *b2_p1, *b2_p2, *b2_p3;
 };
 
-/* Group.Type */
+// Group.Type
 #define REGIONLIST 1
 #define ELEMENTLIST 2
 #define MOVINGBAND2D 3
 
-/* Group.FunctionType */
+// Group.FunctionType
 #define REGION 1
 
 #define NODESOF 2
@@ -164,7 +164,7 @@ struct MovingBand2D {
 #define BOUNDARYOFDUALEDGESOF 41
 #define BOUNDARYOFDUALFACETSOF 42
 
-/* Group.SuppListType */
+// Group.SuppListType
 #define SUPPLIST_NONE 0
 #define SUPPLIST_NOT 1
 #define SUPPLIST_STARTINGON 2
@@ -208,7 +208,7 @@ struct ExpressionPerRegion2 {
   int RegionIndex[2], ExpressionIndex;
 };
 
-/* Expression.Type */
+// Expression.Type
 #define UNDEFINED_EXP 0
 #define CONSTANT 1
 #define WHOLEQUANTITY 2
@@ -266,7 +266,7 @@ struct ConstraintActive {
   } Case;
 };
 
-/* Constraint.Type & ConstraintPerRegion.Type */
+// Constraint.Type & ConstraintPerRegion.Type
 #define NONE 0
 #define ASSIGN 1
 #define INIT 2
@@ -292,15 +292,15 @@ struct JacobianCase {
   int CoefficientIndex;
 };
 
-/* JacobianCase.TypeJacobian */
-/* WARNING! The numbering is important (boundary operator -> -1) */
+// JacobianCase.TypeJacobian
+// WARNING! The numbering is important (boundary operator -> -1)
 
 #define JACOBIAN_PNT 0
 #define JACOBIAN_LIN 1
 #define JACOBIAN_SUR 2
 #define JACOBIAN_VOL 3
-/* Vol, Sur or Lin according to the dimension of the element and of the mesh
-   (Jacobian Auto) */
+// Vol, Sur or Lin according to the dimension of the element and of the mesh
+// (Jacobian Auto)
 #define JACOBIAN_AUTO 200
 
 #define JACOBIAN_SUR_AXI 10
@@ -334,7 +334,7 @@ struct JacobianCase {
 
 #define JACOBIAN_VOL_AXI_PLPD_X 100
 
-/* type of transformation */
+// type of transformation
 #define JACOBIAN_SPH 0
 #define JACOBIAN_RECT 1
 
@@ -356,13 +356,13 @@ struct IntegrationCase {
   int Auto, AutoExtra;
 };
 
-/* IntegrationCase.Type */
+// IntegrationCase.Type
 #define ANALYTIC 1
 #define GAUSS 2
 #define GAUSSLEGENDRE 3
 #define COLLOCATION 4
 
-/* IntegrationCase.SubType */
+// IntegrationCase.SubType
 #define STANDARD 1
 #define SINGULAR 2
 #define ADAPTATIVE 3
@@ -418,22 +418,22 @@ struct BasisFunction {
   bool ExtendedSupport = false;
 };
 
-/* BasisFunction.EntityFilter: all the entities, the vertices of the element
-   (not its high order nodes) for a function of the nodes, or the triangular or
-   quadrangular facets for a function of the facets */
+// BasisFunction.EntityFilter: all the entities, the vertices of the element
+// (not its high order nodes) for a function of the nodes, or the triangular or
+// quadrangular facets for a function of the facets
 #define ENTITYFILTER_NONE 0
 #define ENTITYFILTER_VERTICES 1
 #define ENTITYFILTER_TRIANGLES 3
 #define ENTITYFILTER_QUADRANGLES 4
 
 struct GlobalBasisFunction {
-  int EntityIndex; /* Must be the first element of the structure */
+  int EntityIndex; // Must be the first element of the structure
   int FormulationIndex, DefineQuantityIndex, ResolutionIndex;
   struct QuantityStorage *QuantityStorage;
 };
 
-/* BasisFunction.Type */
-/* WARNING! The numbering is important (exterior derivative -> +1) */
+// BasisFunction.Type
+// WARNING! The numbering is important (exterior derivative -> +1)
 #define FORM0 0
 #define FORM1 1
 #define FORM2 2
@@ -451,16 +451,16 @@ struct GlobalBasisFunction {
 
 #define SCALAR 20
 #define VECTOR 21
-#define TENSOR 22 /* second-rank tensor of order 3 */
+#define TENSOR 22 // second-rank tensor of order 3
 #define TENSOR_SYM 23
 #define TENSOR_DIAG 24
 
 #define TENSOR_MH 25
 
-/*  VECTOR  TENSOR_DIAG  TENSOR_SYM  TENSOR
-    |0|     |0    |      |0 1 2|     |0 1 2|
-    |1|     |  1  |      |s 3 4|     |3 4 5|
-    |2|     |    2|      |s s 5|     |6 7 8| */
+// VECTOR  TENSOR_DIAG  TENSOR_SYM  TENSOR
+// |0|     |0    |      |0 1 2|     |0 1 2|
+// |1|     |  1  |      |s 3 4|     |3 4 5|
+// |2|     |    2|      |s s 5|     |6 7 8|
 
 #define VECTORP 31
 
@@ -474,7 +474,7 @@ struct GlobalQuantity {
   int Num, Type, ReferenceIndex;
 };
 
-/* GlobalQuantity.Type */
+// GlobalQuantity.Type
 #define ALIASOF 1
 #define ASSOCIATEDWITH 2
 
@@ -487,10 +487,10 @@ struct ConstraintInFS {
   struct {
     int ResolutionIndex;
     struct ConstraintActive *Active;
-  } Active; /* a deplacer lorsque sera necessaire */
+  } Active; // a deplacer lorsque sera necessaire
 };
 
-/* ConstraintInFS.QuantityType */
+// ConstraintInFS.QuantityType
 #define LOCALQUANTITY 1
 #define GLOBALQUANTITY 2
 #define INTEGRALQUANTITY 3
@@ -501,8 +501,8 @@ struct ConstraintInFS {
 /* ------------------------------------------------------------------------ */
 
 struct Function {
-  void (*Fct)(); /* ANSI C++ forbids data member `Function' with
-         same name as enclosing class */
+  void (*Fct)(); // ANSI C++ forbids data member `Function' with
+                 // same name as enclosing class
   int TypeOfValue, NbrArguments, NbrParameters;
   double *Para;
   char *String;
@@ -514,7 +514,7 @@ struct FunctionActive {
     struct {
       int NbrPoint;
       double *x, *y, *xc, *yc;
-      double *mi, *bi, *ci, *di; /* Akima */
+      double *mi, *bi, *ci, *di; // Akima
     } Interpolation;
     struct {
       List_T *RegionList;
@@ -559,7 +559,7 @@ struct Formulation {
   int ElementListEquationTermIDsIsInit = 0;
 };
 
-/* Formulation.Type */
+// Formulation.Type
 #define FEMEQUATION 1
 #define BEMEQUATION 2
 #define GLOBALEQUATION 3
@@ -602,18 +602,18 @@ struct DefineQuantity {
   int Type;
   int FunctionSpaceIndex;
 
-  /* for subspaces */
+  // for subspaces
   List_T *IndexInFunctionSpace;
 
-  /* for MH calculation - possibly reduced frequency spectrum for some
-   * quantities*/
+  // for MH calculation - possibly reduced frequency spectrum for some
+  // quantities
   List_T *FrequencySpectrum;
 
-  /* for multiple DofData vs. one FunctionSpace */
+  // for multiple DofData vs. one FunctionSpace
   int DofDataIndex;
   struct DofData *DofData;
 
-  /* for integral quantities */
+  // for integral quantities
   struct IntegralQuantity IntegralQuantity;
 };
 
@@ -724,10 +724,10 @@ inline void QuantityStorage_Free(struct QuantityStorage *QuantityStorage_P)
   QuantityStorage_P->NbrMaxBasisFunction = 0;
 }
 
-/* DefineQuantity.Type */
-/* LOCALQUANTITY
-   GLOBALQUANTITY
-   INTEGRALQUANTITY */
+// DefineQuantity.Type
+// LOCALQUANTITY
+// GLOBALQUANTITY
+// INTEGRALQUANTITY
 
 struct EquationTerm {
   int Type;
@@ -852,18 +852,18 @@ struct GlobalEquationTerm {
   int InIndex;
 };
 
-/* EquationTerm.Type */
+// EquationTerm.Type
 #define GALERKIN 1
 #define GLOBALTERM 2
 #define GLOBALEQUATION 3
 #define DERHAM 4
 
-/* EquationTerm.SubType */
+// EquationTerm.SubType
 #define EQ_ST_SELF 1
 #define EQ_ST_MUTUAL 2
 #define EQ_ST_SELFANDMUTUAL 3
 
-/* Term.TypeOfTimeDerivative */
+// Term.TypeOfTimeDerivative
 #define NODT_ 0
 #define DT_ 1
 #define DTDOF_ 2
@@ -884,7 +884,7 @@ struct GlobalEquationTerm {
 #define NLEIG5DOF_ 24
 #define NLEIG6DOF_ 25
 
-/* Term.TypeOperator */
+// Term.TypeOperator
 #define NOOP 0
 
 #define EXTDER 1
@@ -897,11 +897,10 @@ struct GlobalEquationTerm {
 #define CURLINV 7
 #define DIVINV 8
 
-/* Tous ces operateurs de trace ne servent a RIEN pour le moment
-   De plus, les 'x' sont ambigus. Il faut penser a definir des
-   operateurs de trace (T ou T*), qui doivent avoir, outre
-   \Gamma=\partial\Omega, l'info concernant \Omega.
- */
+// Tous ces operateurs de trace ne servent a RIEN pour le moment
+// De plus, les 'x' sont ambigus. Il faut penser a definir des
+// operateurs de trace (T ou T*), qui doivent avoir, outre
+// \Gamma=\partial\Omega, l'info concernant \Omega.
 #define NPx 9
 #define NPxEXTDER 10
 #define NPxGRAD 11
@@ -918,7 +917,7 @@ struct GlobalEquationTerm {
 #define OP_D2 22
 #define OP_D3 23
 
-/* CanonicalWholeQuantity */
+// CanonicalWholeQuantity
 #define CWQ_NONE 0
 #define CWQ_DOF 1
 #define CWQ_EXP_TIME_DOF 2
@@ -1004,7 +1003,7 @@ struct WholeQuantity {
     struct {
       int TypeOperator;
       void (*Function)();
-    } Operator; /* binary or unary */
+    } Operator; // binary or unary
     struct {
       List_T *WholeQuantity;
       int FunctionSpaceIndexForType, NbrHar;
@@ -1032,7 +1031,7 @@ struct WholeQuantity {
   } Case;
 };
 
-/* WholeQuantity.Type */
+// WholeQuantity.Type
 #define WQ_OPERATORANDQUANTITY 1
 #define WQ_OPERATORANDQUANTITYEVAL 2
 #define WQ_BINARYOPERATOR 3
@@ -1063,7 +1062,7 @@ struct WholeQuantity {
 #define WQ_SAVENAMEDVALUE 29
 #define WQ_NAMEDVALUESAVED 30
 
-/* TypeOperator */
+// TypeOperator
 #define OP_PLUS 1
 #define OP_MINUS 2
 #define OP_TIME 3
@@ -1083,7 +1082,7 @@ struct WholeQuantity {
 #define OP_NEG 17
 #define OP_NOT 18
 
-/* OperatorAndQuantity.TypeQuantity */
+// OperatorAndQuantity.TypeQuantity
 
 #define QUANTITY_SIMPLE 1
 #define QUANTITY_DOF 2
@@ -1112,7 +1111,7 @@ struct DefineSystem {
   int DestinationSystemIndex;
 };
 
-/* DefineSystem.Type */
+// DefineSystem.Type
 #define VAL_REAL 1
 #define VAL_COMPLEX 2
 
@@ -1423,7 +1422,7 @@ struct IterativeLoopSystem {
   char *NormOfString;
 };
 
-/* Operation.Type */
+// Operation.Type
 #define OPERATION_NONE 0
 
 #define OPERATION_ADDCORRECTION 1
@@ -1542,21 +1541,21 @@ struct IterativeLoopSystem {
 #define OPERATION_GENERATELISTOFRHS 119
 #define OPERATION_READTABLE 120
 
-/* ChangeOfState.Type */
+// ChangeOfState.Type
 #define CHANGEOFSTATE_NOCHANGE 0
 #define CHANGEOFSTATE_CHANGESIGN 1
 #define CHANGEOFSTATE_CHANGELEVEL 2
 #define CHANGEOFSTATE_CHANGEREFERENCE 3
 #define CHANGEOFSTATE_CHANGEREFERENCE2 4
 
-/* TimeLoopAdaptiveSystem.NormType */
+// TimeLoopAdaptiveSystem.NormType
 #define LINFNORM 1
 #define L1NORM 2
 #define MEANL1NORM 3
 #define L2NORM 4
 #define MEANL2NORM 5
 
-/* IterativeLoopSystem.NormOf */
+// IterativeLoopSystem.NormOf
 #define SOLUTION 1
 #define RESIDUAL 2
 #define RECALCRESIDUAL 3
@@ -1569,7 +1568,7 @@ struct PreResolutionInfo {
   int Index, Type;
 };
 
-/* Type PreResolution */
+// Type PreResolution
 
 #define PR_CONSTRAINT 1
 #define PR_GLOBALBASISFUNCTION 2
@@ -1602,12 +1601,12 @@ struct PostQuantityTerm {
   int InIndex, SubRegion, JacobianMethodIndex, IntegrationMethodIndex;
 };
 
-/* PostQuantityTerm.Type */
-/* LOCALQUANTITY
-   GLOBALQUANTITY
-   INTEGRALQUANTITY      */
+// PostQuantityTerm.Type
+// LOCALQUANTITY
+// GLOBALQUANTITY
+// INTEGRALQUANTITY
 
-/* PostQuantityTerm.EvaluationType */
+// PostQuantityTerm.EvaluationType
 #define LOCAL 1
 #define INTEGRAL 2
 
@@ -1708,7 +1707,7 @@ struct PostOpSolutions {
   List_T *Solutions_L;
 };
 
-/* PostOperation.Type */
+// PostOperation.Type
 #define POP_NONE 0
 #define POP_PRINT 1
 #define POP_GROUP 2
@@ -1717,7 +1716,7 @@ struct PostOpSolutions {
 #define POP_DELETEFILE 6
 #define POP_CREATEDIR 7
 
-/* PostOperation.SubType */
+// PostOperation.SubType
 #define PRINT_ONREGION 1
 #define PRINT_ONELEMENTSOF 2
 #define PRINT_ONSECTION_2D 4
@@ -1729,11 +1728,11 @@ struct PostOpSolutions {
 #define PRINT_ONGRID_PARAM 10
 #define PRINT_WITHARGUMENT 11
 
-/* Unsuccessful search results */
+// Unsuccessful search results
 #define NO_ELEMENT -999
 #define NO_REGION -999
 
-/* PostSubOperation Tags */
+// PostSubOperation Tags
 #define TAG_TIME 1
 #define TAG_TIMESTEP 2
 #define TAG_VALUE 3
@@ -1751,7 +1750,7 @@ struct PostOpSolutions {
 #define TAG_NORMAL 15
 #define TAG_COMMAND 16
 
-/* PostSubOperation.Format */
+// PostSubOperation.Format
 #define FORMAT_SPACE_TABLE 1
 #define FORMAT_TIME_TABLE 2
 #define FORMAT_SIMPLE_SPACE_TABLE 3
@@ -1771,11 +1770,11 @@ struct PostOpSolutions {
 #define FORMAT_NODE_VTU 24
 #define FORMAT_NODE_VTU_COMPONENT 25
 
-/* PostSubOperation.Sort */
+// PostSubOperation.Sort
 #define SORT_BY_POSITION 1
 #define SORT_BY_CONNECTIVITY 2
 
-/* PostSubOperation.Legend */
+// PostSubOperation.Legend
 #define LEGEND_NONE 0
 #define LEGEND_TIME 1
 #define LEGEND_FREQUENCY 2
@@ -1939,7 +1938,7 @@ struct Element {
   struct GlobalBasisFunction *GlobalBasisFunction[NBR_MAX_GROUPS_IN_ELEMENT];
 };
 
-/* Element.Type */
+// Element.Type
 #define POINT_ELEMENT (1 << 0) // POINT is used in the Windows API
 
 #define LINE (1 << 1)

@@ -63,9 +63,9 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
     }
   }
 
-  /* the post-processing can (and usually will) change the current
-     timestep, current time and current solution pointers: we need
-     to reset them */
+  // the post-processing can (and usually will) change the current
+  // timestep, current time and current solution pointers: we need
+  // to reset them
   Current.Time = Save_Time;
   Current.TimeImag = Save_TimeImag;
   Current.TimeStep = Save_TimeStep;

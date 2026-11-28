@@ -79,7 +79,7 @@ static int newton(gsl_multiroot_function_fdf FDF, double *u, double *v)
 
   gsl_multiroot_fdfsolver *solver = gsl_multiroot_fdfsolver_alloc(TYPE, 2);
 
-  /* u, v contains initial guess */
+  // u, v contains initial guess
   gsl_vector *X = gsl_vector_alloc(2);
   gsl_vector_set(X, 0, *u);
   gsl_vector_set(X, 1, *v);
@@ -159,7 +159,7 @@ void F_CylinderPhase(F_ARG)
   if(!newton(FDF, &tau[0], &tau[1]))
     Message::Error("Newton did not converge: %lf, %lf \n", tau[0], tau[1]);
 
-  /* now we just go on to calculate the phase from this */
+  // now we just go on to calculate the phase from this
 
   phase = cos(tau[0]) + tau[1];
 
@@ -176,17 +176,15 @@ void F_DiamondPhase(F_ARG)
   x = A->Val[0];
   y = A->Val[1];
 
-  /*
-  if(x < 0 &&){
-    phase = -x;
-    V-Val[0] = phase;
-    V->Type = SCALAR;
-    return;
-  }
- */
+  // if(x < 0 &&){
+  //   phase = -x;
+  //   V-Val[0] = phase;
+  //   V->Type = SCALAR;
+  //   return;
+  // }
 
-  x = -x; /* just a temp investigation */
-  /*partition up the space into a couple of pieces*/
+  x = -x; // just a temp investigation
+  // partition up the space into a couple of pieces
 
   if(x >= 0 && (y - .1 <= 1 && y + .1 >= -1)) {
     V->Val[0] = x;
@@ -194,17 +192,15 @@ void F_DiamondPhase(F_ARG)
     return;
   }
 
-  /*
-  if( x <= 0 && (y>=-1 && y<=0) )
-  {
-    phase = -y-1 + (-x+(-y-1));
-    V->Val[0] = phase;
-    V->Type = SCALAR;
-    return;
-  }
-  */
+  // if( x <= 0 && (y>=-1 && y<=0) )
+  // {
+  //   phase = -y-1 + (-x+(-y-1));
+  //   V->Val[0] = phase;
+  //   V->Type = SCALAR;
+  //   return;
+  // }
 
-  /*check to see if the point is in the cone made by the x-corner*/
+  // check to see if the point is in the cone made by the x-corner
   xtrans = x + 1;
   ytrans = y;
   theta = atan2(ytrans, xtrans);
@@ -215,7 +211,7 @@ void F_DiamondPhase(F_ARG)
     return;
   }
 
-  /*check to see if the point is in the upper corner cone*/
+  // check to see if the point is in the upper corner cone
   xtrans = x;
   ytrans = y - 1;
   theta = atan2(ytrans, xtrans);
@@ -226,7 +222,7 @@ void F_DiamondPhase(F_ARG)
     return;
   }
 
-  /*lower corner cone*/
+  // lower corner cone
   xtrans = x;
   ytrans = y + 1;
   theta = atan2(ytrans, xtrans);
@@ -237,20 +233,20 @@ void F_DiamondPhase(F_ARG)
     return;
   }
 
-  /*the point must be in one of the two reflections caused by the
-    sides facing the incoming wave*/
-  /*  xtrans = x;
-      ytrans = y; */
+  // the point must be in one of the two reflections caused by the
+  // sides facing the incoming wave
+  // xtrans = x;
+  // ytrans = y;
   if(y < 0) {
-    /*  xtrans = (x+y+1)/2;
-    ytrans = (xtrans)-1;
-    phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(y-ytrans,2.0)  ); */
+    // xtrans = (x+y+1)/2;
+    // ytrans = (xtrans)-1;
+    // phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(y-ytrans,2.0)  );
     phase = -x + (-y + (x - 1));
   }
   else {
-    /*  xtrans = (1+x-y)/2;
-    ytrans = xtrans-1;
-    phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(-y-ytrans,2.0)  ); */
+    // xtrans = (1+x-y)/2;
+    // ytrans = xtrans-1;
+    // phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(-y-ytrans,2.0)  );
     phase = -x + (y - (1 - x));
   }
 

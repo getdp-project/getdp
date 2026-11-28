@@ -112,7 +112,7 @@ void Operation_GetResidual(struct Resolution *Resolution_P,
   struct DofData *DofData_P;
   struct Value Value;
 
-  /*  Compute : res = b - A x and return ||res||_2 */
+  // Compute : res = b - A x and return ||res||_2
   Init_OperationOnSystem("GetResidual", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
@@ -144,7 +144,7 @@ void Operation_Apply(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
-  /*  Compute : x <- A x  */
+  // Compute : x <- A x
   Init_OperationOnSystem("Apply", Resolution_P, Operation_P, DofData_P0,
                          GeoData_P0, &DefineSystem_P, &DofData_P,
                          Resolution2_P);
@@ -205,7 +205,7 @@ void Operation_Solve(struct Resolution *Resolution_P,
               (Operation_P->Type == OPERATION_SOLVEAGAIN)          ? 1 :
                                                                      0;
 
-  /*  Solve : A x = b  */
+  // Solve : A x = b
   Init_OperationOnSystem((again == 2) ? "SolveAgainWithOther" :
                          (again == 1) ? "SolveAgain" :
                                         "Solve",
@@ -286,7 +286,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
-  /*  SolveJac : J(xn) dx = b(xn) - A(xn) xn ;  x = xn + dx  */
+  // SolveJac : J(xn) dx = b(xn) - A(xn) xn ;  x = xn + dx
 
   int again = (Operation_P->Type == OPERATION_SOLVEJACAGAIN) ? 1 : 0;
 
@@ -519,7 +519,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
   LinAlg_DestroyVector(&x_Save);
 }
 
-/*  -->  EigenSolve                             */
+// -->  EigenSolve
 /*  ------------------------------------------  */
 void Operation_EigenSolve(struct Resolution *Resolution_P,
                           struct Operation *Operation_P,
@@ -546,7 +546,7 @@ void Operation_EigenSolve(struct Resolution *Resolution_P,
              DofData2_P0);
 }
 
-/*  -->  EigenSolveJac                             */
+// -->  EigenSolveJac
 /*  ------------------------------------------  */
 void Operation_EigenSolveJac(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
@@ -566,6 +566,6 @@ void Operation_EigenSolveJac(struct Resolution *Resolution_P,
              Operation_P->Case.EigenSolve.Shift_i,
              Operation_P->Case.EigenSolve.FilterExpressionIndex, NULL, NULL,
              NULL, NULL);
-  /* Insert intelligent convergence test here :-) */
+  // Insert intelligent convergence test here :-)
   Current.RelativeDifference = 1.0;
 }

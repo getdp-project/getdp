@@ -209,14 +209,12 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
               Val[k + 1] = 0.;
             }
           }
-          /*
-          Message::Info("Node: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
-                        Num_Equ,
-                        DofGlobal_Equ[Num_Equ].Dof->NumType,
-                        DofGlobal_Equ[Num_Equ].Dof->Entity,
-                        DofGlobal_P->Dof->NumType,
-                        DofGlobal_P->Dof->Entity, Val[0] ) ;
-          */
+          // Message::Info("Node: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
+          //               Num_Equ,
+          //               DofGlobal_Equ[Num_Equ].Dof->NumType,
+          //               DofGlobal_Equ[Num_Equ].Dof->Entity,
+          //               DofGlobal_P->Dof->NumType,
+          //               DofGlobal_P->Dof->Entity, Val[0] ) ;
           Cal_AssembleTerm_NeverDt(DofGlobal_Equ[Num_Equ].Dof, DofGlobal_P->Dof,
                                    Val);
         }
@@ -250,14 +248,12 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
               Val[k + 1] = 0.;
             }
           }
-          /*
-          Message::Info("Loop: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
-                        Num_Equ,
-                        DofGlobal_Equ[Num_Equ].Dof->NumType,
-                        DofGlobal_Equ[Num_Equ].Dof->Entity,
-                        DofGlobal_P->Dof->NumType,
-                        DofGlobal_P->Dof->Entity, Val[0]);
-          */
+          // Message::Info("Loop: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
+          //               Num_Equ,
+          //               DofGlobal_Equ[Num_Equ].Dof->NumType,
+          //               DofGlobal_Equ[Num_Equ].Dof->Entity,
+          //               DofGlobal_P->Dof->NumType,
+          //               DofGlobal_P->Dof->Entity, Val[0]);
           Cal_AssembleTerm_NeverDt(DofGlobal_Equ[Num_Equ].Dof, DofGlobal_P->Dof,
                                    Val);
         }
@@ -293,7 +289,7 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 //  4. the global equations (circuit networks) are treated.
 
 /* ------------------------------------------------------------------------ */
-/*  0. Storage of the quantities                                            */
+// 0. Storage of the quantities
 /* ------------------------------------------------------------------------ */
 
 // Returns the list of the QuantityStorage of the quantities of a formulation.
@@ -343,7 +339,7 @@ static void Free_QuantityStorage(List_T *QuantityStorage_L)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  1. Initialization of the equation terms                                 */
+// 1. Initialization of the equation terms
 /* ------------------------------------------------------------------------ */
 
 // Each local term gets its working data (an item of FemLocalTermActive_L)
@@ -395,7 +391,7 @@ static void Init_EquationTerms(struct Formulation *Formulation_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  2. Local terms                                                          */
+// 2. Local terms
 /* ------------------------------------------------------------------------ */
 
 // Gets the basis functions, in the element, of the quantities of a local
@@ -823,7 +819,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  3. Global terms                                                         */
+// 3. Global terms
 /* ------------------------------------------------------------------------ */
 
 // Treats a global term for a region (Num_Region, of the equation) and the
@@ -958,7 +954,7 @@ static void Treatment_GlobalTerms(
 }
 
 /* ------------------------------------------------------------------------ */
-/*  4. Global equations                                                     */
+// 4. Global equations
 /* ------------------------------------------------------------------------ */
 
 static void
@@ -989,7 +985,7 @@ Treatment_GlobalEquations(struct Formulation *Formulation_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  The phases, one after the other                                         */
+// The phases, one after the other
 /* ------------------------------------------------------------------------ */
 
 void Treatment_FemFormulation(struct Formulation *Formulation_P)

@@ -115,7 +115,7 @@ void Gmsh_ResetStaticLists()
 
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
-  if(Flag_BIN) { /* bricolage: should use Format instead */
+  if(Flag_BIN) { // bricolage: should use Format instead
     View.T2D.push_back(x);
     View.T2D.push_back(y);
     View.T2D.push_back(style);
@@ -130,7 +130,7 @@ void Gmsh_StringStart(int Format, double x, double y, double style)
 void Gmsh_StringAdd(int Format, int first, char *text)
 {
   int i;
-  if(Flag_BIN) { /* bricolage: should use Format instead */
+  if(Flag_BIN) { // bricolage: should use Format instead
     for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
   else if(PostStream) {
@@ -141,7 +141,7 @@ void Gmsh_StringAdd(int Format, int first, char *text)
 
 void Gmsh_StringEnd(int Format)
 {
-  if(Flag_BIN) { /* bricolage: should use Format instead */
+  if(Flag_BIN) { // bricolage: should use Format instead
   }
   else if(PostStream) {
     fprintf(PostStream, "};\n");
@@ -908,7 +908,7 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
         Gmsh_WriteSection("Elements", elementHeader, elements);
     }
   }
-  else if(PostStream && Flag_BIN) { /* bricolage */
+  else if(PostStream && Flag_BIN) { // bricolage
     fprintf(PostStream, "$PostFormat /* Gmsh 1.2, %s */\n",
             Flag_BIN ? "binary" : "ascii");
     fprintf(PostStream, "1.2 %d %d\n", Flag_BIN, (int)sizeof(double));
@@ -1051,7 +1051,7 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
     if(GmshParallel)
       Message::WriteParallelSections(PostStream, PostFileName, View.GmshBuffer);
   }
-  else if(PostStream && Flag_BIN) { /* bricolage */
+  else if(PostStream && Flag_BIN) { // bricolage
     fprintf(PostStream, "%d ", List_Nbr(View.TimeValues));
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++)

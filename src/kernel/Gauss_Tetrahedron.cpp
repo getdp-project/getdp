@@ -9,7 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Gauss integration over a tetrahedron */
+// Gauss integration over a tetrahedron
 
 void Gauss_Tetrahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
                        double *wght)
@@ -71,7 +71,7 @@ void Gauss_Tetrahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
   }
 }
 
-/* Degenerate n1Xn2Xn3 Gauss-Legendre scheme to integrate over a tet */
+// Degenerate n1Xn2Xn3 Gauss-Legendre scheme to integrate over a tet
 
 static int gltet[MAX_LINE_POINTS] = {-1};
 static double *glxtet[MAX_LINE_POINTS], *glytet[MAX_LINE_POINTS];

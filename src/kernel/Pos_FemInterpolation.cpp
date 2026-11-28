@@ -113,7 +113,7 @@ static inline void Add_FunctionTimesDof(const double *BF, int NbrComp,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  The element of the interpolation                                        */
+// The element of the interpolation
 /* ------------------------------------------------------------------------ */
 
 // Returns the element in which the quantity is interpolated, or NULL after an
@@ -177,7 +177,7 @@ static struct Element *Get_ElementOfInterpolation(
 }
 
 /* ------------------------------------------------------------------------ */
-/*  Global quantity                                                         */
+// Global quantity
 /* ------------------------------------------------------------------------ */
 
 static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
@@ -193,7 +193,7 @@ static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  Local quantity                                                          */
+// Local quantity
 /* ------------------------------------------------------------------------ */
 
 // At the points of a set given for the element (the nodes of the element on
@@ -336,7 +336,7 @@ static void Pos_LocalInterpolation(struct Element *Element,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  Integral quantity                                                       */
+// Integral quantity
 /* ------------------------------------------------------------------------ */
 
 // FIXME: the local quantity of an integral quantity should not be
@@ -443,7 +443,7 @@ Pos_IntegralInterpolation(struct Element *Element,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  The interpolation of a quantity                                         */
+// The interpolation of a quantity
 /* ------------------------------------------------------------------------ */
 
 void Pos_FemInterpolation(struct Element *Element,

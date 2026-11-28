@@ -124,7 +124,7 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
     }
   }
 
-  /* Constraints due to P-refinement */
+  // Constraints due to P-refinement
   if(Current.GeoData->P) {
     int Index_GeoElement =
       Geo_GetGeoElementIndex(Current.Element->GeoElement);
@@ -250,13 +250,13 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
           GroupEntity_Pr = (struct Group *)List_Pointer(
             Problem_S.Group, Constraint_P->EntityIndex);
 
-          if(/*(GroupEntity_Pr->FunctionType ==
-           ((struct Group *)List_Pointer(Problem_S.Group,
-           BasisFunction_P->EntityIndex))
-           ->FunctionType)  && */
-             List_Search(GroupEntity_Pr->InitialList,
-                         &QuantityStorage_P->BasisFunction[0].CodeEntity,
-                         fcmp_int)) {
+          if( // (GroupEntity_Pr->FunctionType ==
+              // ((struct Group *)List_Pointer(Problem_S.Group,
+              // BasisFunction_P->EntityIndex))
+              // ->FunctionType)  &&
+            List_Search(GroupEntity_Pr->InitialList,
+                        &QuantityStorage_P->BasisFunction[0].CodeEntity,
+                        fcmp_int)) {
             QuantityStorage_P->BasisFunction[0].Constraint =
               ConstraintPerRegion_P->Type;
 
@@ -277,7 +277,7 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
               if(QuantityStorage_P->BasisFunction[0].CodeEntity ==
                  QuantityStorage_P->BasisFunction[0].CodeEntity_Link)
                 QuantityStorage_P->BasisFunction[0].Constraint = NONE;
-              /* Code linked with itself not allowed */
+              // Code linked with itself not allowed
             }
             else
               Get_PreResolutionForConstraint(
@@ -285,14 +285,13 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                 &QuantityStorage_P->BasisFunction[0].TimeFunctionIndex);
           }
         }
-        break; /* ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION
-                */
+        break; // ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION
 
       default: Message::Error("Unknown type of Constraint"); break;
       }
-    } /* if (GLOBALQUANTITY) ... */
+    } // if (GLOBALQUANTITY) ...
 
-  } /* for i_Constraint ... */
+  } // for i_Constraint ...
 }
 
 /* ------------------------------------------------------------------------ */
@@ -367,7 +366,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
     *CodeEntity_Link = abs(TwoIntOneDouble_P->Int2);
     Value[0] = TwoIntOneDouble_P->Double;
     if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[0] *= -1.;
-    Value[1] = TwoIntOneDouble_P->Double2; /* LinkCplx */
+    Value[1] = TwoIntOneDouble_P->Double2; // LinkCplx
     if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[1] *= -1.;
   }
   else {
@@ -376,7 +375,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
   Current.Element = old;
 }
 
-/* Utility structs and classes for node, edge and face connections */
+// Utility structs and classes for node, edge and face connections
 
 struct NodeXYZ {
   int NumNode;
@@ -1218,7 +1217,7 @@ void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
   if(Current.NbrHar == 1)
     TwoIntOneDouble.Double2 = 0.;
   else
-    TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; /* LinkCplx */
+    TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
   List_Add(Couples_L, &TwoIntOneDouble);
 }

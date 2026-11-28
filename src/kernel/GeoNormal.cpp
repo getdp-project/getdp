@@ -26,14 +26,12 @@ int fcmp_EXVector(const void *a, const void *b)
   return ((struct EntityXVector *)a)->Num - ((struct EntityXVector *)b)->Num;
 }
 
-/*
-  C'est une maniere un peu naive de creer cette BD. Mais elle a
-  l'avantage de permettre une allocation simple (et minimum).
-
-  L'autre possibilite (boucler sur les elemnts) est plus rapide, mais
-  je ne vois pas bien comment obtenir un cout memoire minimum simplement,
-  sans faire de nombreux realloc.
-*/
+// C'est une maniere un peu naive de creer cette BD. Mais elle a
+// l'avantage de permettre une allocation simple (et minimum).
+//
+// L'autre possibilite (boucler sur les elemnts) est plus rapide, mais
+// je ne vois pas bien comment obtenir un cout memoire minimum simplement,
+// sans faire de nombreux realloc.
 
 #define MAX_NBR_NXE_INCIDENCE 20
 
@@ -74,10 +72,9 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
       if(List_Search(Group_P->InitialList, &GeoElement->Region, fcmp_int)) {
         for(j = 0; j < GeoElement->NbrNodes; j++) {
           if(GeoElement->NumNodes[j] == NumNode) {
-            /* printf("Adding elm %d to node %d\n", GeoElement->Num, NumNode);
-             */
-            /* this is to have orientation of elements adjacent to the node
-               Only valid for line elemnts !!!!!!! */
+            // printf("Adding elm %d to node %d\n", GeoElement->Num, NumNode);
+            // this is to have orientation of elements adjacent to the node
+            // Only valid for line elemnts !!!!!!!
 
             tmp[NXE.NbrEntities] = ((!j) ? -1 : 1) * GeoElement->Num;
             NXE.NbrEntities++;

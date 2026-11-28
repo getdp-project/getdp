@@ -105,7 +105,7 @@ static void EvalMinMax(struct PostElement *PE_P, struct ValMinMax *ValueMin_P,
 struct xyzv {
   double x, y, z;
   struct Value v;
-  /*int nbvals; for time domain -> malloc Value *v... */
+  // int nbvals; for time domain -> malloc Value *v...
   int nboccurences;
 };
 
@@ -146,10 +146,10 @@ static void Decompose_SkinPostElement(void *a, void *b)
   PE = *(struct PostElement **)a;
 
   if(PE->Type != QUADRANGLE) return;
-  /* change the quad to a tri */
+  // change the quad to a tri
   PE->Type = TRIANGLE;
   PE->NbrNodes = 3;
-  /* create a second tri */
+  // create a second tri
   PE2 = NodeCopy_PostElement(PE);
   PE2->NumNodes[1] = PE->NumNodes[2];
   PE2->u[1] = PE->u[2];
@@ -203,7 +203,7 @@ static List_T *Pos_Skin(struct PostSubOperation *PSO_P, List_T *PostElement_L)
     if(Message::GetErrorCount()) break;
   }
 
-  /* only decompose in simplices (triangles!) now */
+  // only decompose in simplices (triangles!) now
   if(PSO_P->DecomposeInSimplex) {
     List_Reset(PostElement_L);
     SkinPostElement_L = PostElement_L;
@@ -316,7 +316,7 @@ static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
   double ExtraColumns[4];
   int iPost;
 
-  /* Sort the elements */
+  // Sort the elements
 
   switch(PSO_P->Sort) {
   case SORT_BY_POSITION: List_Sort(PostElement_L, fcmp_PostElement); break;
@@ -372,14 +372,14 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   const bool byPartition = (mode == POS_MODE_BY_PARTITION);
   EvaluatedPostElements evaluated;
 
-  /* Do we have to store min. and max. values? */
+  // Do we have to store min. and max. values?
   StoreMinMax = Pos_StoresMinMax(PSO_P);
 
-  /* Select the TimeSteps */
+  // Select the TimeSteps
 
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 
-  /* Print the header */
+  // Print the header
 
   NbrGeo = Geo_GetNbrGeoElements();
 
@@ -387,14 +387,14 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     Format_PostHeader(PSO_P, NbrTimeStep,
                       PSO_P->Label ? PSO_P->Label : PQ_P->Name);
 
-  /* Get the region */
+  // Get the region
 
   Group_P = (struct Group *)List_Pointer(Problem_S.Group,
                                          PSO_P->Case.OnRegion.RegionIndex);
   Region_L = Group_P->InitialList;
   Get_InitDofOfElement(&Element);
 
-  /* Compute the quantity integrated over a support (q[Support]), if any */
+  // Compute the quantity integrated over a support (q[Support]), if any
 
   if(Integrated) {
     Cal_PostIntegratedQuantity(Region_L, PSO_P->PostQuantitySupport,
@@ -402,39 +402,39 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
                                QuantityStorage_P0, &IntegratedValues);
   }
 
-  /* If we compute a skin, apply smoothing or sort the results, we'll need to
-     store all the PostElements */
+  // If we compute a skin, apply smoothing or sort the results, we'll need to
+  // store all the PostElements
 
   if(PSO_P->Smoothing || PSO_P->Skin || PSO_P->Sort) Store = 1;
   // (the gathered elements are stored by the first rank, see below)
   if(gather) Store = 0;
 
-  /* Check if we should decompose all PostElements to simplices */
+  // Check if we should decompose all PostElements to simplices
 
   if(!PSO_P->Skin && PSO_P->DecomposeInSimplex) DecomposeInSimplex = 1;
 
-  /* Check for de-refinement */
+  // Check for de-refinement
 
   if(PSO_P->Depth < 0)
     incGeo = -PSO_P->Depth;
   else
     incGeo = 1;
 
-  /* Create the list of PostElements */
+  // Create the list of PostElements
 
   PostElement_L =
     List_Create(Store ? NbrGeo / 10 : 10, Store ? NbrGeo / 10 : 10,
                 sizeof(struct PostElement *));
 
   if(Store) {
-    /* If we have a Skin, we will divide after the skin extraction */
+    // If we have a Skin, we will divide after the skin extraction
 
     if(PSO_P->Skin && PSO_P->Depth > 1)
       Depth = 1;
     else
       Depth = PSO_P->Depth;
 
-    /* Generate all PostElements */
+    // Generate all PostElements
 
     Message::ResetProgressMeter();
     for(iGeo = 0; iGeo < NbrGeo; iGeo += incGeo) {
@@ -447,11 +447,11 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
       if(Message::GetErrorCount()) break;
     }
 
-    /* Compute the skin */
+    // Compute the skin
 
     if(PSO_P->Skin) PostElement_L = Pos_Skin(PSO_P, PostElement_L);
 
-  } /* if Store */
+  } // if Store
 
   // with the values of an evaluated element at a time step: the minimum and
   // the maximum are updated (if stored) and the element is printed (unless
@@ -472,7 +472,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
                          Current.NbrHar, PSO_P->HarmonicToTime, NULL, PE);
   };
 
-  /* Loop on GeoElements */
+  // Loop on GeoElements
 
   Message::ResetProgressMeter();
   for(iGeo = 0; evaluate && iGeo < NbrGeo; iGeo += incGeo) {
@@ -502,12 +502,12 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
     NbrPost = List_Nbr(PostElement_L);
 
-    /* Loop on PostElements */
+    // Loop on PostElements
 
     for(iPost = 0; iPost < NbrPost; iPost++) {
       PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
 
-      if(Integrated) { /* a value integrated over a support */
+      if(Integrated) { // a value integrated over a support
         for(iTime = 0; iTime < NbrTimeStep; iTime++) {
           for(iNode = 0; iNode < PE->NbrNodes; iNode++)
             Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
@@ -517,9 +517,9 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
                                PSO_P->HarmonicToTime, NULL, PE);
         }
       }
-      else { /* a local value */
+      else { // a local value
 
-        if(PSO_P->SubType == PRINT_ONGRID) { /* We re-interpolate */
+        if(PSO_P->SubType == PRINT_ONGRID) { // We re-interpolate
           for(iTime = 0; iTime < NbrTimeStep; iTime++) {
             Pos_InitAllSolutions(PSO_P->TimeStep_L, iTime);
             for(iNode = 0; iNode < PE->NbrNodes; iNode++) {
@@ -539,7 +539,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
             minMaxAndFormat(PE, iTime);
           }
         }
-        else { /* PRINT_ONELEMENTSOF: we work on the real mesh */
+        else { // PRINT_ONELEMENTSOF: we work on the real mesh
           Element.GeoElement = Geo_GetGeoElement(PE->Index);
           Element.Num = Element.GeoElement->Num;
           Element.Type = Element.GeoElement->Type;
@@ -598,7 +598,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     }
     Message::ProgressMeter(iGeo + 1, NbrGeo, "Post-processing (Compute)");
     if(Message::GetErrorCount()) break;
-  } /* for iGeo */
+  } // for iGeo
 
   if(gather) {
     List_Reset(PostElement_L); // (the elements of the loop are destroyed)
@@ -619,14 +619,14 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     NbrPost = List_Nbr(PostElement_L);
   }
 
-  /* Store minimum or maximum value in register */
+  // Store minimum or maximum value in register
   if(StoreMinMax)
     Pos_StoreMinMaxInRegisters(PSO_P, &ValueMin, &ValueMax, printHere, gather);
 
-  /* Perform Smoothing */
+  // Perform Smoothing
   if(PSO_P->Smoothing) Pos_Smooth(PostElement_L, NbrPost);
 
-  /* Print everything if we are in Store mode */
+  // Print everything if we are in Store mode
   if(Store) Pos_PrintStoredPostElements(PSO_P, PostElement_L, NbrPost);
 
   if(printHere) Format_PostFooter(PSO_P, Store);

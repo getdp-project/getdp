@@ -96,7 +96,7 @@ void Get_DofOfElement(struct Element *Element,
   Current.Element = Element;
   QuantityStorage_P->NbrElementaryBasisFunction = 0;
 
-  /* Get the SubSpace */
+  // Get the SubSpace
 
   Nbr_BasisFunctionAll = List_Nbr(FunctionSpace_P->BasisFunction);
   BasisFunction_P0 =
@@ -115,7 +115,7 @@ void Get_DofOfElement(struct Element *Element,
       (Nbr_BasisFunction) ? (int *)List_Pointer(BasisFunctionIndex_L, 0) : NULL;
   }
 
-  /* Set the DofData if explicitely specified */
+  // Set the DofData if explicitely specified
 
   switch(TreatmentStatus) {
   case STATUS_CAL:
@@ -127,7 +127,7 @@ void Get_DofOfElement(struct Element *Element,
     break;
   }
 
-  /*  For each subset of Basis Functions */
+  // For each subset of Basis Functions
 
   for(i = 0; i < Nbr_BasisFunction; i++) {
     i_BFunction = (!Flag_SubSpace) ? i : BasisFunctionIndex_P0[i];
@@ -136,9 +136,9 @@ void Get_DofOfElement(struct Element *Element,
     struct Group *GroupSupport_P = (struct Group *)List_Pointer(
       Problem_S.Group, BasisFunction_P->SupportIndex);
 
-    /*  If the BasisFunction exists for this kind of element
-       the interpolation order is lower or equal to the maximum order allowed
-       the element is in the support of the BasisFunction */
+    // If the BasisFunction exists for this kind of element
+    // the interpolation order is lower or equal to the maximum order allowed
+    // the element is in the support of the BasisFunction
 
     if((BasisFunction_P->ElementType & Current.Element->Type) &&
        (Flag_ORDER < 0. || BasisFunction_P->Order <= Flag_ORDER) &&
@@ -249,9 +249,9 @@ void Get_DofOfElement(struct Element *Element,
         break;
       }
 
-    } /* if Region ... */
+    } // if Region ...
 
-  } /* for i ... */
+  } // for i ...
 }
 
 /* ------------------------------------------------------------------------ */
@@ -259,19 +259,19 @@ void Get_DofOfElement(struct Element *Element,
 /*                                                       O f E l e m e n t  */
 /* ------------------------------------------------------------------------ */
 
-/* Accumulate one occurrence of the element's local entity 'i' (0-based), with
-   orientation 'sign', into group 'j'.
-
-   The group generator can legitimately return the same entity many times: gmsh
-   writes a cohomology cut as duplicated Line elements, one copy per unit of the
-   cochain coefficient, and Generate_GroupsOfEdges() deliberately keeps every
-   copy with its sign (it is what makes BF_GroupOfEdges sum the right weight).
-   Storing one array slot per occurrence overruns NumEntitiesInGroups[j][] as
-   soon as a coefficient is large -- e.g. a single tetrahedron of the terminal
-   cut of a 2x20-turn racetrack coil receives 164 occurrences against a bound of
-   NBR_MAX_ENTITIES_IN_ELEMENT (60). Accumulating into a signed coefficient is
-   mathematically identical to summing one contribution per occurrence, and is
-   bounded by the number of distinct entities of the element. */
+// Accumulate one occurrence of the element's local entity 'i' (0-based), with
+// orientation 'sign', into group 'j'.
+//
+// The group generator can legitimately return the same entity many times: gmsh
+// writes a cohomology cut as duplicated Line elements, one copy per unit of the
+// cochain coefficient, and Generate_GroupsOfEdges() deliberately keeps every
+// copy with its sign (it is what makes BF_GroupOfEdges sum the right weight).
+// Storing one array slot per occurrence overruns NumEntitiesInGroups[j][] as
+// soon as a coefficient is large -- e.g. a single tetrahedron of the terminal
+// cut of a 2x20-turn racetrack coil receives 164 occurrences against a bound of
+// NBR_MAX_ENTITIES_IN_ELEMENT (60). Accumulating into a signed coefficient is
+// mathematically identical to summing one contribution per occurrence, and is
+// bounded by the number of distinct entities of the element.
 
 // The groups of entities of an element are gathered for all the
 // BasisFunctions of a function space: returns the index of the first group
@@ -348,7 +348,7 @@ static void Get_GroupsOfElementaryEntitiesOfElement(
         if(!Add_EntityInGroup(Element, j, i, (Key_P->Int1 > 0) ? 1 : -1))
           return;
       }
-      else { /* For SubFunctions (basis functions for a global function) */
+      else { // For SubFunctions (basis functions for a global function)
         Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
         if(j == Element->NbrGroupsOfEntities) {
@@ -411,10 +411,10 @@ static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
       if(!Add_EntityInGroup(Element, j, i,
                             (Element->GeoElement->NumEdges[i] > 0) ? -1 : 1))
         return;
-      /*-        edge
-    node 1 o--->---o node 2   =>   (Phi2 - Phi1) s12 ...
-    -> minus sign associated with node 1 for positive edge from node 1 to node 2
-      */
+      // -        edge
+      // node 1 o--->---o node 2   =>   (Phi2 - Phi1) s12 ...
+      // -> minus sign associated with node 1 for positive edge from node 1 to
+      // node 2
 
       Num_Node = Element->GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
       j = *StartingIndex;
@@ -457,19 +457,19 @@ static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
       return;
     }
   }
-  else { /* For SubFunctions (basis functions for a global function) */
+  else { // For SubFunctions (basis functions for a global function)
     Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
     for(i_SF = 0; i_SF < Nbr_SubFunction; i_SF++) {
       Element->NumSubFunction[1][Element->NbrGroupsOfEntities] =
-        i_SF; /* Index SF */
+        i_SF; // Index SF
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
-                              i_SF)); /* Index Expression */
+                              i_SF)); // Index Expression
       if(BasisFunction_P->SubdFunction)
         Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
           *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); /* Index Expression */
+                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Element->Region;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -503,19 +503,19 @@ static void Get_GroupOfRegionsForElement(struct Element *Element,
       return;
     }
   }
-  else { /* For SubFunctions (basis functions for a global function) */
+  else { // For SubFunctions (basis functions for a global function)
     Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
     for(i_SF = 0; i_SF < Nbr_SubFunction; i_SF++) {
       Element->NumSubFunction[1][Element->NbrGroupsOfEntities] =
-        i_SF; /* Index SF */
+        i_SF; // Index SF
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
-                              i_SF)); /* Index Expression */
+                              i_SF)); // Index Expression
       if(BasisFunction_P->SubdFunction)
         Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
           *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); /* Index Expression */
+                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         GroupEntity_P->Num;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -547,8 +547,8 @@ static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
       Element->GlobalBasisFunction[Element->NbrGroupsOfEntities] =
         (struct GlobalBasisFunction *)List_Pointer(
           BasisFunction_P->GlobalBasisFunction, i);
-      /* (entry i of both lists: they are sorted in the same way by the
-         parser) */
+      // (entry i of both lists: they are sorted in the same way by the
+      // parser)
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Num_Global[i];
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -589,9 +589,9 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
   int i_Entity, CodeExist = 0, Code_BasisFunction;
   struct Dof *Dof_P = NULL;
 
-  /*  1.  F o r   e a c h   e n t i t y   t o   w h i c h   a   b a s i s
-          f u n c t i o n   c o u l d   b e   a s s o c i a t e d :
-          (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)  */
+  // 1.  F o r   e a c h   e n t i t y   t o   w h i c h   a   b a s i s
+  // f u n c t i o n   c o u l d   b e   a s s o c i a t e d :
+  // (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)
 
   for(i_Entity = StartingIndex; i_Entity < Nbr_Entity; i_Entity++) {
     // a basis function borne by some of the entities only: the triangular or
@@ -678,9 +678,9 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
 
       QuantityStorage_P->NbrElementaryBasisFunction = n + 1;
 
-    } /* if CodeExist ... */
+    } // if CodeExist ...
 
-  } /* for i_Entity ... */
+  } // for i_Entity ...
 }
 
 /* ------------------------------------------------------------------------ */
@@ -747,18 +747,18 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
         Num_AssociateBasisFunction;
 
       if(TreatmentStatus == STATUS_PRE ||
-         TreatmentStatus == STATUS_CST) /* Contrainte associee ? */
+         TreatmentStatus == STATUS_CST) // Contrainte associee ?
         Treatment_ConstraintForRegion(GlobalQuantity_P, FunctionSpace_P,
                                       QuantityStorage_P);
       QuantityStorage_P->NbrElementaryBasisFunction = 1;
 
-    } /* if CodeExist ... */
+    } // if CodeExist ...
 
-  } /* if REGIONLIST ... */
+  } // if REGIONLIST ...
 }
 
 /* ------------------------------------------------------------------------ */
-/*  G e t _ P r e R e s o l u t i o n F o r GlobalBasisFunction             */
+// G e t _ P r e R e s o l u t i o n F o r GlobalBasisFunction
 /* ------------------------------------------------------------------------ */
 
 static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,

@@ -721,7 +721,7 @@ void Cal_WholeQuantity(struct Element *Element,
     WholeQuantity_P = WholeQuantity_P0 + i_WQ;
 
     switch(WholeQuantity_P->Type) {
-    case WQ_OPERATORANDQUANTITY: /* {op qty}  Dof{op qty}  BF{op qty} */
+    case WQ_OPERATORANDQUANTITY: // {op qty}  Dof{op qty}  BF{op qty}
       Save_Region = Current.Region;
       Save_CurrentElement = Current.Element;
       if(i_WQ != DofIndexInWholeQuantity) {
@@ -745,7 +745,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Current.Region = Save_Region;
       break;
 
-    case WQ_ORDER: /* Order[{qty}] */
+    case WQ_ORDER: // Order[{qty}]
 #if defined(HAVE_KERNEL)
       Order = Cal_InterpolationOrder(
         Element,
@@ -765,9 +765,9 @@ void Cal_WholeQuantity(struct Element *Element,
     case WQ_OPERATORANDQUANTITYEVAL:
       Save_Region = Current.Region;
       Save_CurrentElement = Current.Element;
-      /* {op qty}[x,y,z], {op qty}[x,y,z,dimension]
-         or {op qty}[Vector[x,y,x],dimension]
-         or {op qty}[ntime] */
+      // {op qty}[x,y,z], {op qty}[x,y,z,dimension]
+      // or {op qty}[Vector[x,y,x],dimension]
+      // or {op qty}[ntime]
       if(i_WQ != DofIndexInWholeQuantity || TreatmentStatus == STATUS_POS) {
         j = WholeQuantity_P->Case.OperatorAndQuantity.NbrArguments;
         if(j == 2 || j == 3 || j == 4) {
@@ -781,7 +781,7 @@ void Cal_WholeQuantity(struct Element *Element,
             else
               Type_Dimension = -1;
           }
-          else { /* j==2 */
+          else { // j==2
             Index -= j;
             X = Stack[0][Index].Val[0];
             Y = Stack[0][Index].Val[1];
@@ -873,7 +873,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Current.Region = Save_Region;
       break;
 
-    case WQ_TRACE: /* Trace[WholeQuantity, Group] */
+    case WQ_TRACE: // Trace[WholeQuantity, Group]
       Save_Region = Current.Region;
 
       if(!Element->ElementTrace) {
@@ -917,7 +917,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index++;
       break;
 
-    case WQ_SOLIDANGLE: /* SolidAngle[{qty}] */
+    case WQ_SOLIDANGLE: // SolidAngle[{qty}]
       Cal_SolidAngle(0, Element,
                      QuantityStorage_P0 +
                        WholeQuantity_P->Case.OperatorAndQuantity.Index,
@@ -926,7 +926,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index++;
       break;
 
-    case WQ_BINARYOPERATOR: /* + - * x / % ^ < > <= >= == != && || */
+    case WQ_BINARYOPERATOR: // + - * x / % ^ < > <= >= == != && ||
       if(Index - 2 != DofIndex && Index - 1 != DofIndex) {
         if(!Multi[Index - 1] && !Multi[Index - 2])
           ((CAST3V)WholeQuantity_P->Case.Operator.Function)(
@@ -957,7 +957,7 @@ void Cal_WholeQuantity(struct Element *Element,
               &Stack[0][Index - 2], &DofValue[j], &DofValue[j]);
         DofIndex--;
       }
-      else { /* Index-2 == DofIndex */
+      else { // Index-2 == DofIndex
         if(Multi[Index - 1])
           for(j = 0; j < Nbr_Dof; j++)
             ((CAST3V)WholeQuantity_P->Case.Operator.Function)(
@@ -970,7 +970,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index--;
       break;
 
-    case WQ_UNARYOPERATOR: /* + - ! */
+    case WQ_UNARYOPERATOR: // + - !
       if(Index - 1 == DofIndex)
         for(j = 0; j < Nbr_Dof; j++)
           ((CAST1V)WholeQuantity_P->Case.Operator.Function)(&DofValue[j]);
@@ -982,7 +982,7 @@ void Cal_WholeQuantity(struct Element *Element,
         ((CAST1V)WholeQuantity_P->Case.Operator.Function)(&Stack[0][Index - 1]);
       break;
 
-      /* WARNING: all the rest assumes 0 multi status */
+      // WARNING: all the rest assumes 0 multi status
 
     case WQ_TEST:
       Flag_True = (Stack[0][Index - 1].Val[0] != 0.);
@@ -1011,7 +1011,7 @@ void Cal_WholeQuantity(struct Element *Element,
       if(Index != DofIndex)
         ((CASTF2V)WholeQuantity_P->Case.Function.Fct)(
           &WholeQuantity_P->Case.Function, &Stack[0][Index], &Stack[0][Index]);
-      else /* Dof must be the only argument, only valid with linear functions */
+      else // Dof must be the only argument, only valid with linear functions
         for(j = 0; j < Nbr_Dof; j++) {
           if(Current.QuantityStorageDof &&
              j < Current.QuantityStorageDof->NbrElementaryBasisFunction)
@@ -1138,7 +1138,7 @@ void Cal_WholeQuantity(struct Element *Element,
       break;
 
     case WQ_CAST:
-      /* This should be changed... */
+      // This should be changed...
       Save_NbrHar = Current.NbrHar;
       Save_DofData = Current.DofData;
 
@@ -1160,7 +1160,7 @@ void Cal_WholeQuantity(struct Element *Element,
                             DofValue, NbrArguments, ExpressionName,
                             &Stack[0][Index], &Multi[Index]);
 
-      if(Current.NbrHar < Save_NbrHar) /* ne plus a completer ...?? */
+      if(Current.NbrHar < Save_NbrHar) // ne plus a completer ...??
         Cal_SetZeroHarmonicValue(&Stack[0][Index], Save_NbrHar);
 
       Current.NbrHar = Save_NbrHar;

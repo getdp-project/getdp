@@ -31,13 +31,11 @@
 extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
-/*
-  Vectorized Jiles-Atherton hysteresis model
-  J. Gyselinck, P. Dular, N. Sadowski, J. Leite and J.P.A. Bastos,
-  "Incorporation of a Jiles-Atherton vector hysteresis model in
-  2D FE magnetic field computations. Application of the Newton-Raphson method",
-  Vol. 23, No. 3, pp. 685-693, 2004.
- */
+// Vectorized Jiles-Atherton hysteresis model
+// J. Gyselinck, P. Dular, N. Sadowski, J. Leite and J.P.A. Bastos,
+// "Incorporation of a Jiles-Atherton vector hysteresis model in
+// 2D FE magnetic field computations. Application of the Newton-Raphson method",
+// Vol. 23, No. 3, pp. 685-693, 2004.
 
 double F_Man(double He, double Ms, double a)
 {
@@ -396,36 +394,33 @@ void Vector_B2(double Bone[3], double Hone[3], double Htwo[3], int n,
 }
 
 /* ------------------------------------------------------------------------ */
-/*
-   Ducharne's model of static hysteresis
-
-   Raulet, M.A.; Ducharne, B.; Masson, J.P.; Bayada, G.;
-   "The magnetic field diffusion equation including dynamic hysteresis:
-   a linear formulation of the problem",
-   IEEE Trans. Mag., vol. 40, no. 2, pp. 872-875 (2004).
-
-   The magnetic field h is computed for the path: (b0,h0)  --->  (b,h)
-   The final flux density b is imposed.
-
-   In practice, the magnetic field is given by:
-
-              /b
-       h(b) = |  (dh/db).db
-              /b0
-
-   where the values of (dh/db) are functions of (b,h) and are interpolated
-   from a provided table {bi, hi, M, NL, NC}, obtained e.g. experimentally.
-
-   bi  Flux density (T) for the tabulated values
-   hi  Magnetic field (A/m) for the tabulated values
-   M   Matrix with the slopes of reversal paths
-   NL  Number of lines
-   NC  Number of columns
-   b0  Initial flux density (T)
-   h0  Initial magnetic field (A/m)
-   b   Final flux density (T)
-
-*/
+// Ducharne's model of static hysteresis
+//
+// Raulet, M.A.; Ducharne, B.; Masson, J.P.; Bayada, G.;
+// "The magnetic field diffusion equation including dynamic hysteresis:
+// a linear formulation of the problem",
+// IEEE Trans. Mag., vol. 40, no. 2, pp. 872-875 (2004).
+//
+// The magnetic field h is computed for the path: (b0,h0)  --->  (b,h)
+// The final flux density b is imposed.
+//
+// In practice, the magnetic field is given by:
+//
+//            /b
+//     h(b) = |  (dh/db).db
+//            /b0
+//
+// where the values of (dh/db) are functions of (b,h) and are interpolated
+// from a provided table {bi, hi, M, NL, NC}, obtained e.g. experimentally.
+//
+// bi  Flux density (T) for the tabulated values
+// hi  Magnetic field (A/m) for the tabulated values
+// M   Matrix with the slopes of reversal paths
+// NL  Number of lines
+// NC  Number of columns
+// b0  Initial flux density (T)
+// h0  Initial magnetic field (A/m)
+// b   Final flux density (T)
 /* ------------------------------------------------------------------------ */
 
 double Fi_h_Ducharne(double *hi, double *bi, double *M, int NL, int NC,
@@ -593,51 +588,39 @@ void set_sensi_param(struct FunctionActive *D)
   int j = 5 + 2 * D->Case.Interpolation.x[1];
   // int j = 11 ;
   ::FLAG_INVMETHOD = D->Case.Interpolation.x[j + 1];
-  /*
-  FLAG_INVMETHOD = 1 --> NR_ana (homemade)
-  FLAG_INVMETHOD = 2 --> NR_num (homemade)
-  FLAG_INVMETHOD = 3 --> Good_bfgs (homemade)
-  */
+  // FLAG_INVMETHOD = 1 --> NR_ana (homemade)
+  // FLAG_INVMETHOD = 2 --> NR_num (homemade)
+  // FLAG_INVMETHOD = 3 --> Good_bfgs (homemade)
   ::FLAG_JACEVAL = D->Case.Interpolation.x[j + 2];
-  /*
-  FLAG_JACEVAL  = 1 --> JAC_ana
-  FLAG_JACEVAL  = 2 --> JAC_num
-  */
+  // FLAG_JACEVAL  = 1 --> JAC_ana
+  // FLAG_JACEVAL  = 2 --> JAC_num
   ::FLAG_APPROACH = D->Case.Interpolation.x[j + 3];
-  /*
-  FLAG_APPROACH = 1 --> variational approach (Jk)
-  FLAG_APPROACH = 2 --> Vector Play Model approach (hrk)
-  FLAG_APPROACH = 3 --> full differential approach (hrk)
-  */
+  // FLAG_APPROACH = 1 --> variational approach (Jk)
+  // FLAG_APPROACH = 2 --> Vector Play Model approach (hrk)
+  // FLAG_APPROACH = 3 --> full differential approach (hrk)
   ::FLAG_MINMETHOD = D->Case.Interpolation.x[j + 4];
-  /*
-  FLAG_MINMETHOD = 1 --> steepest descent (homemade)
-  FLAG_MINMETHOD = 2 --> conjugate fr (gsl)
-  FLAG_MINMETHOD = 3 --> conjugate pr (gsl)
-  FLAG_MINMETHOD = 4 --> bfgs2 (gsl)
-  FLAG_MINMETHOD = 5 --> bfgs (gsl)
-  FLAG_MINMETHOD = 6 --> steepest descent (gsl)
-  FLAG_MINMETHOD = 11   --> steepest descent+ (homemade)\n"
-  FLAG_MINMETHOD = 22   --> conjugate Fletcher-Reeves (homemade)\n"
-  FLAG_MINMETHOD = 33   --> conjugate Polak-Ribiere (homemade)\n"
-  FLAG_MINMETHOD = 333  --> conjugate Polak-Ribiere+ (homemade)\n"
-  FLAG_MINMETHOD = 1999 --> conjugate Dai Yuan 1999 (p.85) (homemade)\n"
-  FLAG_MINMETHOD = 2005 --> conjugate Hager Zhang 2005 (p.161) (homemade)\n"
-  FLAG_MINMETHOD = 77   --> newton (homemade)\n", ::FLAG_MINMETHOD);
-  */
+  // FLAG_MINMETHOD = 1 --> steepest descent (homemade)
+  // FLAG_MINMETHOD = 2 --> conjugate fr (gsl)
+  // FLAG_MINMETHOD = 3 --> conjugate pr (gsl)
+  // FLAG_MINMETHOD = 4 --> bfgs2 (gsl)
+  // FLAG_MINMETHOD = 5 --> bfgs (gsl)
+  // FLAG_MINMETHOD = 6 --> steepest descent (gsl)
+  // FLAG_MINMETHOD = 11   --> steepest descent+ (homemade)\n"
+  // FLAG_MINMETHOD = 22   --> conjugate Fletcher-Reeves (homemade)\n"
+  // FLAG_MINMETHOD = 33   --> conjugate Polak-Ribiere (homemade)\n"
+  // FLAG_MINMETHOD = 333  --> conjugate Polak-Ribiere+ (homemade)\n"
+  // FLAG_MINMETHOD = 1999 --> conjugate Dai Yuan 1999 (p.85) (homemade)\n"
+  // FLAG_MINMETHOD = 2005 --> conjugate Hager Zhang 2005 (p.161) (homemade)\n"
+  // FLAG_MINMETHOD = 77   --> newton (homemade)\n", ::FLAG_MINMETHOD);
   ::FLAG_ANHYLAW = D->Case.Interpolation.x[j + 5];
-  /*
-  FLAG_ANHYLAW = 1 --> hyperbolic tangent
-  FLAG_ANHYLAW = 2 --> double langevin function
-  */
+  // FLAG_ANHYLAW = 1 --> hyperbolic tangent
+  // FLAG_ANHYLAW = 2 --> double langevin function
   ::FLAG_WARNING = D->Case.Interpolation.x[j + 6];
-  /*
-  #define FLAG_WARNING_INFO_INV         1
-  #define FLAG_WARNING_INFO_APPROACH    2
-  #define FLAG_WARNING_STOP_INV         10
-
-  #define FLAG_WARNING_DISPABOVEITER    1
-  */
+  // #define FLAG_WARNING_INFO_INV         1
+  // #define FLAG_WARNING_INFO_APPROACH    2
+  // #define FLAG_WARNING_STOP_INV         10
+  //
+  // #define FLAG_WARNING_DISPABOVEITER    1
 
   ::TOLERANCE_JS =
     D->Case.Interpolation.x[j + 7]; // SENSITIVE_PARAM (1.e-3) // 1.e-4
@@ -668,13 +651,11 @@ void set_sensi_param(struct FunctionActive *D)
   ::SLOPE_FACTOR = 1; // or 1e2 for better convergence
   ::FLAG_HOMO = D->Case.Interpolation.x[j + 16]; //
 
-  /*
-  int LenX= D->Case.ListMatrix.NbrLines-(j+17);
-  printf("oh my: %d\n", LenX   );
-  for (int n=0; n<LenX;n++)
-   printf("h(%d): %g\n", n, D->Case.Interpolation.x[j+17+n]   );
-  getchar();
-  */
+  // int LenX= D->Case.ListMatrix.NbrLines-(j+17);
+  // printf("oh my: %d\n", LenX   );
+  // for (int n=0; n<LenX;n++)
+  //  printf("h(%d): %g\n", n, D->Case.Interpolation.x[j+17+n]   );
+  // getchar();
 
   switch(::FLAG_SYM) {
   case 1: ::NCOMP = 6; break;
@@ -778,49 +759,47 @@ void Mul_TensorNonSymTensorNonSym(double *A, double *B, double *C) // NOT USED
 
 void Mul_TensorNonSymTensorSym(double *A, double *B, double *C) // NOT USED
 {
-  /*
-  //----------------------
-  //What is done actually: C[9] = A[9] . B[6]
-  //----------------------
-  // Non Sym Output C + 3D case
-  C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
-  C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
-  C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  C[5] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
-  C[6] =  A[6] * B[0]+A[7] * B[1]+A[8] * B[2]; //zx
-  C[7] =  A[6] * B[1]+A[7] * B[3]+A[8] * B[4]; //zy
-  C[8] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
-
-  // Non Sym Output C + 2D case
-  C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  C[2] =  0.;                                  //xz
-  C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
-  C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  C[5] =  0.;                                  //yz
-  C[6] =  0.;                                  //zx
-  C[7] =  0.;                                  //zy
-  C[8] =  1.;                                  //zz
-
-  // Sym Output C + 3D case
-  C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
-  C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  C[4] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
-  C[5] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
-
-  // Sym Output C + 2D case
-  C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  C[2] =  0.;                                  //xz
-  C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  C[4] =  0.;                                  //yz
-  C[5] =  1.;                                  //zz
-  //----------------------
-  */
+  // //----------------------
+  // //What is done actually: C[9] = A[9] . B[6]
+  // //----------------------
+  // // Non Sym Output C + 3D case
+  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
+  // C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
+  // C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
+  // C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
+  // C[5] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
+  // C[6] =  A[6] * B[0]+A[7] * B[1]+A[8] * B[2]; //zx
+  // C[7] =  A[6] * B[1]+A[7] * B[3]+A[8] * B[4]; //zy
+  // C[8] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
+  //
+  // // Non Sym Output C + 2D case
+  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
+  // C[2] =  0.;                                  //xz
+  // C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
+  // C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
+  // C[5] =  0.;                                  //yz
+  // C[6] =  0.;                                  //zx
+  // C[7] =  0.;                                  //zy
+  // C[8] =  1.;                                  //zz
+  //
+  // // Sym Output C + 3D case
+  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
+  // C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
+  // C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
+  // C[4] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
+  // C[5] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
+  //
+  // // Sym Output C + 2D case
+  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
+  // C[2] =  0.;                                  //xz
+  // C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
+  // C[4] =  0.;                                  //yz
+  // C[5] =  1.;                                  //zz
+  // //----------------------
 
   C[0] = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; // xx
   C[1] = A[0] * B[1] + A[1] * B[3] + A[2] * B[4]; // xy
@@ -873,49 +852,47 @@ void Mul_TensorNonSymTensorSym(double *A, double *B, double *C) // NOT USED
 
 void Mul_TensorSymTensorNonSym(double *A, double *B, double *C)
 {
-  /*
-  //----------------------
-  //What is done actually: C[9] = A[6] . B[9]
-  //----------------------
-  // Non Sym Output C + 3D case
-  C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
-  C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
-  C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  C[5] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
-  C[6] =  A[2] * B[0]+A[4] * B[3]+A[5] * B[6]; //zx
-  C[7] =  A[2] * B[1]+A[4] * B[4]+A[5] * B[7]; //zy
-  C[8] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
-
-  // Non Sym Output C + 2D case
-  C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  C[2] =  0.;                                  //xz
-  C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
-  C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  C[5] =  0.;                                  //yz
-  C[6] =  0.;                                  //zx
-  C[7] =  0.;                                  //zy
-  C[8] =  1.;                                  //zz
-
-  // Sym Output C + 3D case
-  C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
-  C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  C[4] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
-  C[5] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
-
-  // Sym Output C + 2D case
-  C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  C[2] =  0.;                                  //xz
-  C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  C[4] =  0.;                                  //yz
-  C[5] =  1.;                                  //zz
-  //----------------------
-  */
+  // //----------------------
+  // //What is done actually: C[9] = A[6] . B[9]
+  // //----------------------
+  // // Non Sym Output C + 3D case
+  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
+  // C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
+  // C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
+  // C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
+  // C[5] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
+  // C[6] =  A[2] * B[0]+A[4] * B[3]+A[5] * B[6]; //zx
+  // C[7] =  A[2] * B[1]+A[4] * B[4]+A[5] * B[7]; //zy
+  // C[8] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
+  //
+  // // Non Sym Output C + 2D case
+  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
+  // C[2] =  0.;                                  //xz
+  // C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
+  // C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
+  // C[5] =  0.;                                  //yz
+  // C[6] =  0.;                                  //zx
+  // C[7] =  0.;                                  //zy
+  // C[8] =  1.;                                  //zz
+  //
+  // // Sym Output C + 3D case
+  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
+  // C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
+  // C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
+  // C[4] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
+  // C[5] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
+  //
+  // // Sym Output C + 2D case
+  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
+  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
+  // C[2] =  0.;                                  //xz
+  // C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
+  // C[4] =  0.;                                  //yz
+  // C[5] =  1.;                                  //zz
+  // //----------------------
 
   C[0] = A[0] * B[0] + A[1] * B[3] + A[2] * B[6]; // xx
   C[1] = A[0] * B[1] + A[1] * B[4] + A[2] * B[7]; // xy
@@ -1659,23 +1636,22 @@ int fct_f_DIFF_3d(const gsl_vector *gsl_ang, void *params,
       i++;
     }
   }
-  /* Actually do this:
-    if (p->compout==0)
-    {
-      gsl_vector_set (f, 0, fall[1]);
-      gsl_vector_set (f, 1, fall[2]);
-    }
-    else if (p->compout==1)
-    {
-      gsl_vector_set (f, 0, fall[0]);
-      gsl_vector_set (f, 1, fall[2]);
-    }
-    else //if (p-> compout==2)
-    {
-      gsl_vector_set (f, 0, fall[0]);
-      gsl_vector_set (f, 1, fall[1]);
-    }
-  */
+  // Actually do this:
+  // if (p->compout==0)
+  // {
+  //   gsl_vector_set (f, 0, fall[1]);
+  //   gsl_vector_set (f, 1, fall[2]);
+  // }
+  // else if (p->compout==1)
+  // {
+  //   gsl_vector_set (f, 0, fall[0]);
+  //   gsl_vector_set (f, 1, fall[2]);
+  // }
+  // else //if (p-> compout==2)
+  // {
+  //   gsl_vector_set (f, 0, fall[0]);
+  //   gsl_vector_set (f, 1, fall[1]);
+  // }
   return GSL_SUCCESS;
 }
 
@@ -1879,12 +1855,10 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     double TOL_DX = ::TOLERANCE_OM;
     double TOL_TAYLOR = 1e-8;
     double TOL_LOOSECRIT = 1e-14;
-    /*
-    double GTOL            = 1e-5*norm(J0);//::TOLERANCE_OM;
-    double TOL_DX          = ::TOLERANCE_OM*norm(J0);
-    double TOL_TAYLOR      = 1e-12*norm(J0);
-    double TOL_LOOSECRIT   = 1e-14*norm(J0);
-    */
+    // double GTOL            = 1e-5*norm(J0);//::TOLERANCE_OM;
+    // double TOL_DX          = ::TOLERANCE_OM*norm(J0);
+    // double TOL_TAYLOR      = 1e-12*norm(J0);
+    // double TOL_LOOSECRIT   = 1e-14*norm(J0);
 
     // for cg
     double deltak, beta = 0, ykpk, yk2;
@@ -3096,24 +3070,19 @@ void Tensor_num(void (*f)(const double *, double *, double *, void *),
 
   // double delta0  = ::DELTA_0 ;
   //  Different following the different directions ??? TO CHECK
-  /*
-  double EPSILON = 1 ; // PARAM (1) // 1e-8  // Take this again because
-  Test_Basic_SimpleDiff_Num not working otherwise double delta[3] = {
-  (fabs(h[0])>EPSILON) ? (fabs(h[0])) * delta0 : delta0, (fabs(h[1])>EPSILON) ?
-  (fabs(h[1])) * delta0 : delta0, (fabs(h[2])>EPSILON) ? (fabs(h[2])) * delta0 :
-  delta0 } ;
-  //*/
+  // double EPSILON = 1 ; // PARAM (1) // 1e-8  // Take this again because
+  // Test_Basic_SimpleDiff_Num not working otherwise double delta[3] = {
+  // (fabs(h[0])>EPSILON) ? (fabs(h[0])) * delta0 : delta0, (fabs(h[1])>EPSILON)
+  // ? (fabs(h[1])) * delta0 : delta0, (fabs(h[2])>EPSILON) ? (fabs(h[2])) *
+  // delta0 : delta0 } ;
+  // //
 
-  /*
-  double delta[3] = {((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
-                     ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
-                     ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0) } ;
-  */
-  /*
-  double delta[3] = {((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
-                     ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
-                     ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0) } ;
-  */
+  // double delta[3] = {((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
+  //                    ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
+  //                    ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0) } ;
+  // double delta[3] = {((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
+  //                    ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
+  //                    ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0) } ;
   double delta[3] = {delta0, delta0, delta0};
 
   double fxr[3] = {0., 0., 0.};

@@ -10,15 +10,15 @@
 #include "ProData.h"
 
 /* ------------------------------------------------------------------------ */
-/*  Warning: the pointers A and V can be identical. You must                */
-/*           use temporary variables in your computations: you can only     */
-/*           affect to V at the very last time (when you're sure you will   */
-/*           not use A anymore).                                            */
+// Warning: the pointers A and V can be identical. You must
+// use temporary variables in your computations: you can only
+// affect to V at the very last time (when you're sure you will
+// not use A anymore).
 /* ------------------------------------------------------------------------ */
 
 #define F_ARG struct Function *Fct, struct Value *A, struct Value *V
 
-/* F_Analytic */
+// F_Analytic
 
 // using +iwt convention
 void F_JFIE_ZPolCyl(F_ARG);
@@ -68,7 +68,7 @@ void F_Nnm(F_ARG);
 void F_DyadGreenHom(F_ARG);
 void F_CurlDyadGreenHom(F_ARG);
 
-/* F_PeWe */
+// F_PeWe
 
 void F_ElastodynamicsCylinderCavity(F_ARG);
 void F_ElastodynamicsCylinderWall(F_ARG);
@@ -81,7 +81,7 @@ void F_ElastoCylinderWallOutAbc2(F_ARG);
 void F_ElastoCylinderWallOutAbc2Pade(F_ARG);
 void F_ElastoCylinderWallsOutAbc2Pade(F_ARG);
 
-/* F_Geometry */
+// F_Geometry
 
 void F_ProjectPointOnEllipse(F_ARG);
 void F_Normal(F_ARG);
@@ -98,12 +98,12 @@ void F_GetNumNodes(F_ARG);
 void F_CellSize(F_ARG);
 void F_SquNormEdgeValues(F_ARG);
 
-/* F_Raytracing */
+// F_Raytracing
 
 void F_CylinderPhase(F_ARG);
 void F_DiamondPhase(F_ARG);
 
-/* F_Math */
+// F_Math
 
 void F_Exp(F_ARG);
 void F_Log(F_ARG);
@@ -139,7 +139,7 @@ void F_YnSph(F_ARG);
 void F_dJnSph(F_ARG);
 void F_dYnSph(F_ARG);
 
-/* F_ExtMath */
+// F_ExtMath
 
 void F_Hypot(F_ARG);
 void F_Atan2(F_ARG);
@@ -188,7 +188,7 @@ void F_UnitVectorX(F_ARG);
 void F_UnitVectorY(F_ARG);
 void F_UnitVectorZ(F_ARG);
 
-/* F_Coord */
+// F_Coord
 
 // se basent sur le uvw courant (-> en cal)
 void F_CoordX(F_ARG);
@@ -205,7 +205,7 @@ void F_CoordYS(F_ARG);
 void F_CoordZS(F_ARG);
 void F_CoordXYZS(F_ARG);
 
-/* F_Misc */
+// F_Misc
 
 void F_Printf(F_ARG);
 void F_Rand(F_ARG);
@@ -248,11 +248,11 @@ void F_dWedydv(F_ARG);
 void F_dWedzdv(F_ARG);
 
 void F_NodeForceDensity(F_ARG);
-void F_AssDiag(F_ARG); /* pour Patrick */
+void F_AssDiag(F_ARG); // pour Patrick
 
 void F_AtIndex(F_ARG);
 
-/* F_Interpolation */
+// F_Interpolation
 
 void F_InterpolationLinear(F_ARG);
 void F_dInterpolationLinear(F_ARG);
@@ -286,12 +286,12 @@ void F_VectorFromIndex(F_ARG);
 void Fi_InitValueFromIndex(F_ARG);
 void Fi_InitVectorFromIndex(F_ARG);
 
-void F_TransformTensor(F_ARG); /* pour Tuan */
-void F_TransformPerm(F_ARG); /* pour Tuan */
-void F_TransformPiezo(F_ARG); /* pour Tuan */
-void F_TransformPiezoT(F_ARG); /* pour Tuan */
+void F_TransformTensor(F_ARG); // pour Tuan
+void F_TransformPerm(F_ARG); // pour Tuan
+void F_TransformPiezo(F_ARG); // pour Tuan
+void F_TransformPiezoT(F_ARG); // pour Tuan
 
-/* F_Hysteresis */
+// F_Hysteresis
 
 void F_dhdb_Jiles(F_ARG);
 void F_dbdh_Jiles(F_ARG);
@@ -425,7 +425,7 @@ void F_Jr_Vinch_K(F_ARG);
 void F_dbdh_Vinch_K(F_ARG);
 void F_dhdb_Vinch_K(F_ARG);
 
-/* F_MultiHar */
+// F_MultiHar
 
 void F_MHToTime(F_ARG);
 
@@ -436,18 +436,18 @@ void Fi_MHTimeIntegration(int TypePsi, int NbrTimePoint,
                           struct QuantityStorage *QuantityStorage_P0, double u,
                           double v, double w, struct Value *ValueOut);
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
-                 int NbrTimePoint, double *TimeMH); /* OJO!!! int *init */
+                 int NbrTimePoint, double *TimeMH); // OJO!!! int *init
 void MHTransform(struct Element *Element,
                  struct QuantityStorage *QuantityStorage_P0, double u, double v,
                  double w, std::vector<struct Value> &MH_Inputs,
                  struct Expression *Expression_P, int NbrPoints,
                  struct Value &MH_Output);
 
-/* F_BiotSavart */
+// F_BiotSavart
 void F_BiotSavart(F_ARG);
 void F_Pocklington(F_ARG);
 
-/* F_Gmsh */
+// F_Gmsh
 void F_Field(F_ARG);
 void F_ScalarField(F_ARG);
 void F_VectorField(F_ARG);
@@ -461,7 +461,7 @@ void F_GradComplexScalarField(F_ARG);
 void F_GradComplexVectorField(F_ARG);
 void F_Distance(F_ARG);
 
-/* F_DiffGeom */
+// F_DiffGeom
 void F_Hodge(F_ARG);
 void F_InnerProduct(F_ARG);
 void F_Sharp(F_ARG);
@@ -475,13 +475,13 @@ void F_PushForward(F_ARG);
 void F_InvPullBack(F_ARG);
 void F_InvPushForward(F_ARG);
 
-/* F_Octave */
+// F_Octave
 void F_Octave(F_ARG);
 
-/* F_Python */
+// F_Python
 void F_Python(F_ARG);
 
-/* F_Superconductor */
+// F_Superconductor
 void F_ResistivityPowerLaw(F_ARG);
 void F_drhodj_times_j_PowerLaw(F_ARG);
 void F_dedj_PowerLaw(F_ARG);

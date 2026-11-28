@@ -2026,7 +2026,7 @@ void Print_PostOperation()
         }
       }
 
-      /* todo: time steps, frequencies, values, changeofcoord, ... */
+      // todo: time steps, frequencies, values, changeofcoord, ...
 
       Message::Check(", Format %s",
                      Get_StringForDefine(PostSubOperation_Format, PSO->Format));

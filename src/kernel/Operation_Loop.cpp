@@ -131,7 +131,7 @@ void Operation_SetFrequency(struct Resolution *Resolution_P,
       List_Reset(DefineSystem_P->FrequencyValue);
     else
       DefineSystem_P->FrequencyValue = List_Create(1, 1, sizeof(double));
-    /* Provisoire: une seule frequence */
+    // Provisoire: une seule frequence
     Get_ValueOfExpressionByIndex(
       Operation_P->Case.SetFrequency.ExpressionIndex, NULL, 0., 0., 0.,
       &Value);
@@ -303,7 +303,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
     }
 
     OpState.IterativeLoopFlag =
-      Operation_P->Case.IterativeLoop.Flag; /* (experimental) */
+      Operation_P->Case.IterativeLoop.Flag; // (experimental)
 
     // NB: SolveJac OR SolveJacAdapt are called here
     //  Resolution2_P and DofData2_P0 added as arguments for allowing

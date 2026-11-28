@@ -9,7 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Classic Gauss Integration over a quadrangle */
+// Classic Gauss Integration over a quadrangle
 
 void Gauss_Quadrangle(int Nbr_Points, int Num, double *u, double *v, double *w,
                       double *wght)
@@ -46,7 +46,7 @@ void Gauss_Quadrangle(int Nbr_Points, int Num, double *u, double *v, double *w,
   }
 }
 
-/* Gauss-Legendre scheme to integrate over a quadrangle */
+// Gauss-Legendre scheme to integrate over a quadrangle
 
 static int glq[MAX_LINE_POINTS] = {-1};
 static double *glxq[MAX_LINE_POINTS], *glyq[MAX_LINE_POINTS],
@@ -92,8 +92,8 @@ void GaussLegendre_Quadrangle(int Nbr_Points, int Num, double *u, double *v,
   *wght = glpq[nb - 1][Num];
 }
 
-/* Gauss Integration over a quadrangle with a 1/R singularity over node
- * (-1,-1,0) */
+// Gauss Integration over a quadrangle with a 1/R singularity over node
+// (-1,-1,0)
 
 void GaussSingularR_Quadrangle(int Nbr_Points, int Num, double *u, double *v,
                                double *w, double *wght)

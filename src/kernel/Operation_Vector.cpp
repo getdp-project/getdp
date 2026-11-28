@@ -12,25 +12,23 @@
 #include "Message.h"
 #include "Cal_Quantity.h"
 
-/* TODO:
-
-      Copy[ x() , y() ];
-      Copy[ "x" , "y" ];
-      Copy[ "x" , y() ];
-      Copy[ x() , "y" ];
-      AXPY[ a, x() , y() ]; // urgent
-      AXPY[ a , "x", "y" ];// -> what is done now: z=a*x+b*y
-      Norm2[ x(), $nrm2 ]; // urgent
-      Norm2[ "x", $nrm2 ];
-      Dot[ "x", "y", $dot ];
-      Dot[ x(), y(), $dot ]; // urgent
-
-+
-
-1) clarify "from" and "to" in Operation_P->Case.Copy
-2) change "Operation_CopyVector" -> "Operation_CopySystemVector"
-
-*/
+// TODO:
+//
+//       Copy[ x() , y() ];
+//       Copy[ "x" , "y" ];
+//       Copy[ "x" , y() ];
+//       Copy[ x() , "y" ];
+//       AXPY[ a, x() , y() ]; // urgent
+//       AXPY[ a , "x", "y" ];// -> what is done now: z=a*x+b*y
+//       Norm2[ x(), $nrm2 ]; // urgent
+//       Norm2[ "x", $nrm2 ];
+//       Dot[ "x", "y", $dot ];
+//       Dot[ x(), y(), $dot ]; // urgent
+//
+// +
+//
+// 1) clarify "from" and "to" in Operation_P->Case.Copy
+// 2) change "Operation_CopyVector" -> "Operation_CopySystemVector"
 
 // Should preferably be implemented in an object-oriented way
 #define VV_INITIALIZE 0
@@ -44,7 +42,7 @@ int manageVectorMap(int action, char *name, gVector **vector,
   // Global map that is never freed
   static std::map<std::string, gVector> vectorMap;
 
-  if(action == VV_INITIALIZE) { /* Nothing to do*/
+  if(action == VV_INITIALIZE) { // Nothing to do
   }
   else if(action == VV_GET_IF_EXISTS) {
     std::map<std::string, gVector>::iterator it = vectorMap.find(name);
@@ -270,14 +268,14 @@ void Operation_AddVector(struct Operation *Operation_P,
   else
     Message::Error("Incompatible sizes for vector manipulation (%d, %d and %d)",
                    n1, n2, n3);
-  /* DEBUG (to check the operation is ok)
-  PetscScalar *a, *b, *c;
-  VecGetArray(v1->V, &a);   VecGetArray(v2->V, &b);  VecGetArray(v3->V, &c);
-  for(int i=100; i<110; i++)
-  {
-    Message::Warning("%g\t%g\t%g", real(a[i]), real(b[i]), real(c[i]));
-  }
-  // */
+  // DEBUG (to check the operation is ok)
+  // PetscScalar *a, *b, *c;
+  // VecGetArray(v1->V, &a);   VecGetArray(v2->V, &b);  VecGetArray(v3->V, &c);
+  // for(int i=100; i<110; i++)
+  // {
+  //   Message::Warning("%g\t%g\t%g", real(a[i]), real(b[i]), real(c[i]));
+  // }
+  // //
 }
 
 void Operation_ClearVectors(struct Operation *Operation_P,

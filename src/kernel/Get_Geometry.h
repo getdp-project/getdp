@@ -8,7 +8,7 @@
 
 #include "ProData.h"
 
-/* Get_Geometry & co */
+// Get_Geometry & co
 /* ----------------- */
 
 void Get_NodesCoordinatesOfElement(struct Element *Element);
@@ -25,12 +25,12 @@ void *Get_JacobianFunctionAuto(int Type_Element, int Dimension);
 
 void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints);
 
-/* Jacobian */
+// Jacobian
 /* -------- */
 
 #define JACOBIAN_ARG struct Element *Element, MATRIX3x3 *Jac
 
-/* Vol */
+// Vol
 
 double JacobianVol0D(JACOBIAN_ARG);
 
@@ -58,7 +58,7 @@ double JacobianVolCylShell3D(JACOBIAN_ARG);
 double JacobianVolRectShell3D(JACOBIAN_ARG);
 double JacobianVolUniDirShell3D(JACOBIAN_ARG);
 
-/* Sur */
+// Sur
 
 double JacobianSur2D(JACOBIAN_ARG);
 double JacobianSurSphShell2D(JACOBIAN_ARG);
@@ -66,7 +66,7 @@ double JacobianSurRectShell2D(JACOBIAN_ARG);
 double JacobianSurAxi2D(JACOBIAN_ARG);
 double JacobianSur3D(JACOBIAN_ARG);
 
-/* Lin */
+// Lin
 
 double JacobianLin3D(JACOBIAN_ARG);
 

@@ -31,8 +31,8 @@ extern struct CurrentData Current;
 
 struct MH_InitData {
   int Case;
-  int NbrPoints, NbrPointsX; /* number of samples per smallest and fundamental
-                                period resp. */
+  int NbrPoints, NbrPointsX; // number of samples per smallest and fundamental
+                             // period resp.
   struct DofData *DofData;
   double **H, ***HH;
   double *t, *w;
@@ -125,15 +125,14 @@ void *Get_RealProductFunction_Type1xType2xType1(int Type1, int Type2)
 }
 
 /* ------------------------------------------------------------------------ */
-/*   MH_Get_InitData                                                        */
+// MH_Get_InitData
 /* ------------------------------------------------------------------------ */
 
-/*
-  Case = 1 : MHTransform       NbrPoints (samples per smallest period) is given,
-                               NbrPointsX (samples per fundamental period) is
-  derived Case = 2 : MHBilinear           NbrPoints given,  NbrPointsX derived
-  Case = 3 : HarmonicToTime    NbrPointsX given,  NbrPoints derived
-*/
+// Case = 1 : MHTransform       NbrPoints (samples per smallest period) is
+// given,
+//                              NbrPointsX (samples per fundamental period) is
+// derived Case = 2 : MHBilinear           NbrPoints given,  NbrPointsX derived
+// Case = 3 : HarmonicToTime    NbrPointsX given,  NbrPoints derived
 
 void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
                      double ****HH_P, double **t_P, double **w_P)
@@ -175,13 +174,11 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
       MinPuls = std::min(Val_Pulsation[iPul], MinPuls);
       MaxPuls = std::max(Val_Pulsation[iPul], MaxPuls);
     }
-    /*
-    // Ruth: Previous implementation
-    if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] < MinPuls)
-      MinPuls = Val_Pulsation[iPul] ;
-    if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] > MaxPuls)
-      MaxPuls = Val_Pulsation[iPul] ;
-    */
+    // // Ruth: Previous implementation
+    // if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] < MinPuls)
+    //   MinPuls = Val_Pulsation[iPul] ;
+    // if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] > MaxPuls)
+    //   MaxPuls = Val_Pulsation[iPul] ;
   }
 
   if(Case != 3)
@@ -231,16 +228,14 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
     }
   }
 
-  /*
-    for (iHar = 0 ; iHar < NbrHar ; iHar++)
-      for (jHar = iHar ; jHar < NbrHar ; jHar++){
-        sum = 0.;
-        for (iTime = 0 ; iTime < NbrPointsX ; iTime++)
-      sum += w[iTime] * H[iTime][iHar] * H[iTime][jHar] ;
-          sum -= (iHar==jHar)? 1. : 0. ;
-          printf("iHar %d jHar %d sum %e\n", iHar, jHar, sum);
-      }
-  */
+  // for (iHar = 0 ; iHar < NbrHar ; iHar++)
+  //   for (jHar = iHar ; jHar < NbrHar ; jHar++){
+  //     sum = 0.;
+  //     for (iTime = 0 ; iTime < NbrPointsX ; iTime++)
+  //   sum += w[iTime] * H[iTime][iHar] * H[iTime][jHar] ;
+  //       sum -= (iHar==jHar)? 1. : 0. ;
+  //       printf("iHar %d jHar %d sum %e\n", iHar, jHar, sum);
+  //   }
 
   if(Case == 2) {
     // if(Current.DofData->Flag_Init[0] < 2)
@@ -274,7 +269,7 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  F_MHToTime0    (HarmonicToTime in PostOperation)                        */
+// F_MHToTime0    (HarmonicToTime in PostOperation)
 /* ------------------------------------------------------------------------ */
 
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
@@ -299,7 +294,7 @@ void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
 }
 
 /* ---------------------------------------------------------------------- */
-/*  F_MHToTime                                                            */
+// F_MHToTime
 /* ---------------------------------------------------------------------- */
 
 void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
@@ -318,16 +313,14 @@ void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
   time = (A + 1)->Val[0];
 
   for(iHar = 0; iHar < Current.NbrHar / 2; iHar++) {
-    /* if (Current.DofData->Val_Pulsation [iHar]){ */
+    // if (Current.DofData->Val_Pulsation [iHar]){
     H[2 * iHar] = cos(Current.DofData->Val_Pulsation[iHar] * time);
     H[2 * iHar + 1] = -sin(Current.DofData->Val_Pulsation[iHar] * time);
-    /*
-    }
-    else {
-      H[2*iHar  ] = 0.5 ;
-      H[2*iHar+1] = 0 ;
-    }
-    */
+    // }
+    // else {
+    //   H[2*iHar  ] = 0.5 ;
+    //   H[2*iHar+1] = 0 ;
+    // }
   }
 
   nVal = NbrValues_Type(A->Type);
@@ -348,7 +341,7 @@ void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
 }
 
 /* ------------------------------------------------------------------------ */
-/*  MHTransform                                                             */
+// MHTransform
 /* ------------------------------------------------------------------------ */
 
 void MHTransform(struct Element *Element,
@@ -403,12 +396,10 @@ void MHTransform(struct Element *Element,
 
 #if defined(HAVE_KERNEL)
 
-/* -----------------------------------------------------------------------------------
- */
-/*  C a l _ I n i t G a l e r k i n T e r m O f F e m E q u a t i o n _ M H J a
- * c N L  */
-/* -----------------------------------------------------------------------------------
- */
+// -----------------------------------------------------------------------------------
+// C a l _ I n i t G a l e r k i n T e r m O f F e m E q u a t i o n _ M H J a
+// c N L
+// -----------------------------------------------------------------------------------
 
 void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   struct EquationTerm *EquationTerm_P)
@@ -421,7 +412,7 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   FI = EquationTerm_P->Case.LocalTerm.Active;
   FI->MHBilinear = 0;
 
-  /* search for MHBilinear-term(s) */
+  // search for MHBilinear-term(s)
   WholeQuantity_L = EquationTerm_P->Case.LocalTerm.Term.WholeQuantity;
   WholeQuantity_P0 = (struct WholeQuantity *)List_Pointer(WholeQuantity_L, 0);
   i_WQ = 0;
@@ -430,10 +421,9 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
     i_WQ++;
 
   if(i_WQ == List_Nbr(WholeQuantity_L))
-    return; /* no MHBilinear stuff, let's get the hell out of here ! */
+    return; // no MHBilinear stuff, let's get the hell out of here !
 
-  /* check if Galerkin term produces symmetrical contribution to system matrix
-   */
+  // check if Galerkin term produces symmetrical contribution to system matrix
   if(!FI->SymmetricalMatrix)
     Message::Error("Galerkin term with MHBilinear must be symmetrical");
 
@@ -481,11 +471,9 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 #define OFFSET                                                                 \
   (iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2
 
-/* ---------------------------------------------------------------------------
- */
+// ---------------------------------------------------------------------------
 /*  C a l _ G a l e r k i n T e r m O f F e m E q u a t i o n _ M H J a c N L */
-/* ---------------------------------------------------------------------------
- */
+// ---------------------------------------------------------------------------
 
 void Cal_GalerkinTermOfFemEquation_MHBilinear(
   struct Element *Element, struct EquationTerm *EquationTerm_P,
@@ -581,7 +569,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
 
   if(FI->Flag_ChangeCoord) Get_NodesCoordinatesOfElement(Element);
 
-  /*  integration in space  */
+  // integration in space
 
   IntegrationCase_P =
     Get_IntegrationCase(Element, FI->IntegrationCase_L, FI->CriterionIndex);
@@ -610,7 +598,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
   Get_IntPoint = (void (*)(int, int, double *, double *, double *,
                            double *))Quadrature_P->Function;
 
-  /*  integration in fundamental time period  */
+  // integration in fundamental time period
 
   NbrPointsX = FI->MHBilinear_NbrPointsX;
   HH = FI->MHBilinear_HH;
@@ -619,19 +607,15 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
                                                    FI->MHBilinear_Index);
   OffSet = FI->MHBilinear_HarOffSet;
 
-  /*  ------------------------------------------------------------------------
-   */
-  /*  ------------------------------------------------------------------------
-   */
+  // ------------------------------------------------------------------------
+  // ------------------------------------------------------------------------
   /*  C o m p u t a t i o n   o f   E l e m e n t a r y   m a t r i x */
-  /*  ------------------------------------------------------------------------
-   */
-  /*  ------------------------------------------------------------------------
-   */
+  // ------------------------------------------------------------------------
+  // ------------------------------------------------------------------------
 
   NbrHar = Current.NbrHar;
 
-  /* special treatment of DC-term and associated dummy sinus-term */
+  // special treatment of DC-term and associated dummy sinus-term
   DcHarmonic = NbrHar;
   ZeroHarmonic = 0;
   for(iPul = 0; iPul < NbrHar / 2; iPul++)
@@ -641,7 +625,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
       break;
     }
 
-  /* volume integration over element */
+  // volume integration over element
   for(i_IntPoint = 0; i_IntPoint < Nbr_IntPoints; i_IntPoint++) {
     Get_IntPoint(Nbr_IntPoints, i_IntPoint, &Current.u, &Current.v, &Current.w,
                  &weightIntPoint);
@@ -697,7 +681,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
                         Current.w, -1, 0, &MH_Values[j]);
     }
 
-    Current.NbrHar = 1; /* evaluation in time domain */
+    Current.NbrHar = 1; // evaluation in time domain
 
     int saveTime = Current.Time;
     int saveTimeStep = Current.TimeStep;
@@ -747,7 +731,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
               HH[iTime][iHar][jHar] * t_Values[0].Val[iVal2];
         }
 
-    } /* for iTime ... */
+    } // for iTime ...
 
     Current.TimeStep = saveTimeStep;
     Current.Time = saveTime;
@@ -765,11 +749,11 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
 
     Current.NbrHar = NbrHar;
 
-  } /* for i_IntPoint ... */
+  } // for i_IntPoint ...
 
-  /* set imaginary part = to real part for 0th harmonic; this replaces the dummy
-     regularization that we did before (see below, "dummy 1's on the
-     diagonal...") */
+  // set imaginary part = to real part for 0th harmonic; this replaces the dummy
+  // regularization that we did before (see below, "dummy 1's on the
+  // diagonal...")
   if(ZeroHarmonic) {
     for(iDof = 0; iDof < Nbr_Dof; iDof++) {
       for(jDof = 0; jDof < Nbr_Dof; jDof++) {
@@ -819,18 +803,16 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
     }
   }
 
-  /* dummy 1's on the diagonal for sinus-term of dc-component */
-  /*
-  if (ZeroHarmonic) {
-    for (iDof = 0 ; iDof < Nbr_Dof ; iDof++){
-      Dofi = QuantityStorage_P->BasisFunction[iDof].Dof + ZeroHarmonic ;
-      // FIXME: this cannot work in complex arithmetic: AssembleInMat will
-      // need to assemble both real and imaginary parts at once -- See
-      // Cal_AssembleTerm for an example
-      Dof_AssembleInMat(Dofi, Dofi, 1, &one, matrix, rhs) ;
-    }
-  }
-  */
+  // dummy 1's on the diagonal for sinus-term of dc-component
+  // if (ZeroHarmonic) {
+  //   for (iDof = 0 ; iDof < Nbr_Dof ; iDof++){
+  //     Dofi = QuantityStorage_P->BasisFunction[iDof].Dof + ZeroHarmonic ;
+  //     // FIXME: this cannot work in complex arithmetic: AssembleInMat will
+  //     // need to assemble both real and imaginary parts at once -- See
+  //     // Cal_AssembleTerm for an example
+  //     Dof_AssembleInMat(Dofi, Dofi, 1, &one, matrix, rhs) ;
+  //   }
+  // }
 }
 
 #undef OFFSET

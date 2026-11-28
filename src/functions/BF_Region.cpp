@@ -102,7 +102,7 @@ void BF_dRegionX(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[1] = s[2] = 0.;
-  s[0] = 1.; /* Patrick (a finaliser) */
+  s[0] = 1.; // Patrick (a finaliser)
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -114,7 +114,7 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[0] = s[2] = 0.;
-  s[1] = 1.; /* Patrick (a finaliser) */
+  s[1] = 1.; // Patrick (a finaliser)
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -125,9 +125,8 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
 void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
-  /* Patrick (a finaliser)
-  s[0] = s[1] = 0. ;  s[2] = 1. ;
-  */
+  // Patrick (a finaliser)
+  // s[0] = s[1] = 0. ;  s[2] = 1. ;
   s[0] = s[2] = 0.;
   s[1] = -1.;
 
@@ -205,7 +204,7 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
   GlobalBasisFunction_P = Element->GlobalBasisFunction[NumGlobal - 1];
 
   if(!GlobalBasisFunction_P->QuantityStorage)
-    BF_InitGlobal(GlobalBasisFunction_P); /* Init QuantityStorage */
+    BF_InitGlobal(GlobalBasisFunction_P); // Init QuantityStorage
 
   QuantityStorage_P = GlobalBasisFunction_P->QuantityStorage;
 
@@ -218,7 +217,7 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
   }
 
   Save_NbrHar = Current.NbrHar;
-  Current.NbrHar = 1; /* for real basis function */
+  Current.NbrHar = 1; // for real basis function
   Pos_FemInterpolation(Element, NULL, GlobalBasisFunction_P->QuantityStorage,
                        QUANTITY_SIMPLE, type_OP, -1, 0, u, v, w, 0., 0., 0.,
                        Value.Val, &Value.Type, 0);

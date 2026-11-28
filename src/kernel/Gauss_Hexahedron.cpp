@@ -9,7 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Gauss integration over a hexahedron */
+// Gauss integration over a hexahedron
 
 void Gauss_Hexahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
                       double *wght)
@@ -50,7 +50,7 @@ void Gauss_Hexahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
   }
 }
 
-/* Gauss-Legendre scheme to integrate over a hexahedron */
+// Gauss-Legendre scheme to integrate over a hexahedron
 
 static int glhex[MAX_LINE_POINTS] = {-1};
 static double *glxhex[MAX_LINE_POINTS], *glyhex[MAX_LINE_POINTS];

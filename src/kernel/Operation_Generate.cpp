@@ -223,11 +223,11 @@ static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
       DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
   }
   else if(Solution_P != DofData_P->CurrentSolution && !Flag_Separate) {
-    /* the test on Flag_Separate is necessary for high order time schemes, where
-       InitSolution[] gets called multiple times, resulting in multiple stored
-       solutions with the same TimeStep number. Since GenerateSeparate[] is
-       called outside the time loop (i.e. before TimeStep+=1), the List_PQuery
-       may return (in an unpredictable way) any of the initial solutions. */
+    // the test on Flag_Separate is necessary for high order time schemes, where
+    // InitSolution[] gets called multiple times, resulting in multiple stored
+    // solutions with the same TimeStep number. Since GenerateSeparate[] is
+    // called outside the time loop (i.e. before TimeStep+=1), the List_PQuery
+    // may return (in an unpredictable way) any of the initial solutions.
     Message::Error("Incompatible time");
   }
   else {
@@ -382,9 +382,9 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   // here)
   LinAlg_UpdateGhosts();
 
-  /* (Re)creates the links between the function spaces and the DofData: only
-     the function spaces that are not used in the current DofData can point
-     to another one */
+  // (Re)creates the links between the function spaces and the DofData: only
+  // the function spaces that are not used in the current DofData can point
+  // to another one
   Init_DofDataInFunctionSpace(1, DofData_P);
 
   Init_CurrentSolution(DofData_P, Flag_Separate);
@@ -518,7 +518,7 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
     Treatment_Formulation(Formulation_P);
   }
 
-  Dof_InitDofType(DofData_P); /* (for this DofData only) */
+  Dof_InitDofType(DofData_P); // (for this DofData only)
 
   TreatmentStatus = Save_TreatmentStatus;
 }
@@ -528,7 +528,7 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
 /* ------------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------------ */
-/*  The operations                                                          */
+// The operations
 /* ------------------------------------------------------------------------ */
 
 // Each of the following functions performs one operation of a resolution
@@ -637,7 +637,7 @@ void Operation_GenerateSeparate(struct Resolution *Resolution_P,
     OpState.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
   Current.TypeAssembly = ASSEMBLY_SEPARATE;
-  OpState.UpdateInitialized = 0; /* modif... ! */
+  OpState.UpdateInitialized = 0; // modif... !
 
   Init_SystemData(DofData_P, Flag_Jac);
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);

@@ -310,8 +310,8 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
                     struct Element *Element, int Dim, double x, double y,
                     double z, double *u, double *v, double *w)
 {
-  /* Note: Il est garanti en sortie que les fcts de forme geometriques sont
-     initialisees en u,v,w */
+  // Note: Il est garanti en sortie que les fcts de forme geometriques sont
+  // initialisees en u,v,w
 
   if(!GeoData->ElementSearch) Init_ElementSearch(GeoData);
   struct ElementSearch *S = GeoData->ElementSearch;
@@ -372,7 +372,7 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
 /*  x y z 2 u v w I n A n E l e m e n t                                     */
 /* ------------------------------------------------------------------------ */
 
-#define NR_PRECISION 1.e-6 /* a comparer a l'intervalle de variation de uvw */
+#define NR_PRECISION 1.e-6 // a comparer a l'intervalle de variation de uvw
 #define NR_MAX_ITER 50
 
 void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,

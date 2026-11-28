@@ -139,7 +139,7 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
 
     NbrHar = Current.NbrHar;
 
-    /* special treatment of DC-term and associated dummy sinus-term */
+    // special treatment of DC-term and associated dummy sinus-term
     DcHarmonic = NbrHar;
     ZeroHarmonic = 0;
     for(iPul = 0; iPul < NbrHar / 2; iPul++)
@@ -155,11 +155,11 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
                                k / 2 * gCOMPLEX_INCREMENT,
                              &Val_Dof[k], &Val_Dof[k + 1]);
 
-    /* time integration over fundamental period */
+    // time integration over fundamental period
     for(iHar = 0; iHar < NbrHar; iHar++)
       for(jHar = OFFSET; jHar <= iHar; jHar++) E_D[iHar][jHar] = 0.;
 
-    Current.NbrHar = 1; /* evaluation in time domain */
+    Current.NbrHar = 1; // evaluation in time domain
 
     for(iTime = 0; iTime < NbrPointsX; iTime++) {
       t_Value.Type = SCALAR;
@@ -196,7 +196,7 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
           Dof_AssembleInMat(Dof + jHar, Dof + iHar, 1, &plus0, Jac, NULL);
       }
 
-    /* dummy 1's on the diagonal for sinus-term of dc-component */
+    // dummy 1's on the diagonal for sinus-term of dc-component
 
     if(ZeroHarmonic) {
       Dof = QuantityStorage_P->BasisFunction[0].Dof + ZeroHarmonic;

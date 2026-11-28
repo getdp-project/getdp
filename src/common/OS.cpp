@@ -172,7 +172,7 @@ static unsigned int utf8FromUtf16(char *dst, unsigned int dstlen,
           break;
         }
       }
-      else if(ucs < 0x800U) { /* 2 bytes */
+      else if(ucs < 0x800U) { // 2 bytes
         if(count + 2 >= dstlen) {
           dst[count] = 0;
           count += 2;
@@ -183,10 +183,10 @@ static unsigned int utf8FromUtf16(char *dst, unsigned int dstlen,
       }
       else if(ucs >= 0xd800 && ucs <= 0xdbff && i < srclen &&
               src[i] >= 0xdc00 && src[i] <= 0xdfff) {
-        /* surrogate pair */
+        // surrogate pair
         unsigned int ucs2 = src[i++];
         ucs = 0x10000U + ((ucs & 0x3ff) << 10) + (ucs2 & 0x3ff);
-        /* all surrogate pairs turn into 4-byte utf8 */
+        // all surrogate pairs turn into 4-byte utf8
         if(count + 4 >= dstlen) {
           dst[count] = 0;
           count += 4;
@@ -198,7 +198,7 @@ static unsigned int utf8FromUtf16(char *dst, unsigned int dstlen,
         dst[count++] = 0x80 | (ucs & 0x3F);
       }
       else {
-        /* all others are 3 bytes: */
+        // all others are 3 bytes:
         if(count + 3 >= dstlen) {
           dst[count] = 0;
           count += 3;
@@ -210,16 +210,16 @@ static unsigned int utf8FromUtf16(char *dst, unsigned int dstlen,
       }
     }
   }
-  /* we filled dst, measure the rest: */
+  // we filled dst, measure the rest:
   while(i < srclen) {
     unsigned int ucs = src[i++];
     if(ucs < 0x80U) { count++; }
-    else if(ucs < 0x800U) { /* 2 bytes */
+    else if(ucs < 0x800U) { // 2 bytes
       count += 2;
     }
     else if(ucs >= 0xd800 && ucs <= 0xdbff && i < srclen - 1 &&
             src[i + 1] >= 0xdc00 && src[i + 1] <= 0xdfff) {
-      /* surrogate pair */
+      // surrogate pair
       ++i;
       count += 4;
     }

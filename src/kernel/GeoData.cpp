@@ -1646,7 +1646,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
                 Geo_Element.Region = iDummy;
               else if(j == 1)
                 Geo_Element.ElementaryRegion = iDummy;
-              /* ignore any other tags for now */
+              // ignore any other tags for now
             }
             Geo_Element.Type = Gmsh2GetDP(Type);
             Geo_Element.NbrNodes = Geo_GetNbNodesPerElement(Geo_Element.Type);
@@ -1669,7 +1669,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             else
               Geo_Element.Region = phys[0];
 
-            /* ignore any other tags for now */
+            // ignore any other tags for now
             for(j = 0; j < numData - Geo_Element.NbrNodes; j++) {
               if(fscanf(File_GEO, "%d", &iDummy) != 1) return;
             }
@@ -1783,7 +1783,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
 
-  } /* while 1 ... */
+  } // while 1 ...
 
   GeoData_P->NbrPartitions = 1;
 
@@ -1842,7 +1842,7 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
 
-  } /* while 1 ... */
+  } // while 1 ...
 
   if(Flag_ORDER < 0) Flag_ORDER = Max_Order;
 

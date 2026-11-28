@@ -9,7 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Gauss integration over a line */
+// Gauss integration over a line
 
 static int gll[MAX_LINE_POINTS] = {-1};
 static double *glxl[MAX_LINE_POINTS], *glpl[MAX_LINE_POINTS];

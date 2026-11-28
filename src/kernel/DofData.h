@@ -16,8 +16,8 @@
 #define DOF_TMP 3
 
 struct Solution {
-  int TimeStep; /* Must be first member of struct (for
-       searching purposes) */
+  int TimeStep; // Must be first member of struct (for
+                // searching purposes)
   double Time, TimeImag;
   int SolutionExist;
   double *TimeFunctionValues, ExplicitTimeFunctionValue;
@@ -71,27 +71,27 @@ struct Solution {
 //    Cal_SolutionErrorRatio.cpp, Operation_Broadcast.cpp).
 
 struct Dof {
-  int NumType; /* Key 1 */
-  int Entity; /* Key 2 */
-  int Harmonic; /* Key 3 */
+  int NumType; // Key 1
+  int Entity; // Key 2
+  int Harmonic; // Key 3
 
   int Type;
 
-  /* Val must be out of the union (a member with constructor (gScalar with
-     PETSc) is not allowed in a union); Val holds the init value for
-     Type==Unknown, and the assigned value for Type==FixedAssociate. Val is not
-     used for Type==Link. Val2 potentially holds a second init value for
-     Type==Unknown */
+  // Val must be out of the union (a member with constructor (gScalar with
+  // PETSc) is not allowed in a union); Val holds the init value for
+  // Type==Unknown, and the assigned value for Type==FixedAssociate. Val is not
+  // used for Type==Link. Val2 potentially holds a second init value for
+  // Type==Unknown
   gScalar Val, Val2;
 
   union {
     struct {
-      int NumDof; /* Equation number - 1st position */
-      int PartitionOrNonLocal; /* -1 if equation is non-local, > 0 if linked to
-                                   a mesh partition, 0 otherwise */
+      int NumDof; // Equation number - 1st position
+      int PartitionOrNonLocal; // -1 if equation is non-local, > 0 if linked to
+                               // a mesh partition, 0 otherwise
     } Unknown;
     struct {
-      int NumDof; /* Equation number (Associate) - 1st position */
+      int NumDof; // Equation number (Associate) - 1st position
       int TimeFunctionIndex;
     } FixedAssociate;
     struct {
@@ -102,21 +102,21 @@ struct Dof {
   } Case;
 };
 
-/* Dof.Type */
+// Dof.Type
 
-/* definitive in preprocessing and processing */
-#define DOF_UNKNOWN 1 /* unknown */
-#define DOF_FIXED 2 /* spatial fixed */
-#define DOF_FIXEDWITHASSOCIATE 3 /* associate */
-#define DOF_LINK 7 /* link */
-#define DOF_LINKCPLX 8 /* linkcplx */
+// definitive in preprocessing and processing
+#define DOF_UNKNOWN 1 // unknown
+#define DOF_FIXED 2 // spatial fixed
+#define DOF_FIXEDWITHASSOCIATE 3 // associate
+#define DOF_LINK 7 // link
+#define DOF_LINKCPLX 8 // linkcplx
 
-/* definitive in a preprocessing */
-#define DOF_UNKNOWN_INIT 5 /* initial condition */
+// definitive in a preprocessing
+#define DOF_UNKNOWN_INIT 5 // initial condition
 
-/* temporary */
-#define DOF_FIXED_SOLVE 4 /* waiting to be fixed by a resolution */
-#define DOF_FIXEDWITHASSOCIATE_SOLVE 6 /* waiting to be fixed by a resolution */
+// temporary
+#define DOF_FIXED_SOLVE 4 // waiting to be fixed by a resolution
+#define DOF_FIXEDWITHASSOCIATE_SOLVE 6 // waiting to be fixed by a resolution
 
 struct CorrectionSolutions {
   List_T *Solutions;

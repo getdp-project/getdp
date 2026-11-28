@@ -264,9 +264,9 @@ static void Geo_GenerateEdgesOfTreeByDimension(int dim, List_T *List,
           Num_Entity2 = abs(Geo_Element->NumEdges[i_Entity2]);
           List_Add(ExtendedList, &Num_Entity2);
         }
-      } /* for i_Entity2 ... */
-    } /* if (Dim) */
-  } /* for i_Element ... */
+      } // for i_Entity2 ...
+    } // if (Dim)
+  } // for i_Element ...
 }
 
 template <class Nodes>
@@ -702,10 +702,10 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
           List_Add(ExtendedList, &Num_Entity2);
         }
 
-      } /* for i_Entity2 ... */
-    } /* if Region ... */
+      } // for i_Entity2 ...
+    } // if Region ...
 
-  } /* for i_Element ... */
+  } // for i_Element ...
 }
 
 void Geo_GenerateFacetsOfTree(List_T *InitialList, List_T *InitialSuppList,
