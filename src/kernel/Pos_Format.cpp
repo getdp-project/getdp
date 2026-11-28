@@ -1582,8 +1582,12 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
         Gmsh_GetMesh(PSO_P, nodes, elements, nodeHeader, elementHeader,
                      entities);
         Gmsh_WriteEntities(entities);
-        Gmsh_WriteSection("Nodes", nodeHeader, nodes);
-        Gmsh_WriteSection("Elements", elementHeader, elements);
+        // (as Gmsh does, an empty mesh has no $Nodes nor $Elements section:
+        // the bounds of the tags of an empty section are not defined; the
+        // headers are those of all the ranks)
+        if(nodeHeader[1]) Gmsh_WriteSection("Nodes", nodeHeader, nodes);
+        if(elementHeader[1])
+          Gmsh_WriteSection("Elements", elementHeader, elements);
       }
     }
     else if(PostStream && Flag_BIN) { /* bricolage */
