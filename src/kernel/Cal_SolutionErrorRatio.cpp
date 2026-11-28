@@ -6,13 +6,11 @@
 // Contributor(s):
 //   Michael Asam
 
-#include <stdio.h>
 #include <limits>
 #include <math.h>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "DofData.h"
 #include "SolvingOperations.h"
 #include "Message.h"
 

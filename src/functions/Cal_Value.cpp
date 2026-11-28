@@ -8,7 +8,6 @@
 //
 
 #include <sstream>
-#include <string.h>
 #include <math.h>
 #include "ProData.h"
 #include "ProDefine.h"

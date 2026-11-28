@@ -7,7 +7,6 @@
 //   Marc Ume
 //
 
-#include <stdlib.h>
 #include <string.h>
 #include "GetDPConfig.h"
 #include "MallocUtils.h"

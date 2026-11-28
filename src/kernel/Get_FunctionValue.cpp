@@ -9,7 +9,6 @@
 #include "GeoData.h"
 #include "DofData.h"
 #include "Cal_Quantity.h"
-#include "Get_Geometry.h"
 #include "BF.h"
 #include "Gauss.h"
 #include "Message.h"

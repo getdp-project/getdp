@@ -5,10 +5,8 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "ProDefine.h"
 #include "ProParser.h"
 #include "F.h"
 #include "Message.h"

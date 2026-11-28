@@ -18,7 +18,6 @@
 #include "F.h"
 #include "ExtendedGroup.h"
 #include "Treatment_Formulation.h"
-#include "Get_DofOfElement.h"
 #include "Cal_Quantity.h"
 #include "Pos_Formulation.h"
 #include "Pos_Print.h"

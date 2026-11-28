@@ -10,7 +10,6 @@
 #include "Get_DofOfElement.h"
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
-#include "Cal_Quantity.h"
 #include "Message.h"
 
 extern struct Problem Problem_S;

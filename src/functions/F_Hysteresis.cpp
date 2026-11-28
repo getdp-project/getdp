@@ -9,11 +9,9 @@
 //
 
 #include <math.h>
-#include <string.h>
 #include "ProData.h"
 #include "F.h"
 #include "Message.h"
-#include <iostream>
 
 #define SQU(a) ((a) * (a))
 #define CUB(a) ((a) * (a) * (a))

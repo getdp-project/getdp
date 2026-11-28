@@ -37,9 +37,7 @@
 // SLEPc >= 3.7 options are similar, new nep (non-linear class of solvers)
 
 #include <sstream>
-#include <string>
 #include <cstring>
-#include <complex>
 #include "ProData.h"
 #include "DofData.h"
 #include "Cal_Quantity.h"

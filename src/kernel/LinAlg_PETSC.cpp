@@ -15,7 +15,6 @@
 #include <unordered_map>
 #include <vector>
 #include <algorithm>
-#include <complex>
 #include <string>
 #include <cstring>
 #include <sstream>
@@ -25,7 +24,6 @@
 #include "SparseRows.h"
 #include "MallocUtils.h"
 #include "Message.h"
-#include "OS.h"
 
 #if defined(HAVE_SLEPC)
 #include <slepc.h>

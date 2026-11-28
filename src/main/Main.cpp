@@ -8,7 +8,6 @@
 #include "Message.h"
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "getdp.h"
 
 #if defined(WIN32) && !defined(__CYGWIN__)
 

@@ -4,13 +4,10 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include "ProData.h"
-#include "GeoData.h"
 #include "DofData.h"
 #include "Cal_Quantity.h"
 #include "Cal_Value.h"
 #include "Cal_AssembleTerm.h"
-#include "Get_DofOfElement.h"
-#include "Get_Geometry.h"
 #include "Message.h"
 
 extern struct Problem Problem_S;

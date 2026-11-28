@@ -6,11 +6,9 @@
 // Contributor(s):
 //   Michael Asam
 
-#include <stdio.h>
 #include "ProData.h"
 #include "DofData.h"
 #include "SolvingOperations.h"
-#include "SolvingAnalyse.h"
 #include "Message.h"
 #include "Cal_Quantity.h"
 

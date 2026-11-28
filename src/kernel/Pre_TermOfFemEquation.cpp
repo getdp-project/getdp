@@ -6,8 +6,6 @@
 #include "ProData.h"
 #include "DofData.h"
 #include "Get_DofOfElement.h"
-#include "ExtendedGroup.h"
-#include "BF.h"
 #include "Message.h"
 
 extern struct Problem Problem_S;

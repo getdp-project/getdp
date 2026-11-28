@@ -9,7 +9,6 @@
 
 #include <math.h>
 #include "ProData.h"
-#include "ExtendedGroup.h"
 #include "GeoData.h"
 #include "ListUtils.h"
 #include "TreeUtils.h"

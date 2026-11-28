@@ -4,7 +4,6 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include "BoxTree.h"
 

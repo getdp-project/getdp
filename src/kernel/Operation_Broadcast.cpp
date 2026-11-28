@@ -8,7 +8,6 @@
 #include <sstream>
 #include <cstring>
 #include <stdio.h>
-#include <stdlib.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "SolvingOperations.h"

@@ -6,12 +6,7 @@
 // Contributor(s):
 //   Johan Gyselinck
 //   Ruth Sabariego
-//
 
-#include <string.h>
-#include <math.h>
-#include <set>
-#include <string>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -19,21 +14,12 @@
 #include "GeoData.h"
 #include "DofData.h"
 #include "Cal_AssembleTerm.h"
-#include "Cal_Quantity.h"
-#include "Cal_Value.h"
-#include "MovingBand2D.h"
-#include "EigenSolve.h"
 #include "Treatment_Formulation.h"
 #include "SolvingAnalyse.h"
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
-#include "OS.h"
 #include "Message.h"
 
-#if defined(HAVE_GMSH)
-#include <gmsh/GmshGlobal.h>
-#include <gmsh/PView.h>
-#endif
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
@@ -522,17 +508,6 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
 
   TreatmentStatus = Save_TreatmentStatus;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------ */
-// The operations
-/* ------------------------------------------------------------------------ */
-
-// Each of the following functions performs one operation of a resolution
-// (Operation_P) for Treatment_Operation, which gives them its arguments.
 
 /*  -->  G e n e r a t e L i s t O f R H S      */
 /*  ------------------------------------------  */

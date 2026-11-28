@@ -12,7 +12,6 @@ extern struct CurrentData Current;
 
 #if defined(HAVE_GMSH)
 
-#include <gmsh/GmshGlobal.h>
 #include <gmsh/PView.h>
 #include <gmsh/PViewData.h>
 #include <gmsh/Numeric.h>

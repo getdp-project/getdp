@@ -19,7 +19,6 @@
 
 #if defined(HAVE_KERNEL)
 #include "GeoData.h"
-#include "Get_Geometry.h"
 #include "Pos_FemInterpolation.h"
 #include "Pos_Search.h"
 #include "Get_FunctionValue.h"

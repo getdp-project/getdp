@@ -6,35 +6,21 @@
 // Contributor(s):
 //   Johan Gyselinck
 //   Ruth Sabariego
-//
 
 #include <string.h>
 #include <math.h>
-#include <set>
-#include <string>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "ProDefine.h"
 #include "ProParser.h"
 #include "GeoData.h"
 #include "DofData.h"
-#include "Cal_AssembleTerm.h"
-#include "Cal_Quantity.h"
-#include "Cal_Value.h"
-#include "MovingBand2D.h"
-#include "EigenSolve.h"
 #include "Treatment_Formulation.h"
 #include "SolvingAnalyse.h"
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
-#include "OS.h"
 #include "Message.h"
 
-#if defined(HAVE_GMSH)
-#include <gmsh/GmshGlobal.h>
-#include <gmsh/PView.h>
-#endif
 
 #define TWO_PI 6.2831853071795865
 

@@ -6,14 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
-#include <set>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
 #include "ProParser.h"
 #include "MacroManager.h"
 #include "Message.h"
-#include "MallocUtils.h"
 #include "OS.h"
 
 #if defined(HAVE_KERNEL)

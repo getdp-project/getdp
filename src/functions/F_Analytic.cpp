@@ -16,7 +16,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <vector>
-#include <algorithm>
 #include "ProData.h"
 #include "F.h"
 #include "Legendre.h"

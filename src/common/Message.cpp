@@ -6,7 +6,6 @@
 #include <clocale>
 #include <stdlib.h>
 #include <stdio.h>
-#include <math.h>
 #include <time.h>
 #include <algorithm>
 #include <string>
