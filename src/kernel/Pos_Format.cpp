@@ -60,29 +60,90 @@ extern int Flag_BIN, Flag_GMSH_LIST_BASED;
 extern FILE *PostStream;
 extern char PostFileName[256];
 
-static List_T *PostElement_L = NULL;
-static List_T *TimeValue_L = NULL;
+// The number of components of a value of a type (0 for an unknown type)
+static int Size_OfValue(int Type)
+{
+  switch(Type) {
+  case SCALAR: return 1;
+  case VECTOR:
+  case TENSOR_DIAG: return 3;
+  case TENSOR_SYM: return 6;
+  case TENSOR: return 9;
+  default: return 0;
+  }
+}
+
+// Gmsh writes the values of a tensor with 9 components: component j (0 to 8)
+// of a value of a type, and the number of components written for a type (1,
+// 3 or 9; 0 for an unknown type)
+static double Gmsh_Component(int Type, const double *Val, int j)
+{
+  static const int symIndex[9] = {0, 1, 2, 1, 3, 4, 2, 4, 5};
+  static const int diagIndex[9] = {0, -1, -1, -1, 1, -1, -1, -1, 2};
+  if(Type == TENSOR_SYM) return Val[symIndex[j]];
+  if(Type == TENSOR_DIAG) return (diagIndex[j] < 0) ? 0. : Val[diagIndex[j]];
+  return Val[j];
+}
+
+static int Gmsh_NumComponents(int Type)
+{
+  switch(Type) {
+  case SCALAR: return 1;
+  case VECTOR: return 3;
+  case TENSOR_DIAG:
+  case TENSOR_SYM:
+  case TENSOR: return 9;
+  default: return 0;
+  }
+}
 
 /* ------------------------------------------------------------------------ */
 /*  Gmsh formats                                                            */
 /* ------------------------------------------------------------------------ */
 
-// global static lists for new-style Gmsh output (cannot be saved incrementally
-// for each element)
-static int Gmsh_StartNewView = 0;
-// the values of the elements of each shape (point, line, triangle,
-// quadrangle, tetrahedron, hexahedron, prism, pyramid) and of each kind
-// (scalar, vector, tensor), with the number of elements in each list
+// The shapes of the elements of a Gmsh view (point, line, triangle,
+// quadrangle, tetrahedron, hexahedron, prism, pyramid) and the kinds of values
+// (scalar, vector, tensor, with 1, 3 and 9 components)
 static const int GmshNumShapes = 8, GmshNumKinds = 3;
 static const int GmshNumComp[GmshNumKinds] = {1, 3, 9};
-static int GmshNb[GmshNumShapes][GmshNumKinds];
-static std::vector<double> GmshList[GmshNumShapes][GmshNumKinds];
-// the strings (e.g. the legend) of a list-based view
-static int NbT2;
-static std::vector<double> T2D;
-static std::vector<char> T2C;
-static char CurrentName[256] = "";
-static int CurrentPartitionNumber = 0;
+
+// The state of the view that is being written, from Format_PostHeader to
+// Format_PostFooter: what the formats keep from one element to the next,
+// until the view is complete
+static struct ViewState {
+  // the name of the view, and the number of its part (a large mesh-based view
+  // is written in parts)
+  char Name[256] = "";
+  int PartitionNumber = 0;
+  // with Iso: the elements of the view, cut at the iso-values at the end
+  List_T *IsoElements = NULL;
+  // the time values of the steps of a list-based Gmsh view
+  List_T *TimeValues = NULL;
+  // Gmsh: whether the lists below are reset at the next element; the values
+  // of the elements of each shape and kind, with the number of elements in
+  // each list; the strings (e.g. the legend) of a binary list-based view
+  int GmshStartNew = 0;
+  int GmshNb[GmshNumShapes][GmshNumKinds];
+  std::vector<double> GmshList[GmshNumShapes][GmshNumKinds];
+  int NbT2 = 0;
+  std::vector<double> T2D;
+  std::vector<char> T2C;
+  // in parallel, the sections of a mesh-based view formatted by this rank
+  std::string GmshBuffer;
+  // the tables (Format Table, NodeTable, ElementTable), reset at the next
+  // element if TableStartNew...
+  int TableStartNew = 0;
+  std::vector<double> Table;
+  int NodeTableStartNew = 0;
+  std::map<int, std::vector<double> > NodeTable;
+  std::map<int, std::vector<int> > ElementNodeTable;
+  int ElementTableStartNew = 0;
+  std::map<int, std::vector<double> > ElementTable;
+  // the values of Format Loop (the errors of an iterative loop)
+  List_T *PostOpResults = NULL;
+  // the name of the field of a VTU file
+  std::string VTU_FieldName;
+} View;
 
 // A Gmsh view is written either "mesh-based", i.e. as the values of the
 // elements of the mesh, identified by their number ($ElementNodeData), or
@@ -107,27 +168,27 @@ static void Gmsh_ResetStaticLists()
 {
   for(int shape = 0; shape < GmshNumShapes; shape++) {
     for(int kind = 0; kind < GmshNumKinds; kind++) {
-      GmshNb[shape][kind] = 0;
-      GmshList[shape][kind].clear();
+      View.GmshNb[shape][kind] = 0;
+      View.GmshList[shape][kind].clear();
     }
   }
-  NbT2 = 0;
-  T2D.clear();
-  T2C.clear();
-  if(!TimeValue_L)
-    TimeValue_L = List_Create(100, 1000000, sizeof(double));
+  View.NbT2 = 0;
+  View.T2D.clear();
+  View.T2C.clear();
+  if(!View.TimeValues)
+    View.TimeValues = List_Create(100, 1000000, sizeof(double));
   else
-    List_Reset(TimeValue_L);
+    List_Reset(View.TimeValues);
 }
 
 static void Gmsh_StringStart(int Format, double x, double y, double style)
 {
   if(Flag_BIN) { /* bricolage: should use Format instead */
-    T2D.push_back(x);
-    T2D.push_back(y);
-    T2D.push_back(style);
-    T2D.push_back(T2C.size());
-    NbT2++;
+    View.T2D.push_back(x);
+    View.T2D.push_back(y);
+    View.T2D.push_back(style);
+    View.T2D.push_back(View.T2C.size());
+    View.NbT2++;
   }
   else if(PostStream) {
     fprintf(PostStream, "T2(%g,%g,%g){", x, y, style);
@@ -138,7 +199,7 @@ static void Gmsh_StringAdd(int Format, int first, char *text)
 {
   int i;
   if(Flag_BIN) { /* bricolage: should use Format instead */
-    for(i = 0; i < (int)strlen(text) + 1; i++) T2C.push_back(text[i]);
+    for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
   else if(PostStream) {
     if(!first) fprintf(PostStream, ",");
@@ -158,11 +219,10 @@ static void Gmsh_StringEnd(int Format)
 // In parallel a mesh-based view is evaluated by all the ranks, each one on the
 // elements of its mesh partition (see Format_SetGmshParallel). Each rank
 // formats its values as a $ElementNodeData section of its own, tagged with its
-// rank as "partition", in GmshBuffer; the sections are then written one after
-// the other in the file (see Message::WriteParallelSections).
-// Gmsh assembles the sections of a view when it reads the file.
+// rank as "partition", in View.GmshBuffer; the sections are then written one
+// after the other in the file (see Message::WriteParallelSections). Gmsh
+// assembles the sections of a view when it reads the file.
 static bool GmshParallel = false;
-static std::string GmshBuffer;
 
 void Format_SetGmshParallel(bool parallel) { GmshParallel = parallel; }
 bool Format_GetGmshParallel() { return GmshParallel; }
@@ -184,7 +244,7 @@ bool Format_CanGmshParallel(struct PostSubOperation *PSO_P)
 static void Gmsh_Write(const void *data, size_t size)
 {
   if(GmshParallel)
-    GmshBuffer.append((const char *)data, size);
+    View.GmshBuffer.append((const char *)data, size);
   else
     fwrite(data, 1, size, PostStream);
 }
@@ -236,7 +296,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
     for(int har = 0; har < Current.NbrHar; har++) {
       Gmsh_Printf("$ElementNodeData\n");
       Gmsh_Printf("1\n");
-      Gmsh_Printf("\"%s\"\n", CurrentName);
+      Gmsh_Printf("\"%s\"\n", View.Name);
       Gmsh_Printf("1\n");
       Gmsh_Printf("%.16g\n", Current.Time);
       Gmsh_Printf("4\n");
@@ -245,8 +305,8 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
                             (Current.NbrHar > 1 ? step : (int)Current.TimeStep));
       Gmsh_Printf("%d\n", numComp);
       Gmsh_Printf("%zu\n", N);
-      Gmsh_Printf("%d\n", GmshParallel ? Message::GetCommRank() :
-                                         CurrentPartitionNumber);
+      Gmsh_Printf("%d\n",
+                  GmshParallel ? Message::GetCommRank() : View.PartitionNumber);
       std::size_t header[4] = {numBlocks, N, minTag, maxTag};
       Gmsh_WriteSizeTs(header, 4, " ");
       for(int i = 0; i < GmshNumShapes; i++) {
@@ -291,209 +351,86 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
   }
 }
 
+// An element of a list-based view in the parsed format: e.g. "ST(x1,y1,z1,
+// x2,y2,z2,x3,y3,z3){v1,v2,v3,...};", with the values of all the time steps
+// (or harmonics) in the braces; written one time step at a time
 static void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
                                     int NbHarmonic, int HarmonicToTime,
                                     int Type, int NbrNodes, double *x,
                                     double *y, double *z, struct Value *Value)
 {
-  int i, j, k, jj;
-  double TimeMH;
-  struct Value TmpValue;
-  int symIndex[9] = {0, 1, 2, 1, 3, 4, 2, 4, 5};
-  int diagIndex[9] = {0, -1, -1, -1, 1, -1, -1, -1, 2};
-
-  if(Gmsh_StartNewView) {
-    Gmsh_StartNewView = 0;
+  if(View.GmshStartNew) {
+    View.GmshStartNew = 0;
     Gmsh_ResetStaticLists();
   }
 
   if(HarmonicToTime == 1) {
     if(NbHarmonic == 2 && NbTimeStep == 1) { // classical complex case
       double zero = 0., one = 1.;
-      List_Put(TimeValue_L, 0, &zero);
-      List_Put(TimeValue_L, 1, &one);
+      List_Put(View.TimeValues, 0, &zero);
+      List_Put(View.TimeValues, 1, &one);
     }
     else {
-      for(k = 0; k < NbHarmonic; k++)
-        List_Put(TimeValue_L, NbHarmonic * TimeStep + k, &Time);
+      for(int k = 0; k < NbHarmonic; k++)
+        List_Put(View.TimeValues, NbHarmonic * TimeStep + k, &Time);
     }
   }
   else
-    for(k = 0; k < HarmonicToTime; k++)
-      List_Put(TimeValue_L, HarmonicToTime * TimeStep + k, &Time);
+    for(int k = 0; k < HarmonicToTime; k++)
+      List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &Time);
 
   if(!PostStream) return;
 
-  switch(Value[0].Type) {
-  case SCALAR:
+  const int ValueType = Value[0].Type, NbComp = Gmsh_NumComponents(ValueType);
+  if(!NbComp) return;
 
-    if(TimeStep == 0) {
-      switch(Type) {
-      case POINT_ELEMENT: fprintf(PostStream, "SP("); break;
-      case LINE: fprintf(PostStream, "SL("); break;
-      case TRIANGLE: fprintf(PostStream, "ST("); break;
-      case QUADRANGLE: fprintf(PostStream, "SQ("); break;
-      case TETRAHEDRON: fprintf(PostStream, "SS("); break;
-      case HEXAHEDRON: fprintf(PostStream, "SH("); break;
-      case PRISM: fprintf(PostStream, "SI("); break;
-      case PYRAMID: fprintf(PostStream, "SY("); break;
-      }
-      for(i = 0; i < NbrNodes; i++) {
-        if(i) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
-      }
-      fprintf(PostStream, "){");
+  if(TimeStep == 0) {
+    // the kind of value (S, V or T) and the shape of the element
+    const char *shape = "";
+    switch(Type) {
+    case POINT_ELEMENT: shape = "P"; break;
+    case LINE: shape = "L"; break;
+    case TRIANGLE: shape = "T"; break;
+    case QUADRANGLE: shape = "Q"; break;
+    case TETRAHEDRON: shape = "S"; break;
+    case HEXAHEDRON: shape = "H"; break;
+    case PRISM: shape = "I"; break;
+    case PYRAMID: shape = "Y"; break;
     }
-
-    if(HarmonicToTime == 1) {
-      for(k = 0; k < NbHarmonic; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          fprintf(PostStream, "%.16g", Value[i].Val[MAX_DIM * k]);
-        }
-      }
+    fprintf(PostStream, "%c%s(",
+            (NbComp == 1) ? 'S' :
+            (NbComp == 3) ? 'V' :
+                            'T',
+            shape);
+    for(int i = 0; i < NbrNodes; i++) {
+      if(i) fprintf(PostStream, ",");
+      fprintf(PostStream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
     }
-    else {
-      for(k = 0; k < HarmonicToTime; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
-          fprintf(PostStream, "%.16g", TmpValue.Val[0]);
-        }
-      }
-    }
-
-    if(TimeStep == NbTimeStep - 1) { fprintf(PostStream, "};\n"); }
-    break;
-
-  case VECTOR:
-
-    if(TimeStep == 0) {
-      switch(Type) {
-      case POINT_ELEMENT: fprintf(PostStream, "VP("); break;
-      case LINE: fprintf(PostStream, "VL("); break;
-      case TRIANGLE: fprintf(PostStream, "VT("); break;
-      case QUADRANGLE: fprintf(PostStream, "VQ("); break;
-      case TETRAHEDRON: fprintf(PostStream, "VS("); break;
-      case HEXAHEDRON: fprintf(PostStream, "VH("); break;
-      case PRISM: fprintf(PostStream, "VI("); break;
-      case PYRAMID: fprintf(PostStream, "VY("); break;
-      }
-      for(i = 0; i < NbrNodes; i++) {
-        if(i) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
-      }
-      fprintf(PostStream, "){");
-    }
-
-    if(HarmonicToTime == 1) {
-      for(k = 0; k < NbHarmonic; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          for(j = 0; j < 3; j++) {
-            if(j) fprintf(PostStream, ",");
-            fprintf(PostStream, "%.16g", Value[i].Val[MAX_DIM * k + j]);
-          }
-        }
-      }
-    }
-    else {
-      for(k = 0; k < HarmonicToTime; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
-          for(j = 0; j < 3; j++) {
-            if(j) fprintf(PostStream, ",");
-            fprintf(PostStream, "%.16g", TmpValue.Val[j]);
-          }
-        }
-      }
-    }
-
-    if(TimeStep == NbTimeStep - 1) { fprintf(PostStream, "};\n"); }
-    break;
-
-  case TENSOR_DIAG:
-  case TENSOR_SYM:
-  case TENSOR:
-
-    if(TimeStep == 0) {
-      switch(Type) {
-      case POINT_ELEMENT: fprintf(PostStream, "TP("); break;
-      case LINE: fprintf(PostStream, "TL("); break;
-      case TRIANGLE: fprintf(PostStream, "TT("); break;
-      case QUADRANGLE: fprintf(PostStream, "TQ("); break;
-      case TETRAHEDRON: fprintf(PostStream, "TS("); break;
-      case HEXAHEDRON: fprintf(PostStream, "TH("); break;
-      case PRISM: fprintf(PostStream, "TI("); break;
-      case PYRAMID: fprintf(PostStream, "TY("); break;
-      }
-      for(i = 0; i < NbrNodes; i++) {
-        if(i) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
-      }
-      fprintf(PostStream, "){");
-    }
-
-    if(HarmonicToTime == 1) {
-      for(k = 0; k < NbHarmonic; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          for(j = 0; j < 9; j++) {
-            if(j) fprintf(PostStream, ",");
-            if(Value[0].Type != TENSOR_DIAG) {
-              if(Value[0].Type == TENSOR_SYM)
-                jj = symIndex[j];
-              else
-                jj = j;
-              fprintf(PostStream, "%.16g", Value[i].Val[MAX_DIM * k + jj]);
-            }
-            else {
-              jj = diagIndex[j];
-              if(jj == -1)
-                fprintf(PostStream, "%.16g", 0.);
-              else
-                fprintf(PostStream, "%.16g", Value[i].Val[MAX_DIM * k + jj]);
-            }
-          }
-        }
-      }
-    }
-    else {
-      for(k = 0; k < HarmonicToTime; k++) {
-        if(k || TimeStep) fprintf(PostStream, ",");
-        for(i = 0; i < NbrNodes; i++) {
-          if(i) fprintf(PostStream, ",");
-          F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
-          for(j = 0; j < 9; j++) {
-            if(j) fprintf(PostStream, ",");
-            if(Value[0].Type != TENSOR_DIAG) {
-              if(Value[0].Type == TENSOR_SYM)
-                jj = symIndex[j];
-              else
-                jj = j;
-              fprintf(PostStream, "%.16g", TmpValue.Val[jj]);
-            }
-            else {
-              jj = diagIndex[j];
-              if(jj == -1)
-                fprintf(PostStream, "%.16g", 0.);
-              else
-                fprintf(PostStream, "%.16g", TmpValue.Val[jj]);
-            }
-          }
-        }
-      }
-    }
-
-    if(TimeStep == NbTimeStep - 1) { fprintf(PostStream, "};\n"); }
-    break;
+    fprintf(PostStream, "){");
   }
+
+  // the values of the harmonics, or of the time steps of a period
+  // (HarmonicToTime)
+  const int NbSteps = (HarmonicToTime == 1) ? NbHarmonic : HarmonicToTime;
+  for(int k = 0; k < NbSteps; k++) {
+    if(k || TimeStep) fprintf(PostStream, ",");
+    for(int i = 0; i < NbrNodes; i++) {
+      if(i) fprintf(PostStream, ",");
+      const double *Val = &Value[i].Val[MAX_DIM * k];
+      struct Value TmpValue;
+      if(HarmonicToTime != 1) {
+        double TimeMH;
+        F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
+        Val = TmpValue.Val;
+      }
+      for(int j = 0; j < NbComp; j++) {
+        if(j) fprintf(PostStream, ",");
+        fprintf(PostStream, "%.16g", Gmsh_Component(ValueType, Val, j));
+      }
+    }
+  }
+
+  if(TimeStep == NbTimeStep - 1) fprintf(PostStream, "};\n");
 }
 
 static int Gmsh_ShapeOfElement(int Type)
@@ -525,25 +462,20 @@ static void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
                               double *y, double *z, struct Value *Value,
                               struct PostSubOperation *PSO_P, int Store)
 {
-  if(Gmsh_StartNewView) {
-    Gmsh_StartNewView = 0;
+  if(View.GmshStartNew) {
+    View.GmshStartNew = 0;
     Gmsh_ResetStaticLists();
   }
 
-  int shape = Gmsh_ShapeOfElement(Type), kind;
-  switch(Value[0].Type) {
-  case SCALAR: kind = 0; break;
-  case VECTOR: kind = 1; break;
-  case TENSOR_DIAG:
-  case TENSOR_SYM:
-  case TENSOR: kind = 2; break;
-  default: return;
-  }
-  if(shape < 0) return;
-  std::vector<double> &list = GmshList[shape][kind];
+  // the kind of value: scalar (0), vector (1) or tensor (2)
+  const int ValueType = Value[0].Type, NbComp = Gmsh_NumComponents(ValueType);
+  const int shape = Gmsh_ShapeOfElement(Type);
+  const int kind = (NbComp == 1) ? 0 : (NbComp == 3) ? 1 : 2;
+  if(!NbComp || shape < 0) return;
+  std::vector<double> &list = View.GmshList[shape][kind];
 
   if(TimeStep == 0) {
-    GmshNb[shape][kind]++;
+    View.GmshNb[shape][kind]++;
     if(!Format_GmshMeshBased(PSO_P)) {
       for(int i = 0; i < NbrNodes; i++) list.push_back(x[i]);
       for(int i = 0; i < NbrNodes; i++) list.push_back(y[i]);
@@ -554,34 +486,24 @@ static void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
     }
   }
 
-  // component j of a value, a tensor being always written with 9 components
-  static const int symIndex[9] = {0, 1, 2, 1, 3, 4, 2, 4, 5};
-  static const int diagIndex[9] = {0, -1, -1, -1, 1, -1, -1, -1, 2};
-  int valueType = Value[0].Type;
-  auto component = [&](const double *val, int j) {
-    if(valueType == TENSOR_SYM) return val[symIndex[j]];
-    if(valueType == TENSOR_DIAG)
-      return (diagIndex[j] < 0) ? 0. : val[diagIndex[j]];
-    return val[j];
-  };
-
   if(HarmonicToTime == 1) {
     for(int k = 0; k < NbHarmonic; k++) {
-      List_Put(TimeValue_L, NbHarmonic * TimeStep + k, &Time);
+      List_Put(View.TimeValues, NbHarmonic * TimeStep + k, &Time);
       for(int i = 0; i < NbrNodes; i++)
-        for(int j = 0; j < GmshNumComp[kind]; j++)
-          list.push_back(component(&Value[i].Val[MAX_DIM * k], j));
+        for(int j = 0; j < NbComp; j++)
+          list.push_back(
+            Gmsh_Component(ValueType, &Value[i].Val[MAX_DIM * k], j));
     }
   }
   else {
     for(int k = 0; k < HarmonicToTime; k++) {
-      List_Put(TimeValue_L, HarmonicToTime * TimeStep + k, &Time);
+      List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &Time);
       for(int i = 0; i < NbrNodes; i++) {
         struct Value TmpValue;
         double TimeMH;
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
-        for(int j = 0; j < GmshNumComp[kind]; j++)
-          list.push_back(component(TmpValue.Val, j));
+        for(int j = 0; j < NbComp; j++)
+          list.push_back(Gmsh_Component(ValueType, TmpValue.Val, j));
       }
     }
   }
@@ -593,8 +515,8 @@ static void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
   if(Format_GmshMeshBased(PSO_P) && !GmshParallel && TimeStep == NbTimeStep - 1 &&
      list.size() > (int)(1024 * 1024 * 1024 / sizeof(double))) {
     Format_PostFooter(PSO_P, Store);
-    CurrentPartitionNumber++;
-    Gmsh_StartNewView = 1;
+    View.PartitionNumber++;
+    View.GmshStartNew = 1;
   }
 }
 
@@ -636,13 +558,7 @@ static void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
   if(!PostStream) return;
 
   if(TimeStep == 0) {
-    switch(Value->Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
+    Size = Size_OfValue(Value->Type);
     TmpValues = (double *)Malloc(NbrTimeSteps * NbrNodes * NbrHarmonics * Size *
                                  sizeof(double));
     TmpIndex = 0;
@@ -725,8 +641,6 @@ static void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 /* ------------------------------------------------------------------------ */
 
 // the values of a table, kept in GetDPNumbers (see Format_PostFooter)
-static int TableList_StartNew = 0;
-static std::vector<double> TableList;
 
 static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                                  double Time, int TimeStep, int NbrTimeSteps,
@@ -740,51 +654,43 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
   double TimeMH;
   struct Value TmpValue;
 
-  if(TableList_StartNew) {
-    TableList_StartNew = 0;
-    TableList.clear();
+  if(View.TableStartNew) {
+    View.TableStartNew = 0;
+    View.Table.clear();
   }
 
   if(!PostStream) return;
 
-  if(TimeStep == 0) {
-    switch(Value->Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
-  }
+  if(TimeStep == 0) { Size = Size_OfValue(Value->Type); }
 
   if(Format == FORMAT_SPACE_TABLE || Format == FORMAT_SIMPLE_SPACE_TABLE ||
      Format == FORMAT_VALUE_ONLY) {
     if(TimeStep == 0) {
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
         fprintf(PostStream, "%d %d  ", GetDP2Gmsh(ElementType), NumElement);
-        TableList.push_back(GetDP2Gmsh(ElementType));
-        TableList.push_back(NumElement);
+        View.Table.push_back(GetDP2Gmsh(ElementType));
+        View.Table.push_back(NumElement);
       }
       if(Format != FORMAT_VALUE_ONLY)
         for(i = 0; i < NbrNodes; i++) {
           fprintf(PostStream, "%.16g %.16g %.16g  ", x[i], y[i], z[i]);
-          TableList.push_back(x[i]);
-          TableList.push_back(y[i]);
-          TableList.push_back(z[i]);
+          View.Table.push_back(x[i]);
+          View.Table.push_back(y[i]);
+          View.Table.push_back(z[i]);
         }
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
         if(Dummy) {
           fprintf(PostStream, "%.16g %.16g %.16g  ", Dummy[0], Dummy[1],
                   Dummy[2]);
-          TableList.push_back(Dummy[0]);
-          TableList.push_back(Dummy[1]);
-          TableList.push_back(Dummy[2]);
+          View.Table.push_back(Dummy[0]);
+          View.Table.push_back(Dummy[1]);
+          View.Table.push_back(Dummy[2]);
         }
         else {
           fprintf(PostStream, "0 0 0  ");
-          TableList.push_back(0);
-          TableList.push_back(0);
-          TableList.push_back(0);
+          View.Table.push_back(0);
+          View.Table.push_back(0);
+          View.Table.push_back(0);
         }
       }
     }
@@ -793,13 +699,13 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
   if(HarmonicToTime == 1) {
     if(Format == FORMAT_TIME_TABLE) {
       fprintf(PostStream, "%d %.16g ", TimeStep, Time);
-      TableList.push_back(TimeStep);
-      TableList.push_back(Time);
+      View.Table.push_back(TimeStep);
+      View.Table.push_back(Time);
       for(i = 0; i < NbrNodes; i++) {
         fprintf(PostStream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
-        TableList.push_back(x[i]);
-        TableList.push_back(y[i]);
-        TableList.push_back(z[i]);
+        View.Table.push_back(x[i]);
+        View.Table.push_back(y[i]);
+        View.Table.push_back(z[i]);
       }
     }
     for(k = 0; k < NbrHarmonics; k++) {
@@ -807,7 +713,7 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
         for(j = 0; j < Size; j++) {
           if(Format != FORMAT_VALUE_ONLY) {
             fprintf(PostStream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
-            TableList.push_back(Value[i].Val[MAX_DIM * k + j]);
+            View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);
           }
           else {
             if(PSO_P->ValueName)
@@ -815,7 +721,7 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                       PSO_P->ValueIndex, Value[i].Val[MAX_DIM * k + j]);
             else
               fprintf(PostStream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
-            TableList.push_back(Value[i].Val[MAX_DIM * k + j]);
+            View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);
             if(j < Size - 1) fprintf(PostStream, "\n");
           }
         }
@@ -830,18 +736,18 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
         if(!i && Format == FORMAT_TIME_TABLE) {
           fprintf(PostStream, "%d %.16g ", TimeStep, TimeMH);
-          TableList.push_back(TimeStep);
-          TableList.push_back(TimeMH);
+          View.Table.push_back(TimeStep);
+          View.Table.push_back(TimeMH);
           for(i = 0; i < NbrNodes; i++) {
             fprintf(PostStream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
-            TableList.push_back(x[i]);
-            TableList.push_back(y[i]);
-            TableList.push_back(z[i]);
+            View.Table.push_back(x[i]);
+            View.Table.push_back(y[i]);
+            View.Table.push_back(z[i]);
           }
         }
         for(j = 0; j < Size; j++) {
           fprintf(PostStream, " %.16g", TmpValue.Val[j]);
-          TableList.push_back(TmpValue.Val[j]);
+          View.Table.push_back(TmpValue.Val[j]);
         }
         fprintf(PostStream, " ");
       }
@@ -854,49 +760,40 @@ static void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  NodeTable format                                                        */
+/*  View.NodeTable format */
 /* ------------------------------------------------------------------------ */
 
 // global static map for node table output (cannot be saved incrementally for
 // each element)
-static int NodeTable_StartNew = 0;
-static std::map<int, std::vector<double> > NodeTable;
-static std::map<int, std::vector<int> > ElementNodeTable;
 
 static void NodeTable_PrintElement(int TimeStep, int NbTimeStep,
                                    int NbrHarmonics, struct PostElement *PE,
                                    bool StoreElementNodes = false)
 {
-  if(NodeTable_StartNew) {
-    NodeTable_StartNew = 0;
-    NodeTable.clear();
-    ElementNodeTable.clear();
+  if(View.NodeTableStartNew) {
+    View.NodeTableStartNew = 0;
+    View.NodeTable.clear();
+    View.ElementNodeTable.clear();
   }
   if(StoreElementNodes) {
     if(PE->Index >= 0 && PE->Index < Geo_GetNbrGeoElements()) {
       int numEle = Geo_GetGeoElement(PE->Index)->Num;
-      ElementNodeTable[numEle].resize(PE->NbrNodes);
+      View.ElementNodeTable[numEle].resize(PE->NbrNodes);
       for(int i = 0; i < PE->NbrNodes; i++)
-        ElementNodeTable[numEle][i] = PE->NumNodes[i];
+        View.ElementNodeTable[numEle][i] = PE->NumNodes[i];
     }
   }
   for(int i = 0; i < PE->NbrNodes; i++) {
     int n = PE->NumNodes[i];
     int Size = 0;
-    switch(PE->Value[0].Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
+    Size = Size_OfValue(PE->Value[0].Type);
     if(n > 0 && Size) { // we have data on an actual node
-      NodeTable[n].resize(NbTimeStep * NbrHarmonics * Size, 0.);
+      View.NodeTable[n].resize(NbTimeStep * NbrHarmonics * Size, 0.);
       for(int k = 0; k < NbrHarmonics; k++) {
         for(int j = 0; j < Size; j++) {
           double val = PE->Value[i].Val[MAX_DIM * k + j];
           int idx = NbrHarmonics * Size * TimeStep + k * Size + j;
-          NodeTable[n][idx] = val;
+          View.NodeTable[n][idx] = val;
         }
       }
     }
@@ -904,34 +801,26 @@ static void NodeTable_PrintElement(int TimeStep, int NbTimeStep,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  ElementTable format */
+/*  View.ElementTable format */
 /* ------------------------------------------------------------------------ */
 
 // global static map for element table output (cannot be saved incrementally for
 // each element)
-static int ElementTable_StartNew = 0;
-static std::map<int, std::vector<double> > ElementTable;
 
 static void ElementTable_PrintElement(int TimeStep, int NbTimeStep,
                                       int NbrHarmonics, struct PostElement *PE)
 {
-  if(ElementTable_StartNew) {
-    ElementTable_StartNew = 0;
-    ElementTable.clear();
+  if(View.ElementTableStartNew) {
+    View.ElementTableStartNew = 0;
+    View.ElementTable.clear();
   }
   int numEle = -1;
   if(PE->NumElement || (PE->Index >= 0 && PE->Index < Geo_GetNbrGeoElements())) {
     numEle = PE->NumElement ? PE->NumElement : Geo_GetGeoElement(PE->Index)->Num;
     int Size = 0;
-    switch(PE->Value[0].Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
+    Size = Size_OfValue(PE->Value[0].Type);
     if(Size) {
-      ElementTable[numEle].resize(
+      View.ElementTable[numEle].resize(
         NbTimeStep * PE->NbrNodes * NbrHarmonics * Size, 0.);
       for(int i = 0; i < PE->NbrNodes; i++) {
         for(int k = 0; k < NbrHarmonics; k++) {
@@ -939,7 +828,7 @@ static void ElementTable_PrintElement(int TimeStep, int NbTimeStep,
             double val = PE->Value[i].Val[MAX_DIM * k + j];
             int idx = TimeStep * PE->NbrNodes * NbrHarmonics * Size +
                       i * NbrHarmonics * Size + k * Size + j;
-            ElementTable[numEle][idx] = val;
+            View.ElementTable[numEle][idx] = val;
           }
         }
       }
@@ -951,30 +840,23 @@ static void ElementTable_PrintElement(int TimeStep, int NbTimeStep,
 /*  S t o r e P o s t O p R e s u l t                                       */
 /* ------------------------------------------------------------------------ */
 
-static List_T *PostOpResults_L = NULL;
 
 static void StorePostOpResult(int NbrHarmonics, struct PostElement *PE)
 {
   int Size;
   double val;
 
-  if(!PostOpResults_L)
-    PostOpResults_L = List_Create(1000, 1000, sizeof(double));
+  if(!View.PostOpResults)
+    View.PostOpResults = List_Create(1000, 1000, sizeof(double));
 
   for(int i = 0; i < PE->NbrNodes; i++) {
     Size = 0;
-    switch(PE->Value[0].Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
+    Size = Size_OfValue(PE->Value[0].Type);
     if(Size) { // we have data
       for(int k = 0; k < NbrHarmonics; k++) {
         for(int j = 0; j < Size; j++) {
           val = PE->Value[i].Val[MAX_DIM * k + j];
-          List_Add(PostOpResults_L, &val);
+          List_Add(View.PostOpResults, &val);
         }
       }
     }
@@ -986,22 +868,16 @@ static void StorePostOpResult(int NbrHarmonics, struct Value *Value)
   int Size;
   double val;
 
-  if(!PostOpResults_L)
-    PostOpResults_L = List_Create(1000, 1000, sizeof(double));
+  if(!View.PostOpResults)
+    View.PostOpResults = List_Create(1000, 1000, sizeof(double));
 
   Size = 0;
-  switch(Value[0].Type) {
-  case SCALAR: Size = 1; break;
-  case VECTOR: Size = 3; break;
-  case TENSOR_DIAG: Size = 3; break;
-  case TENSOR_SYM: Size = 6; break;
-  case TENSOR: Size = 9; break;
-  }
+  Size = Size_OfValue(Value[0].Type);
   if(Size) { // we have data
     for(int k = 0; k < NbrHarmonics; k++) {
       for(int j = 0; j < Size; j++) {
         val = Value[0].Val[MAX_DIM * k + j];
-        List_Add(PostOpResults_L, &val);
+        List_Add(View.PostOpResults, &val);
       }
     }
   }
@@ -1042,7 +918,6 @@ void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
 /*  VTU (Unstructured VTK) format                                           */
 /* ------------------------------------------------------------------------ */
 
-static std::string VTU_FieldName;
 
 void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep)
 {
@@ -1050,7 +925,7 @@ void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep)
   fprintf(PostStream, "<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" "
           "byte_order=\"LittleEndian\">\n");
   fprintf(PostStream, "<UnstructuredGrid>\n");
-  VTU_FieldName = name;
+  View.VTU_FieldName = name;
 }
 
 void VTU_PrintFooter(FILE *PostStream)
@@ -1061,33 +936,37 @@ void VTU_PrintFooter(FILE *PostStream)
 
 void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent)
 {
-  if(NodeTable.empty()) {
+  if(View.NodeTable.empty()) {
     Message::Warning("Empty node data for VTU export");
     return;
   }
 
   fprintf(PostStream, "<Piece NumberOfPoints=\"%zu\" NumberOfCells=\"%zu\">\n",
-          NodeTable.size(), ElementNodeTable.size());
+          View.NodeTable.size(), View.ElementNodeTable.size());
 
   fprintf(PostStream, "<PointData>\n");
 
   fprintf(PostStream, "<DataArray type=\"Float64\" "
           "Name=\"Material_settings\" Format=\"ascii\">\n");
   // TODO
-  for(std::size_t i = 0; i < NodeTable.size(); i++) {
+  for(std::size_t i = 0; i < View.NodeTable.size(); i++) {
     fprintf(PostStream, "0\n");
   }
   fprintf(PostStream, "</DataArray>\n");
 
-  int numComp = NodeTable.begin()->second.size();
+  int numComp = View.NodeTable.begin()->second.size();
   if(multiComponent) {
     if(numComp > 1)
-      fprintf(PostStream, "<DataArray type=\"Float64\" NumberOfComponents=\"%d\" "
-              "Name=\"%s\" Format=\"ascii\">\n", numComp, VTU_FieldName.c_str());
+      fprintf(PostStream,
+              "<DataArray type=\"Float64\" NumberOfComponents=\"%d\" "
+              "Name=\"%s\" Format=\"ascii\">\n",
+              numComp, View.VTU_FieldName.c_str());
     else
-      fprintf(PostStream, "<DataArray type=\"Float64\" "
-              "Name=\"%s\" Format=\"ascii\">\n", VTU_FieldName.c_str());
-    for(auto &it : NodeTable) {
+      fprintf(PostStream,
+              "<DataArray type=\"Float64\" "
+              "Name=\"%s\" Format=\"ascii\">\n",
+              View.VTU_FieldName.c_str());
+    for(auto &it : View.NodeTable) {
       for(std::size_t i = 0; i < it.second.size(); i++) {
         fprintf(PostStream, " %.16g", it.second[i]);
       }
@@ -1097,10 +976,14 @@ void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent)
   }
   else{
     for(int comp = 0; comp < numComp; comp++) {
-      fprintf(PostStream, "<DataArray type=\"Float64\" "
+      fprintf(PostStream,
+              "<DataArray type=\"Float64\" "
               "Name=\"%s,_%s_component\" Format=\"ascii\">\n",
-              VTU_FieldName.c_str(), (comp == 0) ? "x" : (comp == 1) ? "y" : "z");
-      for(auto &it : NodeTable) {
+              View.VTU_FieldName.c_str(),
+              (comp == 0) ? "x" :
+              (comp == 1) ? "y" :
+                            "z");
+      for(auto &it : View.NodeTable) {
         fprintf(PostStream, "%.16g\n", it.second[comp]);
       }
       fprintf(PostStream, "</DataArray>\n");
@@ -1118,7 +1001,7 @@ void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent)
           "Format=\"ascii\">\n");
   std::map<int, int> nmap;
   int index = 0;
-  for(auto &it : NodeTable) {
+  for(auto &it : View.NodeTable) {
     int num = it.first;
     Geo_Node *n = Geo_GetGeoNodeOfNum(num);
     fprintf(PostStream, "%.16g %.16g %.16g\n", n->x, n->y, n->z);
@@ -1134,7 +1017,7 @@ void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent)
           "Format=\"ascii\">\n");
   std::vector<int> offsets, types;
   int o = 0;
-  for(auto &it : ElementNodeTable) {
+  for(auto &it : View.ElementNodeTable) {
     int num = it.first;
     Geo_Element *e = Geo_GetGeoElementOfNum(num);
     switch(e->Type) {
@@ -1619,13 +1502,13 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
 
   char name[256];
 
-  CurrentPartitionNumber = 0;
+  View.PartitionNumber = 0;
 
   if(Contour) {
-    if(!PostElement_L)
-      PostElement_L = List_Create(20, 20, sizeof(struct PostElement *));
+    if(!View.IsoElements)
+      View.IsoElements = List_Create(20, 20, sizeof(struct PostElement *));
     else
-      List_Reset(PostElement_L);
+      List_Reset(View.IsoElements);
   }
 
   if(Name1 && Name2) {
@@ -1640,15 +1523,15 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
   else
     strcpy(name, "unnamed");
 
-  strcpy(CurrentName, name);
+  strcpy(View.Name, name);
 
   switch(Format) {
   case FORMAT_GMSH_PARSED:
     if(PostStream) fprintf(PostStream, "View \"%s\" {\n", name);
-    Gmsh_StartNewView = 1;
+    View.GmshStartNew = 1;
     break;
   case FORMAT_GMSH:
-    Gmsh_StartNewView = 1;
+    View.GmshStartNew = 1;
     if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
        !PSO_P->FileOut)
       break;
@@ -1668,7 +1551,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
     break;
   case FORMAT_NXUNV:
     if(PostStream) {
-      NodeTable_StartNew = 1;
+      View.NodeTableStartNew = 1;
       Unv_PrintHeader(PostStream, name, Time, TimeStep, NXUnv_UnitFactor,
                       NXUnv_DatasetLocation);
     }
@@ -1676,7 +1559,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
     if(PostStream) {
-      NodeTable_StartNew = 1;
+      View.NodeTableStartNew = 1;
       VTU_PrintHeader(PostStream, name, Time, TimeStep);
     }
     break;
@@ -1686,15 +1569,76 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
       fprintf(PostStream, "# Type Num  X Y Z  N1 N2 N3  Values  <Values>...\n");
     }
     break;
-  case FORMAT_NODE_TABLE: NodeTable_StartNew = 1; break;
-  case FORMAT_ELEMENT_TABLE: ElementTable_StartNew = 1; break;
+  case FORMAT_NODE_TABLE: View.NodeTableStartNew = 1; break;
+  case FORMAT_ELEMENT_TABLE: View.ElementTableStartNew = 1; break;
   case FORMAT_SPACE_TABLE:
   case FORMAT_TIME_TABLE:
   case FORMAT_SIMPLE_SPACE_TABLE:
-  case FORMAT_VALUE_ONLY: TableList_StartNew = 1; break;
+  case FORMAT_VALUE_ONLY: View.TableStartNew = 1; break;
   case FORMAT_ADAPT:
     if(PostStream) fprintf(PostStream, "$Adapt /* %s */\n", name);
     break;
+  }
+}
+
+// The iso-values (Iso) of a scalar view: the elements of the view have been
+// collected (see Format_PostElement with Contour), and they are now cut at the
+// iso-values (NbrIso values evenly spread between the minimum and the maximum,
+// or those of a list), the cuts being written as the elements of the view
+static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
+{
+  List_T *Iso_L[NBR_MAX_ISO];
+  double IsoMin = 1.e200, IsoMax = -1.e200, IsoVal = 0.0;
+  int NbrIso = 0, iPost, iNode, iIso;
+  struct PostElement *PE;
+
+  for(iPost = 0; iPost < List_Nbr(View.IsoElements); iPost++) {
+    PE = *(struct PostElement **)List_Pointer(View.IsoElements, iPost);
+    for(iNode = 0; iNode < PE->NbrNodes; iNode++) {
+      IsoMin = std::min(IsoMin, PE->Value[iNode].Val[0]);
+      IsoMax = std::max(IsoMax, PE->Value[iNode].Val[0]);
+    }
+  }
+
+  if((NbrIso = PSO_P->Iso) < 0) NbrIso = List_Nbr(PSO_P->Iso_L);
+  if(NbrIso > NBR_MAX_ISO) {
+    Message::Error("Too many Iso values");
+    NbrIso = NBR_MAX_ISO;
+  }
+
+  if(PostStream && PSO_P->Format == FORMAT_GNUPLOT)
+    fprintf(PostStream, "# NbIso = %d, Min = %g, Max = %g\n", NbrIso, IsoMin,
+            IsoMax);
+
+  for(iIso = 0; iIso < NbrIso; iIso++)
+    Iso_L[iIso] = List_Create(10, 10, sizeof(struct PostElement *));
+
+  for(iPost = 0; iPost < List_Nbr(View.IsoElements); iPost++) {
+    PE = *(struct PostElement **)List_Pointer(View.IsoElements, iPost);
+    for(iIso = 0; iIso < NbrIso; iIso++) {
+      if(PSO_P->Iso > 0) {
+        Cal_Iso(PE, Iso_L[iIso],
+                IsoMin + iIso * (IsoMax - IsoMin) / (double)(NbrIso - 1),
+                IsoMin, IsoMax, PSO_P->DecomposeInSimplex);
+      }
+      else {
+        List_Read(PSO_P->Iso_L, iIso, &IsoVal);
+        Cal_Iso(PE, Iso_L[iIso], IsoVal, IsoMin, IsoMax,
+                PSO_P->DecomposeInSimplex);
+      }
+    }
+    if(!Store) Destroy_PostElement(PE);
+  }
+
+  for(iIso = 0; iIso < NbrIso; iIso++) {
+    for(iPost = 0; iPost < List_Nbr(Iso_L[iIso]); iPost++) {
+      PE = *(struct PostElement **)List_Pointer(Iso_L[iIso], iPost);
+      Format_PostElement(PSO_P, 0, 0, Current.Time, 0, 1, Current.NbrHar,
+                         PSO_P->HarmonicToTime, NULL, PE);
+      Destroy_PostElement(PE);
+    }
+    List_Delete(Iso_L[iIso]);
+    if(PostStream && PSO_P->Format == FORMAT_GNUPLOT) fprintf(PostStream, "\n");
   }
 }
 
@@ -1719,13 +1663,11 @@ static void pruneHarmonics(std::vector<double> &v, List_T *harmonics)
 void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
                        bool SendToServer)
 {
-  List_T *Iso_L[NBR_MAX_ISO], *Solutions_L;
-  double IsoMin = 1.e200, IsoMax = -1.e200, IsoVal = 0.0, freq, valr, vali;
-  int NbrIso = 0;
-  int iPost, iNode, iIso, iTime, One = 1, i, j, NbTimeStep;
+  List_T *Solutions_L;
+  double freq, valr, vali;
+  int iTime, One = 1, i, j, NbTimeStep;
   char tmp[1024];
   bool PostOpSolutionGenerated;
-  struct PostElement *PE;
   struct Solution *Solution_P = NULL, Solution_S;
 
   if(!(NbTimeStep = List_Nbr(PSO_P->TimeStep_L)))
@@ -1799,73 +1741,23 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
     }
   }
 
-  if(PSO_P->Iso) {
-    for(iPost = 0; iPost < List_Nbr(PostElement_L); iPost++) {
-      PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
-      for(iNode = 0; iNode < PE->NbrNodes; iNode++) {
-        IsoMin = std::min(IsoMin, PE->Value[iNode].Val[0]);
-        IsoMax = std::max(IsoMax, PE->Value[iNode].Val[0]);
-      }
-    }
-
-    if((NbrIso = PSO_P->Iso) < 0) NbrIso = List_Nbr(PSO_P->Iso_L);
-    if(NbrIso > NBR_MAX_ISO) {
-      Message::Error("Too many Iso values");
-      NbrIso = NBR_MAX_ISO;
-    }
-
-    if(PostStream && PSO_P->Format == FORMAT_GNUPLOT)
-      fprintf(PostStream, "# NbIso = %d, Min = %g, Max = %g\n", NbrIso, IsoMin,
-              IsoMax);
-
-    for(iIso = 0; iIso < NbrIso; iIso++)
-      Iso_L[iIso] = List_Create(10, 10, sizeof(struct PostElement *));
-
-    for(iPost = 0; iPost < List_Nbr(PostElement_L); iPost++) {
-      PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
-      for(iIso = 0; iIso < NbrIso; iIso++) {
-        if(PSO_P->Iso > 0) {
-          Cal_Iso(PE, Iso_L[iIso],
-                  IsoMin + iIso * (IsoMax - IsoMin) / (double)(NbrIso - 1),
-                  IsoMin, IsoMax, PSO_P->DecomposeInSimplex);
-        }
-        else {
-          List_Read(PSO_P->Iso_L, iIso, &IsoVal);
-          Cal_Iso(PE, Iso_L[iIso], IsoVal, IsoMin, IsoMax,
-                  PSO_P->DecomposeInSimplex);
-        }
-      }
-      if(!Store) Destroy_PostElement(PE);
-    }
-
-    for(iIso = 0; iIso < NbrIso; iIso++) {
-      for(iPost = 0; iPost < List_Nbr(Iso_L[iIso]); iPost++) {
-        PE = *(struct PostElement **)List_Pointer(Iso_L[iIso], iPost);
-        Format_PostElement(PSO_P, 0, 0, Current.Time, 0, 1, Current.NbrHar,
-                           PSO_P->HarmonicToTime, NULL, PE);
-        Destroy_PostElement(PE);
-      }
-      List_Delete(Iso_L[iIso]);
-      if(PostStream && PSO_P->Format == FORMAT_GNUPLOT)
-        fprintf(PostStream, "\n");
-    }
-  }
+  if(PSO_P->Iso) Format_IsoValues(PSO_P, Store);
 
   switch(PSO_P->Format) {
   case FORMAT_GMSH_PARSED:
-    if(PostStream && List_Nbr(TimeValue_L) > 1) {
+    if(PostStream && List_Nbr(View.TimeValues) > 1) {
       fprintf(PostStream, "TIME{");
-      for(iTime = 0; iTime < List_Nbr(TimeValue_L); iTime++) {
+      for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
         if(iTime) fprintf(PostStream, ",");
         fprintf(PostStream, "%.16g",
-                *(double *)List_Pointer(TimeValue_L, iTime));
+                *(double *)List_Pointer(View.TimeValues, iTime));
       }
       fprintf(PostStream, "};\n");
     }
     if(PostStream) fprintf(PostStream, "};\n");
     break;
   case FORMAT_GMSH:
-    if(Gmsh_StartNewView) Gmsh_ResetStaticLists(); // nothing to print!
+    if(View.GmshStartNew) Gmsh_ResetStaticLists(); // nothing to print!
     // (not while the file of a field stored by partition is written)
     if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
        Pos_GetStoreFields()) {
@@ -1878,8 +1770,8 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
       std::vector<double> *LS[GmshNumShapes * GmshNumKinds];
       for(int shape = 0; shape < GmshNumShapes; shape++) {
         for(int kind = 0; kind < GmshNumKinds; kind++) {
-          NS[GmshNumKinds * shape + kind] = GmshNb[shape][kind];
-          LS[GmshNumKinds * shape + kind] = &GmshList[shape][kind];
+          NS[GmshNumKinds * shape + kind] = View.GmshNb[shape][kind];
+          LS[GmshNumKinds * shape + kind] = &View.GmshList[shape][kind];
         }
       }
       PViewData *data;
@@ -1900,38 +1792,39 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
         int N[GmshNumShapes];
         std::vector<double> *L[GmshNumShapes];
         for(int shape = 0; shape < GmshNumShapes; shape++) {
-          N[shape] = GmshNb[shape][kind];
-          L[shape] = &GmshList[shape][kind];
+          N[shape] = View.GmshNb[shape][kind];
+          L[shape] = &View.GmshList[shape][kind];
         }
         Gmsh_PrintElementNodeData(PSO_P, NbTimeStep, GmshNumComp[kind], N, L);
       }
       if(GmshParallel)
-        Message::WriteParallelSections(PostStream, PostFileName, GmshBuffer);
+        Message::WriteParallelSections(PostStream, PostFileName,
+                                       View.GmshBuffer);
     }
     else if(PostStream && Flag_BIN) { /* bricolage */
-      fprintf(PostStream, "%d ", List_Nbr(TimeValue_L));
+      fprintf(PostStream, "%d ", List_Nbr(View.TimeValues));
       for(int shape = 0; shape < GmshNumShapes; shape++)
         for(int kind = 0; kind < GmshNumKinds; kind++)
-          fprintf(PostStream, "%d ", GmshNb[shape][kind]);
-      fprintf(PostStream, "%d %d 0 0\n", NbT2, (int)T2C.size());
+          fprintf(PostStream, "%d ", View.GmshNb[shape][kind]);
+      fprintf(PostStream, "%d %d 0 0\n", View.NbT2, (int)View.T2C.size());
       fwrite(&One, sizeof(int), 1, PostStream);
-      List_WriteToFile(TimeValue_L, PostStream, LIST_FORMAT_BINARY);
+      List_WriteToFile(View.TimeValues, PostStream, LIST_FORMAT_BINARY);
       bool f = true;
       for(int shape = 0; shape < GmshNumShapes; shape++)
         for(int kind = 0; kind < GmshNumKinds; kind++)
-          dVecWrite(GmshList[shape][kind], PostStream, f);
-      dVecWrite(T2D, PostStream, f);
-      cVecWrite(T2C, PostStream, f);
+          dVecWrite(View.GmshList[shape][kind], PostStream, f);
+      dVecWrite(View.T2D, PostStream, f);
+      cVecWrite(View.T2C, PostStream, f);
       fprintf(PostStream, "\n");
       fprintf(PostStream, "$EndView\n");
     }
     else if(PostStream) {
-      if(List_Nbr(TimeValue_L) > 1) {
+      if(List_Nbr(View.TimeValues) > 1) {
         fprintf(PostStream, "TIME{");
-        for(iTime = 0; iTime < List_Nbr(TimeValue_L); iTime++) {
+        for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
           if(iTime) fprintf(PostStream, ",");
           fprintf(PostStream, "%.16g",
-                  *(double *)List_Pointer(TimeValue_L, iTime));
+                  *(double *)List_Pointer(View.TimeValues, iTime));
         }
         fprintf(PostStream, "};\n");
       }
@@ -1944,7 +1837,7 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
   case FORMAT_NXUNV:
     if(PostStream) {
       if(NXUnv_DatasetLocation == 1) // Data at nodes
-        Unv_PrintNodeTable(PostStream, NodeTable, NXUnv_UnitFactor);
+        Unv_PrintNodeTable(PostStream, View.NodeTable, NXUnv_UnitFactor);
       Unv_PrintFooter(PostStream);
     }
     break;
@@ -1956,10 +1849,11 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
     }
     break;
   case FORMAT_NODE_TABLE:
-    if(PostStream && NodeTable.size()) {
-      fprintf(PostStream, "%d\n", (int)NodeTable.size());
-      for(std::map<int, std::vector<double> >::iterator it = NodeTable.begin();
-          it != NodeTable.end(); it++) {
+    if(PostStream && View.NodeTable.size()) {
+      fprintf(PostStream, "%d\n", (int)View.NodeTable.size());
+      for(std::map<int, std::vector<double> >::iterator it =
+            View.NodeTable.begin();
+          it != View.NodeTable.end(); it++) {
         fprintf(PostStream, "%d", it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
           fprintf(PostStream, " %.16g", it->second[i]);
@@ -1968,15 +1862,16 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
     }
     {
       std::vector<double> exp;
-      exp.push_back(NodeTable.size());
-      for(std::map<int, std::vector<double> >::iterator it = NodeTable.begin();
-          it != NodeTable.end(); it++) {
+      exp.push_back(View.NodeTable.size());
+      for(std::map<int, std::vector<double> >::iterator it =
+            View.NodeTable.begin();
+          it != View.NodeTable.end(); it++) {
         exp.push_back(it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
           exp.push_back(it->second[i]);
       }
-      GetDPNumbers[CurrentName] = exp;
-      GetDPNumbersMap[CurrentName] = NodeTable;
+      GetDPNumbers[View.Name] = exp;
+      GetDPNumbersMap[View.Name] = View.NodeTable;
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No"))
         Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
@@ -1986,10 +1881,10 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
     break;
   case FORMAT_ELEMENT_TABLE:
     if(PostStream) {
-      fprintf(PostStream, "%d\n", (int)ElementTable.size());
+      fprintf(PostStream, "%d\n", (int)View.ElementTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
-            ElementTable.begin();
-          it != ElementTable.end(); it++) {
+            View.ElementTable.begin();
+          it != View.ElementTable.end(); it++) {
         fprintf(PostStream, "%d", it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
           fprintf(PostStream, " %.16g", it->second[i]);
@@ -1998,16 +1893,16 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
     }
     {
       std::vector<double> exp;
-      exp.push_back(ElementTable.size());
+      exp.push_back(View.ElementTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
-            ElementTable.begin();
-          it != ElementTable.end(); it++) {
+            View.ElementTable.begin();
+          it != View.ElementTable.end(); it++) {
         exp.push_back(it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
           exp.push_back(it->second[i]);
       }
-      GetDPNumbers[CurrentName] = exp;
-      GetDPNumbersMap[CurrentName] = ElementTable;
+      GetDPNumbers[View.Name] = exp;
+      GetDPNumbersMap[View.Name] = View.ElementTable;
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No"))
         Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
@@ -2019,11 +1914,11 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
   case FORMAT_TIME_TABLE:
   case FORMAT_SIMPLE_SPACE_TABLE:
   case FORMAT_VALUE_ONLY: {
-    if(TableList.size()) {
+    if(View.Table.size()) {
       // (moved, not copied: a table on the elements can be large)
-      std::vector<double> &numbers = GetDPNumbers[CurrentName];
-      numbers.swap(TableList);
-      std::vector<double>().swap(TableList);
+      std::vector<double> &numbers = GetDPNumbers[View.Name];
+      numbers.swap(View.Table);
+      std::vector<double>().swap(View.Table);
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No")) {
         std::vector<double> v(numbers);
@@ -2052,23 +1947,23 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
       Solution_S.SolutionExist = 1;
       Solution_S.TimeFunctionValues = NULL;
       LinAlg_CreateVector(&Solution_S.x, &Current.DofData->Solver,
-                          List_Nbr(PostOpResults_L), true); // sequential!
-      for(int i = 0; i < List_Nbr(PostOpResults_L); i++) {
-        List_Read(PostOpResults_L, i, &valr);
+                          List_Nbr(View.PostOpResults), true); // sequential!
+      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
+        List_Read(View.PostOpResults, i, &valr);
         LinAlg_SetDoubleInVector(valr, &Solution_S.x, i);
       }
       LinAlg_AssembleVector(&Solution_S.x);
       List_Add(Solutions_L, &Solution_S);
     }
     else {
-      for(int i = 0; i < List_Nbr(PostOpResults_L); i++) {
-        List_Read(PostOpResults_L, i, &valr);
+      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
+        List_Read(View.PostOpResults, i, &valr);
         LinAlg_SetDoubleInVector(valr, &Solution_P->x, i);
       }
       LinAlg_AssembleVector(&Solution_P->x);
     }
-    List_Delete(PostOpResults_L);
-    PostOpResults_L = NULL;
+    List_Delete(View.PostOpResults);
+    View.PostOpResults = NULL;
     break;
   }
 }
@@ -2110,10 +2005,10 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
       Warning_FirstHarmonic = 1;
     }
     if(Store)
-      List_Add(PostElement_L, &PE);
+      List_Add(View.IsoElements, &PE);
     else {
       PE2 = PartialCopy_PostElement(PE);
-      List_Add(PostElement_L, &PE2);
+      List_Add(View.IsoElements, &PE2);
     }
     return;
   }
@@ -2275,15 +2170,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
   flag_storeAllTimeResults = FourierTransform || PSO_P->TimeToHarmonic;
   indexInTmpValues = flag_storeAllTimeResults ? iTime * NbrRegion : 0;
 
-  if(iRegion == 0) {
-    switch(Value->Type) {
-    case SCALAR: Size = 1; break;
-    case VECTOR: Size = 3; break;
-    case TENSOR_DIAG: Size = 3; break;
-    case TENSOR_SYM: Size = 6; break;
-    case TENSOR: Size = 9; break;
-    }
-  }
+  if(iRegion == 0) { Size = Size_OfValue(Value->Type); }
 
   if(Format == FORMAT_REGION_TABLE) {
     if(iRegion == 0) {
@@ -2355,7 +2242,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
   }
   else if(Format == FORMAT_NODE_TABLE) {
     // FIXME: this leads to output files without the total number of nodes at
-    // the beginning (i.e. not compatible with NodeTable obtained e.g. for
+    // the beginning (i.e. not compatible with View.NodeTable obtained e.g. for
     // OnElementsOf)
     if(!PostStream) return;
     fprintf(PostStream, "%d", numRegion);
