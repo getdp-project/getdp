@@ -1,38 +1,27 @@
 4.0.0 (Work-in-progress): improved documentation with step-by-step tutorial;
-improved parsing speed of .pro files with many functions and groups; improved
-performance and memory use of matrix assembly, in particular with MPI (exact
-matrix preallocation, each element assembled by a single process, which only
-defines the degrees of freedom of its mesh partition unless -all-dofs or the
-problem needs them all, and only keeps the values of the vectors for these
-degrees of freedom; a mesh without one partition per process is partitioned
-when it is read; the edges and facets are numbered by all the processes, which
-each write their part of the .pre and .res files; in the .pre file the elements
-are now identified by their number, and read theirs in a later run on the same
-number of processes; each process reads its own mesh file if Gmsh has written
-one per partition with its ghost cells (gmsh -part_split -part_ghosts); the
-trees of edges are built by all the processes, the same as in serial, and the
-first process reads the whole mesh in the pre-processing for the trees of
-facets); improved support for high-order
-meshes; Gmsh post-processing files of field maps on the elements of the mesh
-are mesh-based by default, in MSH 4.2 (-list-based for the previous format),
-and in parallel field maps, evaluations at points and the other Prints on the
-mesh are computed by all the processes, the field maps and their mesh being
-written with MPI-IO, the other Prints by the first process (which receives the
-results of the others block by block, as it writes them), and the fields stored
-by Prints (StoreInField) are kept by each process for its partition; faster
-search of the element that contains a point (tree of bounding boxes), which is
-a surface or a curve only if the point is on it; less memory for the Prints in
-table formats; the unknowns are numbered by mesh partition (the order of the
-unknowns in .pre and .res files has changed); fixed and more accurate Gauss
-integration rules; fixed hierarchical edge functions on lines; the Distance
-function returns a signed distance; added support for 2nd order edge elements
-on quadrangles; new resolution operation (ReadTable); new post-operation option
-(SingleProcess); new current variable ($KSPConvergedReason); new integration
-type (Collocation); new built-in functions (GetRank, ValueFromMap,
-ValueFromFile, ...); renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the
-Python interpreter is only started if a Python function is used; GetDP now
-requires C++17, CMake 3.10 and PETSc 3.12; bug fixes (SaveMesh, adaptive time
-stepping with MPI, duplicate values in ONELAB parameter choices).
+faster parsing of .pro files, matrix assembly and post-processing, with less
+memory; improved MPI support: each element is assembled by a single process,
+which only defines the degrees of freedom of its mesh partition (unless
+-all-dofs), meshes are partitioned when read or read by partition (gmsh
+-part_split -part_ghosts), .pre and .res files are written in parallel, and
+Prints are computed by all the processes (field maps written with MPI-IO); new
+hierarchical function spaces of arbitrary order (BF_H1Legendre,
+BF_HcurlLegendre, BF_HdivLegendre and BF_L2Legendre, with Order); automatic
+entities, Jacobians and integration rules (EntityType Auto, Jacobian Auto,
+Integration Auto); field maps exported on Lagrange elements of the order of the
+field (Print option Order); Gmsh field maps are mesh-based by default, in MSH
+4.2 (-list-based for the previous format); improved support for high-order
+meshes; added support for 2nd order edge elements on quadrangles; faster search
+of the element that contains a point; new operation (ReadTable), post-operation
+option (SingleProcess), current variable ($KSPConvergedReason), integration type
+(Collocation) and built-in functions (GetRank, ValueFromMap, ValueFromFile,
+...); the unknowns are numbered by mesh partition (the order of the unknowns in
+.pre and .res files has changed); the Distance function returns a signed
+distance; renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the Python
+interpreter is only started if a Python function is used; GetDP now requires
+C++17, CMake 3.10 and PETSc 3.12; bug fixes (Gauss integration rules,
+hierarchical edge functions on lines, SaveMesh, adaptive time stepping with MPI,
+duplicate values in ONELAB parameter choices).
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
