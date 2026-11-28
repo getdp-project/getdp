@@ -19,8 +19,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern int Flag_NextThetaFixed;
-
 /* ------------------------------------------------------------------------ */
 /*  C a l _ S o l u t i o n E r r o r X                                     */
 /* ------------------------------------------------------------------------ */
@@ -551,12 +549,12 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
         if(Operation_P->Case.IterativeTimeReduction
              .Flag) { /* Attention: Test */
           Message::Debug("=====> Theta = %g -> 1.", Current.Theta);
-          Flag_NextThetaFixed = 1;
+          OpState.NextThetaFixed = 1;
           Current.Theta = 1.;
           if(Operation_P->Case.IterativeTimeReduction.Flag > 0) {
             Current.DTime *=
               (double)Operation_P->Case.IterativeTimeReduction.Flag;
-            Flag_NextThetaFixed = 2; /* Theta is fixed, DTime is also fixed */
+            OpState.NextThetaFixed = 2; /* Theta is fixed, DTime is also fixed */
           }
         }
       }

@@ -1,0 +1,709 @@
+// GetDP - Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/getdp/getdp/issues.
+//
+// Contributor(s):
+//   Johan Gyselinck
+//   Ruth Sabariego
+//
+
+#include <string.h>
+#include <math.h>
+#include <set>
+#include <string>
+#include "GetDPConfig.h"
+#include "ProData.h"
+#include "ProDefine.h"
+#include "ProParser.h"
+#include "GeoData.h"
+#include "DofData.h"
+#include "Cal_AssembleTerm.h"
+#include "Cal_Quantity.h"
+#include "Cal_Value.h"
+#include "MovingBand2D.h"
+#include "EigenSolve.h"
+#include "Treatment_Formulation.h"
+#include "SolvingAnalyse.h"
+#include "SolvingOperations.h"
+#include "MallocUtils.h"
+#include "OS.h"
+#include "Message.h"
+
+#if defined(HAVE_GMSH)
+#include <gmsh/GmshGlobal.h>
+#include <gmsh/PView.h>
+#endif
+
+extern struct Problem Problem_S;
+extern struct CurrentData Current;
+extern int TreatmentStatus;
+
+// The operations that generate (assemble) the systems.
+
+/* ------------------------------------------------------------------------ */
+/*  I n i t _ S y s t e m D a t a                                           */
+/* ------------------------------------------------------------------------ */
+
+void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
+{
+  if(DofData_P->Flag_Init[0] < 1) {
+    DofData_P->Flag_Init[0] = 1;
+    LinAlg_CreateSolver(&DofData_P->Solver, DofData_P->SolverDataFileName);
+    LinAlg_CreateMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof,
+                        DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->b, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->res, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->dx, &DofData_P->Solver, DofData_P->NbrDof);
+  }
+
+  /* GenerateOnly: Taking advantage of the invariant parts of the matrix in
+     every time-step */
+
+  gMatrix *As[3] = {&DofData_P->A1, &DofData_P->A2, &DofData_P->A3};
+  gVector *bs[3] = {&DofData_P->b1, &DofData_P->b2, &DofData_P->b3};
+  for(int k = 0; k < 3; k++) {
+    if(DofData_P->Flag_InitOnly[k] != 1) continue;
+    DofData_P->Flag_InitOnly[k] = 2;
+    Message::Info("Initializing System {A%d,b%d}", k + 1, k + 1);
+    LinAlg_CreateMatrix(As[k], &DofData_P->Solver, DofData_P->NbrDof,
+                        DofData_P->NbrDof);
+    LinAlg_CreateVector(bs[k], &DofData_P->Solver, DofData_P->NbrDof);
+  }
+
+  if(DofData_P->Flag_Init[0] < 2 && Flag_Jac) {
+    DofData_P->Flag_Init[0] = 2;
+    LinAlg_CreateMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof,
+                        DofData_P->NbrDof);
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/*  G e n e r a t e _ S y s t e m                                           */
+/* ------------------------------------------------------------------------ */
+
+static void ZeroMatrix(gMatrix *M, gSolver *S, int N)
+{
+  // We destroy and recreate the matrix instead of using LinAlg_ZeroMatrix, so
+  // that it only holds the entries of the next assembly: the nonzero pattern
+  // changes when the topology of the mesh does (remeshing, moving band, ...,
+  // e.g. in time loops) or when constraints are updated, and would otherwise
+  // fill up with the entries of all the past assemblies.
+  LinAlg_RecreateMatrix(M, S, N, N);
+}
+
+void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
+                             struct Solution *Solution_S)
+{
+  // Build Lagrange Interpolating Polynomial to predict current solution
+  // ...
+  // Polynomial degree:
+  // degree 0 ==> initialization at the previous Time Solution
+  // degree 1 ==> linear extrapolation from the 2 previous Time Solutions
+  // degree 2 ==> quadratic extrapolation from the 3 previous Time Solutions
+  // ...
+  // NB: The more data points that are used in the interpolation,
+  // the higher the degree of the resulting polynomial,
+  // thus the greater oscillation it will exhibit between the data points,
+  // and therefore the poorest the prediction may be ...
+
+  double *xi;
+  int *jvalid;
+  double Pj = 1., x = Solution_S->Time;
+
+  // Vector to save the valid previous Time Solutions that will be interpolated
+  xi = new double[degreewanted + 1];
+  jvalid = new int[degreewanted + 1];
+
+  // Select the last Time Solution => degree 0 is achieved at least
+  xi[0] = ((struct Solution *)List_Pointer(DofData_P->Solutions,
+                                           List_Nbr(DofData_P->Solutions) - 1))
+            ->Time;
+  jvalid[0] = 0;
+  Message::Info("ExtrapolatingPolynomial: Using previous "
+                "Theta Time = %g s (TimeStep %d)",
+                xi[0], Solution_S->TimeStep - 1 - jvalid[0]);
+  int degree = 0, j = 1;
+
+  // Found other valid Time Solutions in order to reach
+  // the desired polynomial degree [degreewanted] (if possible)
+  while(degree < degreewanted && j <= List_Nbr(DofData_P->Solutions) - 1) {
+    xi[degree + 1] =
+      ((struct Solution *)List_Pointer(DofData_P->Solutions,
+                                       List_Nbr(DofData_P->Solutions) - 1 - j))
+        ->Time;
+    if(xi[degree + 1] < xi[degree]) {
+      jvalid[degree + 1] = j;
+      degree++;
+      Message::Info("ExtrapolatingPolynomial: Using previous "
+                    "Theta Time = %g s (TimeStep %d)",
+                    xi[degree], Solution_S->TimeStep - 1 - jvalid[degree]);
+    }
+    else {
+      Message::Info("ExtrapolatingPolynomial: Skipping previous "
+                    "Theta Time = %g s (TimeStep %d) [Redundant]",
+                    xi[degree + 1], Solution_S->TimeStep - 1 - j);
+    }
+    j++;
+  }
+
+  if(degree < degreewanted) {
+    Message::Info("ExtrapolatingPolynomial: "
+                  "Impossible to build polynomial of degree %d "
+                  "(%d usable previous solution%s found "
+                  "while %d needed for degree %d)",
+                  degreewanted, degree + 1, ((degree + 1) == 1) ? "" : "s",
+                  degreewanted + 1, degreewanted);
+  }
+
+  Message::Info("ExtrapolatingPolynomial: "
+                ">> Polynomial of degree %d "
+                "based on %d previous solution%s (out of %d existing)",
+                degree, degree + 1, ((degree + 1) == 1) ? "" : "s",
+                List_Nbr(DofData_P->Solutions));
+
+  // Build Lagrange Interpolating Polynomial Coefficients
+  // http://mathworld.wolfram.com/LagrangeInterpolatingPolynomial.html
+  LinAlg_ZeroVector(&Solution_S->x);
+  for(int j = 0; j <= degree; j++) {
+    Pj = 1.;
+    for(int k = 0; k <= degree; k++) {
+      if(j != k) { Pj = Pj * (x - xi[k]) / (xi[j] - xi[k]); }
+    }
+    LinAlg_AddVectorProdVectorDouble(
+      &Solution_S->x,
+      &((struct Solution *)List_Pointer(
+          DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1 - jvalid[j]))
+         ->x,
+      Pj, &Solution_S->x);
+  }
+
+  delete[] xi;
+  delete[] jvalid;
+}
+
+void Generate_System(struct DefineSystem *DefineSystem_P,
+                     struct DofData *DofData_P, struct DofData *DofData_P0,
+                     int Flag_Jac, int Flag_Separate, int Flag_Cumulative)
+{
+  // the solution may have been changed by arithmetic vector operations since
+  // the start of the current operation (e.g. the trial solutions of a line
+  // search or the stages of a Runge-Kutta scheme): update the entries that the
+  // ranks read from each other before the assembly reads them (all ranks are
+  // here)
+  LinAlg_UpdateGhosts();
+
+  int Nbr_Formulation, Index_Formulation, i_TimeStep, iMat;
+  struct Solution *Solution_P, Solution_S;
+  struct Formulation *Formulation_P;
+
+  /* (Re)creates the links between the function spaces and the DofData: only
+     the function spaces that are not used in the current DofData can point
+     to another one */
+  Init_DofDataInFunctionSpace(1, DofData_P);
+
+  if(!DofData_P->Solutions)
+    DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));
+
+  i_TimeStep = (int)Current.TimeStep;
+
+  if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
+                                                   &i_TimeStep, fcmp_int))) {
+    Init_Solution(&Solution_S, DofData_P);
+    if(List_Nbr(DofData_P->Solutions)) {
+      if(OpState.ExtrapolationOrder <= 0) {
+        LinAlg_CopyVector(
+          &((struct Solution *)List_Pointer(DofData_P->Solutions,
+                                            List_Nbr(DofData_P->Solutions) - 1))
+             ->x,
+          &Solution_S.x);
+      }
+      else {
+        ExtrapolatingPolynomial(OpState.ExtrapolationOrder, DofData_P,
+                                &Solution_S);
+      }
+    }
+    else {
+      LinAlg_ZeroVector(&Solution_S.x);
+    }
+    List_Add(DofData_P->Solutions, &Solution_S);
+    DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
+      DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
+  }
+  else if(Solution_P != DofData_P->CurrentSolution && !Flag_Separate) {
+    /* the test on Flag_Separate is necessary for high order time schemes, where
+       InitSolution[] gets called multiple times, resulting in multiple stored
+       solutions with the same TimeStep number. Since GenerateSeparate[] is
+       called outside the time loop (i.e. before TimeStep+=1), the List_PQuery
+       may return (in an unpredictable way) any of the initial solutions. */
+    Message::Error("Incompatible time");
+  }
+  else {
+    // fix time values if we recompute the same step (with different time)
+    Solution_P->Time = Current.Time;
+    Solution_P->TimeImag = Current.TimeImag;
+    Free(Solution_P->TimeFunctionValues);
+    Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+  }
+
+  if(Flag_Separate) {
+    for(int i = 0; i < List_Nbr(DofData_P->TimeFunctionIndex); i++)
+      if(*(int *)List_Pointer(DofData_P->TimeFunctionIndex, i) > 0)
+        Message::Warning(
+          "Ignored TimeFunction in Constraint for GenerateSeparate");
+    for(int i = 0; i < List_Nbr(Problem_S.Expression); i++) {
+      DofData_P->CurrentSolution->TimeFunctionValues[i] = 1.;
+    }
+    for(int k = 1; k <= 7; k++) {
+      if(!DofData_P->Flag_Init[k] || Flag_Cumulative) continue;
+      gMatrix *M;
+      gVector *m;
+      List_T **ms;
+      Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+      ZeroMatrix(M, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_ZeroVector(m);
+      for(int i = 0; i < List_Nbr(*ms); i++)
+        LinAlg_ZeroVector((gVector *)List_Pointer(*ms, i));
+    }
+  }
+  else {
+    if(!Current.DofData->Flag_RHS && !Flag_Cumulative) {
+      ZeroMatrix(&Current.DofData->A, &Current.DofData->Solver,
+                 Current.DofData->NbrDof);
+    }
+    if(!Flag_Cumulative) {
+      LinAlg_ZeroVector(&Current.DofData->b);
+      if(Current.DofData->Flag_ListOfRHS) {
+        for(int i = 0; i < Current.DofData->TotalNumberOfRHS; i++) {
+          gVector m;
+          LinAlg_CreateVector(&m, &Current.DofData->Solver,
+                              Current.DofData->NbrDof);
+          LinAlg_ZeroVector(&m);
+          Current.DofData->ListOfRHS.push_back(m);
+        }
+      }
+    }
+    if(DofData_P->Flag_Only) {
+      for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+        List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
+        if(iMat && !Flag_Cumulative) {
+          switch(iMat) {
+          case 1:
+            ZeroMatrix(&Current.DofData->A1, &Current.DofData->Solver,
+                       Current.DofData->NbrDof);
+            LinAlg_ZeroVector(&Current.DofData->b1);
+            break;
+          case 2:
+            ZeroMatrix(&Current.DofData->A2, &Current.DofData->Solver,
+                       Current.DofData->NbrDof);
+            LinAlg_ZeroVector(&Current.DofData->b2);
+            break;
+          case 3:
+            ZeroMatrix(&Current.DofData->A3, &Current.DofData->Solver,
+                       Current.DofData->NbrDof);
+            LinAlg_ZeroVector(&Current.DofData->b3);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if(Flag_Jac && !Flag_Cumulative)
+    ZeroMatrix(&Current.DofData->Jac, &Current.DofData->Solver,
+               Current.DofData->NbrDof);
+
+  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
+
+  for(int i = 0; i < Nbr_Formulation; i++) {
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
+                                                       Index_Formulation);
+    Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
+    Treatment_Formulation(Formulation_P);
+  }
+
+  if(Flag_Separate) {
+    DofData_P->CurrentSolution->TimeFunctionValues =
+      Get_TimeFunctionValues(DofData_P);
+    for(int k = 1; k <= 7; k++) {
+      if(!DofData_P->Flag_Init[k]) continue;
+      gMatrix *M;
+      gVector *m;
+      List_T **ms;
+      Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+      LinAlg_AssembleMatrix(M);
+      LinAlg_AssembleVector(m);
+      for(int i = 0; i < List_Nbr(*ms); i++)
+        LinAlg_AssembleVector((gVector *)List_Pointer(*ms, i));
+    }
+  }
+  else {
+    LinAlg_AssembleMatrix(&DofData_P->A);
+    LinAlg_AssembleVector(&DofData_P->b);
+    if(DofData_P->Flag_ListOfRHS) {
+      LinAlg_CopyVector(&DofData_P->b,
+                        &DofData_P->ListOfRHS[DofData_P->CounterOfRHS]);
+      Message::Info("There are now %d RHS terms", DofData_P->CounterOfRHS + 1);
+    }
+    int i;
+    LinAlg_GetVectorSize(&DofData_P->b, &i);
+    if(!i) Message::Info("Generated system is of dimension zero");
+
+    if(DofData_P->Flag_Only) {
+      for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+        List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
+        switch(iMat) {
+        case 1:
+          LinAlg_AssembleMatrix(&Current.DofData->A1);
+          LinAlg_AssembleVector(&Current.DofData->b1);
+          break;
+        case 2:
+          LinAlg_AssembleMatrix(&Current.DofData->A2);
+          LinAlg_AssembleVector(&Current.DofData->b2);
+          break;
+        case 3:
+          LinAlg_AssembleMatrix(&Current.DofData->A3);
+          LinAlg_AssembleVector(&Current.DofData->b3);
+          break;
+        }
+      }
+    }
+  }
+
+  if(Flag_Jac) {
+    // This should in fact only be done if a JacNL term exists in the
+    // formulation...
+    LinAlg_AssembleMatrix(&DofData_P->Jac);
+  }
+
+  Free_UnusedSolutions(DofData_P);
+}
+
+void ReGenerate_System(struct DefineSystem *DefineSystem_P,
+                       struct DofData *DofData_P, struct DofData *DofData_P0,
+                       int Flag_Jac)
+{
+  // the solution may have been changed by arithmetic vector operations since
+  // the start of the current operation (e.g. the trial solutions of a line
+  // search or the stages of a Runge-Kutta scheme): update the entries that the
+  // ranks read from each other before the assembly reads them (all ranks are
+  // here)
+  LinAlg_UpdateGhosts();
+
+  int Nbr_Formulation, Index_Formulation;
+  struct Formulation *Formulation_P;
+
+  ZeroMatrix(&Current.DofData->A, &Current.DofData->Solver,
+             Current.DofData->NbrDof);
+  LinAlg_ZeroVector(&Current.DofData->b);
+
+  if(Flag_Jac)
+    ZeroMatrix(&Current.DofData->Jac, &Current.DofData->Solver,
+               Current.DofData->NbrDof);
+
+  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
+
+  for(int i = 0; i < Nbr_Formulation; i++) {
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
+                                                       Index_Formulation);
+
+    Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
+    Treatment_Formulation(Formulation_P);
+  }
+
+  LinAlg_AssembleMatrix(&DofData_P->A);
+  LinAlg_AssembleVector(&DofData_P->b);
+  int i;
+  LinAlg_GetVectorSize(&DofData_P->b, &i);
+  if(!i) Message::Info("ReGenerated system is of dimension zero");
+
+  if(Flag_Jac) {
+    // This should in fact only be done if a JacNL term exists in the
+    // formulation...
+    LinAlg_AssembleMatrix(&DofData_P->Jac);
+  }
+}
+
+// The residual and the Jacobian of SolveNL (PETSc SNES), at a point x of SNES:
+// the current solution is set to x and the system is generated with it. SNES
+// iterates on its own vector (dx, see OPERATION_SOLVENL), which the current
+// solution must not be: SNES evaluates the residual at trial points (e.g. in a
+// line search) without moving its iterate there.
+void Generate_Residual(gVector *x, gVector *f)
+{
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+  struct DofData *DofData_P0;
+
+  if(Message::GetVerbosity() == 10)
+    Message::Info("Generating Residual = A(x)*x-b(x)");
+
+  DofData_P = Current.DofData;
+  DofData_P0 = Current.DofData_P0;
+  DefineSystem_P = Current.DefineSystem_P;
+
+  if(!DofData_P->CurrentSolution) {
+    Message::Error("No current solution available");
+    return;
+  }
+
+  LinAlg_CopyVector(x, &DofData_P->CurrentSolution->x);
+  ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0, 1);
+
+  // f = A(x)*x-b(x), whose derivative is the Jacobian A(x)+JacNL(x)
+  LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x, f);
+  LinAlg_SubVectorVector(f, &DofData_P->b, f);
+
+  if(Message::GetVerbosity() == 10) {
+    Message::Info("x");
+    LinAlg_PrintVector(stdout, &DofData_P->CurrentSolution->x);
+    Message::Info("A");
+    LinAlg_PrintMatrix(stdout, &DofData_P->A);
+  }
+
+  LinAlg_AssembleVector(f);
+}
+
+void Generate_FullJacobian(gVector *x, gMatrix *Jac)
+{
+  struct DofData *DofData_P;
+
+  Message::Debug("Generating Full Jacobian = A(x) + DofData_P->Jac");
+
+  DofData_P = Current.DofData;
+
+  if(!DofData_P->CurrentSolution) {
+    Message::Error("No current solution available");
+    return;
+  }
+
+  // SNES computes the Jacobian at the point of its last evaluation of the
+  // residual, where the system was generated
+  LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+
+  *Jac = DofData_P->Jac;
+  LinAlg_AssembleMatrix(Jac);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  U p d a t e _ C o n s t r a i n t S y s t e m                           */
+/* ------------------------------------------------------------------------ */
+
+void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
+                             struct DofData *DofData_P,
+                             struct DofData *DofData_P0, int GroupIndex,
+                             int Type_Constraint, int Flag_Jac)
+{
+  // Update constraints, i.e. new preprocessing of STATUS_CST type
+  int Nbr_Formulation, Index_Formulation, Save_TreatmentStatus;
+  struct Formulation *Formulation_P;
+
+  // Incrementing Current.SubTimeStep, so that Generate_Link is re-triggered
+  Current.SubTimeStep++;
+
+  Save_TreatmentStatus = TreatmentStatus;
+  TreatmentStatus = STATUS_CST;
+
+  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
+
+  for(int k = 0; k < Nbr_Formulation; k++) {
+    List_Read(DefineSystem_P->FormulationIndex, k, &Index_Formulation);
+    Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
+                                                       Index_Formulation);
+    Message::Info("UpdateConstraint: Treatment Formulation '%s'",
+                  Formulation_P->Name);
+
+    Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
+    Treatment_Formulation(Formulation_P);
+  }
+
+  Dof_InitDofType(DofData_P); /* (for this DofData only) */
+
+  TreatmentStatus = Save_TreatmentStatus;
+}
+
+/* ------------------------------------------------------------------------ */
+/*  T r e a t m e n t _ O p e r a t i o n                                   */
+/* ------------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------------ */
+/*  The operations                                                          */
+/* ------------------------------------------------------------------------ */
+
+// Each of the following functions performs one operation of a resolution
+// (Operation_P) for Treatment_Operation, which gives them its arguments.
+
+/*  -->  G e n e r a t e L i s t O f R H S      */
+/*  ------------------------------------------  */
+void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
+                                 struct Operation *Operation_P,
+                                 struct DofData *DofData_P0,
+                                 struct GeoData *GeoData_P0,
+                                 struct Resolution *Resolution2_P,
+                                 struct DofData *DofData2_P0)
+{
+  int Flag_Jac = 0;
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+
+  Init_OperationOnSystem(
+    Get_StringForDefine(Operation_Type, Operation_P->Type), Resolution_P,
+    Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
+    Resolution2_P);
+  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+  DofData_P->TotalNumberOfRHS = Operation_P->Case.Generate.NumListOfRHS;
+  Init_SystemData(DofData_P, 0);
+  DofData_P->Flag_ListOfRHS = 1;
+  Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0, 0);
+  DofData_P->CounterOfRHS += 1;
+}
+
+/*  -->  G e n e r a t e                        */
+/*  ------------------------------------------  */
+void Operation_Generate(struct Resolution *Resolution_P,
+                        struct Operation *Operation_P,
+                        struct DofData *DofData_P0,
+                        struct GeoData *GeoData_P0,
+                        struct Resolution *Resolution2_P,
+                        struct DofData *DofData2_P0)
+{
+  int Flag_Jac = (Operation_P->Type == OPERATION_GENERATEJAC ||
+                  Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE);
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+
+  int cumulative = (Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE ||
+                    Operation_P->Type == OPERATION_GENERATERHS_CUMULATIVE ||
+                    Operation_P->Type == OPERATION_GENERATE_CUMULATIVE);
+
+  Init_OperationOnSystem(
+    Get_StringForDefine(Operation_Type, Operation_P->Type), Resolution_P,
+    Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
+    Resolution2_P);
+
+  if(Operation_P->Type == OPERATION_GENERATERHS) DofData_P->Flag_RHS = 1;
+
+  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+
+  Init_SystemData(DofData_P, Flag_Jac);
+  if(Operation_P->Case.Generate.GroupIndex >= 0) {
+    OpState.GenerateGroup = (struct Group *)List_Pointer(
+      Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
+  }
+
+  Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0,
+                  cumulative);
+
+  if(OpState.AddMHMoving) {
+    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
+                           &DofData_P->A);
+  }
+
+  if(Flag_Jac && !DofData_P->Flag_Only) {
+    // compute full Jacobian J = A + JacNL, and store it in Jac
+    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+
+    // res = b(xn)-A(xn)*xn
+    LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
+                            &DofData_P->res);
+    LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
+    LinAlg_DummyVector(&DofData_P->res);
+  }
+
+  if(Operation_P->Case.Generate.GroupIndex >= 0) OpState.GenerateGroup = NULL;
+
+  DofData_P->Flag_RHS = 0;
+}
+
+/*  -->  G e n e r a t e S e p a r a t e        */
+/*  ------------------------------------------  */
+void Operation_GenerateSeparate(struct Resolution *Resolution_P,
+                                struct Operation *Operation_P,
+                                struct DofData *DofData_P0,
+                                struct GeoData *GeoData_P0,
+                                struct Resolution *Resolution2_P,
+                                struct DofData *DofData2_P0)
+{
+  int Flag_Jac = 0;
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+
+  Init_OperationOnSystem("GenerateSeparate", Resolution_P, Operation_P,
+                         DofData_P0, GeoData_P0, &DefineSystem_P,
+                         &DofData_P, Resolution2_P);
+
+  if(Operation_P->Case.Generate.GroupIndex >= 0)
+    OpState.GenerateGroup = (struct Group *)List_Pointer(
+      Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
+  Current.TypeAssembly = ASSEMBLY_SEPARATE;
+  OpState.UpdateInitialized = 0; /* modif... ! */
+
+  Init_SystemData(DofData_P, Flag_Jac);
+  Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);
+
+  if(Operation_P->Case.Generate.GroupIndex >= 0) OpState.GenerateGroup = NULL;
+}
+
+/*  -->  G e n e r a t e O n l y                */
+/*  ------------------------------------------  */
+void Operation_GenerateOnly(struct Resolution *Resolution_P,
+                            struct Operation *Operation_P,
+                            struct DofData *DofData_P0,
+                            struct GeoData *GeoData_P0,
+                            struct Resolution *Resolution2_P,
+                            struct DofData *DofData2_P0)
+{
+  int Flag_Jac = (Operation_P->Type == OPERATION_GENERATEONLYJAC);
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+  int iMat;
+
+  Init_OperationOnSystem(
+    Get_StringForDefine(Operation_Type, Operation_P->Type), Resolution_P,
+    Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
+    Resolution2_P);
+
+  if(DofData_P->Flag_Only < 2) DofData_P->Flag_Only += 1;
+
+  DofData_P->OnlyTheseMatrices =
+    Operation_P->Case.GenerateOnly.MatrixIndex_L;
+
+  if(DofData_P->Flag_Only <= 2)
+    for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+      List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
+      switch(iMat) {
+      case 1: DofData_P->Flag_InitOnly[0] = 1; break;
+      case 2: DofData_P->Flag_InitOnly[1] = 1; break;
+      case 3: DofData_P->Flag_InitOnly[2] = 1; break;
+      }
+    }
+
+  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+
+  Init_SystemData(DofData_P, Flag_Jac);
+  Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0);
+}
+
+/*  -->  U p d a t e C o n s t r a i n t        */
+/*  ------------------------------------------  */
+void Operation_UpdateConstraint(struct Resolution *Resolution_P,
+                                struct Operation *Operation_P,
+                                struct DofData *DofData_P0,
+                                struct GeoData *GeoData_P0,
+                                struct Resolution *Resolution2_P,
+                                struct DofData *DofData2_P0)
+{
+  int Flag_Jac = 0;
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+
+  Init_OperationOnSystem("UpdateConstraint", Resolution_P, Operation_P,
+                         DofData_P0, GeoData_P0, &DefineSystem_P,
+                         &DofData_P, Resolution2_P);
+  UpdateConstraint_System(DefineSystem_P, DofData_P, DofData_P0,
+                          Operation_P->Case.UpdateConstraint.GroupIndex,
+                          Operation_P->Case.UpdateConstraint.Type,
+                          Flag_Jac);
+}

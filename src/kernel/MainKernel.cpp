@@ -20,7 +20,6 @@
 
 #if defined(HAVE_GMSH)
 #include <gmsh.h>
-// these will disappear
 #include <gmsh/GmshGlobal.h>
 #include <gmsh/GmshVersion.h>
 #include <gmsh/GmshConfig.h>

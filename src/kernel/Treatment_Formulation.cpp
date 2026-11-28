@@ -8,6 +8,7 @@
 //
 
 #include <unordered_set>
+#include "SolvingOperations.h"
 #include "ProData.h"
 #include "GeoData.h"
 #include "DofData.h"
@@ -506,9 +507,6 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
   struct FemLocalTermActive FemLocalTermActive_S;
   struct FemGlobalTermActive FemGlobalTermActive_S;
 
-  extern struct Group *Generate_Group;
-  extern double **MH_Moving_Matrix;
-
   /* --------------------------------------------------------------- */
   /* 0.  Initialization of an active zone (QuantityStorage) for each */
   /*     DefineQuantity                                              */
@@ -633,8 +631,8 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
     std::unordered_set<int> regions;
     for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
       int region = Geo_GetGeoElement(i_Element)->Region;
-      if(!Generate_Group ||
-         List_Search(Generate_Group->InitialList, &region, fcmp_int))
+      if(!OpState.GenerateGroup ||
+         List_Search(OpState.GenerateGroup->InitialList, &region, fcmp_int))
         regions.insert(region);
     }
     if(Geo_IsDistributed(Current.GeoData)) {
@@ -672,11 +670,11 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
       new std::unordered_map<int, std::vector<int> >();
 
   for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-    if(Generate_Group) {
+    if(OpState.GenerateGroup) {
       Element.Region = Geo_GetGeoElement(i_Element)->Region;
       while(
         i_Element < Nbr_Element &&
-        !List_Search(Generate_Group->InitialList, &Element.Region, fcmp_int)) {
+        !List_Search(OpState.GenerateGroup->InitialList, &Element.Region, fcmp_int)) {
         i_Element++;
         if(i_Element < Nbr_Element)
           Element.Region = Geo_GetGeoElement(i_Element)->Region;
@@ -820,7 +818,7 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
   // mark as initialized for next assembly:
   Formulation_P->RegionToEquationTermIDsIsInit = 1;
 
-  if(MH_Moving_Matrix) {
+  if(OpState.MHMovingMatrix) {
     List_Delete(FemLocalTermActive_L);
     for(int i = 0; i < List_Nbr(QuantityStorage_L); i++)
       QuantityStorage_Free(

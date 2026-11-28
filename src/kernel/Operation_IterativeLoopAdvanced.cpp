@@ -15,8 +15,6 @@
 #include "Cal_Quantity.h"
 
 extern struct CurrentData Current;
-extern int Flag_IterativeLoopAdvanced;
-extern int Flag_IterativeLoopConverged;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l M a x E r r o r R a t i o                                         */
@@ -216,7 +214,7 @@ void Operation_IterativeLoopAdvanced
   Save_Iteration = Current.Iteration;
 
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
-    Flag_IterativeLoopAdvanced = 1;
+    OpState.IterativeLoopAdvanced = 1;
 
     if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) break;
 
@@ -283,7 +281,7 @@ void Operation_IterativeLoopAdvanced
                         xPrevious_L, PostOpSolutionPrevious_L);
     if(MaxErrorRatio !=
        MaxErrorRatio) { // If ErrorRatio = NaN => There was no valid solution!
-      Flag_IterativeLoopConverged = 0;
+      OpState.IterativeLoopConverged = 0;
       break;
     }
 
@@ -309,13 +307,13 @@ void Operation_IterativeLoopAdvanced
 
   if(Num_Iteration > NbrMaxIteration) {
     Num_Iteration = NbrMaxIteration;
-    Flag_IterativeLoopConverged = 0;
+    OpState.IterativeLoopConverged = 0;
     Message::Warning(
       "IterativeLoopAdvanced did NOT converge (%d iterations, error ratio %g)",
       (int)Current.Iteration, MaxErrorRatio);
   }
   Current.Iteration = Save_Iteration;
-  Flag_IterativeLoopAdvanced = 0;
+  OpState.IterativeLoopAdvanced = 0;
 
   // Finally destroy vectors and delete Lists
   // ----------------------------------------

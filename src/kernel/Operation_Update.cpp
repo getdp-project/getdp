@@ -14,7 +14,6 @@
 #include "Message.h"
 
 extern struct CurrentData Current;
-extern int Init_Update;
 
 #define SQU(a) ((a) * (a))
 
@@ -292,8 +291,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!DofData_P->Flag_Init[1] && !DofData_P->Flag_Init[2])
       Message::Error("No system available for Update");
 
-    if(!Init_Update) {
-      Init_Update = 1;
+    if(!OpState.UpdateInitialized) {
+      OpState.UpdateInitialized = 1;
 
       /* bidouillage provisoire : a revoir qd les conditions initiales multiples
          seront mieux traitees */
@@ -344,8 +343,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
        !DofData_P->Flag_Init[3])
       Message::Error("No system available for Update");
 
-    if(!Init_Update) {
-      Init_Update = 1;
+    if(!OpState.UpdateInitialized) {
+      OpState.UpdateInitialized = 1;
 
       /* bidouillage provisoire : a revoir qd les conditions initiales multiples
          seront mieux traitees */

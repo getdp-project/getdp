@@ -7,6 +7,7 @@
 //   Johan Gyselinck
 //
 
+#include "SolvingOperations.h"
 #include "ProData.h"
 #include "DofData.h"
 #include "Cal_AssembleTerm.h"
@@ -627,33 +628,29 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  // MHMoving_assemblyType = 1 => Use current system A,b
-  // MHMoving_assemblyType = 2 => Use dedicated system A_MH_Moving, b_MH_Moving
-  // MHMoving_assemblyType = 3 => Look for unknowns and constraints in Moving
+  // OpState.MHMovingAssemblyType = 1 => Use current system A,b
+  // OpState.MHMovingAssemblyType = 2 => Use dedicated system A_MH_Moving, b_MH_Moving
+  // OpState.MHMovingAssemblyType = 3 => Look for unknowns and constraints in Moving
   // Group
-
-  extern int MHMoving_assemblyType;
-  extern double **MH_Moving_Matrix;
-  extern Tree_T *DofTree_MH_moving;
 
   // FIXME: this cannot work in complex arithmetic: AssembleInMat will
   // need to assemble both real and imaginary parts at once -- See
   // Cal_AssembleTerm for an example
 
-  if(MHMoving_assemblyType == 1) {
+  if(OpState.MHMovingAssemblyType == 1) {
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * MH_Moving_Matrix[k][l];
+        double tmp = Val[0] * OpState.MHMovingMatrix[k][l];
         // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &Current.DofData->A,
                           &Current.DofData->b);
       }
   }
 
-  if(MHMoving_assemblyType == 2) {
+  if(OpState.MHMovingAssemblyType == 2) {
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * MH_Moving_Matrix[k][l];
+        double tmp = Val[0] * OpState.MHMovingMatrix[k][l];
         // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp,
                           &Current.DofData->A_MH_moving, NULL);
@@ -661,17 +658,17 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
       }
   }
 
-  if(MHMoving_assemblyType == 3) {
-    if(Dof->Type == DOF_UNKNOWN && !Tree_PQuery(DofTree_MH_moving, Dof))
-      Tree_Add(DofTree_MH_moving, Dof);
+  if(OpState.MHMovingAssemblyType == 3) {
+    if(Dof->Type == DOF_UNKNOWN && !Tree_PQuery(OpState.MHMovingDofTree, Dof))
+      Tree_Add(OpState.MHMovingDofTree, Dof);
     else if(Dof->Type == DOF_LINK &&
-            !Tree_PQuery(DofTree_MH_moving, Dof->Case.Link.Dof))
-      Tree_Add(DofTree_MH_moving, Dof->Case.Link.Dof);
+            !Tree_PQuery(OpState.MHMovingDofTree, Dof->Case.Link.Dof))
+      Tree_Add(OpState.MHMovingDofTree, Dof->Case.Link.Dof);
 
-    if(Equ->Type == DOF_UNKNOWN && !Tree_PQuery(DofTree_MH_moving, Equ))
-      Tree_Add(DofTree_MH_moving, Equ);
+    if(Equ->Type == DOF_UNKNOWN && !Tree_PQuery(OpState.MHMovingDofTree, Equ))
+      Tree_Add(OpState.MHMovingDofTree, Equ);
     else if(Equ->Type == DOF_LINK &&
-            !Tree_PQuery(DofTree_MH_moving, Equ->Case.Link.Dof))
-      Tree_Add(DofTree_MH_moving, Equ->Case.Link.Dof);
+            !Tree_PQuery(OpState.MHMovingDofTree, Equ->Case.Link.Dof))
+      Tree_Add(OpState.MHMovingDofTree, Equ->Case.Link.Dof);
   }
 }

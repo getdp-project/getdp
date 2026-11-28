@@ -11,6 +11,7 @@
 #include <map>
 #include <vector>
 #include <math.h>
+#include "SolvingOperations.h"
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -291,7 +292,6 @@ void Cal_InitGalerkinTermOfFemEquation(
   struct QuantityStorage *QuantityStorageNoDof, struct Dof *DofForNoDof_P)
 {
   struct FemLocalTermActive *FI;
-  extern int MHMoving_assemblyType;
 
   FI = EquationTerm_P->Case.LocalTerm.Active;
 
@@ -526,7 +526,7 @@ void Cal_InitGalerkinTermOfFemEquation(
     break;
   }
 
-  if(MHMoving_assemblyType)
+  if(OpState.MHMovingAssemblyType)
     FI->Function_AssembleTerm = Cal_AssembleTerm_MHMoving;
 
   // TODO: if JACNL_, say to Cal_Init to assemble later in Jac, otherwise
@@ -1455,7 +1455,6 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
                                    struct EquationTerm *EquationTerm_P,
                                    struct QuantityStorage *QuantityStorage_P0)
 {
-  extern int Flag_RHS;
   struct FemLocalTermActive *FI = EquationTerm_P->Case.LocalTerm.Active;
 
   Current.flagAssDiag = 0;
@@ -1472,7 +1471,7 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
     /* if only the RHS of the system is to be calculated
        (in case of adaptive relaxation of the Newton-Raphson scheme)
        the (expensive and redundant) calculation of this term can be skipped */
-    if(!Flag_RHS)
+    if(!OpState.OnlyRHS)
       Cal_GalerkinTermOfFemEquation_MHBilinear(Element, EquationTerm_P,
                                                QuantityStorage_P0);
     return;

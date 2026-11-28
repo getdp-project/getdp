@@ -32,7 +32,6 @@ void F77NAME(dgesv)(int *N, int *nrhs, double *A, int *lda, int *ipiv,
 #endif
 
 extern struct CurrentData Current;
-extern int Flag_IterativeLoopConverged;
 extern int Flag_RESTART;
 
 /* ------------------------------------------------------------------------ */
@@ -768,7 +767,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     // Execute corrector
     // -----------------
-    Flag_IterativeLoopConverged = 1;
+    OpState.IterativeLoopConverged = 1;
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.TimeLoopAdaptive.Operation,
@@ -788,7 +787,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     // Assessing the current time step and eventually
     // execute the 2nd set of operations
     // ----------------------------------------------
-    if(Flag_IterativeLoopConverged != 1) {
+    if(OpState.IterativeLoopConverged != 1) {
       TimeStepAccepted = false;
       DTimeScal = DTimeScal_NotConverged;
       Message::Info(
@@ -798,7 +797,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     }
     else if(Message::GetLastPETScError()) {
       TimeStepAccepted = false;
-      Flag_IterativeLoopConverged = 0;
+      OpState.IterativeLoopConverged = 0;
       DTimeScal = DTimeScal_PETScError;
       Message::Warning("Time step %d  Try %d  Time = %.8g s  rejected:",
                        (int)Current.TimeStep, Try, Current.Time);
@@ -816,7 +815,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
       if(maxLTEratio !=
          maxLTEratio) { // If maxLTEratio = NaN => There was no valid solution!
         TimeStepAccepted = false;
-        Flag_IterativeLoopConverged = 0;
+        OpState.IterativeLoopConverged = 0;
         DTimeScal = DTimeScal_PETScError;
         Message::Info(
           "Time step %d  Try %d  Time = %.8g s  rejected: No valid solution "
@@ -879,7 +878,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(TimeStepAccepted == false && DTimeMinAtLastStep && Order < 2)
       Message::Error("Time step too small! Simulation aborted!");
 
-    if(Flag_IterativeLoopConverged == 1) {
+    if(OpState.IterativeLoopConverged == 1) {
       // Milne's estimate
       if(maxLTEratio <= 0)
         DTimeScal = DTimeMaxScal;
@@ -933,7 +932,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     // Adjust order
     // ------------
-    if(Flag_IterativeLoopConverged != 1 ||
+    if(OpState.IterativeLoopConverged != 1 ||
        // BreakpointAtThisStep ||
        DTimeMinAtLastStep)
       Order = 1;
