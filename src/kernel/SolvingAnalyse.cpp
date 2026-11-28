@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <set>
+#include <vector>
 #include <string>
 #include <string.h>
 #include "ProData.h"
@@ -750,34 +751,55 @@ static const char *WhatNeedsWholeMeshOnFirstRank(bool *untilTrees)
   return NULL;
 }
 
-void SolvingAnalyse()
+// The analysis of a problem (SolvingAnalyse, at the end of this file) has
+// three phases, each one done if asked for on the command line: the
+// pre-processing (-pre: the Dofs of the systems are defined, which may need
+// other resolutions to be run first, the pre-resolutions, and they are written
+// in the .pre file; otherwise they are read from it), the processing (-cal: the
+// operations of the resolution) and the post-processing (-pos: the
+// post-operations).
+
+// The systems of the resolution that is analysed, with their DofData and the
+// meshes
+struct Analysis {
+  int Num_Resolution = 0;
+  struct Resolution *Resolution_P = NULL;
+  struct DefineSystem *DefineSystem_P0 = NULL;
+  // the systems of the resolution, then (after the pre-processing) those of
+  // the pre-resolutions that compute global basis functions
+  int Nbr_DefineSystem = 0, Nbr_OtherSystem = 0;
+  List_T *DofData_L = NULL;
+  struct DofData *DofData_P0 = NULL;
+  struct GeoData *GeoData_P0 = NULL;
+};
+
+static bool Stopped()
 {
-  struct Resolution *Resolution_P, *Resolution2_P;
-  struct DefineSystem *DefineSystem_P0, *DefineSystem2_P0, *DefineSystem_P;
-  struct Solution *Solution_P, Solution_S;
-  struct GeoData *GeoData_P0;
-  struct DofData *DofData_P0, *DofData2_P0;
-  List_T *DofData_L, *DofData2_L;
+  return Message::GetOnelabAction() == "stop" || Message::GetErrorCount();
+}
 
-  int Num_Resolution = 0, Num_Resolution2;
-  int Nbr_DefineSystem, Nbr_DefineSystem2;
-  int Nbr_Solution;
+// The values of Current at the start of a resolution: static, at time 0, before
+// any iteration
+static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
+{
+  Current.TypeTime = TIME_STATIC;
+  Current.Time = Current.TimeImag = Current.TimeStep = 0.;
+  Current.Iteration = 0;
+  Current.Residual = 0;
+  Current.RelativeDifference = 0.;
+  Current.RelaxationFactor = 1.;
+  Current.Breakpoint = -1;
+  // (the number of harmonics is that of the system of an operation; FIXME:
+  // it is not set if an expression is evaluated without a system)
+  Current.NbrHar = 1;
+  Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
+  Current.DofData_P0 = DofData_P0;
+}
 
-  struct DofData *DofData_P;
-  struct Dof *Dof_P;
-  struct PostOperation *PostOperation_P[NBR_MAX_POS];
-  struct PostProcessing *PostProcessing_P[NBR_MAX_POS];
-  struct PreResolutionInfo PreResolutionInfo_S;
-
-  double d;
-  int i, j;
-  int Num, Nbr_GeoData = 0;
-  int Nbr_PreResolution, Nbr_OtherSystem;
-
-  DofData_L = 0; // in case of errors before it is created
-  GeoData_L = List_Create(1, 5, sizeof(struct GeoData));
-
-  Get_PostOperationNames();
+// How the ranks share the Dofs and the mesh, according to what the problem
+// needs
+static void Init_DofsAndMeshOfRanks()
+{
   if(Flag_LOCAL_DOFS && Message::GetCommSize() > 1) {
     const char *what = WhatNeedsAllDofs();
     if(what) {
@@ -801,43 +823,164 @@ void SolvingAnalyse()
                                 untilTrees ? WHOLE_MESH_UNTIL_TREES :
                                              WHOLE_MESH_ALWAYS);
   }
+}
 
-  /* -------------------- */
-  /* Treatment Resolution */
-  /* -------------------- */
-
+// The resolution: the one given on the command line with -pre, the one of the
+// .pre file otherwise
+static bool Init_Resolution(struct Analysis &A)
+{
   if(Flag_PRE) {
-    Nbr_OtherSystem = 0;
-    if(Name_Resolution)
-      Num_Resolution = List_ISearchSeq(Problem_S.Resolution, Name_Resolution,
-                                       fcmp_Resolution_Name);
-    else {
+    if(!Name_Resolution) {
       Message::Error("Missing Resolution");
-      goto end;
+      return false;
     }
+    A.Num_Resolution = List_ISearchSeq(Problem_S.Resolution, Name_Resolution,
+                                       fcmp_Resolution_Name);
+    A.Nbr_OtherSystem = 0;
   }
   else if(Flag_CAL || Flag_POS) {
     Dof_OpenFile(DOF_PRE, Name_Generic, "rb");
-    Dof_ReadFilePRE0(&Num_Resolution, &Nbr_DefineSystem);
-    Nbr_OtherSystem = Nbr_DefineSystem;
+    Dof_ReadFilePRE0(&A.Num_Resolution, &A.Nbr_DefineSystem);
+    A.Nbr_OtherSystem = A.Nbr_DefineSystem;
   }
 
-  if(Num_Resolution < 0 ||
-     Num_Resolution + 1 > List_Nbr(Problem_S.Resolution)) {
+  if(A.Num_Resolution < 0 ||
+     A.Num_Resolution + 1 > List_Nbr(Problem_S.Resolution)) {
     Message::Error("Unknown Resolution (%s)", Name_Resolution);
-    goto end;
+    return false;
   }
 
-  Treatment_Resolution(Num_Resolution, &Nbr_DefineSystem, &Nbr_OtherSystem,
-                       &Resolution_P, &DefineSystem_P0, &DofData_P0, &DofData_L,
-                       GeoData_L, &GeoData_P0);
+  Treatment_Resolution(A.Num_Resolution, &A.Nbr_DefineSystem,
+                       &A.Nbr_OtherSystem, &A.Resolution_P, &A.DefineSystem_P0,
+                       &A.DofData_P0, &A.DofData_L, GeoData_L, &A.GeoData_P0);
+  return !Stopped();
+}
 
-  if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) goto end;
+// The pre-resolutions that the pre-processing has found: the resolutions that
+// compute the values of the constraints (AssignFromResolution,
+// InitFromResolution) or the global basis functions of the resolution. Each
+// one is pre-processed and processed; the systems of the global basis
+// functions are added to those of the resolution.
+static void Run_PreResolutions(struct Analysis &A)
+{
+  int Nbr_PreResolution = List_Nbr(PreResolutionIndex_L);
 
-  /* -------------- */
-  /* Pre-processing */
-  /* -------------- */
+  for(int i = 0; i < Nbr_PreResolution; i++) {
+    Message::Direct("P r e - R e s o l u t i o n  (%d/%d) . . .", i + 1,
+                    Nbr_PreResolution);
 
+    struct PreResolutionInfo PreResolutionInfo_S;
+    List_Read(PreResolutionIndex_L, i, &PreResolutionInfo_S);
+
+    struct Resolution *Resolution2_P;
+    struct DefineSystem *DefineSystem2_P0;
+    struct DofData *DofData2_P0;
+    List_T *DofData2_L;
+    int Nbr_DefineSystem2, Nbr_OtherSystem2 = 0;
+    Treatment_Resolution(PreResolutionInfo_S.Index, &Nbr_DefineSystem2,
+                         &Nbr_OtherSystem2, &Resolution2_P, &DefineSystem2_P0,
+                         &DofData2_P0, &DofData2_L, GeoData_L, &A.GeoData_P0);
+
+    TreatmentStatus = STATUS_PRE;
+    Dof_SetSolveDofsAreUnknowns(true);
+    Treatment_Preprocessing(Nbr_DefineSystem2, DofData2_P0, DefineSystem2_P0,
+                            A.GeoData_P0);
+    Dof_SetSolveDofsAreUnknowns(false);
+
+    for(int j = 0; j < Nbr_DefineSystem2; j++)
+      Dof_TransferDofTreeToList(DofData2_P0 + j);
+
+    Init_DofDataInFunctionSpace(Nbr_DefineSystem2, DofData2_P0);
+
+    TreatmentStatus = STATUS_CAL;
+    Init_Current(Nbr_DefineSystem2, DofData2_P0);
+
+    Treatment_Operation(Resolution2_P, Resolution2_P->Operation, DofData2_P0,
+                        A.GeoData_P0, A.Resolution_P, A.DofData_P0);
+
+    // FIXME: this is normally not necessary - to investigate (hmm with MPI)
+    LinAlg_SetCommWorld();
+
+    if(PreResolutionInfo_S.Type == PR_GLOBALBASISFUNCTION) {
+      for(int j = 0; j < Nbr_DefineSystem2; j++) {
+        struct DofData *DofData_P = DofData2_P0 + j;
+        Dof_TransferSolutionToConstraint(DofData_P);
+        DofData_P->Num += A.Nbr_DefineSystem;
+        List_Add(A.DofData_L, DofData_P);
+      }
+      A.Nbr_DefineSystem = List_Nbr(A.DofData_L);
+      A.DofData_P0 = (struct DofData *)List_Pointer(A.DofData_L, 0);
+    }
+    else {
+      // the values needed by the main resolution have been copied into its
+      // Dofs (TransferSolution, InitFromResolution constraints): free the
+      // systems of the pre-resolution, including their matrices and solvers
+      // (e.g. LU factors), so that they don't stay in memory during the
+      // whole main resolution
+      for(int j = 0; j < Nbr_DefineSystem2; j++)
+        Dof_FreeDofData(DofData2_P0 + j);
+    }
+    List_Delete(DofData2_L); // the DofData structs have been copied or freed
+
+    Current.NbrSystem = A.Nbr_DefineSystem;
+    Current.DofData_P0 = A.DofData_P0;
+    Current.DofData = A.DofData_P0;
+    Dof_SetCurrentDofData(A.DofData_P0);
+
+    Message::Direct("E n d   P r e - R e s o l u t i o n  (%d/%d)", i + 1,
+                    Nbr_PreResolution);
+  }
+}
+
+static void Write_PreFile(struct Analysis &A)
+{
+  Dof_OpenFile(DOF_PRE, Name_Generic, "wb+");
+  Dof_WriteFilePRE0(A.Num_Resolution, A.Resolution_P->Name, A.Nbr_DefineSystem);
+  for(int i = 0; i < A.Nbr_DefineSystem; i++)
+    Dof_WriteFilePRE(A.DofData_P0 + i);
+  for(int i = 0; i < List_Nbr(GeoData_L); i++)
+    Geo_WriteFilePRE(A.GeoData_P0 + i, Problem_S.Group);
+  Dof_WriteIndexPRE();
+  Dof_CloseFile(DOF_PRE);
+}
+
+// The .pre file: the Dofs of the systems of the resolution, then those of the
+// other systems (of the global basis functions), and the data of the meshes
+static void Read_PreFile(struct Analysis &A)
+{
+  Message::Info("Loading Pre-Processing data '%s.pre'", Name_Generic);
+
+  for(int i = 0; i < A.Nbr_DefineSystem; i++)
+    Dof_ReadFilePRE(A.DofData_P0 + i);
+  for(int i = 0; i < A.Nbr_OtherSystem; i++) {
+    struct DofData *DofData_P = A.DofData_P0 + A.Nbr_DefineSystem + i;
+    Dof_ReadFilePRE(DofData_P);
+    struct DefineSystem *DefineSystem_P = (struct DefineSystem *)List_Pointer(
+      (((struct Resolution *)List_Pointer(Problem_S.Resolution,
+                                          DofData_P->ResolutionIndex))
+         ->DefineSystem),
+      DofData_P->SystemIndex);
+    DofData_P->GeoDataIndex =
+      Geo_AddGeoData(GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
+                     DefineSystem_P->AdaptName, Name_AdaptFile);
+    Init_HarInDofData(DefineSystem_P, DofData_P);
+  }
+  A.Nbr_DefineSystem = List_Nbr(A.DofData_L);
+
+  Geo_ReadFilePRE(A.GeoData_P0, List_Nbr(GeoData_L), Problem_S.Group);
+
+  Dof_CloseFile(DOF_PRE);
+
+  // as in the pre-processing, when the ranks only have a part of the mesh
+  if(Dof_UseLocalDofs() && A.Nbr_DefineSystem) {
+    Geo_SetCurrentGeoData(Current.GeoData =
+                            A.GeoData_P0 + A.DofData_P0->GeoDataIndex);
+    if(Geo_IsDistributed(Current.GeoData)) F_ComputeRegionMeasures();
+  }
+}
+
+static bool PreProcessing(struct Analysis &A)
+{
   TreatmentStatus = STATUS_PRE;
 
   Message::Direct("P r e - P r o c e s s i n g . . .");
@@ -848,295 +991,179 @@ void SolvingAnalyse()
       List_Create(10, 10, sizeof(struct PreResolutionInfo));
 
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("Pre-Processing");
-    Treatment_Preprocessing(Nbr_DefineSystem, DofData_P0, DefineSystem_P0,
-                            GeoData_P0);
+    Treatment_Preprocessing(A.Nbr_DefineSystem, A.DofData_P0,
+                            A.DefineSystem_P0, A.GeoData_P0);
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("");
 
     if(Dof_UseLocalDofs()) Dof_SyncPreResolutions(PreResolutionIndex_L);
 
-    Nbr_PreResolution = List_Nbr(PreResolutionIndex_L);
-
-    for(i = 0; i < Nbr_PreResolution; i++) {
-      Message::Direct("P r e - R e s o l u t i o n  (%d/%d) . . .", i + 1,
-                      Nbr_PreResolution);
-
-      List_Read(PreResolutionIndex_L, i, &PreResolutionInfo_S);
-      Num_Resolution2 = PreResolutionInfo_S.Index;
-
-      Nbr_OtherSystem = 0;
-      Treatment_Resolution(Num_Resolution2, &Nbr_DefineSystem2,
-                           &Nbr_OtherSystem, &Resolution2_P, &DefineSystem2_P0,
-                           &DofData2_P0, &DofData2_L, GeoData_L, &GeoData_P0);
-
-      TreatmentStatus = STATUS_PRE;
-      Dof_SetSolveDofsAreUnknowns(true);
-      Treatment_Preprocessing(Nbr_DefineSystem2, DofData2_P0, DefineSystem2_P0,
-                              GeoData_P0);
-      Dof_SetSolveDofsAreUnknowns(false);
-
-      for(j = 0; j < Nbr_DefineSystem2; j++)
-        Dof_TransferDofTreeToList(DofData2_P0 + j);
-
-      Init_DofDataInFunctionSpace(Nbr_DefineSystem2, DofData2_P0);
-
-      Current.TypeTime = TIME_STATIC;
-      Current.Time = 0.;
-      Current.TimeImag = 0.;
-      Current.TimeStep = 0.;
-      Current.Iteration = 0;
-      Current.Residual = 0;
-      Current.RelativeDifference = 0.;
-      Current.RelaxationFactor = 1.;
-      Current.Breakpoint = -1;
-
-      TreatmentStatus = STATUS_CAL;
-
-      Current.NbrSystem = Nbr_DefineSystem2; /* (needed by Dt[]) */
-      Current.DofData_P0 = DofData2_P0;
-
-      Treatment_Operation(Resolution2_P, Resolution2_P->Operation, DofData2_P0,
-                          GeoData_P0, Resolution_P, DofData_P0);
-
-      // FIXME: this is normally not necessary - to investigate (hmm with MPI)
-      LinAlg_SetCommWorld();
-
-      if(PreResolutionInfo_S.Type == PR_GLOBALBASISFUNCTION) {
-        for(j = 0; j < Nbr_DefineSystem2; j++) {
-          DofData_P = DofData2_P0 + j;
-          Dof_TransferSolutionToConstraint(DofData_P);
-          DofData_P->Num += Nbr_DefineSystem;
-          List_Add(DofData_L, DofData_P);
-        }
-        Nbr_DefineSystem = List_Nbr(DofData_L); /* New Value ... */
-        DofData_P0 =
-          (struct DofData *)List_Pointer(DofData_L, 0); /* New Value ... */
-      }
-      else {
-        // the values needed by the main resolution have been copied into its
-        // Dofs (TransferSolution, InitFromResolution constraints): free the
-        // systems of the pre-resolution, including their matrices and solvers
-        // (e.g. LU factors), so that they don't stay in memory during the
-        // whole main resolution
-        for(j = 0; j < Nbr_DefineSystem2; j++)
-          Dof_FreeDofData(DofData2_P0 + j);
-      }
-      List_Delete(DofData2_L); // the DofData structs have been copied or freed
-
-      Current.NbrSystem = Nbr_DefineSystem;
-      Current.DofData_P0 = DofData_P0;
-      Current.DofData = DofData_P0;
-      Dof_SetCurrentDofData(DofData_P0);
-
-      Message::Direct("E n d   P r e - R e s o l u t i o n  (%d/%d)", i + 1,
-                      Nbr_PreResolution);
-    }
+    Run_PreResolutions(A);
 
     // with rank-local Dofs the first rank only has the Dofs of the other
     // ranks (if it needs them, see Dof_GetAllDofsOnFirstRank) after this
     if(Dof_UseLocalDofs())
-      for(i = 0; i < Nbr_DefineSystem; i++)
-        Dof_TransferDofTreeToList(DofData_P0 + i);
+      for(int i = 0; i < A.Nbr_DefineSystem; i++)
+        Dof_TransferDofTreeToList(A.DofData_P0 + i);
 
-    Dof_OpenFile(DOF_PRE, Name_Generic, "wb+");
-    Dof_WriteFilePRE0(Num_Resolution, Resolution_P->Name, Nbr_DefineSystem);
-
-    for(i = 0; i < Nbr_DefineSystem; i++) { Dof_WriteFilePRE(DofData_P0 + i); }
-    Nbr_GeoData = List_Nbr(GeoData_L);
-    for(i = 0; i < Nbr_GeoData; i++)
-      Geo_WriteFilePRE(GeoData_P0 + i, Problem_S.Group);
-    Dof_WriteIndexPRE();
-
-    Dof_CloseFile(DOF_PRE);
+    Write_PreFile(A);
 
     if(Flag_CAL || Flag_POS)
-      for(i = 0; i < Nbr_DefineSystem; i++)
-        Dof_TransferDofTreeToList(DofData_P0 + i);
+      for(int i = 0; i < A.Nbr_DefineSystem; i++)
+        Dof_TransferDofTreeToList(A.DofData_P0 + i);
   }
-
   else if(Flag_CAL || Flag_POS) {
-    Message::Info("Loading Pre-Processing data '%s.pre'", Name_Generic);
-
-    for(i = 0; i < Nbr_DefineSystem; i++) Dof_ReadFilePRE(DofData_P0 + i);
-    for(i = 0; i < Nbr_OtherSystem; i++) {
-      DofData_P = DofData_P0 + Nbr_DefineSystem + i;
-      Dof_ReadFilePRE(DofData_P);
-      DefineSystem_P = (struct DefineSystem *)List_Pointer(
-        (((struct Resolution *)List_Pointer(Problem_S.Resolution,
-                                            DofData_P->ResolutionIndex))
-           ->DefineSystem),
-        DofData_P->SystemIndex);
-      DofData_P->GeoDataIndex =
-        Geo_AddGeoData(GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
-                       DefineSystem_P->AdaptName, Name_AdaptFile);
-      Init_HarInDofData(DefineSystem_P, DofData_P);
-    }
-    Nbr_DefineSystem = List_Nbr(DofData_L); /* New Value ... */
-
-    Nbr_GeoData = List_Nbr(GeoData_L);
-
-    Geo_ReadFilePRE(GeoData_P0, Nbr_GeoData, Problem_S.Group);
-
-    Dof_CloseFile(DOF_PRE);
-
-    // as in the pre-processing, when the ranks only have a part of the mesh
-    if(Dof_UseLocalDofs() && Nbr_DefineSystem) {
-      Geo_SetCurrentGeoData(Current.GeoData =
-                              GeoData_P0 + DofData_P0->GeoDataIndex);
-      if(Geo_IsDistributed(Current.GeoData)) F_ComputeRegionMeasures();
-    }
+    Read_PreFile(A);
   }
 
   Message::Cpu("");
   Message::Direct("E n d   P r e - P r o c e s s i n g");
+  return !Stopped();
+}
 
-  if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) goto end;
+// The solutions of the .res files given on the command line (-res); with
+// Restart, the current time is that of the last one
+static void Read_ResFiles(struct Analysis &A, bool Restart)
+{
+  for(int i = 0; Name_ResFile[i]; i++) {
+    Message::Info("Loading Processing data '%s'", Name_ResFile[i]);
+    Dof_OpenFile(DOF_RES, Name_ResFile[i], "rb");
+    double d;
+    if(Restart)
+      Dof_ReadFileRES(A.DofData_L, NULL, -1, &Current.Time, &Current.TimeImag,
+                      &Current.TimeStep);
+    else
+      Dof_ReadFileRES(A.DofData_L, NULL, -1, &d, &d, &d);
+    Dof_CloseFile(DOF_RES);
+  }
+}
 
-  /* ---------- */
-  /* Processing */
-  /* ---------- */
+static bool Processing(struct Analysis &A)
+{
+  TreatmentStatus = STATUS_CAL;
+  Message::Direct("P r o c e s s i n g . . .");
+  Message::ProgressMeter(0, 0, "Processing");
 
-  if(Flag_CAL) {
-    TreatmentStatus = STATUS_CAL;
-    Message::Direct("P r o c e s s i n g . . .");
-    Message::ProgressMeter(0, 0, "Processing");
+  Init_DofDataInFunctionSpace(A.Nbr_DefineSystem, A.DofData_P0);
 
-    Init_DofDataInFunctionSpace(Nbr_DefineSystem, DofData_P0);
-
-    if(Flag_RESTART) {
-      i = 0;
-      while(Name_ResFile[i]) {
-        Message::Info("Loading Processing data '%s'", Name_ResFile[i]);
-        Dof_OpenFile(DOF_RES, Name_ResFile[i], "rb");
-        Dof_ReadFileRES(DofData_L, NULL, -1, &Current.Time, &Current.TimeImag,
-                        &Current.TimeStep);
-        Dof_CloseFile(DOF_RES);
-        i++;
-      }
-      Message::Info("Restarting computation (time = %g) s (TimeStep %g)",
-                    Current.Time, Current.TimeStep);
-    }
-    else {
-      Current.Time = Current.TimeImag = Current.TimeStep = 0.;
-    }
-
-    // FIXME: BUG: Current.NbrHar might not be initialized if -cal is called
-    // without -pre and we evaluate expressions without initizing a system
-    Current.NbrHar = 1;
-    Current.TypeTime = TIME_STATIC;
-    Current.RelativeDifference = 0.;
-    Current.RelaxationFactor = 1.;
-    Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
-    Current.DofData_P0 = DofData_P0;
-    Current.Breakpoint = -1;
-
-    Treatment_Operation(Resolution_P, Resolution_P->Operation, DofData_P0,
-                        GeoData_P0, NULL, NULL);
-
-    Message::PrintOperationCpuSummary();
-    Message::Cpu("");
-    Message::Direct("E n d   P r o c e s s i n g");
+  Init_Current(A.Nbr_DefineSystem, A.DofData_P0);
+  if(Flag_RESTART) {
+    Read_ResFiles(A, true);
+    Message::Info("Restarting computation (time = %g) s (TimeStep %g)",
+                  Current.Time, Current.TimeStep);
   }
 
-  if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) goto end;
+  Treatment_Operation(A.Resolution_P, A.Resolution_P->Operation, A.DofData_P0,
+                      A.GeoData_P0, NULL, NULL);
 
-  /* --------------- */
-  /* Post-processing */
-  /* --------------- */
+  Message::PrintOperationCpuSummary();
+  Message::Cpu("");
+  Message::Direct("E n d   P r o c e s s i n g");
+  return !Stopped();
+}
 
-  if(Flag_POS) {
-    TreatmentStatus = STATUS_POS;
+// Prepares the systems for the post-processing: the unknowns with an initial
+// value become plain unknowns, each system gets a solution if it has none
+// (post-processing of a global basis function without processing), and the
+// current solution is the first one
+static void Init_SystemsForPostProcessing(struct Analysis &A)
+{
+  for(int i = 0; i < A.Nbr_DefineSystem; i++) {
+    struct DofData *DofData_P = Current.DofData = A.DofData_P0 + i;
 
-    Message::Direct("P o s t - P r o c e s s i n g . . .");
-    Message::ProgressMeter(0, 0, "Post-processing");
-
-    i = 0;
-    while(Name_PostOperation[i] && strlen(Name_PostOperation[i])) {
-      if((Num = List_ISearchSeq(Problem_S.PostOperation, Name_PostOperation[i],
-                                fcmp_PostOperation_Name)) < 0) {
-        Message::Error("Unknown PostOperation (%s)", Name_PostOperation[i]);
-        goto end;
+    for(int j = 0; j < DofData_P->NbrAnyDof; j++) {
+      struct Dof *Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, j);
+      if(Dof_P->Type == DOF_UNKNOWN_INIT) {
+        Dof_P->Type = DOF_UNKNOWN;
+        LinAlg_ZeroScalar(&Dof_P->Val);
       }
-      PostOperation_P[i] =
-        (struct PostOperation *)List_Pointer(Problem_S.PostOperation, Num);
-      PostProcessing_P[i] = (struct PostProcessing *)List_Pointer(
-        Problem_S.PostProcessing, PostOperation_P[i]->PostProcessingIndex);
-      i++;
     }
-    PostProcessing_P[i] = NULL;
 
+    Current.NbrHar = Current.DofData->NbrHar;
+    int Nbr_Solution = List_Nbr(DofData_P->Solutions);
+    if(Nbr_Solution == 0) {
+      if(DofData_P->Solutions == NULL)
+        DofData_P->Solutions = List_Create(1, 1, sizeof(struct Solution));
+      struct Solution Solution_S;
+      Solution_S.Time = 0.;
+      Solution_S.SolutionExist = 0;
+      Solution_S.TimeFunctionValues = NULL;
+      List_Add(DofData_P->Solutions, &Solution_S);
+      Nbr_Solution = 1;
+    }
+    // the values of the time functions at the time of each solution read from
+    // a .res file (the processing has computed them otherwise)
     if(!Flag_CAL) {
-      i = 0;
-      while(Name_ResFile[i]) {
-        Message::Info("Loading Processing data '%s'", Name_ResFile[i]);
-        Dof_OpenFile(DOF_RES, Name_ResFile[i], "rb");
-        Dof_ReadFileRES(DofData_L, NULL, -1, &d, &d, &d);
-        Dof_CloseFile(DOF_RES);
-        i++;
+      for(int j = 0; j < Nbr_Solution; j++) {
+        struct Solution *Solution_P =
+          (struct Solution *)List_Pointer(DofData_P->Solutions, j);
+        Current.Time = Solution_P->Time;
+        Current.TimeImag = Solution_P->TimeImag;
+        Current.TimeStep = 0.;
+        Current.Breakpoint = -1;
+        Free(Solution_P->TimeFunctionValues);
+        Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
       }
     }
+    DofData_P->CurrentSolution =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, 0);
+  }
+  Init_DofDataInFunctionSpace(A.Nbr_DefineSystem, A.DofData_P0);
 
-    for(i = 0; i < Nbr_DefineSystem; i++) {
-      Current.DofData = DofData_P = DofData_P0 + i;
+  Current.NbrSystem = A.Nbr_DefineSystem; /* (needed by Dt[]) */
+  Current.DofData_P0 = A.DofData_P0;
+}
 
-      for(j = 0; j < DofData_P->NbrAnyDof; j++) {
-        Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, j);
-        if(Dof_P->Type == DOF_UNKNOWN_INIT) {
-          Dof_P->Type = DOF_UNKNOWN;
-          LinAlg_ZeroScalar(&Dof_P->Val);
-        }
-      }
+static bool PostProcessing(struct Analysis &A)
+{
+  TreatmentStatus = STATUS_POS;
 
-      Current.NbrHar = Current.DofData->NbrHar;
-      Nbr_Solution = List_Nbr(DofData_P->Solutions);
-      // (no solution: post-processing without processing, after the
-      // computation of a global basis function)
-      if(Nbr_Solution == 0) {
-        if(DofData_P->Solutions == NULL)
-          DofData_P->Solutions = List_Create(1, 1, sizeof(struct Solution));
-        Solution_S.Time = 0.;
-        Solution_S.SolutionExist = 0;
-        Solution_S.TimeFunctionValues = NULL;
-        List_Add(DofData_P->Solutions, &Solution_S);
-        Nbr_Solution = 1;
-      }
-      if(!Flag_CAL) { /* (already done by the processing otherwise) */
-        for(j = 0; j < Nbr_Solution; j++) {
-          Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, j);
-          Current.Time = Solution_P->Time;
-          Current.TimeImag = Solution_P->TimeImag;
-          Current.TimeStep = 0.;
-          Current.Breakpoint = -1;
-          Free(Solution_P->TimeFunctionValues);
-          Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-        }
-      }
-      DofData_P->CurrentSolution =
-        (Nbr_Solution) ?
-          (struct Solution *)List_Pointer(DofData_P->Solutions, 0) :
-          NULL;
-      /* (the current solution is the first one) */
+  Message::Direct("P o s t - P r o c e s s i n g . . .");
+  Message::ProgressMeter(0, 0, "Post-processing");
+
+  // the post-operations given on the command line
+  std::vector<struct PostOperation *> PostOperations;
+  for(int i = 0; Name_PostOperation[i] && strlen(Name_PostOperation[i]); i++) {
+    int Num = List_ISearchSeq(Problem_S.PostOperation, Name_PostOperation[i],
+                              fcmp_PostOperation_Name);
+    if(Num < 0) {
+      Message::Error("Unknown PostOperation (%s)", Name_PostOperation[i]);
+      return false;
     }
-    Init_DofDataInFunctionSpace(Nbr_DefineSystem, DofData_P0);
-
-    Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
-    Current.DofData_P0 = DofData_P0;
-
-    i = 0;
-    while(PostProcessing_P[i]) {
-      Treatment_PostOperation(Resolution_P, DofData_P0, DefineSystem_P0,
-                              GeoData_P0, PostProcessing_P[i],
-                              PostOperation_P[i]);
-      i++;
-    }
-
-    Message::Cpu("");
-    Message::Direct("E n d   P o s t - P r o c e s s i n g");
+    PostOperations.push_back(
+      (struct PostOperation *)List_Pointer(Problem_S.PostOperation, Num));
   }
 
-end:
-  for(int i = 0; i < List_Nbr(DofData_L); i++)
-    Dof_FreeDofData((DofData *)List_Pointer(DofData_L, i));
-  List_Delete(DofData_L);
+  if(!Flag_CAL) Read_ResFiles(A, false);
+
+  Init_SystemsForPostProcessing(A);
+
+  for(auto PostOperation_P : PostOperations)
+    Treatment_PostOperation(
+      A.Resolution_P, A.DofData_P0, A.DefineSystem_P0, A.GeoData_P0,
+      (struct PostProcessing *)List_Pointer(
+        Problem_S.PostProcessing, PostOperation_P->PostProcessingIndex),
+      PostOperation_P);
+
+  Message::Cpu("");
+  Message::Direct("E n d   P o s t - P r o c e s s i n g");
+  return true;
+}
+
+void SolvingAnalyse()
+{
+  struct Analysis A;
+  GeoData_L = List_Create(1, 5, sizeof(struct GeoData));
+
+  Get_PostOperationNames();
+  Init_DofsAndMeshOfRanks();
+
+  if(Init_Resolution(A) && PreProcessing(A) && (!Flag_CAL || Processing(A)) &&
+     Flag_POS)
+    PostProcessing(A);
+
+  for(int i = 0; i < List_Nbr(A.DofData_L); i++)
+    Dof_FreeDofData((DofData *)List_Pointer(A.DofData_L, i));
+  List_Delete(A.DofData_L);
 
   for(int i = 0; i < List_Nbr(GeoData_L); i++)
     Geo_FreeGeoData((GeoData *)List_Pointer(GeoData_L, i));
