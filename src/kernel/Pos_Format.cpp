@@ -234,8 +234,8 @@ bool Format_CanGmshParallel(struct PostSubOperation *PSO_P)
          PSO_P->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P) &&
          PSO_P->FileOut && PSO_P->StoreInMeshBasedField < 0 &&
          PSO_P->StoreInRegister < 0 && !PSO_P->StoreInVariable &&
-         !PSO_P->SingleProcess && !PSO_P->Smoothing && !PSO_P->Adapt &&
-         !PSO_P->Sort && !Pos_StoresMinMax(PSO_P);
+         !PSO_P->SingleProcess && !PSO_P->Smoothing && !PSO_P->Sort &&
+         !Pos_StoresMinMax(PSO_P);
 #else
   return false;
 #endif
@@ -1492,13 +1492,12 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
 /* ------------------------------------------------------------------------ */
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
-                       int NonCumulativeFirst, char *Name1, char *Name2)
+                       const char *Name)
 {
   int Format = PSO_P->Format;
   double Time = Current.Time;
   int TimeStep = Current.TimeStep;
   int Contour = PSO_P->Iso;
-  int Type = PSO_P->CombinationType;
 
   char name[256];
 
@@ -1511,17 +1510,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
       List_Reset(View.IsoElements);
   }
 
-  if(Name1 && Name2) {
-    strcpy(name, NonCumulativeFirst ? Name1 : Name2);
-    strcat(name, Get_StringForDefine(PostSubOperation_CombinationType, Type));
-    strcat(name, NonCumulativeFirst ? Name2 : Name1);
-  }
-  else if(Name1)
-    strcpy(name, Name1);
-  else if(Name2)
-    strcpy(name, Name2);
-  else
-    strcpy(name, "unnamed");
+  strcpy(name, Name ? Name : "unnamed");
 
   strcpy(View.Name, name);
 
@@ -1575,9 +1564,6 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
   case FORMAT_TIME_TABLE:
   case FORMAT_SIMPLE_SPACE_TABLE:
   case FORMAT_VALUE_ONLY: View.TableStartNew = 1; break;
-  case FORMAT_ADAPT:
-    if(PostStream) fprintf(PostStream, "$Adapt /* %s */\n", name);
-    break;
   }
 }
 
@@ -1830,9 +1816,6 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
       }
       fprintf(PostStream, "};\n");
     }
-    break;
-  case FORMAT_ADAPT:
-    if(PostStream) fprintf(PostStream, "$EndAdapt\n");
     break;
   case FORMAT_NXUNV:
     if(PostStream) {
@@ -2115,19 +2098,6 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
     ElementTable_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, PE);
     break;
   case FORMAT_LOOP_ERROR: StorePostOpResult(NbrHarmonics, PE); break;
-  case FORMAT_ADAPT:
-    // (Dummy then holds the 5 values given by Pos_PrintStoredPostElements)
-    if(!Dummy || !PSO_P->Adapt || PSO_P->SubType != PRINT_ONELEMENTSOF) {
-      Message::Error("Format Adaptation requires a Print OnElementsOf with "
-                     "the Adapt option");
-      break;
-    }
-    if(PostStream) {
-      if(Dummy[4]) fprintf(PostStream, "%d\n", (int)Dummy[4]);
-      fprintf(PostStream, "%d %g %g %g\n", (int)Dummy[0], Dummy[1], Dummy[2],
-              Dummy[3]);
-    }
-    break;
   default: Message::Error("Unknown format in Format_PostElement");
   }
 

@@ -339,13 +339,6 @@ struct StringXPointer Current_Value[] = {
 struct StringXDefine PostQuantityTerm_EvaluationType[] = {
   {"Local", LOCAL}, {"Term", LOCAL}, {"Integral", INTEGRAL}, {NULL, LOCAL}};
 
-struct StringXDefine PostSubOperation_CombinationType[] = {
-  {"*", MULTIPLICATION},
-  {"/", DIVISION},
-  {"+", ADDITION},
-  {"-", SOUSTRACTION},
-  {NULL, MULTIPLICATION}};
-
 struct StringXDefine PostSubOperation_Format[] = {
   {"Table", FORMAT_SPACE_TABLE},
   {"SimpleTable", FORMAT_SIMPLE_SPACE_TABLE},
@@ -366,7 +359,6 @@ struct StringXDefine PostSubOperation_Format[] = {
   {"NodeVTU", FORMAT_NODE_VTU},
   {"NodeVTUComponent", FORMAT_NODE_VTU_COMPONENT},
   {"Gnuplot", FORMAT_GNUPLOT},
-  {"Adaptation", FORMAT_ADAPT},
   {NULL, FORMAT_GMSH}};
 
 struct StringXDefine PostSubOperation_FormatTag[] = {{"Time", TAG_TIME},
@@ -386,9 +378,6 @@ struct StringXDefine PostSubOperation_FormatTag[] = {{"Time", TAG_TIME},
                                                      {"Normal", TAG_NORMAL},
                                                      {"Command", TAG_COMMAND},
                                                      {NULL, 0}};
-
-struct StringXDefine PostSubOperation_AdaptationType[] = {
-  {"P1", ADAPT_P1}, {"H1", ADAPT_H1}, {"H2", ADAPT_H2}, {NULL, ADAPT_P1}};
 
 struct StringXDefine PostSubOperation_SortType[] = {
   {"Position", SORT_BY_POSITION},

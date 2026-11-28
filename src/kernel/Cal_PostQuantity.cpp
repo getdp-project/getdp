@@ -602,23 +602,3 @@ void Cal_PostCumulativeQuantity(List_T *Region_L, int SupportIndex,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C o m b i n e _ P o s t Q u a n t i t y                                 */
-/* ------------------------------------------------------------------------ */
-
-void Combine_PostQuantity(int Type, int NonCumulativeFirst, struct Value *V1,
-                          struct Value *V2)
-{
-  switch(Type) {
-  case MULTIPLICATION: Cal_ProductValue(V1, V2, V1); break;
-  case ADDITION: Cal_AddValue(V1, V2, V1); break;
-  case DIVISION:
-    Cal_DivideValue(NonCumulativeFirst ? V1 : V2, NonCumulativeFirst ? V2 : V1,
-                    V1);
-    break;
-  case SOUSTRACTION:
-    Cal_SubstractValue(NonCumulativeFirst ? V1 : V2,
-                       NonCumulativeFirst ? V2 : V1, V1);
-    break;
-  }
-}

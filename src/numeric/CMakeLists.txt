@@ -5,7 +5,6 @@
 
 set(SRC
   NumericUtils.cpp
-  Adapt.cpp
   Legendre.cpp
   Bessel.cpp
 )

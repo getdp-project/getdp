@@ -52,8 +52,7 @@ char PostFileName[256];
 /* ------------------------------------------------------------------------ */
 
 void Pos_FemFormulation(struct Formulation *Formulation_P,
-                        struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
-                        int NonCumulativeFirst,
+                        struct PostQuantity *PQ_P,
                         struct PostSubOperation *PostSubOperation_P)
 {
   struct Element Element;
@@ -97,30 +96,28 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   case POP_PRINT:
     switch(PostSubOperation_P->SubType) {
     case PRINT_ONREGION:
-      Pos_PrintOnRegion(NCPQ_P, CPQ_P, NonCumulativeFirst, DefineQuantity_P0,
-                        QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnRegion(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                        PostSubOperation_P);
       break;
     case PRINT_ONELEMENTSOF:
     case PRINT_ONGRID:
-      Pos_PrintOnElementsOf(NCPQ_P, CPQ_P, NonCumulativeFirst,
-                            DefineQuantity_P0, QuantityStorage_P0,
+      Pos_PrintOnElementsOf(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                             PostSubOperation_P);
       break;
     case PRINT_ONSECTION_2D:
-      Pos_PrintOnSection(NCPQ_P, CPQ_P, NonCumulativeFirst, DefineQuantity_P0,
-                         QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnSection(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                         PostSubOperation_P);
       break;
     case PRINT_ONGRID_0D:
     case PRINT_ONGRID_1D:
     case PRINT_ONGRID_2D:
     case PRINT_ONGRID_3D:
     case PRINT_ONGRID_PARAM:
-      Pos_PrintOnGrid(NCPQ_P, CPQ_P, NonCumulativeFirst, DefineQuantity_P0,
-                      QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnGrid(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                      PostSubOperation_P);
       break;
     case PRINT_WITHARGUMENT:
-      Pos_PrintWithArgument(NCPQ_P, CPQ_P, NonCumulativeFirst,
-                            DefineQuantity_P0, QuantityStorage_P0,
+      Pos_PrintWithArgument(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                             PostSubOperation_P);
       break;
     default: Message::Error("Unknown Operation type for Print"); break;
@@ -469,10 +466,9 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
     }
     // the highest order of the basis functions of the quantities on these
     // elements
-    for(int k = 0; k < 2; k++) {
-      if(PSO_P->PostQuantityIndex[k] < 0) continue;
+    if(PSO_P->PostQuantityIndex >= 0) {
       struct PostQuantity *PQ = (struct PostQuantity *)List_Pointer(
-        PostProcessing_P->PostQuantity, PSO_P->PostQuantityIndex[k]);
+        PostProcessing_P->PostQuantity, PSO_P->PostQuantityIndex);
       for(int i = 0; i < List_Nbr(PQ->PostQuantityTerm); i++) {
         struct PostQuantityTerm *T =
           (struct PostQuantityTerm *)List_Pointer(PQ->PostQuantityTerm, i);
@@ -511,10 +507,9 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
   }
 #if defined(HAVE_GMSH)
   if(PSO_P->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P) &&
-     PSO_P->StoreInMeshBasedField < 0 && !PSO_P->NoMesh &&
-     !PSO_P->Smoothing && !PSO_P->Adapt && !PSO_P->Sort &&
-     PSO_P->PostQuantityIndex[0] >= 0 && PSO_P->PostQuantitySupport[0] < 0 &&
-     PSO_P->PostQuantityIndex[1] < 0 && !Pos_StoresMinMax(PSO_P)) {
+     PSO_P->StoreInMeshBasedField < 0 && !PSO_P->NoMesh && !PSO_P->Smoothing &&
+     !PSO_P->Sort && PSO_P->PostQuantityIndex >= 0 &&
+     PSO_P->PostQuantitySupport < 0 && !Pos_StoresMinMax(PSO_P)) {
     PSO_P->ExportOrder = order;
     return;
   }
@@ -530,9 +525,9 @@ void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostProcessing *PostProcessing_P,
                      struct PostSubOperation *PostSubOperation_P)
 {
-  struct PostQuantity *NCPQ_P = NULL, *CPQ_P = NULL;
+  struct PostQuantity *PQ_P = NULL;
   double Pulsation;
-  int i, NonCumulativeFirst = 0;
+  int i;
 
   if(PostSubOperation_P->Type == POP_MERGE) {
     Message::SendMergeFileRequest(
@@ -663,33 +658,11 @@ void Pos_Formulation(struct Formulation *Formulation_P,
 
   Format_PostFormat(PostSubOperation_P);
 
-  // (with the deprecated syntax that combines two quantities, one of them
-  // integrated over a support (cumulative), NonCumulativeFirst tells whether
-  // the other one is the first operand)
-  if(PostSubOperation_P->PostQuantityIndex[0] >= 0) {
-    if(PostSubOperation_P->PostQuantitySupport[0] < 0) { /* Noncumulative */
-      NCPQ_P = (struct PostQuantity *)List_Pointer(
-        PostProcessing_P->PostQuantity,
-        PostSubOperation_P->PostQuantityIndex[0]);
-      CPQ_P = (PostSubOperation_P->PostQuantityIndex[1] >= 0) ?
-                (struct PostQuantity *)List_Pointer(
-                  PostProcessing_P->PostQuantity,
-                  PostSubOperation_P->PostQuantityIndex[1]) :
-                NULL;
-      NonCumulativeFirst = 1;
-    }
-    else {
-      CPQ_P = (struct PostQuantity *)List_Pointer(
-        PostProcessing_P->PostQuantity,
-        PostSubOperation_P->PostQuantityIndex[0]);
-      NCPQ_P = (PostSubOperation_P->PostQuantityIndex[1] >= 0) ?
-                 (struct PostQuantity *)List_Pointer(
-                   PostProcessing_P->PostQuantity,
-                   PostSubOperation_P->PostQuantityIndex[1]) :
-                 NULL;
-      NonCumulativeFirst = 0;
-    }
-  }
+  // the quantity of the Print (integrated over a support, cumulative, if
+  // PostQuantitySupport is given)
+  if(PostSubOperation_P->PostQuantityIndex >= 0)
+    PQ_P = (struct PostQuantity *)List_Pointer(
+      PostProcessing_P->PostQuantity, PostSubOperation_P->PostQuantityIndex);
 
   if(List_Nbr(PostSubOperation_P->Frequency_L)) {
     if(List_Nbr(PostSubOperation_P->Frequency_L) >
@@ -726,8 +699,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
     }
     else switch(Formulation_P->Type) {
     case FEMEQUATION:
-      Pos_FemFormulation(Formulation_P, NCPQ_P, CPQ_P, NonCumulativeFirst,
-                         PostSubOperation_P);
+      Pos_FemFormulation(Formulation_P, PQ_P, PostSubOperation_P);
       break;
 
     case GLOBALEQUATION: break;

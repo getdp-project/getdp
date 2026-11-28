@@ -22,7 +22,5 @@ void Cal_PostCumulativeQuantity(List_T *Region_L, int SupportIndex,
                                 struct QuantityStorage *QuantityStorage_P0,
                                 struct Value **Value);
 
-void Combine_PostQuantity(int Type, int NonCumulativeFirst, struct Value *V1,
-                          struct Value *V2);
 
 #endif

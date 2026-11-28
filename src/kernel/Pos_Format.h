@@ -16,7 +16,7 @@ bool Format_GetGmshParallel();
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
-                       int NonCumulativeFirst, char *Name1, char *Name2);
+                       const char *Name);
 
 void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
                        bool SendToServer = true);

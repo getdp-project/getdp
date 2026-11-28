@@ -1625,8 +1625,10 @@ struct PostOperation {
 };
 
 struct PostSubOperation {
-  int PostQuantityIndex[2], PostQuantitySupport[2];
-  int Type, SubType, CombinationType;
+  // the quantity of a Print, and the group on which it is integrated (-1 for
+  // a quantity that is not integrated over a support)
+  int PostQuantityIndex, PostQuantitySupport;
+  int Type, SubType;
   int Depth, Skin, Smoothing, Dimension, HarmonicToTime, CatFile;
   // the order of the elements on which the field is exported, as given by
   // the Order option (0 if not given, -1 for Auto), and the one that is used
@@ -1635,7 +1637,7 @@ struct PostSubOperation {
   char *Comma;
   int TimeToHarmonic;
   int FourierTransform;
-  int Format, Adapt, Sort, Iso, NoNewLine, NoTitle, DecomposeInSimplex;
+  int Format, Sort, Iso, NoNewLine, NoTitle, DecomposeInSimplex;
   int NewCoordinates;
   char *NewCoordinatesFile;
   int ValueIndex;
@@ -1656,10 +1658,9 @@ struct PostSubOperation {
   int StoreInField, StoreInMeshBasedField;
   int Legend, FrozenTimeStepList;
   double LegendPosition[3];
-  double Target;
   char *ValueName, *Label;
   char *FileOut;
-  List_T *TimeStep_L, *Value_L, *Iso_L, *Frequency_L;
+  List_T *TimeStep_L, *Iso_L, *Frequency_L;
   List_T *TimeValue_L, *TimeImagValue_L;
   int TimeInterval_Flag;
   double TimeInterval[2];
@@ -1723,12 +1724,6 @@ struct PostOpSolutions {
 #define PRINT_ONGRID_PARAM 10
 #define PRINT_WITHARGUMENT 11
 
-/* PostOperation.CombinationType */
-#define ADDITION 1
-#define SOUSTRACTION 2
-#define MULTIPLICATION 3
-#define DIVISION 4
-
 /* Unsuccessful search results */
 #define NO_ELEMENT -999
 #define NO_REGION -999
@@ -1757,7 +1752,6 @@ struct PostOpSolutions {
 #define FORMAT_SIMPLE_SPACE_TABLE 3
 #define FORMAT_FREQUENCY_TABLE 4
 #define FORMAT_VALUE_ONLY 5
-#define FORMAT_ADAPT 9
 #define FORMAT_GMSH 10
 #define FORMAT_GMSH_PARSED 11
 #define FORMAT_GNUPLOT 15
@@ -1972,12 +1966,6 @@ struct Element {
 #define HEXAHEDRON_4 (1 << 30)
 #define PRISM_4 (1 << 31)
 // #define PYRAMID_4        (1<<32)
-
-/* Adapt.Type */
-#define ADAPT_P1 1
-#define ADAPT_P2 2
-#define ADAPT_H1 3
-#define ADAPT_H2 4
 
 struct Geo_Node {
   int Num;

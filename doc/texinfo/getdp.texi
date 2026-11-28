@@ -655,8 +655,8 @@ field of its partition: a process evaluates the field functions
 was stored on the regions where it is evaluated. Its file, if it has one, is
 written by the first process as above;
 @item
-the few that need the elements of several partitions at once (@code{Skin},
-@code{Adapt}), and the mesh-based Gmsh views that are not written by all the
+the few that need the elements of several partitions at once (@code{Skin}),
+and the mesh-based Gmsh views that are not written by all the
 processes (with @code{Smoothing}, @code{Sort} or @code{StoreMinInRegister}, or
 without @code{File}), are done by the first process alone, which then gets all
 the degrees of freedom.
@@ -5430,24 +5430,6 @@ Output results for the specified frequencies only.
 
 Output results in the specified format.
 
-@item Adapt
-@code{P1 | H1 | H2}
-
-Perform p- or h-refinement on the post-processing result, considered as an
-error map.
-
-@item Target
-@var{expression-cst}
-
-Specify the target for the optimizer during adaptation (error for
-@code{P1|H1}, number of elements for @code{H2}).
-
-@item Value
-@code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
-
-Specify acceptable output values for discrete optimization (e.g. the
-available interpolation orders with @code{Adapt P1}).
-
 @item Sort
 @code{Position | Connection}
 
@@ -5633,9 +5615,6 @@ Table of global quantity values, per region.
 @item FrequencyTable
 Table of global quantity values, per region, with frequency in the first
 column.
-
-@item Adaptation
-Adaptation map, suitable for the GetDP @code{-adapt} command line option.
 
 @c TODO : document RegionValue
 

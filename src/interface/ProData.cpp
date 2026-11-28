@@ -1929,26 +1929,12 @@ void Print_PostOperation()
       case POP_PRINT:
         Message::Check("      Print[%s",
                        ((struct PostQuantity *)List_Pointer(
-                          PP->PostQuantity, PSO->PostQuantityIndex[0]))
+                          PP->PostQuantity, PSO->PostQuantityIndex))
                          ->Name);
-        if(PSO->PostQuantitySupport[0] >= 0)
-          Message::Check(
-            " [%s]", ((struct Group *)List_Pointer(Problem_S.Group,
-                                                   PSO->PostQuantitySupport[0]))
-                       ->Name);
-        if(PSO->PostQuantityIndex[1] >= 0) {
-          Message::Check(" %s %s",
-                         Get_StringForDefine(PostSubOperation_CombinationType,
-                                             PSO->CombinationType),
-                         ((struct PostQuantity *)List_Pointer(
-                            PP->PostQuantity, PSO->PostQuantityIndex[1]))
-                           ->Name);
-          if(PSO->PostQuantitySupport[1] >= 0)
-            Message::Check(" [%s]",
-                           ((struct Group *)List_Pointer(
-                              Problem_S.Group, PSO->PostQuantitySupport[1]))
-                             ->Name);
-        }
+        if(PSO->PostQuantitySupport >= 0)
+          Message::Check(" [%s]", ((struct Group *)List_Pointer(
+                                     Problem_S.Group, PSO->PostQuantitySupport))
+                                    ->Name);
         switch(PSO->SubType) {
         case PRINT_ONREGION:
           if(PSO->Case.OnRegion.RegionIndex >= 0)
@@ -2023,14 +2009,7 @@ void Print_PostOperation()
 
       if(PSO->Sort)
         Message::Check(", Sort %s", Get_StringForDefine(
-                                      PostSubOperation_SortType, PSO->Adapt));
-
-      if(PSO->Adapt)
-        Message::Check(
-          ", Adapt %s",
-          Get_StringForDefine(PostSubOperation_AdaptationType, PSO->Adapt));
-
-      if(PSO->Target >= 0) Message::Check(", Target %g", PSO->Target);
+                                      PostSubOperation_SortType, PSO->Sort));
 
       if(PSO->Iso) {
         if(PSO->Iso < 0) {

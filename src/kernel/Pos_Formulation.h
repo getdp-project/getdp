@@ -14,9 +14,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostSubOperation *PostSubOperation_P);
 
 void Pos_FemFormulation(struct Formulation *Formulation_P,
-                        struct PostQuantity *LocalPQ,
-                        struct PostQuantity *CummulativePQ,
-                        int NonCumulativeFirst,
+                        struct PostQuantity *PQ_P,
                         struct PostSubOperation *PostSubOperation_P);
 
 bool Pos_IsParallelView(struct Formulation *Formulation_P,

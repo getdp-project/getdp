@@ -384,7 +384,7 @@ struct doubleXstring{
 
 %token  tPostOperation
 %token    tNameOfPostProcessing tUsingPost tResampleTime
-%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest tWrite tAdapt
+%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest tWrite
 %token        tOnGlobal tOnRegion tOnElementsOf
 %token        tOnGrid tOnSection tOnPoint tOnLine tOnPlane tOnBox
 %token        tWithArgument
@@ -392,7 +392,7 @@ struct doubleXstring{
 %token        tCosineTransform tTimeToHarmonic
 %token        tValueIndex tValueName
 %token        tFormat tHeader tFooter tSkin tSmoothing
-%token        tTarget tSort tIso tNoNewLine tNoTitle tDecomposeInSimplex tChangeOfValues
+%token        tSort tIso tNoNewLine tNoTitle tDecomposeInSimplex tChangeOfValues
 %token        tTimeLegend tFrequencyLegend tEigenvalueLegend
 %token        tStoreInRegister tStoreInVariable
 %token        tStoreInField tStoreInMeshBasedField
@@ -7603,15 +7603,12 @@ PostSubOperations :
       PostSubOperation_S.Skin = 0;
       PostSubOperation_S.Comma = NULL;
       PostSubOperation_S.Dimension = DIM_ALL;
-      PostSubOperation_S.Adapt = 0;
-      PostSubOperation_S.Target = -1.;
       PostSubOperation_S.HarmonicToTime = 1;
       PostSubOperation_S.TimeToHarmonic = 0;
       PostSubOperation_S.FourierTransform = 0;
       PostSubOperation_S.FrozenTimeStepList = 0;
       PostSubOperation_S.TimeStep_L = List_Create(10,10,sizeof(int));;
       PostSubOperation_S.Frequency_L = List_Create(10,10,sizeof(double));;
-      PostSubOperation_S.Value_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Iso = 0;
       PostSubOperation_S.Iso_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Sort = 0;
@@ -7714,7 +7711,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = strSave("unformatted");
       PostSubOperation_S.Case.Expression.Expressions = List_Copy(ListOfInt_L);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrint '[' ListOfExpression ',' tFormat CharExpr PrintOptions ']' tEND
@@ -7723,7 +7720,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $6;
       PostSubOperation_S.Case.Expression.String2 = NULL;
       PostSubOperation_S.Case.Expression.Expressions = List_Copy(ListOfInt_L);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrint '[' tBIGSTR ',' tStr '[' CharExpr ']' PrintOptions ']' tEND
@@ -7732,7 +7729,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = $7;
       PostSubOperation_S.Case.Expression.Expressions = 0;
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tEcho '[' CharExpr PrintOptions ']' tEND
@@ -7741,7 +7738,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = NULL;
       PostSubOperation_S.Case.Expression.Expressions = 0;
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrintGroup '[' GroupRHS
@@ -7749,7 +7746,7 @@ PostSubOperation :
       PostSubOperation_S.Type = POP_GROUP;
       PostSubOperation_S.Case.Group.ExtendedGroupIndex =
         Num_Group(&Group_S, strSave("PO_Group"), $3);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
     ',' tIn GroupRHS PrintOptions ']' tEND
     {
@@ -7790,43 +7787,11 @@ PostQuantitiesToPrint :
       if((i = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $1,
 			       fcmp_PostQuantity_Name)) < 0)
 	vyyerror(0, "Unknown PostProcessing Quantity: %s", $1);
-      PostSubOperation_S.PostQuantityIndex[0] = i;
-      PostSubOperation_S.PostQuantityIndex[1] = -1;
-      PostSubOperation_S.PostQuantitySupport[0] = $2;
-      PostSubOperation_S.PostQuantitySupport[1] = -1;
+      PostSubOperation_S.PostQuantityIndex = i;
+      PostSubOperation_S.PostQuantitySupport = $2;
       Free($1);
     }
 
- |  String__Index  PostQuantitySupport Combination tSTRING  PostQuantitySupport ','
-    {
-      vyyerror(1, "Combined post-quantities are deprecated: use registers instead");
-      int i;
-      if((i = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $1,
-			       fcmp_PostQuantity_Name)) < 0)
-	vyyerror(0, "Unknown PostProcessing Quantity: %s", $1);
-      PostSubOperation_S.PostQuantityIndex[0] = i;
-      PostSubOperation_S.PostQuantitySupport[0] = $2;
-      int j = -1;
-      if((j = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $4,
-			       fcmp_PostQuantity_Name)) < 0)
-	vyyerror(0, "Unknown PostProcessing Quantity: %s", $4);
-      PostSubOperation_S.PostQuantityIndex[1] = j;
-      PostSubOperation_S.PostQuantitySupport[1] = $5;
-
-      if(($2 < 0 && $5 < 0) || ($2 >= 0 && $5 >= 0)) {
-	vyyerror(0, "Postprocessing Quantities '%s' and '%s' of same type (%s)",
-		 $1, $4, ($2>0)? "with Support":"without Support");
-      }
-      Free($1); Free($4);
-    }
- ;
-
-Combination :
-
-    '*' { PostSubOperation_S.CombinationType = MULTIPLICATION; }
-  | '/' { PostSubOperation_S.CombinationType = DIVISION; }
-  | '+' { PostSubOperation_S.CombinationType = ADDITION; }
-  | '-' { PostSubOperation_S.CombinationType = SOUSTRACTION; }
  ;
 
 PostQuantitySupport :
@@ -8166,15 +8131,6 @@ PrintOption :
     {
       PostSubOperation_S.TimeImagValue_L = $3;
     }
-  | ',' tAdapt tSTRING
-    {
-      PostSubOperation_S.Adapt =
-	Get_DefineForString(PostSubOperation_AdaptationType, $3, &FlagError);
-      if(FlagError){
-	Get_Valid_SXD($3, PostSubOperation_AdaptationType);
-	vyyerror(0, "Unknown Adaptation method: %s", $3);
-      }
-    }
   | ',' tSort tSTRING
     {
       PostSubOperation_S.Sort =
@@ -8183,22 +8139,6 @@ PrintOption :
 	Get_Valid_SXD($3, PostSubOperation_SortType);
 	vyyerror(0, "Unknown Sort method: %s", $3);
       }
-    }
-  | ',' tTarget FExpr
-    {
-      if($3 >= 0.)
-	PostSubOperation_S.Target = $3;
-      else
-	vyyerror(0, "Bad Target value");
-    }
-  | ',' tValue ListOfFExpr
-    {
-      for(int i = 0; i < List_Nbr($3); i++){
-	double d;
-	List_Read($3,i,&d);
-	List_Add(PostSubOperation_S.Value_L, &d);
-      }
-      List_Delete($3);
     }
   | ',' tIso FExpr
     {

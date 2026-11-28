@@ -98,7 +98,6 @@ AbsolutePath                 return tAbsolutePath;
 ACos                         return tAcos;
 ASin                         return tAsin;
 Acos                         return tAcos;
-Adapt                        return tAdapt;
 AddCorrection                return tAddCorrection ;
 AddMHMoving                  return tAddMHMoving;
 AddOppositeFullSolution      return tAddOppositeFullSolution ;
@@ -487,7 +486,6 @@ SystemCommand                return tSystemCommand;
 
 Tan                          return tTan;
 Tanh                         return tTanh;
-Target                       return tTarget;
 Test                         return tTest;
 Theta                        return tTheta;
 Time0                        return tTime0;
