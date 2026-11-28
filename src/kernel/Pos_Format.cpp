@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "GetDPVersion.h"
 #include "GetDPConfig.h"
@@ -1238,24 +1239,62 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   // the elements of this rank by entity (dimension, tag) and type, and the
   // lowest rank of the elements that contain each node
   std::map<std::vector<int>, std::vector<Geo_Element *> > elements;
-  std::map<int, int> lowest;
-  for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
-    Geo_Element *e = Geo_GetGeoElement(i);
-    if(Region_L && !List_Search(Region_L, &e->Region, fcmp_int)) continue;
-    int rank = !GmshParallel ? 0 : Geo_RankOfPartition(e->Partition);
-    if(rank == me) {
-      int type = GetDP2Gmsh(e->Type);
-      if(order) {
-        const struct LagrangePostElement *L = lagrange(e);
-        if(!L) return;
-        type = L->GmshType;
+  // (per node number: the numbers of the nodes of a mesh are dense in
+  // general; in a map otherwise)
+  int maxNodeNum = 0;
+  for(int i = 0; i < Geo_GetNbrGeoNodes(); i++)
+    maxNodeNum = std::max(maxNodeNum, Geo_GetGeoNode(i)->Num);
+  const bool dense =
+    (std::size_t)maxNodeNum < 16 * (std::size_t)Geo_GetNbrGeoNodes() + 1024;
+  const int noRank = INT_MAX;
+  std::vector<int> lowestDense(dense ? maxNodeNum + 1 : 0, noRank);
+  std::unordered_map<int, int> lowestSparse;
+  auto lowest = [&](int num) -> int & {
+    if(dense) return lowestDense[num];
+    return lowestSparse.insert({num, noRank}).first->second;
+  };
+  std::vector<bool> doneDense(dense ? maxNodeNum + 1 : 0, false);
+  std::unordered_set<int> doneSparse;
+  // whether the node is met for the first time
+  auto firstTime = [&](int num) {
+    if(!dense) return doneSparse.insert(num).second;
+    if(doneDense[num]) return false;
+    doneDense[num] = true;
+    return true;
+  };
+  {
+    // (the elements of a region and type follow each other)
+    int lastRegion = 0, lastEntity = 0, lastType = 0;
+    bool inRegion = false;
+    std::vector<Geo_Element *> *block = NULL;
+    for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+      Geo_Element *e = Geo_GetGeoElement(i);
+      if(!i || e->Region != lastRegion) {
+        inRegion = !Region_L || List_Search(Region_L, &e->Region, fcmp_int);
+        lastRegion = e->Region;
+        block = NULL;
       }
-      elements[{Geo_GetDimOfElement(e->Type), e->ElementaryRegion, type}]
-        .push_back(e);
-    }
-    for(int j = 0; j < e->NbrNodes; j++) {
-      auto it = lowest.insert({abs(e->NumNodes[j]), rank}).first;
-      it->second = std::min(it->second, rank);
+      if(!inRegion) continue;
+      int rank = !GmshParallel ? 0 : Geo_RankOfPartition(e->Partition);
+      if(rank == me) {
+        if(!block || e->ElementaryRegion != lastEntity || e->Type != lastType) {
+          int type = GetDP2Gmsh(e->Type);
+          if(order) {
+            const struct LagrangePostElement *L = lagrange(e);
+            if(!L) return;
+            type = L->GmshType;
+          }
+          block = &elements[{Geo_GetDimOfElement(e->Type), e->ElementaryRegion,
+                             type}];
+          lastEntity = e->ElementaryRegion;
+          lastType = e->Type;
+        }
+        block->push_back(e);
+      }
+      for(int j = 0; j < e->NbrNodes; j++) {
+        int &l = lowest(abs(e->NumNodes[j]));
+        if(rank < l) l = rank;
+      }
     }
   }
 
@@ -1295,7 +1334,6 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   std::map<std::vector<int>,
            std::pair<std::vector<std::size_t>, std::vector<double> > >
     nodes;
-  std::set<int> done;
   std::set<std::vector<int> > physicals;
   std::size_t min[2] = {SIZE_MAX, SIZE_MAX}, max[2] = {0, 0};
   std::size_t numNodes = 0;
@@ -1314,9 +1352,12 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
     };
     Gmsh_BlockHeader(elementText, b.first[0], b.first[1], b.first[2],
                      b.second.size());
+    int lastRegion = 0;
     for(auto e : b.second) {
       // (the elements made by GetDP, e.g. in a moving band, have none)
-      if(e->Region > 0 &&
+      const bool newRegion = (e->Region != lastRegion);
+      lastRegion = e->Region;
+      if(e->Region > 0 && newRegion &&
          physicals.insert({b.first[0], b.first[1], e->Region}).second) {
         Geo_Node *n = Geo_GetGeoNodeOfNum(abs(e->NumNodes[0]));
         double record[6] = {(double)b.first[0], (double)b.first[1],
@@ -1327,7 +1368,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
       const int numVertices = L ? L->NbrVertices : e->NbrNodes;
       for(int j = 0; j < numVertices; j++) {
         int num = abs(e->NumNodes[j]);
-        if(lowest[num] == me && done.insert(num).second) {
+        if(lowest(num) == me && firstTime(num)) {
           Geo_Node *n = Geo_GetGeoNodeOfNum(num);
           addNode(num, n->x, n->y, n->z);
         }

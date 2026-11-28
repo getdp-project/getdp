@@ -1383,9 +1383,8 @@ namespace {
     // the elementary matrix
     void compute()
     {
-      for(int i = 0; i < Nbr_Equ; i++)
-        for(int j = 0; j < Nbr_Dof; j++)
-          for(int k = 0; k < NbrHar; k++) EK(i, j)[k] = 0.;
+      memset(Ek.data(), 0,
+             (std::size_t)Nbr_Ek * Nbr_Ek * NbrHar * sizeof(double));
 
       switch(IntegrationCase_P->Type) {
       case GAUSS:

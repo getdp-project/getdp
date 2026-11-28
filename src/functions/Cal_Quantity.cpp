@@ -369,7 +369,8 @@ void Cal_WholeQuantity(struct Element *Element,
   Index = 0;
   DofIndex = -1;
 
-  for(i_WQ = 0; i_WQ < List_Nbr(WholeQuantity_L); i_WQ++) {
+  const int Nbr_WQ = List_Nbr(WholeQuantity_L);
+  for(i_WQ = 0; i_WQ < Nbr_WQ; i_WQ++) {
     if(Index >= MAX_STACK_SIZE) {
       Message::Error("Stack size exceeded (%d>%d)", Index, MAX_STACK_SIZE);
       return;

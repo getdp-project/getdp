@@ -994,10 +994,22 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
           if(gather) evaluated.addElement(PE, Element.Num);
           // the nodes of the Lagrange elements are the same points for all
           // the elements of a type
-          const struct LagrangePostElement *Lagrange =
-            PSO_P->ExportOrder ?
-              Get_LagrangePostElement(Element.GeoElement, PSO_P->ExportOrder) :
-              NULL;
+          const struct LagrangePostElement *Lagrange = NULL;
+          if(PSO_P->ExportOrder)
+            Lagrange =
+              Get_LagrangePostElement(Element.GeoElement, PSO_P->ExportOrder);
+          else if(PE->Depth == 1 && PE->NbrNodes > 1) {
+            // (so are the nodes of the elements of the mesh, when the post
+            // element is the element itself)
+            bool simplex;
+            Lagrange = Get_LagrangePostElement(
+              Element.GeoElement, Get_GeometricOrder(Element.Type, &simplex));
+            if(Lagrange && Lagrange->NbrNodes != PE->NbrNodes) Lagrange = NULL;
+            for(int i = 0; Lagrange && i < PE->NbrNodes; i++)
+              if(PE->u[i] != Lagrange->u[i] || PE->v[i] != Lagrange->v[i] ||
+                 PE->w[i] != Lagrange->w[i])
+                Lagrange = NULL;
+          }
           struct Quadrature *Points =
             Lagrange ? Get_LagrangePostPoints(Lagrange) : NULL;
 

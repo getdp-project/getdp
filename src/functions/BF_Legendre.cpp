@@ -899,6 +899,10 @@ double BF_GetLegendreOrder(void (*Function)(), int ElementType,
 #endif
 }
 
+#if defined(HAVE_KERNEL)
+extern struct CurrentData Current;
+#endif
+
 unsigned long long BF_GetLegendreOrientation(struct Element *Element)
 {
 #if defined(HAVE_GMSH_HIERARCHICAL) && defined(HAVE_KERNEL)
@@ -907,6 +911,24 @@ unsigned long long BF_GetLegendreOrientation(struct Element *Element)
   if(shape < 0) return 0;
   struct Geo_Element *ge = Element->GeoElement;
   const int n = shapes[shape].numVertices;
+  // The orientation is asked at each integration point of each term on the
+  // element: that of the last element is kept. It is that of the same element
+  // (same vertices) in the same mesh, with the same periodic nodes (their map
+  // only grows, when the periodic nodes of a function space are generated).
+  static struct {
+    struct Geo_Element *element = nullptr;
+    struct GeoData *geoData = nullptr;
+    void *periodic = nullptr;
+    std::size_t numPeriodic = 0;
+    int nodes[8];
+    unsigned long long orientation = 0;
+  } last;
+  auto *periodic = Current.GeoData->PeriodicNodes;
+  const std::size_t numPeriodic = periodic ? periodic->size() : 0;
+  if(last.element == ge && last.geoData == Current.GeoData &&
+     last.periodic == (void *)periodic && last.numPeriodic == numPeriodic &&
+     !memcmp(last.nodes, ge->NumNodes, n * sizeof(int)))
+    return last.orientation;
   struct Geo_NodeKey key[8];
   for(int i = 0; i < n; i++) Geo_GetNodeKey(ge->NumNodes[i], key[i]);
   unsigned long long orientation = 0;
@@ -916,6 +938,12 @@ unsigned long long BF_GetLegendreOrientation(struct Element *Element)
       if(Geo_IsNodeKeyBefore(key[j], key[i])) rank++;
     orientation |= rank << (4 * i);
   }
+  last.element = ge;
+  last.geoData = Current.GeoData;
+  last.periodic = (void *)periodic;
+  last.numPeriodic = numPeriodic;
+  memcpy(last.nodes, ge->NumNodes, n * sizeof(int));
+  last.orientation = orientation;
   return orientation;
 #else
   return 0;

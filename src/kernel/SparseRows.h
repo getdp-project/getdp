@@ -80,7 +80,12 @@ public:
         // a short row, or a column after the last one: insert it at its
         // place
         const std::size_t k = it - _cols.begin();
-        _cols.insert(it, j);
+        if(_cols.empty()) {
+          // (a row is not reallocated for each of its first entries)
+          _cols.reserve(8);
+          _vals.reserve(8);
+        }
+        _cols.insert(_cols.begin() + k, j);
         _vals.insert(_vals.begin() + k, v);
         _sorted++;
         return;
