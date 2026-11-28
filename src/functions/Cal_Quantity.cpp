@@ -1085,10 +1085,10 @@ void Cal_WholeQuantity(struct Element *Element,
           Current.Time = Current.DofData->CurrentSolution->Time;
           Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
 
-          Cal_WholeQuantity(Element, QuantityStorage_P0,
-                            WholeQuantity_P->Case.MaxOverTime.WholeQuantity, u,
-                            v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                            ExpressionName);
+          Cal_WholeQuantity(
+            Element, QuantityStorage_P0,
+            WholeQuantity_P->Case.FourierSteinmetz.WholeQuantity, u, v, w, -1,
+            0, &Stack[0][Index], NbrArguments, ExpressionName);
           Times[j] = Current.Time;
           Cal_CopyValue(&Stack[0][Index], &TmpValues[j]);
           if(Stack[0][Index].Type == SCALAR)

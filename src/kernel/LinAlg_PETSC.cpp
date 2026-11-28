@@ -3120,6 +3120,17 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
     _try(SNESSetTolerances(Solver->snes[solverIndex], 1.e-12, PETSC_DEFAULT,
                            PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
 
+    // the linear systems are solved by a direct solver by default
+    KSP ksp;
+    _try(SNESGetKSP(Solver->snes[solverIndex], &ksp));
+    PC pc;
+    _try(KSPGetPC(ksp, &pc));
+    _try(KSPSetType(ksp, "preonly"));
+    _try(PCSetType(pc, PCLU));
+#if defined(PETSC_HAVE_MUMPS)
+    _try(PCFactorSetMatSolverType(pc, "mumps"));
+#endif
+
     // override default options with those from database (if any)
     _try(SNESSetFromOptions(Solver->snes[solverIndex]));
 
@@ -3139,15 +3150,6 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
                          NULL)); // R(x) = A(x)*x-b
   }
 
-  KSP ksp;
-  SNESGetKSP(Solver->snes[solverIndex], &ksp);
-  PC pc;
-  _try(KSPGetPC(ksp, &pc));
-  _try(KSPSetType(ksp, "preonly"));
-  _try(PCSetType(pc, PCLU));
-#if defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverType(pc, "mumps"));
-#endif
   _try(SNESSolve(Solver->snes[solverIndex], NULL, X->V));
 
   // get the ghosts of the solution from the ranks that own them

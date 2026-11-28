@@ -2187,6 +2187,7 @@ void Sort_PostElement_Connectivity(List_T *PostElement_L)
   struct PostElement *PE, *PE2;
 
   NbrPost = List_Nbr(PostElement_L);
+  if(!NbrPost) return;
 
   /*
      u[0] = 1 if the element is in the ordered list, with natural orientation
@@ -2211,6 +2212,7 @@ void Sort_PostElement_Connectivity(List_T *PostElement_L)
 
   iPost = 1;
   while(iPost < NbrPost) {
+    const int iPostBefore = iPost;
     for(ii = 0; ii < NbrPost; ii++) {
       PE = *(struct PostElement **)List_Pointer(PostElement_L, ii);
       if(PE->u[0]) {
@@ -2252,6 +2254,12 @@ void Sort_PostElement_Connectivity(List_T *PostElement_L)
       }
     }
     List_Sort(PostElement_L, fcmp_PostElement_absu0);
+    if(iPost == iPostBefore) {
+      // (no element is connected to those already sorted)
+      Message::Error("Connectivity sorting impossible: the elements are not "
+                     "all connected");
+      break;
+    }
   }
   List_Sort(PostElement_L, fcmp_PostElement_v0);
 }

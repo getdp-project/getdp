@@ -321,6 +321,8 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
   Message::Info("IterativeLoop ...");
 
   Save_Iteration = Current.Iteration;
+  // (the flag of this loop is only seen by its own operations)
+  const int Save_IterativeLoopFlag = OpState.IterativeLoopFlag;
 
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeLoop.NbrMaxIteration;
@@ -396,6 +398,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
                   Num_Iteration, Num_Iteration > 1 ? "s" : "",
                   Current.RelativeDifference);
   }
+  OpState.IterativeLoopFlag = Save_IterativeLoopFlag;
   Current.Iteration = Save_Iteration;
 }
 

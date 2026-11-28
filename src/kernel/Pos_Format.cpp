@@ -704,7 +704,7 @@ static void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 
             F_MHToTime0(k, &TmpValue, &TmpValue, k, HarmonicToTime, &TimeMH);
             for(j = 0; j < Size; j++)
-              fprintf(PostStream, "%.16g", TmpValue.Val[0]);
+              fprintf(PostStream, " %.16g", TmpValue.Val[j]);
             fprintf(PostStream, " ");
           }
         }
@@ -2217,6 +2217,12 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
     break;
   case FORMAT_LOOP_ERROR: StorePostOpResult(NbrHarmonics, PE); break;
   case FORMAT_ADAPT:
+    // (Dummy then holds the 5 values given by Pos_PrintStoredPostElements)
+    if(!Dummy || !PSO_P->Adapt || PSO_P->SubType != PRINT_ONELEMENTSOF) {
+      Message::Error("Format Adaptation requires a Print OnElementsOf with "
+                     "the Adapt option");
+      break;
+    }
     if(PostStream) {
       if(Dummy[4]) fprintf(PostStream, "%d\n", (int)Dummy[4]);
       fprintf(PostStream, "%d %g %g %g\n", (int)Dummy[0], Dummy[1], Dummy[2],

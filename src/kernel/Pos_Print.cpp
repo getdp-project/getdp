@@ -1823,10 +1823,7 @@ void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
     case PRINT_ONGRID_1D: Pos_PrintOnLine(PSO_P, Normal, printPoint); break;
 
     case PRINT_ONGRID_2D:
-      if(!Pos_NormalOfPlane(PSO_P, Normal)) {
-        Pos_SearchInPartitionOfThisRank(false);
-        return;
-      }
+      if(!Pos_NormalOfPlane(PSO_P, Normal)) break;
       if(PSO_P->Depth > 1 && print)
         Array = (float *)Malloc(
           NbTimeStep * Current.NbrHar *
