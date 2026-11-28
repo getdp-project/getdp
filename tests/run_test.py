@@ -28,6 +28,10 @@ largest value of the file (--ignore leaves a file out). No reference solution
 is stored: the run without MPI of the same executable is the reference, so
 the test does not depend on the machine or on the version of the solver. The
 results must be written in text format (no "-bin" in the getdp options).
+
+A test that only makes sense with some builds of getdp gives, with
+--requires, a text that "getdp -info" must print (e.g. "real arithmetic");
+otherwise the test is skipped (exit code 77, see SKIP_RETURN_CODE in CMake).
 """
 
 import argparse
@@ -39,6 +43,9 @@ import subprocess
 import sys
 import tempfile
 import time
+
+
+SKIPPED = 77  # the exit code of a skipped test
 
 
 def _split_options(s):
@@ -357,6 +364,11 @@ def main(argv=None):
         '--ignore', metavar='FILE', action='append', default=[],
         help='Name of a result file that is not compared (a result that is '
              'not unique, for example). May be given multiple times.')
+    parser.add_argument(
+        '--requires', metavar='TEXT', action='append', default=[],
+        help='Text that "getdp -info" must print for the test to run (e.g. '
+             '"real arithmetic"); the test is otherwise skipped (exit code '
+             '77). May be given multiple times.')
     args = parser.parse_args(argv)
     ranks = [int(n) for n in args.ranks.split(',') if n.strip()]
     if ranks and not args.mpiexec:
@@ -392,6 +404,20 @@ def main(argv=None):
 
     label = args.name or 'test'
     print('=== {} ==='.format(label), flush=True)
+
+    if args.requires:
+        try:
+            info = subprocess.run([args.getdp, '-info'], check=False,
+                                  capture_output=True, text=True)
+            info = info.stdout + info.stderr
+        except OSError as exc:
+            sys.stderr.write('ERROR running getdp -info: {}\n'.format(exc))
+            return 2
+        missing = [r for r in args.requires if r not in info]
+        if missing:
+            print('=== {} SKIPPED: getdp -info does not print {} ==='.format(
+                label, ', '.join(repr(r) for r in missing)), flush=True)
+            return SKIPPED
     overall_start = time.monotonic()
 
     # Copy sources into a fresh temp directory so concurrent tests on the

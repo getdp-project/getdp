@@ -5309,6 +5309,27 @@ Smooth the solution at the nodes.
 Convert a harmonic solution into a time-dependent one (with @var{expression-cst}
 steps).
 
+@item FourierTransform
+@itemx CosineTransform
+
+Write, instead of the time history of a global quantity (@code{OnGlobal} or
+@code{OnRegion}), its Fourier series: the time steps are supposed to cover one
+period (the last one being one period after the first, its value is not used),
+and for each frequency @var{k}/@var{period} a line gives the frequency and, for
+each component of the value, its amplitude @var{A} and its phase @var{p}, the
+time history being the sum of @var{A} @code{Cos[2*Pi*}@var{k}@code{*$Time/}@var{period}@code{ + }@var{p}@code{]}
+(the first line being the mean value). With @code{FourierTransform} the
+amplitude is positive and the phase is in ]-@code{Pi}, @code{Pi}]; with
+@code{CosineTransform} the phase is in [-@code{Pi}/2, @code{Pi}/2] and the
+amplitude has the sign of the cosine part.
+
+@item TimeToHarmonic
+@var{expression-cst}
+
+The number of frequencies written with @code{FourierTransform} or
+@code{CosineTransform} (all of them by default); alone, it implies
+@code{FourierTransform}.
+
 @item Dimension
 @var{expression-cst}
 

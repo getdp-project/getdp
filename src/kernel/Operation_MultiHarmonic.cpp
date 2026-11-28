@@ -130,6 +130,9 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
   Init_OperationOnSystem("GenerateMHMoving", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
+  // the function spaces of the system point to its Dofs (as in Generate),
+  // even if they are shared with other systems
+  Init_DofDataInFunctionSpace(1, DofData_P);
 
   if(gSCALAR_SIZE == 2) {
     Message::Error(
@@ -166,7 +169,8 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
-  LinAlg_AssembleMatrix(&DofData_P->Jac);
+  // (the Jacobian matrix only exists after a GenerateJac)
+  if(DofData_P->Flag_Init[0] == 2) LinAlg_AssembleMatrix(&DofData_P->Jac);
 
   OpState.MHMovingAssemblyType = 0;
 }
@@ -284,6 +288,9 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
   Init_OperationOnSystem("GenerateMHMovingSeparate", Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
+  // the function spaces of the system point to its Dofs (as in Generate),
+  // even if they are shared with other systems
+  Init_DofDataInFunctionSpace(1, DofData_P);
 
   if(gSCALAR_SIZE == 2) {
     Message::Error("FIXME: GenerateMHMovingSeparate will not work in "
@@ -623,15 +630,21 @@ void Operation_FourierTransform(struct Resolution *Resolution_P,
       (struct Solution *)List_Pointer(DofData2_P->Solutions, k / 2);
   }
 
+  // each rank reads the entries of the time-domain solution that it owns (all
+  // of them if the vector is not distributed), the values that it adds to
+  // the rows of other ranks being sent to them by the assembly
+  int low, high;
+  LinAlg_GetLocalVectorRange(&DofData_P->CurrentSolution->x, &low, &high);
   for(int i = 0; i < List_Nbr(DofData2_P->Solutions); i++) {
     Solution_P = (struct Solution *)List_Pointer(DofData2_P->Solutions, i);
     d = Solution_P->Time * Current.Time;
-    for(int j = 0, k = 0; j < DofData_P->NbrDof;
-        j++, k += gCOMPLEX_INCREMENT) {
+    for(int j = low; j < high; j++) {
+      const int k = j * gCOMPLEX_INCREMENT;
       LinAlg_GetDoubleInVector(&d2, &DofData_P->CurrentSolution->x, j);
       LinAlg_AddComplexInVector(d2 * cos(d) * Current.DTime,
                                 -d2 * sin(d) * Current.DTime,
                                 &Solution_P->x, k, k + 1);
     }
+    LinAlg_AssembleVector(&Solution_P->x);
   }
 }

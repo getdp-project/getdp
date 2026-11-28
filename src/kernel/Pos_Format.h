@@ -39,9 +39,16 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                       int HarmonicToTime, int FourierTransform,
                       int Flag_NoNewLine, struct Value *Value);
 
-void Pos_FourierTransform(int NbrTimeStep, int NbrRegion, double *Times,
-                          struct Value *TmpValues, int Size, int TypeOutput,
-                          int Nb_Freq_Select_0, int *NbrFreq,
-                          double **Frequencies, struct Value **OutValues);
+// The Fourier series of a time history: the values of the first region at the
+// times Times[0], ..., Times[NbrTimeStep - 1] (Values[iTime * NbrRegion]), the
+// last time being one period after the first (its value is not used). For
+// each frequency k / Period, k = 0, ..., NbrFreq - 1 (at most (NbrTimeStep -
+// 1) / 2), and each component j of the values, gives the cosine and sine
+// parts a and b (in a[k * Size + j], b[k * Size + j]), the value being the
+// sum over k of a_k Cos[2 Pi k t / Period] - b_k Sin[2 Pi k t / Period] (a_0
+// is the mean value)
+void Pos_FourierSeries(int NbrTimeStep, int NbrRegion, double *Times,
+                       struct Value *Values, int Size, int NbrFreq,
+                       double *Frequencies, double *a, double *b);
 
 #endif

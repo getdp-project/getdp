@@ -5,6 +5,7 @@
 
 #include <string.h>
 #include <math.h>
+#include <vector>
 #include <map>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -1100,49 +1101,34 @@ void Cal_WholeQuantity(struct Element *Element,
                            "vector values");
         }
 
-        // FourierTransform
-        int NbrFreq;
-        double *Frequencies;
-        struct Value *FourierValues;
-
-#if defined(HAVE_KERNEL)
-        Pos_FourierTransform(NbrTimeStep, 1, Times, TmpValues, Size, 2,
-                             nbrFrequencyInFormula, &NbrFreq, &Frequencies,
-                             &FourierValues);
-#else
-        Message::Error("TODO Pos_FourierTransform");
-#endif
-        /*
-          we calculate the Sum for all frequencies of frequency_i^exponent_f *
-          b_i^exponent_b
-        */
-
+        // the amplitudes of the harmonics of the time history
+        const int NbrFreq = (NbrTimeStep - 1) / 2 + 1;
         if(nbrFrequencyInFormula > NbrFreq - 1)
           Message::Error("FourierSteinmetz: too many frequencies asked "
                          "(%d asked and only %d available)",
                          nbrFrequencyInFormula, NbrFreq - 1);
+        std::vector<double> Frequencies(NbrFreq), a(NbrFreq * Size),
+          b(NbrFreq * Size);
+#if defined(HAVE_KERNEL)
+        Pos_FourierSeries(NbrTimeStep, 1, Times, TmpValues, Size, NbrFreq,
+                          Frequencies.data(), a.data(), b.data());
+#else
+        Message::Error("FourierSteinmetz requires Kernel");
+#endif
 
+        // the sum over the frequencies of frequency^exponent_f *
+        // amplitude^exponent_b
         double val = 0.;
-        for(j = 0; j < nbrFrequencyInFormula; j++) {
-          if(Size == 1) {
-            val += pow(Frequencies[j + 1], exponent_f) *
-                   pow(FourierValues[j + 1].Val[0], exponent_b);
-          }
-          else {
-            val +=
-              pow(Frequencies[j + 1], exponent_f) *
-              pow(
-                sqrt(FourierValues[j + 1].Val[0] * FourierValues[j + 1].Val[0] +
-                     FourierValues[j + 1].Val[1] * FourierValues[j + 1].Val[1] +
-                     FourierValues[j + 1].Val[2] * FourierValues[j + 1].Val[2]),
-                exponent_b);
-          }
+        for(j = 1; j <= nbrFrequencyInFormula && j < NbrFreq; j++) {
+          double amplitude2 = 0.;
+          for(int c = 0; c < Size; c++)
+            amplitude2 += a[j * Size + c] * a[j * Size + c] +
+                          b[j * Size + c] * b[j * Size + c];
+          val +=
+            pow(Frequencies[j], exponent_f) * pow(sqrt(amplitude2), exponent_b);
         }
         Stack[0][Index].Type = SCALAR;
         Stack[0][Index].Val[0] = val;
-
-        Free(Frequencies);
-        Free(FourierValues);
 
         Free(Times);
         Free(TmpValues);

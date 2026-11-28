@@ -23,7 +23,9 @@ combination of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers
 instead) and the old adaptation (Print options Adapt, Target and Value, Format
 Adaptation); GetDP now requires C++17, CMake 3.10 and PETSc 3.12; bug fixes
 (Gauss integration rules, hierarchical edge functions on lines, SaveMesh,
-adaptive time stepping with MPI, duplicate values in ONELAB parameter choices).
+adaptive time stepping with MPI, duplicate values in ONELAB parameter choices,
+FourierTransform in parallel, sign of the phase of Print with FourierTransform,
+CosineTransform, multi-harmonic moving band with several systems).
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

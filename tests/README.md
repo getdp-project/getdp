@@ -43,6 +43,7 @@ The options of `getdp_test` are:
 | `RANKS "<n>,<m>"` | the numbers of ranks of the parallel test |
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
+| `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |
 
 For a tutorial, `tutorial_test(<name> <directory> <file> "<parameters>")` runs
 its first resolution and post-operation with the given parameters (e.g.

@@ -37,14 +37,17 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 #            [RANKS "<n>,<m>"]      the numbers of ranks of the parallel test
 #                                   (default: TEST_MPI_RANKS)
 #            [IGNORE <file> ...]    result files not compared in parallel
-#            [EXTRA_FILES <path> ...] files outside DIR that the test needs)
+#            [EXTRA_FILES <path> ...] files outside DIR that the test needs
+#            [REQUIRES "<text>" ...] what "getdp -info" must print for the
+#                                   test to run, e.g. "real arithmetic" (the
+#                                   test is otherwise reported as skipped))
 #
 # adds the test <name> (unless MPI_ONLY) and, in a build with MPI, the test
 # <name>_mpi. The parallel runs write text files, which are compared with
 # those of the run without MPI.
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY" "NAME;DIR;RANKS"
-                        "GMSH;GETDP;IGNORE;EXTRA_FILES" ${ARGN})
+                        "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
   endif()
@@ -54,6 +57,9 @@ function(getdp_test)
   endforeach()
   foreach(f ${T_EXTRA_FILES})
     list(APPEND args --extra-files ${f})
+  endforeach()
+  foreach(r ${T_REQUIRES})
+    list(APPEND args --requires "${r}")
   endforeach()
   set(getdp "")
   set(getdp_bin "")
@@ -69,6 +75,7 @@ function(getdp_test)
     endif()
     add_test(NAME ${T_NAME}
              COMMAND ${RUN_TEST} --name ${T_NAME} ${args} ${getdp_serial})
+    set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   if(TEST_MPI)
     set(ranks "${TEST_MPI_RANKS}")
@@ -86,7 +93,8 @@ function(getdp_test)
     string(REPLACE "," ";" n "${ranks}")
     list(SORT n COMPARE NATURAL ORDER DESCENDING)
     list(GET n 0 n)
-    set_tests_properties(${T_NAME}_mpi PROPERTIES PROCESSORS ${n})
+    set_tests_properties(${T_NAME}_mpi PROPERTIES PROCESSORS ${n}
+                         SKIP_RETURN_CODE 77)
   endif()
 endfunction()
 
@@ -204,6 +212,23 @@ endif()
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
 getdp_test(NAME auto GMSH "parallel.geo -2"
            GETDP "auto.pro -msh parallel.msh -solve Check -pos Check")
+
+# Fourier transforms of a time history: the FourierTransform operation (into a
+# complex system), and the FourierTransform and CosineTransform options of
+# Print, checked against the exact transform of the imposed field (see
+# fourier_transform.pro); the phases of the vanishing harmonics of the Prints
+# are rounding noise, which is not compared in parallel
+getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
+           GETDP "fourier_transform.pro -msh parallel.msh -solve FT -pos FT"
+                 "fourier_transform.pro -setnumber CheckPrint 1"
+           IGNORE ft_mean.txt ct_mean.txt)
+
+# the moving band of a multi-harmonic problem (GenerateMHMoving and
+# GenerateMHMovingSeparate), which only works in real arithmetic (see
+# mh_moving_band.pro)
+getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
+           GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
+           REQUIRES "real arithmetic")
 
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and

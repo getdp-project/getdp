@@ -409,6 +409,10 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
 /*  F o r m a t _ P o s t V a l u e                                         */
 /* ------------------------------------------------------------------------ */
 
+static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
+                                   double *Times, struct Value *Values,
+                                   int Size, int Transform, int Nb_Freq_Select);
+
 void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                       int Format, char *Comma, int Group_FunctionType,
                       int iTime, double Time, int NbrTimeStep, int iRegion,
@@ -596,8 +600,9 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
 
     else if(flag_storeAllTimeResults && iTime == NbrTimeStep - 1 &&
             iRegion == NbrRegion - 1) {
-      Pos_FourierTransform(NbrTimeStep, NbrRegion, Times, TmpValues, Size, 1,
-                           PSO_P->TimeToHarmonic, NULL, NULL, NULL);
+      Pos_PrintFourierSeries(NbrTimeStep, NbrRegion, Times, TmpValues, Size,
+                             FourierTransform ? FourierTransform : 1,
+                             PSO_P->TimeToHarmonic);
 
       Free(Times);
       Free(TmpValues);
@@ -606,116 +611,69 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
 }
 
 /* ------------------------------------------------------------------------ */
-/*  P o s _ F o u r i e r T r a n s f o r m                                 */
+/*  P o s _ F o u r i e r S e r i e s                                       */
 /* ------------------------------------------------------------------------ */
 
-void Pos_FourierTransform(int NbrTimeStep, int NbrRegion, double *Times,
-                          struct Value *TmpValues, int Size, int TypeOutput,
-                          int Nb_Freq_Select_0, int *NbrFreq,
-                          double **Frequencies, struct Value **OutValues)
+void Pos_FourierSeries(int NbrTimeStep, int NbrRegion, double *Times,
+                       struct Value *Values, int Size, int NbrFreq,
+                       double *Frequencies, double *a, double *b)
 {
-
-  int iTime, iRegion, k_fc, i_k, j, k;
-  int N, Nhalf, NbrFourierComps;
-  double *val_FourierComps;
-  double val, val_r, val_i, norm, Period, w, v_cos, v_sin;
-
-  N = NbrTimeStep - 1;
-  Nhalf = N / 2;
-  //  Nhalf = 2;
-  NbrFourierComps = Nhalf * 2;
-
-  Period = Times[NbrTimeStep - 1] - Times[0];
-  w = TWO_PI / Period;
-
-  val_FourierComps =
-    (double *)Malloc(NbrFourierComps * MAX_DIM * 2 * sizeof(double));
-
-  for(k_fc = -Nhalf; k_fc < Nhalf; k_fc++) {
-    i_k = Nhalf + k_fc;
-    for(k = 0; k < 2; k++) {
-      for(j = 0; j < Size; j++) {
-        val_FourierComps[(2 * i_k + k) * MAX_DIM + j] = 0.;
+  const int N = NbrTimeStep - 1;
+  const double Period = Times[NbrTimeStep - 1] - Times[0];
+  const double w = TWO_PI / Period;
+  for(int k = 0; k < NbrFreq; k++) {
+    Frequencies[k] = k / Period;
+    for(int j = 0; j < Size; j++) {
+      double ak = 0., bk = 0.;
+      for(int iTime = 0; iTime < N; iTime++) {
+        const double val = Values[iTime * NbrRegion].Val[j];
+        ak += val * cos(k * w * Times[iTime]);
+        bk -= val * sin(k * w * Times[iTime]);
       }
+      // (the mean value for k = 0)
+      a[k * Size + j] = (k ? 2 : 1) * ak / N;
+      b[k * Size + j] = (k ? 2 : 0) * bk / N;
     }
   }
+}
 
-  for(iTime = 0; iTime < N; iTime++) {
-    iRegion = 0; // only for 1 region now!
+// Writes the Fourier series of a time history (see Pos_FourierSeries): for
+// each frequency k / Period, k = 0, ..., Nb_Freq_Select (all of them if 0),
+// a line with the frequency, then for each component of the value its
+// amplitude A_k and its phase phi_k, the value being the sum over k of A_k
+// Cos[2 Pi k t / Period + phi_k]. With Transform == 1 (FourierTransform) the
+// amplitude is positive and the phase is in ]-Pi, Pi]; with Transform == 2
+// (CosineTransform) the phase is in [-Pi/2, Pi/2], and the amplitude has the
+// sign of the cosine part.
+static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
+                                   double *Times, struct Value *Values,
+                                   int Size, int Transform, int Nb_Freq_Select)
+{
+  // (a rank that does not write the file in parallel)
+  if(!PostStream) return;
 
-    for(k_fc = -Nhalf; k_fc < Nhalf; k_fc++) {
-      i_k = Nhalf + k_fc;
+  const int Nhalf = (NbrTimeStep - 1) / 2;
+  const int NbrFreq = (Nb_Freq_Select > 0 ? Nb_Freq_Select : Nhalf - 1) + 1;
+  std::vector<double> Frequencies(NbrFreq), a(NbrFreq * Size),
+    b(NbrFreq * Size);
+  Pos_FourierSeries(NbrTimeStep, NbrRegion, Times, Values, Size, NbrFreq,
+                    Frequencies.data(), a.data(), b.data());
 
-      v_cos = cos(k_fc * w * Times[iTime]);
-      v_sin = sin(-k_fc * w * Times[iTime]);
-
-      for(j = 0; j < Size; j++) {
-        val = TmpValues[iTime * NbrRegion + iRegion].Val[j];
-
-        val_FourierComps[(2 * i_k + 0) * MAX_DIM + j] += val * v_cos;
-        val_FourierComps[(2 * i_k + 1) * MAX_DIM + j] += val * v_sin;
+  for(int k = 0; k < NbrFreq; k++) {
+    fprintf(PostStream, "%.16g", Frequencies[k]);
+    for(int j = 0; j < Size; j++) {
+      const double ak = a[k * Size + j], bk = b[k * Size + j];
+      double amplitude = sqrt(ak * ak + bk * bk), phase = atan2(bk, ak);
+      if(k == 0) { // the mean value
+        amplitude = ak;
+        phase = 0.;
       }
-    }
-  }
-
-  for(k_fc = -Nhalf; k_fc < Nhalf; k_fc++) {
-    i_k = Nhalf + k_fc;
-    for(k = 0; k < 2; k++) {
-      for(j = 0; j < Size; j++) {
-        val_FourierComps[(2 * i_k + k) * MAX_DIM + j] /= N;
+      else if(Transform == 2) {
+        if(ak < 0) amplitude = -amplitude;
+        phase = (ak == 0) ? (bk > 0 ? 1 : -1) * TWO_PI / 4 : atan(bk / ak);
       }
+      fprintf(PostStream, " %.16g %.16g", amplitude, phase);
     }
+    fprintf(PostStream, "\n");
   }
-
-  if(!PostStream) TypeOutput = 2;
-
-  int Nb_Freq_Select = (Nb_Freq_Select_0 > 0) ? Nb_Freq_Select_0 : Nhalf - 1;
-
-  // Limited to cosine transform now
-  if(TypeOutput == 2) {
-    *NbrFreq = Nhalf + 1;
-    *Frequencies = (double *)Malloc(*NbrFreq * sizeof(double));
-    *OutValues = (struct Value *)Malloc(*NbrFreq * sizeof(struct Value));
-  }
-
-  //  for (k_fc=-Nhalf; k_fc<Nhalf; k_fc++){
-  for(k_fc = 0; k_fc <= Nb_Freq_Select; k_fc++) {
-    i_k = Nhalf + k_fc;
-
-    if(TypeOutput == 1) { fprintf(PostStream, "%.16g", k_fc * w / TWO_PI); }
-    else if(TypeOutput == 2) {
-      (*Frequencies)[k_fc] = k_fc * w / TWO_PI;
-      (*OutValues)[k_fc].Type = TmpValues[0].Type;
-    }
-
-    for(k = 0; k < 2; k++) {
-      for(j = 0; j < Size; j++) {
-        /*
-        if (k_fc != 0)
-          val = ((k==0)?1:-1) * 2 * val_FourierComps[(2*i_k+k)*MAX_DIM + j];
-        else
-          val = val_FourierComps[(2*i_k+k)*MAX_DIM + j];
-        */
-
-        if(k_fc != 0) {
-          val_r = 2 * val_FourierComps[(2 * i_k + 0) * MAX_DIM + j];
-          val_i = -2 * val_FourierComps[(2 * i_k + 1) * MAX_DIM + j];
-          norm = sqrt(SQU(val_r) + SQU(val_i));
-          // val = (k==0)? norm : -asin(val_i/norm); // Phase for
-          // CosineTransform
-          val =
-            (k == 0) ? norm : atan2(val_i, val_r); // Phase for FourierTransform
-        }
-        else {
-          val = (k == 0) ? val_FourierComps[(2 * i_k + k) * MAX_DIM + j] : 0.;
-        }
-
-        if(TypeOutput == 1) { fprintf(PostStream, " %.16g", val); }
-        if(k == 0 && TypeOutput == 2) { (*OutValues)[k_fc].Val[j] = val; }
-      }
-    }
-    if(TypeOutput == 1) { fprintf(PostStream, "\n"); }
-  }
-
-  Free(val_FourierComps);
 }
