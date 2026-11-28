@@ -12,6 +12,7 @@
 #include <math.h>
 #include <set>
 #include <string>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -41,6 +42,27 @@ extern List_T *GeoData_L;
 
 // the state shared by the operations (see SolvingOperations.h)
 struct OperationState OpState;
+
+bool Operation_MustStop()
+{
+  return Message::GetOnelabAction() == "stop" || Message::GetErrorCount();
+}
+
+bool Operation_TakeBreak()
+{
+  if(!OpState.Break) return false;
+  OpState.Break = 0;
+  return true;
+}
+
+void Operation_ReportProgress(const char *Name, double Value)
+{
+  // (only while a progress meter is shown)
+  if(Message::GetProgressMeterStep() > 0 &&
+     Message::GetProgressMeterStep() < 100)
+    Message::AddOnelabNumberChoice(Message::GetOnelabClientName() + "/" + Name,
+                                   std::vector<double>(1, Value));
+}
 
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ O p e r a t i o n O n S y s t e m                             */
@@ -143,7 +165,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
     struct Operation *Operation_P =
       (struct Operation *)List_Pointer(Operation_L, i_Operation);
 
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) break;
+    if(Operation_MustStop()) break;
 
     // all ranks are here: update the entries that the ranks read from each
     // other in the distributed vectors that the previous operations changed,
@@ -562,7 +584,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Save_TypeTime = Current.TypeTime;
       Save_DTime = Current.DTime;
       Operation_TimeLoopAdaptive(Resolution_P, Operation_P, DofData_P0,
-                                 GeoData_P0, &OpState.Break);
+                                 GeoData_P0);
       Current.TypeTime = Save_TypeTime;
       Current.DTime = Save_DTime;
     } break;
@@ -571,8 +593,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Message::Info("IterativeLoopAdvanced ...");
       Save_Iteration = Current.Iteration;
       Operation_IterativeLoopAdvanced(Resolution_P, Operation_P, DofData_P0,
-                                      GeoData_P0, Resolution2_P, DofData2_P0,
-                                      &OpState.Break);
+                                      GeoData_P0, Resolution2_P, DofData2_P0);
       Current.Iteration = Save_Iteration;
     } break;
     case OPERATION_SETEXTRAPOLATIONORDER:

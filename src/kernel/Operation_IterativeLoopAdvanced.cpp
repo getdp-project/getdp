@@ -149,8 +149,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
 
 void Operation_IterativeLoopAdvanced
   (Resolution *Resolution_P, Operation *Operation_P, DofData *DofData_P0,
-   GeoData *GeoData_P0, Resolution *Resolution2_P, DofData *DofData2_P0,
-   int *Flag_Break)
+   GeoData *GeoData_P0, Resolution *Resolution2_P, DofData *DofData2_P0)
 {
   int NbrMaxIteration, RelaxationFactorIndex;
   int Num_Iteration, NbrPostOps, SavePostOpDataIndex, NbrSolutions;
@@ -216,7 +215,7 @@ void Operation_IterativeLoopAdvanced
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
     OpState.IterativeLoopAdvanced = 1;
 
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) break;
+    if(Operation_MustStop()) break;
 
     Current.Iteration = (double)Num_Iteration;
     Get_ValueOfExpressionByIndex(RelaxationFactorIndex, NULL, 0., 0., 0.,
@@ -260,8 +259,7 @@ void Operation_IterativeLoopAdvanced
       // ==> Copy the default RelaxationFactor in RelaxFac
       Current.RelaxFac = Current.RelaxationFactor; // +++
 
-    if(*Flag_Break) {
-      *Flag_Break = 0;
+    if(Operation_TakeBreak()) {
       Message::Info("Flag Break detected. Aborting IterativeLoop");
       break;
     }
@@ -289,11 +287,7 @@ void Operation_IterativeLoopAdvanced
       "IterativeLoopAdvanced: Largest error ratio: %.3g  (after %d iteration%s)",
       MaxErrorRatio, (int)Current.Iteration,
       ((int)Current.Iteration == 1) ? "" : "s");
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/IterativeLoop/ILmaxErrorRatio",
-                                     std::vector<double>(1, MaxErrorRatio));
+    Operation_ReportProgress("IterativeLoop/ILmaxErrorRatio", MaxErrorRatio);
 
     // NB: MaxErrorRatio is what is used for IterativeLoopAdvanced stop
     // criterion

@@ -76,6 +76,18 @@ struct OperationState {
 
 extern struct OperationState OpState;
 
+// Whether the operations must stop: the user asked for it (ONELAB) or an error
+// occurred
+bool Operation_MustStop();
+
+// Whether an operation Break has been met in the body of a loop, which must
+// then stop: the Break is reset
+bool Operation_TakeBreak();
+
+// Sends a value (e.g. the time or the residual) to ONELAB, as Name under the
+// name of the client, for the progress shown to the user
+void Operation_ReportProgress(const char *Name, double Value);
+
 // The functions that perform the operations of a resolution are declared
 // below, grouped by the file that defines them: first those with arguments of
 // their own, then those that all have the same arguments.
@@ -175,7 +187,7 @@ int Operation_CheckVariables(struct Resolution *Resolution_P,
 void Operation_TimeLoopAdaptive(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
-                                struct GeoData *GeoData_P0, int *Flag_Break);
+                                struct GeoData *GeoData_P0);
 
 // Operation_IterativeLoopAdvanced.cpp
 
@@ -184,8 +196,7 @@ void Operation_IterativeLoopAdvanced(struct Resolution *Resolution_P,
                                      struct DofData *DofData_P0,
                                      struct GeoData *GeoData_P0,
                                      struct Resolution *Resolution2_P,
-                                     struct DofData *DofData2_P0,
-                                     int *Flag_Break);
+                                     struct DofData *DofData2_P0);
 
 // Operation_IterativeTimeReduction.cpp
 

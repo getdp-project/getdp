@@ -579,7 +579,7 @@ void GetIntegrationScheme(Operation *Operation_P, int *TypeTime, int *MaxOrder)
 
 void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                                 Operation *Operation_P, DofData *DofData_P0,
-                                GeoData *GeoData_P0, int *Flag_Break)
+                                GeoData *GeoData_P0)
 {
   int TypeTime = 0, MaxOrder = 0, Order = 0, TLATimeStep;
   int Try, BreakpointNum, NbrSolutions = 0, NbrPostOps;
@@ -745,15 +745,8 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                   "Integr. Order = %d",
                   (int)Current.TimeStep, Try, Current.Time, Current.DTime,
                   Order);
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100) {
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/TimeLoopAdaptive/Time",
-                                     std::vector<double>(1, Current.Time));
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/TimeLoopAdaptive/DTime",
-                                     std::vector<double>(1, Current.DTime));
-    }
+    Operation_ReportProgress("TimeLoopAdaptive/Time", Current.Time);
+    Operation_ReportProgress("TimeLoopAdaptive/DTime", Current.DTime);
 
     // Calculate integration coefficients
     CalcIntegrationCoefficients(Resolution_P, DofData_P0, TLAsystems_L,
@@ -778,8 +771,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     Current.TimeStep = Save_TimeStep;
     Current.Theta = Save_Theta;
 
-    if(*Flag_Break) {
-      *Flag_Break = 0;
+    if(Operation_TakeBreak()) {
       Message::Info("Flag Break detected. Aborting TimeLoopAdaptive");
       break;
     }
@@ -866,8 +858,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
         (bool)List_Search(Breakpoints_L, &Current.Time, fcmp_double);
     }
 
-    if(*Flag_Break) {
-      *Flag_Break = 0;
+    if(Operation_TakeBreak()) {
       Message::Info("Flag Break detected. Aborting TimeLoopAdaptive");
       break;
     }

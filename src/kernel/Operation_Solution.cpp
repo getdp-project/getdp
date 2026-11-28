@@ -213,11 +213,7 @@ void Operation_AddCorrection(struct Resolution *Resolution_P,
     Message::Info("Mean error: %.3e  (after %d iteration%s)", MeanError,
                   (int)Current.Iteration,
                   ((int)Current.Iteration == 1) ? "" : "s");
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/Residual",
-                                     std::vector<double>(1, MeanError));
+    Operation_ReportProgress("Residual", MeanError);
 
     Current.RelativeDifference +=
       MeanError * Operation_P->Case.AddCorrection.Alpha;

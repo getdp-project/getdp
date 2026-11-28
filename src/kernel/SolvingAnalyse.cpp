@@ -773,11 +773,6 @@ struct Analysis {
   struct GeoData *GeoData_P0 = NULL;
 };
 
-static bool Stopped()
-{
-  return Message::GetOnelabAction() == "stop" || Message::GetErrorCount();
-}
-
 // The values of Current at the start of a resolution: static, at time 0, before
 // any iteration
 static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
@@ -853,7 +848,7 @@ static bool Init_Resolution(struct Analysis &A)
   Treatment_Resolution(A.Num_Resolution, &A.Nbr_DefineSystem,
                        &A.Nbr_OtherSystem, &A.Resolution_P, &A.DefineSystem_P0,
                        &A.DofData_P0, &A.DofData_L, GeoData_L, &A.GeoData_P0);
-  return !Stopped();
+  return !Operation_MustStop();
 }
 
 // The pre-resolutions that the pre-processing has found: the resolutions that
@@ -1017,7 +1012,7 @@ static bool PreProcessing(struct Analysis &A)
 
   Message::Cpu("");
   Message::Direct("E n d   P r e - P r o c e s s i n g");
-  return !Stopped();
+  return !Operation_MustStop();
 }
 
 // The solutions of the .res files given on the command line (-res); with
@@ -1058,7 +1053,7 @@ static bool Processing(struct Analysis &A)
   Message::PrintOperationCpuSummary();
   Message::Cpu("");
   Message::Direct("E n d   P r o c e s s i n g");
-  return !Stopped();
+  return !Operation_MustStop();
 }
 
 // Prepares the systems for the post-processing: the unknowns with an initial

@@ -12,6 +12,7 @@
 #include <math.h>
 #include <set>
 #include <string>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -98,6 +99,133 @@ void Operation_ClearVariables(struct Resolution *Resolution_P,
 
 /*  -->  P r i n t / W r i t e                  */
 /*  ------------------------------------------  */
+// The values of the expressions, with the format string if any (by the
+// first rank)
+static void Print_Expressions(struct Operation *Operation_P, FILE *fp)
+{
+  auto &Print = Operation_P->Case.Print;
+  const bool root = (Message::GetCommRank() == 0);
+  std::vector<double> values;
+  for(int i = 0; i < List_Nbr(Print.Expressions); i++) {
+    int j;
+    List_Read(Print.Expressions, i, &j);
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
+    if(Print.FormatString)
+      values.push_back(Value.Val[0]);
+    else if(root)
+      Print_Value(&Value, fp);
+  }
+  if(Print.FormatString) {
+    List_T *list = List_Create(10, 10, sizeof(double));
+    for(double v : values) List_Add(list, &v);
+    std::string buffer;
+    Print_ListOfDouble(Print.FormatString, list, buffer);
+    Message::Direct(3, buffer.c_str());
+    if(fp != stdout && root) fprintf(fp, "%s\n", buffer.c_str());
+    List_Delete(list);
+  }
+}
+
+// The values of some Dofs of the system, in the current solution or in the
+// solutions of some time steps
+static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
+                       FILE *fp, bool Binary)
+{
+  auto &Print = Operation_P->Case.Print;
+  auto printValue = [&](gVector *x, int j) {
+    gScalar tmp;
+    LinAlg_GetScalarInVector(&tmp, x, j);
+    if(Binary) { LinAlg_WriteScalar(fp, &tmp); }
+    else {
+      LinAlg_PrintScalar(fp, &tmp);
+      fprintf(fp, " ");
+    }
+  };
+  for(int i = 0; i < List_Nbr(Print.DofNumber); i++) {
+    int j = *(int *)List_Pointer(Print.DofNumber, i);
+    if(j < 0 || j >= DofData_P->NbrDof) {
+      Message::Warning("Wrong number of Dof to Print (%d is out of [0,%d])", j,
+                       DofData_P->NbrDof - 1);
+      continue;
+    }
+    if(!Print.TimeStep) {
+      printValue(&DofData_P->CurrentSolution->x, j);
+      continue;
+    }
+    for(int k = 0; k < List_Nbr(Print.TimeStep); k++) {
+      int l = *(int *)List_Pointer(Print.TimeStep, k);
+      if(l >= 0 && l < List_Nbr(DofData_P->Solutions))
+        printValue(
+          &((struct Solution *)List_Pointer(DofData_P->Solutions, l))->x, j);
+      else
+        Message::Warning("Print of Dof out of TimeStep range [0,%d]",
+                         List_Nbr(DofData_P->Solutions) - 1);
+    }
+  }
+  fprintf(fp, "\n");
+}
+
+// The matrices and the vectors of the system, in Matlab format (each one also
+// in a file of its own, named after the variable): the matrices of
+// GenerateSeparate if any, the system and its Jacobian otherwise, and the
+// current solution
+static void Print_System(struct DefineSystem *DefineSystem_P,
+                         struct DofData *DofData_P, const char *FileName,
+                         FILE *fp)
+{
+  std::string path(Name_Path), name(DefineSystem_P->Name);
+  if(FileName) {
+    // prefix the base name only, keeping the (already fixed) directory
+    std::string full(FileName);
+    std::string::size_type i = full.find_last_of("/\\");
+    path = (i == std::string::npos) ? "" : full.substr(0, i + 1);
+    name = (i == std::string::npos) ? full : full.substr(i + 1);
+  }
+  auto file = [&](const std::string &var) {
+    return path + "file_" + var + ".m";
+  };
+  auto printMatrix = [&](gMatrix *M, const std::string &var,
+                         const std::string &fileVar) {
+    LinAlg_PrintMatrix(fp, M, true, file(fileVar).c_str(), var.c_str());
+  };
+  auto printVector = [&](gVector *v, const std::string &var) {
+    LinAlg_PrintVector(fp, v, true, file(var).c_str(), var.c_str());
+  };
+
+  bool separate = false;
+  for(int k = 1; k <= 7; k++) separate = separate || DofData_P->Flag_Init[k];
+
+  if(separate) {
+    for(int k = 1; k <= 7; k++) {
+      if(!DofData_P->Flag_Init[k]) continue;
+      gMatrix *M;
+      gVector *m;
+      List_T **ms;
+      Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+      std::string namek = name + std::to_string(k);
+      // (the variable of the first matrix has historically no number)
+      printMatrix(M, "mat_" + ((k == 1) ? name : namek), "mat_" + namek);
+      printVector(m, "vec_" + namek);
+    }
+  }
+  else {
+    if(DofData_P->Flag_Init[0]) {
+      printMatrix(&DofData_P->A, "mat_" + name, "mat_" + name);
+      printVector(&DofData_P->b, "vec_" + name);
+    }
+    if(DofData_P->Flag_Init[0] == 2) {
+      printMatrix(&DofData_P->Jac, "jac_" + name, "jac_" + name);
+      printVector(&DofData_P->res, "res_" + name);
+      printVector(&DofData_P->dx, "dx_" + name);
+    }
+  }
+  if(DofData_P->CurrentSolution)
+    printVector(&DofData_P->CurrentSolution->x, "sol_" + name);
+}
+
+// Print (or Write, in binary): the values of expressions, of some Dofs, or
+// the system, on the standard output or in a file
 void Operation_Print(struct Resolution *Resolution_P,
                      struct Operation *Operation_P,
                      struct DofData *DofData_P0,
@@ -105,214 +233,36 @@ void Operation_Print(struct Resolution *Resolution_P,
                      struct Resolution *Resolution2_P,
                      struct DofData *DofData2_P0)
 {
-  int Flag_Binary = (Operation_P->Type == OPERATION_WRITE);
+  auto &Print = Operation_P->Case.Print;
+  const bool Binary = (Operation_P->Type == OPERATION_WRITE);
   char FileName[256];
-  gScalar tmp;
   FILE *fp = stdout;
-  struct DefineSystem *DefineSystem_P;
-  struct DofData *DofData_P;
-  struct Solution *Solution_P;
-  struct Value Value;
 
-  if(Operation_P->Case.Print.FileOut) {
-    strcpy(FileName,
-           Fix_RelativePath(Operation_P->Case.Print.FileOut, Name_Path)
-             .c_str());
+  if(Print.FileOut) {
+    strcpy(FileName, Fix_RelativePath(Print.FileOut, Name_Path).c_str());
     if(!(fp = FOpen(FileName, "ab"))) {
       Message::Error("Unable to open file '%s'", FileName);
       return;
     }
     Message::Info("Print -> '%s'", FileName);
   }
-  else {
-    fp = stdout;
+  else
     Message::Info("Print");
-  }
 
-  if(Operation_P->Case.Print.Expressions) {
-    List_T *list = 0;
-    int r = Message::GetCommRank();
-    if(Operation_P->Case.Print.FormatString)
-      list = List_Create(10, 10, sizeof(double));
-    for(int i = 0; i < List_Nbr(Operation_P->Case.Print.Expressions); i++) {
-      int j;
-      List_Read(Operation_P->Case.Print.Expressions, i, &j);
-      Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
-      if(list)
-        List_Add(list, &Value.Val[0]);
-      else
-        if(r == 0)
-          Print_Value(&Value, fp);
-    }
-    if(list) {
-      std::string buffer;
-      Print_ListOfDouble(Operation_P->Case.Print.FormatString, list,
-                         buffer);
-      Message::Direct(3, buffer.c_str());
-      if(fp != stdout && r == 0) fprintf(fp, "%s\n", buffer.c_str());
-      List_Delete(list);
-    }
+  struct DofData *DofData_P = DofData_P0 + Operation_P->DefineSystemIndex;
+  if(Print.Expressions)
+    Print_Expressions(Operation_P, fp);
+  else if(Print.DofNumber)
+    Print_Dofs(Operation_P, DofData_P, fp, Binary);
+  else if(Binary) {
+    LinAlg_WriteMatrix(fp, &DofData_P->A);
+    LinAlg_WriteVector(fp, &DofData_P->b);
   }
-  else if(Operation_P->Case.Print.DofNumber) {
-    DofData_P = DofData_P0 + Operation_P->DefineSystemIndex;
-    for(int i = 0; i < List_Nbr(Operation_P->Case.Print.DofNumber); i++) {
-      int j = *(int *)List_Pointer(Operation_P->Case.Print.DofNumber, i);
-      if(j >= 0 && j < DofData_P->NbrDof) {
-        if(Operation_P->Case.Print.TimeStep)
-          for(int k = 0; k < List_Nbr(Operation_P->Case.Print.TimeStep);
-              k++) {
-            int l =
-              *(int *)List_Pointer(Operation_P->Case.Print.TimeStep, k);
-            if(l >= 0 && l < List_Nbr(DofData_P->Solutions)) {
-              Solution_P =
-                (struct Solution *)List_Pointer(DofData_P->Solutions, l);
-              LinAlg_GetScalarInVector(&tmp, &Solution_P->x, j);
-              if(Flag_Binary) { LinAlg_WriteScalar(fp, &tmp); }
-              else {
-                LinAlg_PrintScalar(fp, &tmp);
-                fprintf(fp, " ");
-              }
-            }
-            else
-              Message::Warning("Print of Dof out of TimeStep range [0,%d]",
-                               List_Nbr(DofData_P->Solutions) - 1);
-          }
-        else {
-          LinAlg_GetScalarInVector(&tmp, &DofData_P->CurrentSolution->x, j);
-          if(Flag_Binary) { LinAlg_WriteScalar(fp, &tmp); }
-          else {
-            LinAlg_PrintScalar(fp, &tmp);
-            fprintf(fp, " ");
-          }
-        }
-      }
-      else
-        Message::Warning(
-          "Wrong number of Dof to Print (%d is out of [0,%d])", j,
-          DofData_P->NbrDof - 1);
-    }
-    fprintf(fp, "\n");
-  }
-  else {
-    DofData_P = DofData_P0 + Operation_P->DefineSystemIndex;
-    if(Flag_Binary) {
-      LinAlg_WriteMatrix(fp, &DofData_P->A);
-      LinAlg_WriteVector(fp, &DofData_P->b);
-    }
-    else {
-      // use matlab format if available
-      DefineSystem_P = (struct DefineSystem *)List_Pointer(
-        Resolution_P->DefineSystem, Operation_P->DefineSystemIndex);
-      std::string path(Name_Path), file("file_");
-      std::string mat("mat_"), vec("vec_"), sol("sol_");
-      std::string jac("jac_"), res("res_"), dx("dx_");
-      std::string name(DefineSystem_P->Name);
-      if(Operation_P->Case.Print.FileOut) {
-        // prefix the base name only, keeping the (already fixed) directory
-        std::string full(FileName);
-        std::string::size_type i = full.find_last_of("/\\");
-        path = (i == std::string::npos) ? "" : full.substr(0, i + 1);
-        name = (i == std::string::npos) ? full : full.substr(i + 1);
-      }
-      if(DofData_P->Flag_Init[1] || DofData_P->Flag_Init[2] ||
-         DofData_P->Flag_Init[3] || DofData_P->Flag_Init[4] ||
-         DofData_P->Flag_Init[5] || DofData_P->Flag_Init[6] ||
-         DofData_P->Flag_Init[7]) {
-        if(DofData_P->Flag_Init[1]) {
-          std::string name1 = name + "1";
-          LinAlg_PrintMatrix(fp, &DofData_P->M1, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m1, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[2]) {
-          std::string name1 = name + "2";
-          LinAlg_PrintMatrix(fp, &DofData_P->M2, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m2, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[3]) {
-          std::string name1 = name + "3";
-          LinAlg_PrintMatrix(fp, &DofData_P->M3, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m3, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[4]) {
-          std::string name1 = name + "4";
-          LinAlg_PrintMatrix(fp, &DofData_P->M4, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m4, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[5]) {
-          std::string name1 = name + "5";
-          LinAlg_PrintMatrix(fp, &DofData_P->M5, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m5, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[6]) {
-          std::string name1 = name + "6";
-          LinAlg_PrintMatrix(fp, &DofData_P->M6, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m6, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-        if(DofData_P->Flag_Init[7]) {
-          std::string name1 = name + "7";
-          LinAlg_PrintMatrix(fp, &DofData_P->M7, true,
-                             (path + file + mat + name1 + ".m").c_str(),
-                             (mat + name1).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->m7, true,
-                             (path + file + vec + name1 + ".m").c_str(),
-                             (vec + name1).c_str());
-        }
-      }
-      else {
-        if(DofData_P->Flag_Init[0]) {
-          LinAlg_PrintMatrix(fp, &DofData_P->A, true,
-                             (path + file + mat + name + ".m").c_str(),
-                             (mat + name).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->b, true,
-                             (path + file + vec + name + ".m").c_str(),
-                             (vec + name).c_str());
-        }
-        if(DofData_P->Flag_Init[0] == 2) {
-          LinAlg_PrintMatrix(fp, &DofData_P->Jac, true,
-                             (path + file + jac + name + ".m").c_str(),
-                             (jac + name).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->res, true,
-                             (path + file + res + name + ".m").c_str(),
-                             (res + name).c_str());
-          LinAlg_PrintVector(fp, &DofData_P->dx, true,
-                             (path + file + dx + name + ".m").c_str(),
-                             (dx + name).c_str());
-        }
-      }
-      if(DofData_P->CurrentSolution)
-        LinAlg_PrintVector(fp, &DofData_P->CurrentSolution->x, true,
-                           (path + file + sol + name + ".m").c_str(),
-                           (sol + name).c_str());
-    }
-  }
+  else
+    Print_System((struct DefineSystem *)List_Pointer(
+                   Resolution_P->DefineSystem, Operation_P->DefineSystemIndex),
+                 DofData_P, Print.FileOut ? FileName : NULL, fp);
+
   fflush(fp);
-  if(Operation_P->Case.Print.FileOut) {
-    fclose(fp);
-    fp = stdout;
-  }
-  Flag_Binary = 0;
+  if(Print.FileOut) fclose(fp);
 }

@@ -12,6 +12,7 @@
 #include <math.h>
 #include <set>
 #include <string>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -42,8 +43,79 @@ extern struct CurrentData Current;
 extern int Flag_BIN, Flag_SPLIT;
 extern char *Name_Generic, *Name_Path;
 
-// The operations of the multi-harmonic analysis: moving band, solutions in the time domain, Fourier transforms.
+// The operations of the multi-harmonic analysis: moving band, solutions in
+// the time domain, Fourier transforms.
 
+// The moving band of a multi-harmonic system (GenerateMHMoving and
+// GenerateMHMovingSeparate): its terms couple the harmonics, through a matrix
+// that is integrated over a period of NbrStep time steps. At each step, the
+// operations given (e.g. to move the mesh) are performed, the coupling matrix
+// of the harmonics (OpState.MHMovingMatrix) is computed for the current time,
+// and the terms of the moving band (the elements of its group) are assembled
+// with it.
+
+static void Alloc_MHMovingMatrix()
+{
+  OpState.MHMovingMatrix = (double **)Malloc(Current.NbrHar * sizeof(double *));
+  for(int k = 0; k < Current.NbrHar; k++)
+    OpState.MHMovingMatrix[k] =
+      (double *)Malloc(Current.NbrHar * sizeof(double));
+}
+
+static void Free_MHMovingMatrix()
+{
+  for(int k = 0; k < Current.NbrHar; k++) Free(OpState.MHMovingMatrix[k]);
+  Free(OpState.MHMovingMatrix);
+  OpState.MHMovingMatrix = NULL;
+}
+
+// The coupling of the harmonics k and l at the current time: the product of
+// their cosines (or minus sines, for the imaginary parts), times the weight of
+// the time step (doubled for the harmonics that are not the DC component)
+static void Set_MHMovingMatrix(double *Val_Pulsation, int NbrStep)
+{
+  auto f = [&](int k) {
+    return (k % 2) ? -sin(Val_Pulsation[k / 2] * Current.Time) :
+                     cos(Val_Pulsation[k / 2] * Current.Time);
+  };
+  for(int k = 0; k < Current.NbrHar; k++) {
+    const double DCfactor = Val_Pulsation[k / 2] ? 2. : 1.;
+    for(int l = 0; l < Current.NbrHar; l++)
+      OpState.MHMovingMatrix[k][l] = DCfactor / (double)NbrStep * f(k) * f(l);
+  }
+  // (the imaginary part of the DC component is kept)
+  for(int k = 0; k < Current.NbrHar / 2; k++)
+    if(!Val_Pulsation[k]) OpState.MHMovingMatrix[2 * k + 1][2 * k + 1] = 1.;
+}
+
+// The treatment of the formulations of the system (in the way given by
+// OpState.MHMovingAssemblyType)
+static void Treatment_FormulationsOfSystem(struct DefineSystem *DefineSystem_P)
+{
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    Treatment_Formulation((struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation));
+  }
+}
+
+// The time of the step iTime of the period (and the time step)
+static void Set_MHMovingTime(int iTime, int NbrStep, double Period,
+                             const char *Name)
+{
+  Current.Time = (double)iTime / (double)NbrStep * Period;
+  Current.DTime = 1. / (double)NbrStep * Period;
+  Current.TimeStep = iTime;
+  if(Message::GetVerbosity() == 10)
+    Message::Info("%s: Step %d/%d (Time = %e  DTime %e)", Name,
+                  (int)(Current.TimeStep + 1), NbrStep, Current.Time,
+                  Current.DTime);
+}
+
+/*  -->  G e n e r a t e M H M o v i n g        */
+/*  ------------------------------------------  */
+// The terms of the moving band are assembled in the system (A, b)
 void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -51,17 +123,9 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
                                 struct Resolution *Resolution2_P,
                                 struct DofData *DofData2_P0)
 {
-  double Save_Time;
-  double Save_DTime;
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
-  int Nbr_Formulation;
-  int Index_Formulation;
-  struct Formulation *Formulation_P;
-  int iTime;
-  double *Val_Pulsation;
-  double hop[NBR_MAX_HARMONIC][NBR_MAX_HARMONIC];
-  double DCfactor;
+  auto &Op = Operation_P->Case.Generate_MH_Moving;
 
   Init_OperationOnSystem("GenerateMHMoving", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
@@ -72,80 +136,32 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
       "FIXME: GenerateMHMoving will not work in complex arithmetic");
     return;
   }
-  if(!(Val_Pulsation = Current.DofData->Val_Pulsation)) {
+  double *Val_Pulsation = Current.DofData->Val_Pulsation;
+  if(!Val_Pulsation) {
     Message::Error(
       "GenerateMHMoving can only be used for harmonic problems");
     return;
   }
 
-  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
+  OpState.GenerateGroup =
+    (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
+  Alloc_MHMovingMatrix();
 
-  OpState.GenerateGroup = (struct Group *)List_Pointer(
-    Problem_S.Group, Operation_P->Case.Generate_MH_Moving.GroupIndex);
+  const double Save_Time = Current.Time, Save_DTime = Current.DTime;
 
-  OpState.MHMovingMatrix = (double **)Malloc(Current.NbrHar * sizeof(double *));
-  for(int k = 0; k < Current.NbrHar; k++)
-    OpState.MHMovingMatrix[k] = (double *)Malloc(Current.NbrHar * sizeof(double));
-
-  for(int k = 0; k < Current.NbrHar; k++)
-    for(int l = 0; l < Current.NbrHar; l++) hop[k][l] = 0.;
-
-  Save_Time = Current.Time;
-  Save_DTime = Current.DTime;
-
-  OpState.MHMovingAssemblyType = 1; // Assembly done in current system: A, b
-  for(iTime = 0; iTime < Operation_P->Case.Generate_MH_Moving.NbrStep;
-      iTime++) {
-    Current.Time = (double)iTime /
-                   (double)Operation_P->Case.Generate_MH_Moving.NbrStep *
-                   Operation_P->Case.Generate_MH_Moving.Period;
-    Current.DTime = 1. /
-                    (double)Operation_P->Case.Generate_MH_Moving.NbrStep *
-                    Operation_P->Case.Generate_MH_Moving.Period;
-    Current.TimeStep = iTime;
-    if(Message::GetVerbosity() == 10)
-      Message::Info("GenerateMHMoving: Step %d/%d (Time = %e  DTime %e)",
-                    (int)(Current.TimeStep + 1),
-                    Operation_P->Case.Generate_MH_Moving.NbrStep,
-                    Current.Time, Current.DTime);
-
-    Treatment_Operation(Resolution_P,
-                        Operation_P->Case.Generate_MH_Moving.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
-
-    for(int k = 0; k < Current.NbrHar; k++)
-      for(int l = 0; l < Current.NbrHar; l++) {
-        if(Val_Pulsation[k / 2])
-          DCfactor = 2.;
-        else
-          DCfactor = 1.;
-        OpState.MHMovingMatrix[k][l] =
-          DCfactor / (double)Operation_P->Case.Generate_MH_Moving.NbrStep *
-          (fmod(k, 2) ? -sin(Val_Pulsation[k / 2] * Current.Time) :
-                        cos(Val_Pulsation[k / 2] * Current.Time)) *
-          (fmod(l, 2) ? -sin(Val_Pulsation[l / 2] * Current.Time) :
-                        cos(Val_Pulsation[l / 2] * Current.Time));
-        hop[k][l] += OpState.MHMovingMatrix[k][l];
-      }
-
-    for(int k = 0; k < Current.NbrHar / 2; k++)
-      if(!Val_Pulsation[k]) OpState.MHMovingMatrix[2 * k + 1][2 * k + 1] = 1.;
-
-    for(int i = 0; i < Nbr_Formulation; i++) {
-      List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
-      Formulation_P = (struct Formulation *)List_Pointer(
-        Problem_S.Formulation, Index_Formulation);
-      Treatment_Formulation(Formulation_P);
-    }
+  OpState.MHMovingAssemblyType = 1; // in the system (A, b)
+  for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
+    Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMoving");
+    Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
+                        NULL, NULL);
+    Set_MHMovingMatrix(Val_Pulsation, Op.NbrStep);
+    Treatment_FormulationsOfSystem(DefineSystem_P);
   }
 
   Current.Time = Save_Time;
   Current.DTime = Save_DTime;
 
-  for(int k = 0; k < Current.NbrHar; k++) Free(OpState.MHMovingMatrix[k]);
-  Free(OpState.MHMovingMatrix);
-  OpState.MHMovingMatrix = NULL;
-
+  Free_MHMovingMatrix();
   OpState.GenerateGroup = NULL;
 
   LinAlg_AssembleMatrix(&DofData_P->A);
@@ -155,39 +171,115 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
   OpState.MHMovingAssemblyType = 0;
 }
 
-void
-Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
-                                   struct Operation *Operation_P,
-                                   struct DofData *DofData_P0,
-                                   struct GeoData *GeoData_P0,
-                                   struct Resolution *Resolution2_P,
-                                   struct DofData *DofData2_P0)
+// The Dofs of the moving band, found by a probing assembly
+// (MHMovingAssemblyType 3, which collects them in OpState.MHMovingDofTree):
+// their Dofs in the system (Dof_MH_moving, for the first harmonic, the others
+// following), and their numbers (NumDof_MH_moving). While the moving band is
+// assembled in its own matrix, its Dofs are numbered from 1.
+static void Get_MHMovingDofs(struct DefineSystem *DefineSystem_P,
+                             std::vector<struct Dof *> &Dof_MH_moving,
+                             std::vector<int> &NumDof_MH_moving)
 {
-  int *DummyDof;
-  double d;
-  double Save_Time;
-  double Save_DTime;
+  OpState.MHMovingDofTree = Tree_Create(sizeof(struct Dof), fcmp_Dof);
+  OpState.MHMovingAssemblyType = 3;
+  Treatment_FormulationsOfSystem(DefineSystem_P);
+
+  if(Dof_UseLocalDofs())
+    Message::Error("Rank-local Dofs (use -all-dofs) do not handle "
+                   "multi-harmonic moving problems");
+  List_T *DofList_MH_moving = Tree2List(OpState.MHMovingDofTree);
+  Tree_Delete(OpState.MHMovingDofTree);
+  OpState.MHMovingDofTree = NULL;
+
+  const int NbrDof = List_Nbr(DofList_MH_moving);
+  Message::Info("GenerateMHMovingSeparate: NbrDof_MHMoving = %d", NbrDof);
+  Dof_MH_moving.assign(NbrDof, NULL);
+  NumDof_MH_moving.assign(NbrDof, 0);
+
+  for(int i = 0; i < NbrDof; i++) {
+    struct Dof *Dof_P = (struct Dof *)List_Pointer(DofList_MH_moving, i);
+    if(Dof_P->Type != DOF_UNKNOWN) {
+      Message::Error("Dof_MH_moving not of type unknown !?");
+      break;
+    }
+    NumDof_MH_moving[i] = Dof_P->Case.Unknown.NumDof;
+    if(!(Dof_MH_moving[i] = (struct Dof *)List_PQuery(
+           Current.DofData->DofList, Dof_P, fcmp_Dof))) {
+      Message::Error("GenerateMHMovingSeparate: Dof_MH_moving[%d] not in "
+                     "Current.DofData->DofList",
+                     i);
+      break;
+    }
+    for(int k = 0; k < Current.NbrHar; k++)
+      (Dof_MH_moving[i] + k)->Case.Unknown.NumDof = i * Current.NbrHar + k + 1;
+  }
+  List_Delete(DofList_MH_moving);
+}
+
+// The matrix of the moving band (A_MH_moving), with the Dofs of the moving
+// band numbered from 1, renumbered as in the system: the Dofs get their
+// numbers back, and the matrix is copied, without its negligible entries and
+// without the couplings of the dummy Dofs (the harmonics not in the spectrum
+// of a quantity, see DofsFrequencySpectrum)
+static void Renumber_MHMovingMatrix(struct DofData *DofData_P, int *DummyDof,
+                                    std::vector<struct Dof *> &Dof_MH_moving,
+                                    std::vector<int> &NumDof_MH_moving)
+{
+  const int NbrDof = (int)Dof_MH_moving.size(), NbrHar = Current.NbrHar;
+  for(int i = 0; i < NbrDof; i++)
+    for(int k = 0; k < NbrHar; k++)
+      (Dof_MH_moving[i] + k)->Case.Unknown.NumDof = NumDof_MH_moving[i] + k;
+
+  gMatrix A;
+  LinAlg_CreateMatrix(&A, &DofData_P->Solver, DofData_P->NbrDof,
+                      DofData_P->NbrDof);
+  LinAlg_ZeroMatrix(&A);
+
+  for(int i = 0; i < NbrDof; i++) {
+    for(int k = 0; k < NbrHar; k++) {
+      const int row_old = NbrHar * i + k;
+      const int row_new = NumDof_MH_moving[i] + k - 1;
+      for(int j = 0; j < NbrDof; j++) {
+        for(int l = 0; l < NbrHar; l++) {
+          const int col_old = NbrHar * j + l;
+          const int col_new = NumDof_MH_moving[j] + l - 1;
+          double d, aii, ajj;
+          LinAlg_GetDoubleInMatrix(&d, &DofData_P->A_MH_moving, col_old,
+                                   row_old);
+          LinAlg_GetDoubleInMatrix(&aii, &DofData_P->A_MH_moving, row_old,
+                                   row_old);
+          LinAlg_GetDoubleInMatrix(&ajj, &DofData_P->A_MH_moving, col_old,
+                                   col_old);
+          if(d * d <= 1e-12 * aii * ajj) continue;
+          if(DummyDof && !(DummyDof[row_new] == 0 && DummyDof[col_new] == 0) &&
+             row_new != col_new)
+            continue;
+          LinAlg_AddDoubleInMatrix(d, &A, col_new, row_new);
+        }
+      }
+    }
+  }
+
+  LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+  DofData_P->A_MH_moving = A;
+  LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
+}
+
+/*  -->  G e n e r a t e M H M o v i n g S e p a r a t e   */
+/*  -----------------------------------------------------  */
+// The terms of the moving band are assembled in a matrix of their own
+// (A_MH_moving), which is added to the system at each generation
+// (AddMHMoving)
+void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
+                                        struct Operation *Operation_P,
+                                        struct DofData *DofData_P0,
+                                        struct GeoData *GeoData_P0,
+                                        struct Resolution *Resolution2_P,
+                                        struct DofData *DofData2_P0)
+{
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
-  struct Dof *Dof_P;
-  int Nbr_Formulation;
-  int Index_Formulation;
-  struct Formulation *Formulation_P;
-  int iTime;
-  double *Val_Pulsation;
-  double hop[NBR_MAX_HARMONIC][NBR_MAX_HARMONIC];
-  double DCfactor;
-  int row_old;
-  int row_new;
-  int col_old;
-  int col_new;
-  double aii;
-  double ajj;
-  List_T *DofList_MH_moving;
-  static int NbrDof_MH_moving;
-  static int *NumDof_MH_moving;
-  static struct Dof **Dof_MH_moving;
-  gMatrix A_MH_moving_tmp;
+  auto &Op = Operation_P->Case.Generate_MH_Moving_S;
 
   Init_OperationOnSystem("GenerateMHMovingSeparate", Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
@@ -198,217 +290,59 @@ Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
                    "complex arithmetic");
     return;
   }
-  if(!(Val_Pulsation = Current.DofData->Val_Pulsation)) {
+  double *Val_Pulsation = Current.DofData->Val_Pulsation;
+  if(!Val_Pulsation) {
     Message::Error(
       "GenerateMHMovingSeparate can only be used for harmonic problems");
     return;
   }
 
-  Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
+  OpState.GenerateGroup =
+    (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
+  Alloc_MHMovingMatrix();
 
-  OpState.GenerateGroup = (struct Group *)List_Pointer(
-    Problem_S.Group, Operation_P->Case.Generate_MH_Moving_S.GroupIndex);
-
-  OpState.MHMovingMatrix = (double **)Malloc(Current.NbrHar * sizeof(double *));
-  for(int k = 0; k < Current.NbrHar; k++)
-    OpState.MHMovingMatrix[k] = (double *)Malloc(Current.NbrHar * sizeof(double));
-
-  for(int k = 0; k < Current.NbrHar; k++)
-    for(int l = 0; l < Current.NbrHar; l++) hop[k][l] = 0.;
-
-  DummyDof = DofData_P->DummyDof;
+  // (the dummy Dofs are ignored during the assembly)
+  int *DummyDof = DofData_P->DummyDof;
   DofData_P->DummyDof = NULL;
 
-  Save_Time = Current.Time;
-  Save_DTime = Current.DTime;
+  const double Save_Time = Current.Time, Save_DTime = Current.DTime;
 
-  for(iTime = 0; iTime < Operation_P->Case.Generate_MH_Moving_S.NbrStep;
-      iTime++) {
-    Current.Time = (double)iTime /
-                   (double)Operation_P->Case.Generate_MH_Moving_S.NbrStep *
-                   Operation_P->Case.Generate_MH_Moving_S.Period;
-    Current.DTime = 1. /
-                    (double)Operation_P->Case.Generate_MH_Moving_S.NbrStep *
-                    Operation_P->Case.Generate_MH_Moving_S.Period;
-    Current.TimeStep = iTime;
+  std::vector<struct Dof *> Dof_MH_moving;
+  std::vector<int> NumDof_MH_moving;
+  for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
+    Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMovingSeparate");
 
     if(!iTime) {
-      // Message::Info("GenerateMHMovingSeparate: probing for any degrees of
-      // freedom");
-      OpState.MHMovingDofTree = Tree_Create(sizeof(struct Dof), fcmp_Dof);
-
-      // probing assembly
-      OpState.MHMovingAssemblyType = 3; // Constraints -  Dofs: Unknown or Link
-      for(int i = 0; i < Nbr_Formulation; i++) {
-        List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
-        Formulation_P = (struct Formulation *)List_Pointer(
-          Problem_S.Formulation, Index_Formulation);
-        Treatment_Formulation(Formulation_P);
-      }
-
-      if(Dof_UseLocalDofs())
-        Message::Error("Rank-local Dofs (use -all-dofs) do not handle multi-harmonic moving "
-                       "problems");
-      DofList_MH_moving = Tree2List(OpState.MHMovingDofTree);
-      Tree_Delete(OpState.MHMovingDofTree);
-
-      NbrDof_MH_moving = List_Nbr(DofList_MH_moving);
-      Message::Info("GenerateMHMovingSeparate: NbrDof_MHMoving = %d",
-                    NbrDof_MH_moving);
-
-      Dof_MH_moving =
-        (struct Dof **)Malloc(NbrDof_MH_moving * sizeof(struct Dof *));
-      NumDof_MH_moving = (int *)Malloc(NbrDof_MH_moving * sizeof(int));
-
-      for(int i = 0; i < NbrDof_MH_moving; i++) {
-        Dof_P = (struct Dof *)List_Pointer(DofList_MH_moving, i);
-        if(Dof_P->Type != DOF_UNKNOWN) {
-          Message::Error("Dof_MH_moving not of type unknown !?");
-          break;
-        }
-        NumDof_MH_moving[i] = Dof_P->Case.Unknown.NumDof;
-
-        if(!(Dof_MH_moving[i] = (struct Dof *)List_PQuery(
-               Current.DofData->DofList, Dof_P, fcmp_Dof))) {
-          Message::Error("GenerateMHMovingSeparate: Dof_MH_moving[%d]=%d "
-                         "not in Current.DofData->DofList!!!",
-                         i, Dof_MH_moving[i]);
-          break;
-        }
-        for(int k = 0; k < Current.NbrHar; k++) {
-          (Dof_MH_moving[i] + k)->Case.Unknown.NumDof =
-            i * Current.NbrHar + k + 1;
-        }
-      } /* if (!iTime) */
-
-      LinAlg_CreateMatrix(&DofData_P->A_MH_moving, &DofData_P->Solver,
-                          NbrDof_MH_moving * Current.NbrHar,
-                          NbrDof_MH_moving * Current.NbrHar);
+      Get_MHMovingDofs(DefineSystem_P, Dof_MH_moving, NumDof_MH_moving);
+      const int n = (int)Dof_MH_moving.size() * Current.NbrHar;
+      LinAlg_CreateMatrix(&DofData_P->A_MH_moving, &DofData_P->Solver, n, n);
       LinAlg_ZeroMatrix(&DofData_P->A_MH_moving);
-
-      /*
-      LinAlg_CreateVector(&DofData_P->b_MH_moving, &DofData_P->Solver,
-                      NbrDof_MH_moving*Current.NbrHar) ;
-      LinAlg_ZeroVector(&DofData_P->b_MH_moving) ;
-      */
-    }
-    if(Message::GetVerbosity() == 10)
-      Message::Info(
-        "GenerateMHMovingSeparate : Step %d/%d (Time = %e  DTime %e)",
-        (int)(Current.TimeStep + 1),
-        Operation_P->Case.Generate_MH_Moving_S.NbrStep, Current.Time,
-        Current.DTime);
-
-    Treatment_Operation(Resolution_P,
-                        Operation_P->Case.Generate_MH_Moving.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
-
-    for(int k = 0; k < Current.NbrHar; k++)
-      for(int l = 0; l < Current.NbrHar; l++) {
-        if(Val_Pulsation[k / 2])
-          DCfactor = 2.;
-        else
-          DCfactor = 1.;
-        OpState.MHMovingMatrix[k][l] =
-          DCfactor / (double)Operation_P->Case.Generate_MH_Moving.NbrStep *
-          (fmod(k, 2) ? -sin(Val_Pulsation[k / 2] * Current.Time) :
-                        cos(Val_Pulsation[k / 2] * Current.Time)) *
-          (fmod(l, 2) ? -sin(Val_Pulsation[l / 2] * Current.Time) :
-                        cos(Val_Pulsation[l / 2] * Current.Time));
-        hop[k][l] += OpState.MHMovingMatrix[k][l];
-      }
-
-    for(int k = 0; k < Current.NbrHar / 2; k++)
-      if(!Val_Pulsation[k]) OpState.MHMovingMatrix[2 * k + 1][2 * k + 1] = 1.;
-
-    // Assembly in dedicated system: A_MH_Moving, b_MH_moving
-    OpState.MHMovingAssemblyType = 2;
-    for(int i = 0; i < Nbr_Formulation; i++) {
-      List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
-      Formulation_P = (struct Formulation *)List_Pointer(
-        Problem_S.Formulation, Index_Formulation);
-      Treatment_Formulation(Formulation_P);
     }
 
-  } /* for iTime */
+    Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
+                        NULL, NULL);
+    Set_MHMovingMatrix(Val_Pulsation, Op.NbrStep);
+
+    OpState.MHMovingAssemblyType = 2; // in A_MH_moving
+    Treatment_FormulationsOfSystem(DefineSystem_P);
+  }
 
   LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
-  // LinAlg_AssembleVector(&DofData_P->b_MH_moving) ;
 
-  for(int k = 0; k < Current.NbrHar; k++) Free(OpState.MHMovingMatrix[k]);
-  Free(OpState.MHMovingMatrix);
-  OpState.MHMovingMatrix = NULL;
-
+  Free_MHMovingMatrix();
   OpState.GenerateGroup = NULL;
 
-  for(int i = 0; i < NbrDof_MH_moving; i++) {
-    for(int k = 0; k < Current.NbrHar; k++)
-      (Dof_MH_moving[i] + k)->Case.Unknown.NumDof = NumDof_MH_moving[i] + k;
-  }
-
-  LinAlg_CreateMatrix(&A_MH_moving_tmp, &DofData_P->Solver,
-                      DofData_P->NbrDof, DofData_P->NbrDof);
-  LinAlg_ZeroMatrix(&A_MH_moving_tmp);
-  // LinAlg_CreateVector(&b_MH_moving_tmp, &DofData_P->Solver,
-  //                     Current.DofData->NbrDof) ;
-  // LinAlg_ZeroVector(&b_MH_moving_tmp) ;
-
-  for(int i = 0; i < NbrDof_MH_moving; i++) {
-    for(int k = 0; k < Current.NbrHar; k++) {
-      row_old = Current.NbrHar * i + k;
-      row_new = NumDof_MH_moving[i] + k - 1;
-      // LinAlg_GetDoubleInVector(&d, &DofData_P->b_MH_moving,  row_old) ;
-      // LinAlg_SetDoubleInVector( d, &b_MH_moving_tmp, row_new) ;
-      for(int j = 0; j < NbrDof_MH_moving; j++) {
-        for(int l = 0; l < Current.NbrHar; l++) {
-          col_old = Current.NbrHar * j + l;
-          col_new = NumDof_MH_moving[j] + l - 1;
-
-          LinAlg_GetDoubleInMatrix(&d, &DofData_P->A_MH_moving, col_old,
-                                   row_old);
-          LinAlg_GetDoubleInMatrix(&aii, &DofData_P->A_MH_moving, row_old,
-                                   row_old);
-          LinAlg_GetDoubleInMatrix(&ajj, &DofData_P->A_MH_moving, col_old,
-                                   col_old);
-
-          if(DummyDof == NULL) {
-            if(d * d > 1e-12 * aii * ajj) {
-              LinAlg_AddDoubleInMatrix(d, &A_MH_moving_tmp, col_new,
-                                       row_new);
-            }
-          }
-          else {
-            if(d * d > 1e-12 * aii * ajj &&
-               ((DummyDof[row_new] == 0 && DummyDof[col_new] == 0) ||
-                (row_new == col_new))) {
-              LinAlg_AddDoubleInMatrix(d, &A_MH_moving_tmp, col_new,
-                                       row_new);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
-  // LinAlg_DestroyVector(&DofData_P->b_MH_moving);
-
-  DofData_P->A_MH_moving = A_MH_moving_tmp;
-  // DofData_P->b_MH_moving = b_MH_moving_tmp;
-
-  LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
-  // LinAlg_AssembleVector(&DofData_P->b_MH_moving);
-  // LinAlg_PrintVector(stdout, &DofData_P->b_MH_moving);
+  Renumber_MHMovingMatrix(DofData_P, DummyDof, Dof_MH_moving,
+                          NumDof_MH_moving);
 
   Current.Time = Save_Time;
   Current.DTime = Save_DTime;
-  Current.TimeStep =
-    0; // Inner time iteration for integral, no solution in time
+  // (the steps were those of the integration over a period)
+  Current.TimeStep = 0;
 
   DofData_P->DummyDof = DummyDof;
 
   OpState.MHMovingAssemblyType = 0;
-
   OpState.AddMHMoving = 1;
   Message::Info("GenerateMHMovingSeparate, contrib. precalculated & "
                 "assembled: AddMHMoving = %d",

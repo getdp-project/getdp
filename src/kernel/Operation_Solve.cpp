@@ -126,11 +126,7 @@ void Operation_GetResidual(struct Resolution *Resolution_P,
     Value.Type = SCALAR;
     Value.Val[0] = residual;
     Cal_StoreInVariable(&Value, Operation_P->Case.GetNorm.VariableName);
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/Residual",
-                                     std::vector<double>(1, residual));
+    Operation_ReportProgress("Residual", residual);
   }
   else
     Message::Error("No current solution available");
@@ -339,11 +335,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
     else {
       Message::Info("%3ld Nonlinear Residual norm %14.12e",
                     (int)Current.Iteration, MeanError);
-      if(Message::GetProgressMeterStep() > 0 &&
-         Message::GetProgressMeterStep() < 100)
-        Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                         "/Residual",
-                                       std::vector<double>(1, MeanError));
+      Operation_ReportProgress("Residual", MeanError);
     }
   }
 
@@ -382,6 +374,43 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
 
 /*  -->  S o l v e J a c _ A d a p t R e l a x  */
 /*  ------------------------------------------  */
+// The norm of the residual b(x) - A(x) x (divided by the number of Dofs) at
+// the trial solution x = x_Save + Frelax dx, which becomes the current one
+static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
+                                       struct DofData *DofData_P,
+                                       struct DofData *DofData_P0,
+                                       gVector *x_Save, double Frelax)
+{
+  gVector *x = &DofData_P->CurrentSolution->x;
+  LinAlg_CopyVector(x_Save, x);
+  LinAlg_AddVectorProdVectorDouble(x, &DofData_P->dx, Frelax, x);
+
+  // (the Jacobian matrix does not change)
+  ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0);
+  // the contribution of the moving band, precalculated
+  if(OpState.AddMHMoving)
+    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
+                           &DofData_P->A);
+  LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
+  LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
+
+  double Norm;
+  int N;
+  LinAlg_VectorNorm2(&DofData_P->res, &Norm);
+  LinAlg_GetVectorSize(&DofData_P->res, &N);
+  return Norm / (double)N;
+}
+
+// The Newton step with an adaptive relaxation: the increment dx is given by
+// J(xn) dx = b(xn) - A(xn) xn, and the new solution is xn + Frelax dx, with the
+// relaxation factor Frelax that gives the smallest residual among those that
+// are tried, according to CheckAll:
+//   0: the factors of the list, until the residual increases
+//   1: all the factors of the list
+//   2: the largest factor that decreases the residual (from the one of the
+//      previous iteration), starting from 1: the factor is multiplied by a
+//      ratio as long as the residual decreases, or divided by the ratio until
+//      it decreases (the list then only gives the number of tries)
 void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
                                   struct Operation *Operation_P,
                                   struct DofData *DofData_P0,
@@ -389,23 +418,11 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
                                   struct Resolution *Resolution2_P,
                                   struct DofData *DofData2_P0)
 {
-  double MeanError = 0.;
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
-  int N;
-  gVector x_Save;
-  int NbrSteps_relax;
-  double Norm;
-  double Frelax;
-  double Frelax_Opt;
-  double Error_Prev;
-  double Frelax_Prev = 0.;
-  double Fratio;
-  int istep;
+  auto &Op = Operation_P->Case.SolveJac_AdaptRelax;
+  const double Fratio = GOLDENRATIO;
 
-  /*  get increment dx by solving : J(xn) dx = b(xn) - A(xn) xn */
-  Fratio = GOLDENRATIO;
-  // Fratio   = 2;
   Init_OperationOnSystem("SolveJacAdaptRelax", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
@@ -415,158 +432,89 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
       "Jacobian system not initialized (missing GenerateJac?)");
     return;
   }
-
   if(!DofData_P->CurrentSolution) {
     Message::Error("No current solution available");
+    return;
+  }
+  const int NbrSteps_relax = List_Nbr(Op.Factor_L);
+  if(!NbrSteps_relax) {
+    Message::Error("No factors provided for Adaptive Relaxation");
     return;
   }
 
   LinAlg_Solve(&DofData_P->Jac, &DofData_P->res, &DofData_P->Solver,
                &DofData_P->dx);
 
-  /* save CurrentSolution */
+  gVector x_Save;
   LinAlg_CreateVector(&x_Save, &DofData_P->Solver, DofData_P->NbrDof);
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &x_Save);
 
+  // (the MHBilinear terms do not contribute to the right-hand side and to
+  // the residual: they are not assembled)
   OpState.OnlyRHS = 1;
-  /* MHBilinear-terms do not contribute to the RHS and residual, and are
-   * thus disregarded */
 
-  /* init dummy values */
-  Error_Prev = 1e99;
-  Frelax_Opt = 1.;
-
-  if(!(NbrSteps_relax =
-         List_Nbr(Operation_P->Case.SolveJac_AdaptRelax.Factor_L))) {
-    Message::Error("No factors provided for Adaptive Relaxation");
-    return;
-  }
-
-  /* CheckAll Meaning:
-      0 : try first relaxation factors (from the list) and stops when the
-          residual goes up
-      1 : try every relaxation factors (from the list) and keep the optimal
-     one 2 : find the maximum relaxation factor that decreases the residual:
-          - start with the relaxation factor from the previous time step or
-            from the previous iteration
-          - the relaxation factor is multiplied by a ratio as long as the
-            residual decreases
-          - the relaxation factor is decreased by a ratio until a decreasing
-            residual is found */
-
-  if(Operation_P->Case.SolveJac_AdaptRelax.CheckAll == 2) {
-    Frelax = 1;
-    if(Current.Iteration > 1) { Error_Prev = Current.Residual; }
-    Frelax_Opt = Frelax;
+  double Error_Prev = 1e99, Frelax = 1., Frelax_Opt = 1., Frelax_Prev = 0.;
+  if(Op.CheckAll == 2) {
+    if(Current.Iteration > 1) Error_Prev = Current.Residual;
     Frelax_Prev = Frelax;
   }
 
-  for(istep = 0; istep < NbrSteps_relax; istep++) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
-      break;
+  for(int istep = 0; istep < NbrSteps_relax; istep++) {
+    if(Operation_MustStop()) break;
 
-    /* set Frelax : */
-    if(Operation_P->Case.SolveJac_AdaptRelax.CheckAll < 2)
-      List_Read(Operation_P->Case.SolveJac_AdaptRelax.Factor_L, istep,
-                &Frelax);
+    if(Op.CheckAll < 2) List_Read(Op.Factor_L, istep, &Frelax);
 
-    /* new trial solution = x + Frelax * dx */
-    LinAlg_CopyVector(&x_Save, &DofData_P->CurrentSolution->x);
-    LinAlg_AddVectorProdVectorDouble(&DofData_P->CurrentSolution->x,
-                                     &DofData_P->dx, Frelax,
-                                     &DofData_P->CurrentSolution->x);
-
-    /* calculate residual with trial solution */
-    ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0);
-    if(OpState.AddMHMoving) { // Contribution of the moving band
-                           // (precalculated)
-      // Jac does not change (Flag_Jac = 0, default argument of
-      // ReGenerate_System)
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
-                             &DofData_P->A);
-    }
-    LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
-                            &DofData_P->res);
-    LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
-
-    /* check whether norm of residual is smaller than previous ones */
-    LinAlg_VectorNorm2(&DofData_P->res, &Norm);
-    LinAlg_GetVectorSize(&DofData_P->res, &N);
-    Norm /= (double)N;
-
+    const double Norm = Residual_AtTrialSolution(DefineSystem_P, DofData_P,
+                                                 DofData_P0, &x_Save, Frelax);
     Current.Residual = Norm;
     Current.NbrTestedFac = istep + 1;
 
     if(Norm < Error_Prev) {
-      // if the residual has decreased save the current relaxation factor as
-      // optimal
+      // the residual has decreased: the factor is the best one so far
       Error_Prev = Norm;
       Frelax_Opt = Frelax;
-      if(Operation_P->Case.SolveJac_AdaptRelax.CheckAll == 2) {
-        if(Frelax < Frelax_Prev && istep > 0) {
-          // if the factor has been decreased ...  and a decreasing residual
-          // has been found => break
-          break;
-        }
-        // if the factor has been increased ...  => increase the factor (as
-        // long as the residual decreases)
+      if(Op.CheckAll == 2) {
+        // after a decrease of the factor: done
+        if(Frelax < Frelax_Prev && istep > 0) break;
+        // otherwise the factor is increased
         Frelax_Prev = Frelax;
         Frelax = Frelax * Fratio;
       }
     }
-    else if(Operation_P->Case.SolveJac_AdaptRelax.CheckAll == 2) {
-      if(Frelax > Frelax_Prev && istep > 0) {
-        // if the factor has been increased ...  but the residual has
-        // increased => break
-        break;
-      }
-      // if the factor has been decreased ...  => decrease the factor (until
-      // a decreasing residual is found)
+    else if(Op.CheckAll == 2) {
+      // after an increase of the factor: done
+      if(Frelax > Frelax_Prev && istep > 0) break;
+      // otherwise the factor is decreased
       Frelax_Prev = Frelax;
       Frelax = Frelax / Fratio;
     }
-    else if(Operation_P->Case.SolveJac_AdaptRelax.CheckAll == 0 &&
-            istep > 0) {
-      // if the residual has increased ...  => break
+    else if(Op.CheckAll == 0 && istep > 0) {
       break;
     }
-    if(istep == NbrSteps_relax - 1 &&
-       Operation_P->Case.SolveJac_AdaptRelax.CheckAll != 1) {
+    if(istep == NbrSteps_relax - 1 && Op.CheckAll != 1) {
       Message::Warning(
         "SolveJacAdapt: LineSearch failed at TimeStep %g iter %g",
         Current.TimeStep, Current.Iteration);
       Current.SolveJacAdaptFailed = 1;
     }
   }
-  // Message::Info(" => optimal relaxation factor = %f", Frelax_Opt) ;
 
-  /*  solution = x + Frelax_Opt * dx */
+  // the new solution, with the best factor
   LinAlg_CopyVector(&x_Save, &DofData_P->CurrentSolution->x);
   LinAlg_AddVectorProdVectorDouble(&DofData_P->CurrentSolution->x,
                                    &DofData_P->dx, Frelax_Opt,
                                    &DofData_P->CurrentSolution->x);
 
-  MeanError = Error_Prev;
-
+  const double MeanError = Error_Prev;
   Current.RelaxFac = Frelax_Opt;
-
-  // Residual computed here with SolveJacAdapt (useful to test stop
-  // criterion
-  //  in classical IterativeLoop then)
+  // (the residual is the stop criterion of IterativeLoop)
   Current.Residual = MeanError;
+  Current.RelativeDifference = MeanError;
   Message::Info(
     "%3ld Nonlinear Residual norm %14.12e (optimal relaxation factor = %f)",
     (int)Current.Iteration, MeanError, Frelax_Opt);
-  if(Message::GetProgressMeterStep() > 0 &&
-     Message::GetProgressMeterStep() < 100)
-    Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                     "/Residual",
-                                   std::vector<double>(1, MeanError));
+  Operation_ReportProgress("Residual", MeanError);
 
-  // NB: Current.RelativeDifference is what is used for classical
-  // IterativeLoop stop criterion here: Current.RelativeDifference =
-  // MeanError = Current.Residual;
-  Current.RelativeDifference = MeanError;
   OpState.OnlyRHS = 0;
   LinAlg_DestroyVector(&x_Save);
 }

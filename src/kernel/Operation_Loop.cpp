@@ -8,6 +8,7 @@
 //   Ruth Sabariego
 //
 
+#include <functional>
 #include <string.h>
 #include <math.h>
 #include <set>
@@ -145,6 +146,52 @@ void Operation_SetFrequency(struct Resolution *Resolution_P,
                    DefineSystem_P->Name);
 }
 
+// The time loops of the theta and the Newmark schemes: from Time0 (or from
+// the time of a restart, if it is before TimeMax) to TimeMax, the operations
+// are performed at each time step. Start initializes the loop once the time
+// is set, and NextStep gives the next time step (Current.DTime).
+static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
+                         struct DofData *DofData_P0, struct GeoData *GeoData_P0,
+                         const char *Name, int TypeTime, double Time0,
+                         double TimeMax, const std::function<void()> &Start,
+                         const std::function<void()> &NextStep)
+{
+  Message::Info("TimeLoop%s ...", Name);
+
+  const int Save_TypeTime = Current.TypeTime;
+  const double Save_DTime = Current.DTime;
+
+  Current.TypeTime = TypeTime;
+  if(Flag_RESTART) {
+    if(Current.Time < TimeMax * 0.999999) Flag_RESTART = 0;
+  }
+  else
+    Current.Time = Time0;
+  Start();
+
+  while(Current.Time < TimeMax * 0.999999) {
+    if(Operation_MustStop()) break;
+
+    NextStep();
+    Current.Time += Current.DTime;
+    Current.TimeStep += 1.;
+    Current.SolveJacAdaptFailed = 0;
+
+    Message::Info(3, "%s Time = %.8g s (TimeStep %d, DTime %g)", Name,
+                  Current.Time, (int)Current.TimeStep, Current.DTime);
+    Operation_ReportProgress("Time", Current.Time);
+
+    // (the operations can change the time, e.g. with SetTime)
+    Treatment_Operation(Resolution_P, Operation_L, DofData_P0, GeoData_P0,
+                        NULL, NULL);
+
+    if(Operation_TakeBreak()) break;
+  }
+
+  Current.TypeTime = Save_TypeTime;
+  Current.DTime = Save_DTime;
+}
+
 /*  -->  T i m e L o o p T h e t a              */
 /*  ------------------------------------------  */
 void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
@@ -154,87 +201,37 @@ void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
                              struct Resolution *Resolution2_P,
                              struct DofData *DofData2_P0)
 {
-  int Save_TypeTime;
-  double Save_DTime;
-  struct Value Value;
-
   if(!List_Nbr(Current.DofData->Solutions)) {
     Message::Error("Not enough initial solutions for TimeLoopTheta");
     return;
   }
 
-  Message::Info("TimeLoopTheta ...");
+  auto &Loop = Operation_P->Case.TimeLoopTheta;
+  auto evaluate = [](int Index) {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Index, NULL, 0., 0., 0., &Value);
+    return Value.Val[0];
+  };
 
-  Save_TypeTime = Current.TypeTime;
-  Save_DTime = Current.DTime;
-  OpState.NextThetaFixed = 0; /* (experimental) */
-
-  Current.TypeTime = TIME_THETA;
-  if(Flag_RESTART) {
-    if(Current.Time < Operation_P->Case.TimeLoopTheta.TimeMax * 0.999999)
-      Flag_RESTART = 0;
-  }
-  else
-    Current.Time = Operation_P->Case.TimeLoopTheta.Time0;
-
-  Get_ValueOfExpressionByIndex(Operation_P->Case.TimeLoopTheta.ThetaIndex,
-                               NULL, 0., 0., 0., &Value);
-  Current.Theta = Value.Val[0];
-  Get_ValueOfExpressionByIndex(Operation_P->Case.TimeLoopTheta.DTimeIndex,
-                               NULL, 0., 0., 0., &Value);
-  Current.DTime = Value.Val[0];
-
-  while(Current.Time < Operation_P->Case.TimeLoopTheta.TimeMax * 0.999999) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
-      break;
-
-    if(!OpState.NextThetaFixed) { // (experimental)
-      Get_ValueOfExpressionByIndex(
-        Operation_P->Case.TimeLoopTheta.ThetaIndex, NULL, 0., 0., 0.,
-        &Value);
-      Current.Theta = Value.Val[0];
-    }
-
-    Expression *DTimeExpr = (struct Expression *)List_Pointer(
-      Problem_S.Expression, Operation_P->Case.TimeLoopTheta.DTimeIndex);
-    // don't reevaluate if constant (it could have been changed via SetDTime
-    // in a previous operation)
-    if(!Is_ExpressionConstant(DTimeExpr) &&
-       OpState.NextThetaFixed != 2) { // (experimental)
-      Get_ValueOfExpression(DTimeExpr, NULL, 0., 0., 0., &Value);
-      Current.DTime = Value.Val[0];
-    }
+  // (NextThetaFixed is set by IterativeTimeReduction, experimental)
+  auto start = [&]() {
     OpState.NextThetaFixed = 0;
+    Current.Theta = evaluate(Loop.ThetaIndex);
+    Current.DTime = evaluate(Loop.DTimeIndex);
+  };
+  auto nextStep = [&]() {
+    if(!OpState.NextThetaFixed) Current.Theta = evaluate(Loop.ThetaIndex);
+    // a constant time step is not evaluated again: it can have been changed
+    // by SetDTime
+    Expression *DTimeExpr = (struct Expression *)List_Pointer(
+      Problem_S.Expression, Loop.DTimeIndex);
+    if(!Is_ExpressionConstant(DTimeExpr) && OpState.NextThetaFixed != 2)
+      Current.DTime = evaluate(Loop.DTimeIndex);
+    OpState.NextThetaFixed = 0;
+  };
 
-    Current.Time += Current.DTime;
-    Current.TimeStep += 1.;
-    Current.SolveJacAdaptFailed = 0;
-
-    Message::Info(3, "Theta Time = %.8g s (TimeStep %d, DTime %g)",
-                  Current.Time, (int)Current.TimeStep, Current.DTime);
-
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/Time",
-                                     std::vector<double>(1, Current.Time));
-
-    // Save_Time = Current.Time ; // removed: prevents using SetTime in the
-    // operation
-    Treatment_Operation(Resolution_P,
-                        Operation_P->Case.TimeLoopTheta.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
-    // Current.Time = Save_Time ; // removed: prevents using SetTime in the
-    // operation
-
-    if(OpState.Break) {
-      OpState.Break = 0;
-      break;
-    }
-  }
-
-  Current.TypeTime = Save_TypeTime;
-  Current.DTime = Save_DTime;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "Theta",
+               TIME_THETA, Loop.Time0, Loop.TimeMax, start, nextStep);
 }
 
 /*  -->  T i m e L o o p N e w m a r k          */
@@ -246,63 +243,26 @@ void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
                                struct Resolution *Resolution2_P,
                                struct DofData *DofData2_P0)
 {
-  int Save_TypeTime;
-  double Save_DTime;
-  struct Value Value;
-
   if(List_Nbr(Current.DofData->Solutions) < 2) {
     Message::Error("Not enough initial solutions for TimeLoopNewmark");
     return;
   }
 
-  Message::Info("TimeLoopNewmark ...");
+  auto &Loop = Operation_P->Case.TimeLoopNewmark;
 
-  Save_TypeTime = Current.TypeTime;
-  Save_DTime = Current.DTime;
-
-  Current.Beta = Operation_P->Case.TimeLoopNewmark.Beta;
-  Current.Gamma = Operation_P->Case.TimeLoopNewmark.Gamma;
-  Current.TypeTime = TIME_NEWMARK;
-  if(Flag_RESTART) {
-    if(Current.Time < Operation_P->Case.TimeLoopNewmark.TimeMax * 0.999999)
-      Flag_RESTART = 0;
-  }
-  else
-    Current.Time = Operation_P->Case.TimeLoopNewmark.Time0;
-
-  while(Current.Time <
-        Operation_P->Case.TimeLoopNewmark.TimeMax * 0.999999) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
-      break;
-
-    Get_ValueOfExpressionByIndex(
-      Operation_P->Case.TimeLoopNewmark.DTimeIndex, NULL, 0., 0., 0.,
-      &Value);
+  auto start = [&]() {
+    Current.Beta = Loop.Beta;
+    Current.Gamma = Loop.Gamma;
+  };
+  auto nextStep = [&]() {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Loop.DTimeIndex, NULL, 0., 0., 0., &Value);
     Current.DTime = Value.Val[0];
-    Current.Time += Current.DTime;
-    Current.TimeStep += 1.;
-    Current.SolveJacAdaptFailed = 0;
+  };
 
-    Message::Info(3, "Newmark Time = %.8g s (TimeStep %d)", Current.Time,
-                  (int)Current.TimeStep);
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/Time",
-                                     std::vector<double>(1, Current.Time));
-
-    Treatment_Operation(Resolution_P,
-                        Operation_P->Case.TimeLoopNewmark.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
-
-    if(OpState.Break) {
-      OpState.Break = 0;
-      break;
-    }
-  }
-
-  Current.TypeTime = Save_TypeTime;
-  Current.DTime = Save_DTime;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               "Newmark", TIME_NEWMARK, Loop.Time0, Loop.TimeMax, start,
+               nextStep);
 }
 
 /*  -->  I t e r a t i v e L o o p              */
@@ -327,7 +287,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeLoop.NbrMaxIteration;
       Num_Iteration++) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
+    if(Operation_MustStop())
       break;
 
     Current.Iteration = (double)Num_Iteration;
@@ -368,10 +328,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
         Current.RelativeDifference)) // NaN or Inf
       break;
 
-    if(OpState.Break) {
-      OpState.Break = 0;
-      break;
-    }
+    if(Operation_TakeBreak()) break;
 
     Current.RelativeDifferenceOld =
       Current.RelativeDifference;
@@ -441,7 +398,7 @@ void Operation_While(struct Resolution *Resolution_P,
 
   Message::Info("While...");
   while(1) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
+    if(Operation_MustStop())
       break;
 
     Get_ValueOfExpressionByIndex(Operation_P->Case.While.ExpressionIndex,
@@ -449,10 +406,7 @@ void Operation_While(struct Resolution *Resolution_P,
     if(!Value.Val[0]) break;
     Treatment_Operation(Resolution_P, Operation_P->Case.While.Operation,
                         DofData_P0, GeoData_P0, NULL, NULL);
-    if(OpState.Break) {
-      OpState.Break = 0;
-      break;
-    }
+    if(Operation_TakeBreak()) break;
   }
 }
 
@@ -506,7 +460,7 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
 
   while(Current.Time <
         Operation_P->Case.TimeLoopRungeKutta.TimeMax * 0.9999999) {
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
+    if(Operation_MustStop())
       break;
 
     double tn = Current.Time;
@@ -556,10 +510,7 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
 
     Current.Time = tn + Current.DTime;
 
-    if(OpState.Break) {
-      OpState.Break = 0;
-      break;
-    }
+    if(Operation_TakeBreak()) break;
   }
 }
 
