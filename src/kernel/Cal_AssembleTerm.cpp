@@ -187,6 +187,31 @@ static void Cal_AssembleInSeparate(int n, struct Dof *Equ, struct Dof *Dof,
   }
 }
 
+AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative)
+{
+  switch(TypeTimeDerivative) {
+  case NODT_: return Cal_AssembleTerm_NoDt;
+  case DT_: return Cal_AssembleTerm_Dt;
+  case DTDOF_: return Cal_AssembleTerm_DtDof;
+  case DTDT_: return Cal_AssembleTerm_DtDt;
+  case DTDTDOF_: return Cal_AssembleTerm_DtDtDof;
+  case DTDTDTDOF_: return Cal_AssembleTerm_DtDtDtDof;
+  case DTDTDTDTDOF_: return Cal_AssembleTerm_DtDtDtDtDof;
+  case DTDTDTDTDTDOF_: return Cal_AssembleTerm_DtDtDtDtDtDof;
+  case JACNL_: return Cal_AssembleTerm_JacNL;
+  case DTDOFJACNL_: return Cal_AssembleTerm_DtDofJacNL;
+  case NEVERDT_: return Cal_AssembleTerm_NeverDt;
+  case DTNL_: return Cal_AssembleTerm_DtNL;
+  case NLEIG1DOF_: return Cal_AssembleTerm_NLEig1Dof;
+  case NLEIG2DOF_: return Cal_AssembleTerm_NLEig2Dof;
+  case NLEIG3DOF_: return Cal_AssembleTerm_NLEig3Dof;
+  case NLEIG4DOF_: return Cal_AssembleTerm_NLEig4Dof;
+  case NLEIG5DOF_: return Cal_AssembleTerm_NLEig5Dof;
+  case NLEIG6DOF_: return Cal_AssembleTerm_NLEig6Dof;
+  default: return NULL;
+  }
+}
+
 /* ------------------------------------------------------------------------ */
 /*  No Time Derivative                                                      */
 /* ------------------------------------------------------------------------ */

@@ -40,4 +40,10 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof,
 void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[]);
 
+// The function that assembles an entry of an elementary matrix, for the time
+// derivative of a term (NODT_, DTDOF_, ...): NULL if unknown
+typedef void (*AssembleTerm_Pointer)(struct Dof *Equ, struct Dof *Dof,
+                                     double Val[]);
+AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative);
+
 #endif

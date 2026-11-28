@@ -1971,6 +1971,49 @@ void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form)
   }
 }
 
+void ChangeOfCoordinates(int Type,
+                         void (*Function)(struct Element *, double *, double *),
+                         struct Element *Element, int n, double (*u)[MAX_DIM],
+                         double (*x)[MAX_DIM])
+{
+  if(Type == CHANGEOFCOORD_NO1) {
+    for(int i = 0; i < n; i++) x[i][0] = u[i][0];
+  }
+  else if(Type == CHANGEOFCOORD_NO123) {
+    for(int i = 0; i < n; i++) {
+      x[i][0] = u[i][0];
+      x[i][1] = u[i][1];
+      x[i][2] = u[i][2];
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM1) {
+    const MATRIX3x3 J = Element->InvJac;
+    for(int i = 0; i < n; i++) {
+      const double a = u[i][0], b = u[i][1], c = u[i][2];
+      x[i][0] = a * J.c11 + b * J.c12 + c * J.c13;
+      x[i][1] = a * J.c21 + b * J.c22 + c * J.c23;
+      x[i][2] = a * J.c31 + b * J.c32 + c * J.c33;
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM2 && Element->DetJac) {
+    const MATRIX3x3 J = Element->Jac;
+    const double d = Element->DetJac;
+    for(int i = 0; i < n; i++) {
+      const double a = u[i][0], b = u[i][1], c = u[i][2];
+      x[i][0] = (a * J.c11 + b * J.c21 + c * J.c31) / d;
+      x[i][1] = (a * J.c12 + b * J.c22 + c * J.c32) / d;
+      x[i][2] = (a * J.c13 + b * J.c23 + c * J.c33) / d;
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM3 && Element->DetJac) {
+    const double d = Element->DetJac;
+    for(int i = 0; i < n; i++) x[i][0] = u[i][0] / d;
+  }
+  else {
+    for(int i = 0; i < n; i++) Function(Element, u[i], x[i]);
+  }
+}
+
 /* ------------------------------------------------------------------------ */
 /*   C h a n g e O f C o o r d _ X X X                                      */
 /* ------------------------------------------------------------------------ */

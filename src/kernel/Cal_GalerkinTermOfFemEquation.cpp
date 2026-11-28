@@ -483,66 +483,12 @@ void Cal_InitGalerkinTermOfFemEquation(
   /*  G e t   F u n c t i o n _ A s s e m b l e T e r m  */
   /*  -------------------------------------------------  */
 
-  switch(EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative) {
-  case NODT_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NoDt;
-    break;
-  case DT_: FI->Function_AssembleTerm = Cal_AssembleTerm_Dt; break;
-  case DTDOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDof;
-    break;
-  case DTDT_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDt;
-    break;
-  case DTDTDOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDtDof;
-    break;
-  case DTDTDTDOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDof;
-    break;
-  case DTDTDTDTDOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDtDof;
-    break;
-  case DTDTDTDTDTDOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDtDtDof;
-    break;
-  case JACNL_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_JacNL;
-    break;
-  case DTDOFJACNL_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtDofJacNL;
-    break;
-  case NEVERDT_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NeverDt;
-    break;
-  case DTNL_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_DtNL;
-    break;
-  // nleigchange
-  case NLEIG1DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig1Dof;
-    break;
-  case NLEIG2DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig2Dof;
-    break;
-  case NLEIG3DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig3Dof;
-    break;
-  case NLEIG4DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig4Dof;
-    break;
-  case NLEIG5DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig5Dof;
-    break;
-  case NLEIG6DOF_:
-    FI->Function_AssembleTerm = Cal_AssembleTerm_NLEig6Dof;
-    break;
-
-  default:
+  FI->Function_AssembleTerm = Cal_GetAssembleTermFunction(
+    EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative);
+  if(!FI->Function_AssembleTerm) {
     Message::Error("Unknown type of Operator for Galerkin term (%d)",
                    EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative);
     FI->Function_AssembleTerm = Cal_AssembleTerm_NoDt;
-    break;
   }
 
   if(OpState.MHMovingAssemblyType)
@@ -636,6 +582,29 @@ void Cal_applyMetricTensor(struct EquationTerm *EquationTerm_P,
   }
 }
 
+// The values of n functions in the reference element at the point (u, v, w)
+// of the element E: from the table of their values at the integration point
+// (Ref, 3 values per function) if they are known, or by evaluating them
+static void Get_ReferenceValues(const double *Ref, int n,
+                                BF_Pointer xFunction[],
+                                struct QuantityStorage *QuantityStorage_P,
+                                struct Element *E, double u, double v, double w,
+                                double (*vBFu)[MAX_DIM])
+{
+  if(Ref) {
+    for(int i = 0; i < n; i++, Ref += 3) {
+      vBFu[i][0] = Ref[0];
+      vBFu[i][1] = Ref[1];
+      vBFu[i][2] = Ref[2];
+    }
+  }
+  else
+    for(int i = 0; i < n; i++)
+      xFunction[i](E,
+                   QuantityStorage_P->BasisFunction[i].NumEntityInElement + 1,
+                   u, v, w, vBFu[i]);
+}
+
 /* ------------------------------------------------------------------------ */
 /*  C a l _ v B F x D o f                                                   */
 /* ------------------------------------------------------------------------ */
@@ -650,12 +619,14 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
                 struct Value vBFxDof[], const double *RefDof,
                 double (*SameAsEqu)[MAX_DIM])
 {
-  StackArray<double[MAX_DIM], NBR_BASISFUNCTIONS_ON_STACK> vBFuDof;
+  StackArray<double[MAX_DIM], NBR_BASISFUNCTIONS_ON_STACK> vBFuDof,
+    vBFxDofLocal;
   double u, v, w;
   struct Value CoefPhys;
   struct Element *E;
 
   vBFuDof.resize(Nbr_Dof);
+  vBFxDofLocal.resize(Nbr_Dof);
 
   // initialize vBFxDof to zero; this allows to perform e.g. [0, {d u}] without
   // having to explicitly use [Vector[0,0,0], {d u}] ; if this is too slow, we
@@ -697,19 +668,15 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
       }
       break;
     }
+    Get_ReferenceValues(RefDof, Nbr_Dof, xFunctionBFDof, QuantityStorageDof_P,
+                        E, u, v, w, vBFuDof.data());
+    ChangeOfCoordinates(FI->Type_ChangeOfCoordinatesDof,
+                        FI->xChangeOfCoordinatesDof, E, Nbr_Dof, vBFuDof.data(),
+                        vBFxDofLocal.data());
     for(int j = 0; j < Nbr_Dof; j++) {
-      if(RefDof) {
-        // the values in the reference element are known
-        const double *r = RefDof + (std::size_t)j * 3;
-        vBFuDof[j][0] = r[0];
-        vBFuDof[j][1] = r[1];
-        vBFuDof[j][2] = r[2];
-      }
-      else
-        xFunctionBFDof[j](
-          E, QuantityStorageDof_P->BasisFunction[j].NumEntityInElement + 1, u,
-          v, w, vBFuDof[j]);
-      FI->xChangeOfCoordinatesDof(E, vBFuDof[j], vBFxDof[j].Val);
+      vBFxDof[j].Val[0] = vBFxDofLocal[j][0];
+      vBFxDof[j].Val[1] = vBFxDofLocal[j][1];
+      vBFxDof[j].Val[2] = vBFxDofLocal[j][2];
       vBFxDof[j].Type = FI->Type_ValueDof;
       if(Current.NbrHar > 1) Cal_SetHarmonicValue(&vBFxDof[j]);
     }
@@ -764,7 +731,6 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
 /* ------------------------------------------------------------------------ */
 
 typedef double (*Jacobian_Pointer)(struct Element *, MATRIX3x3 *);
-typedef void (*ChangeOfCoord_Pointer)(struct Element *, double *, double *);
 
 namespace {
 
@@ -778,52 +744,6 @@ namespace {
     return Jacobian == JacobianVol1D || Jacobian == JacobianVol2D ||
            Jacobian == JacobianVol3D || Jacobian == JacobianSur2D ||
            Jacobian == JacobianSur3D || Jacobian == JacobianLin3D;
-  }
-
-  // The change of coordinates of n functions, from their values u in the
-  // reference element to their values x in the element: Type is the
-  // CHANGEOFCOORD_ value of the change, Function the same as a function (the
-  // usual ones are done here, without a call per function)
-  void changeOfCoordinates(int Type, ChangeOfCoord_Pointer Function,
-                           struct Element *Element, int n, double (*u)[MAX_DIM],
-                           double (*x)[MAX_DIM])
-  {
-    if(Type == CHANGEOFCOORD_NO1) {
-      for(int i = 0; i < n; i++) x[i][0] = u[i][0];
-    }
-    else if(Type == CHANGEOFCOORD_NO123) {
-      for(int i = 0; i < n; i++) {
-        x[i][0] = u[i][0];
-        x[i][1] = u[i][1];
-        x[i][2] = u[i][2];
-      }
-    }
-    else if(Type == CHANGEOFCOORD_FORM1) {
-      const MATRIX3x3 J = Element->InvJac;
-      for(int i = 0; i < n; i++) {
-        const double a = u[i][0], b = u[i][1], c = u[i][2];
-        x[i][0] = a * J.c11 + b * J.c12 + c * J.c13;
-        x[i][1] = a * J.c21 + b * J.c22 + c * J.c23;
-        x[i][2] = a * J.c31 + b * J.c32 + c * J.c33;
-      }
-    }
-    else if(Type == CHANGEOFCOORD_FORM2 && Element->DetJac) {
-      const MATRIX3x3 J = Element->Jac;
-      const double d = Element->DetJac;
-      for(int i = 0; i < n; i++) {
-        const double a = u[i][0], b = u[i][1], c = u[i][2];
-        x[i][0] = (a * J.c11 + b * J.c21 + c * J.c31) / d;
-        x[i][1] = (a * J.c12 + b * J.c22 + c * J.c32) / d;
-        x[i][2] = (a * J.c13 + b * J.c23 + c * J.c33) / d;
-      }
-    }
-    else if(Type == CHANGEOFCOORD_FORM3 && Element->DetJac) {
-      const double d = Element->DetJac;
-      for(int i = 0; i < n; i++) x[i][0] = u[i][0] / d;
-    }
-    else {
-      for(int i = 0; i < n; i++) Function(Element, u[i], x[i]);
-    }
   }
 
   // A Galerkin term on an element: its elementary matrix, computed by a
@@ -913,7 +833,7 @@ namespace {
     void testFunctions()
     {
       auto &Term = EquationTerm_P->Case.LocalTerm.Term;
-      changeOfCoordinates(FI->Type_ChangeOfCoordinatesEqu,
+      ChangeOfCoordinates(FI->Type_ChangeOfCoordinatesEqu,
                           FI->xChangeOfCoordinatesEqu, Element, Nbr_Equ,
                           vBFuEqu.data(), vBFxEqu.data());
       if(Term.CanonicalWholeQuantity_Equ == CWQ_NONE) return;
@@ -1178,20 +1098,10 @@ namespace {
 
         /* Test functions */
 
-        if(RefEqu) {
-          const double *r = RefEqu + (std::size_t)i_IntPoint * Nbr_Equ * 3;
-          for(int i = 0; i < Nbr_Equ; i++, r += 3) {
-            vBFuEqu[i][0] = r[0];
-            vBFuEqu[i][1] = r[1];
-            vBFuEqu[i][2] = r[2];
-          }
-        }
-        else
-          for(int i = 0; i < Nbr_Equ; i++)
-            xFunctionBFEqu[i](
-              Element,
-              QuantityStorageEqu_P->BasisFunction[i].NumEntityInElement + 1,
-              Current.u, Current.v, Current.w, vBFuEqu[i]);
+        Get_ReferenceValues(
+          RefEqu ? RefEqu + (std::size_t)i_IntPoint * Nbr_Equ * 3 : NULL,
+          Nbr_Equ, xFunctionBFEqu.data(), QuantityStorageEqu_P, Element,
+          Current.u, Current.v, Current.w, vBFuEqu.data());
         testFunctions();
 
         /* Shape functions, with the rest of the term */
@@ -1207,21 +1117,10 @@ namespace {
             // for the functions of the Dof that need the entity of each basis
             // function (NumEntity)
             Current.QuantityStorageDof = QuantityStorageDof_P;
-            if(RefDofPoint) {
-              const double *r = RefDofPoint;
-              for(int j = 0; j < Nbr_Dof; j++, r += 3) {
-                vBFuDof[j][0] = r[0];
-                vBFuDof[j][1] = r[1];
-                vBFuDof[j][2] = r[2];
-              }
-            }
-            else
-              for(int j = 0; j < Nbr_Dof; j++)
-                xFunctionBFDof[j](
-                  Element,
-                  QuantityStorageDof_P->BasisFunction[j].NumEntityInElement + 1,
-                  Current.u, Current.v, Current.w, vBFuDof[j]);
-            changeOfCoordinates(FI->Type_ChangeOfCoordinatesDof,
+            Get_ReferenceValues(RefDofPoint, Nbr_Dof, xFunctionBFDof.data(),
+                                QuantityStorageDof_P, Element, Current.u,
+                                Current.v, Current.w, vBFuDof.data());
+            ChangeOfCoordinates(FI->Type_ChangeOfCoordinatesDof,
                                 FI->xChangeOfCoordinatesDof, Element, Nbr_Dof,
                                 vBFuDof.data(), vBFxDofDirect.data());
             x = vBFxDofDirect.data();

@@ -71,30 +71,11 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
   // dereference.
   Element.GeoElement = NULL;
 
-  switch(EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative) {
-  case NODT_: Function_AssembleTerm = Cal_AssembleTerm_NoDt; break;
-  case DTDOF_: Function_AssembleTerm = Cal_AssembleTerm_DtDof; break;
-  case DT_: Function_AssembleTerm = Cal_AssembleTerm_Dt; break;
-  case DTDTDOF_: Function_AssembleTerm = Cal_AssembleTerm_DtDtDof; break;
-  case DTDT_: Function_AssembleTerm = Cal_AssembleTerm_DtDt; break;
-  case DTDTDTDOF_: Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDof; break;
-  case DTDTDTDTDOF_:
-    Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDtDof;
-    break;
-  case DTDTDTDTDTDOF_:
-    Function_AssembleTerm = Cal_AssembleTerm_DtDtDtDtDtDof;
-    break;
-  case NEVERDT_: Function_AssembleTerm = Cal_AssembleTerm_NeverDt; break;
-  case JACNL_: Function_AssembleTerm = Cal_AssembleTerm_JacNL; break;
-  case DTDOFJACNL_: Function_AssembleTerm = Cal_AssembleTerm_DtDofJacNL; break;
-  // nleigchange
-  case NLEIG1DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig1Dof; break;
-  case NLEIG2DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig2Dof; break;
-  case NLEIG3DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig3Dof; break;
-  case NLEIG4DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig4Dof; break;
-  case NLEIG5DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig5Dof; break;
-  case NLEIG6DOF_: Function_AssembleTerm = Cal_AssembleTerm_NLEig6Dof; break;
-  default: Message::Error("Unknown type of operator for Global term"); return;
+  Function_AssembleTerm = Cal_GetAssembleTermFunction(
+    EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative);
+  if(!Function_AssembleTerm) {
+    Message::Error("Unknown type of operator for Global term");
+    return;
   }
 
   //+++ Num_Region, QuantityStorage_P0: not used any more

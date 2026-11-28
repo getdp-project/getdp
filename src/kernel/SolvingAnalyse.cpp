@@ -46,7 +46,9 @@ List_T *GeoData_L = 0, *PreResolutionIndex_L = 0;
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ D o f D a t a I n F u n c t i o n S p a c e                   */
 /* ------------------------------------------------------------------------ */
-/*! Links between FunctionSpace's and DofData's (one-to-one mapping) */
+// Links the function spaces of the systems to their DofData: the Dofs of a
+// function space are those of the system that uses it (the last one given, if
+// several systems use it)
 
 void Init_DofDataInFunctionSpace(int Nbr_DefineSystem,
                                  struct DofData *DofData_P0)
@@ -69,7 +71,9 @@ void Init_DofDataInFunctionSpace(int Nbr_DefineSystem,
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ D o f D a t a I n D e f i n e Q u a n t i t y                 */
 /* ------------------------------------------------------------------------ */
-/*! For setting the DofData of a DefineQuantity if explicitly specified */
+// The DofData of the quantities of a formulation that are given in another
+// system (a quantity with the index of one of the systems of OriginSystem),
+// NULL for the others
 
 void Init_DofDataInDefineQuantity(struct DefineSystem *DefineSystem_P,
                                   struct DofData *DofData_P0,
@@ -101,8 +105,8 @@ void Init_DofDataInDefineQuantity(struct DefineSystem *DefineSystem_P,
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ P r e p r o c e s s i n g                           */
 /* ------------------------------------------------------------------------ */
-/*! For each DefineSystem:
-      For each Formulation: Definition of Dof's in associated DofData */
+// The pre-processing: for each system, the Dofs of its formulations are
+// defined in its DofData
 
 void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
                              struct DefineSystem *DefineSystem_P0,
@@ -213,7 +217,8 @@ static void Broadcast_StoredValues(struct PostSubOperation *PostSubOperation_P,
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ P o s t O p e r a t i o n                           */
 /* ------------------------------------------------------------------------ */
-/*! Prepare the treatment of a PostOperation. Then does it outside */
+// A post-operation: its systems, then its sub-operations (each one done by
+// all the ranks, or by one of them with SingleProcess)
 
 void Treatment_PostOperation(struct Resolution *Resolution_P,
                              struct DofData *DofData_P0,
@@ -245,7 +250,8 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
     return;
   }
 
-  /* Choice of Current DofData */
+  // the system of the post-processing: the one given (NameOfSystem), or that
+  // of the first quantity of its formulation whose function space has one
   Current.DofData = 0;
   if(PostProcessing_P->NameOfSystem) {
     if((i = List_ISearchSeq(Resolution_P->DefineSystem,
@@ -256,9 +262,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
       return;
     }
     Current.DofData = DofData_P0 + i;
-    /* (Re)creates the links between the function spaces and the DofData:
-       only the function spaces that are not used in the current DofData can
-       point to another one */
+    // (re)creates the links between the function spaces and the DofData: only
+    // the function spaces that are not used in the current DofData can point
+    // to another one
     Init_DofDataInFunctionSpace(1, Current.DofData);
   }
   else {
@@ -371,7 +377,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ H a r I n D o f D a t a                                       */
 /* ------------------------------------------------------------------------ */
-/*! For a DefineSystem: Fill harmonic data in the associated DofData */
+// The harmonics of a system: its pulsations (2 Pi times its frequencies) and
+// its number of harmonics (1 for a real system, 2 per frequency for a complex
+// one: see DofData.h)
 
 void Init_HarInDofData(struct DefineSystem *DefineSystem_P,
                        struct DofData *DofData_P)
@@ -413,7 +421,9 @@ void Init_HarInDofData(struct DefineSystem *DefineSystem_P,
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ R e s o l u t i o n                                 */
 /* ------------------------------------------------------------------------ */
-/*! For each DefineSystem: Init the associated DofData */
+// The resolution of index ResolutionIndex: a DofData for each of its systems
+// (with the mesh and the harmonics of the system), and for each of the
+// Nbr_OtherSystem other systems
 
 void Treatment_Resolution(int ResolutionIndex, int *Nbr_DefineSystem,
                           int *Nbr_OtherSystem,
@@ -469,7 +479,9 @@ void Treatment_Resolution(int ResolutionIndex, int *Nbr_DefineSystem,
 /* ------------------------------------------------------------------------ */
 /*  G e t _ T i m e F u n c t i o n V a l u e s                             */
 /* ------------------------------------------------------------------------ */
-/*! For a DofData: Fill the vector of the considered time function values */
+// The values of the time functions of the constraints of a system, at the
+// current time, indexed by the index of their expression + 1: 1 for the index
+// 0 (no time function), and for all of them in a harmonic system
 
 double *Get_TimeFunctionValues(struct DofData *DofData_P)
 {
@@ -499,7 +511,7 @@ double *Get_TimeFunctionValues(struct DofData *DofData_P)
 /* ------------------------------------------------------------------------ */
 /*  S o l v i n g A n a l y s e                                             */
 /* ------------------------------------------------------------------------ */
-/*! Global analyse of a problem */
+// The analysis of a problem: see the overview above
 
 // Whether an operation of a list, or of the lists inside it, passes the test
 static bool AnyOperation(List_T *Operations, bool (*test)(struct Operation *))
@@ -794,7 +806,7 @@ static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
   // (the number of harmonics is that of the system of an operation; FIXME:
   // it is not set if an expression is evaluated without a system)
   Current.NbrHar = 1;
-  Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
+  Current.NbrSystem = Nbr_DefineSystem; // (needed by Dt[])
   Current.DofData_P0 = DofData_P0;
 }
 
@@ -1110,7 +1122,7 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
   }
   Init_DofDataInFunctionSpace(A.Nbr_DefineSystem, A.DofData_P0);
 
-  Current.NbrSystem = A.Nbr_DefineSystem; /* (needed by Dt[]) */
+  Current.NbrSystem = A.Nbr_DefineSystem; // (needed by Dt[])
   Current.DofData_P0 = A.DofData_P0;
 }
 

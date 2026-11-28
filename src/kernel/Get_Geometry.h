@@ -96,6 +96,14 @@ enum {
 };
 int Get_ChangeOfCoordinatesType(int Flag_ChangeCoord, int Type_Form);
 void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form);
+// The change of coordinates of the values of n functions, from their values u
+// in the reference element to their values x in the element: Type is the
+// CHANGEOFCOORD_ value of the change, Function the same as a function (the
+// usual ones are done here, without a call per function)
+void ChangeOfCoordinates(int Type,
+                         void (*Function)(struct Element *, double *, double *),
+                         struct Element *Element, int n, double (*u)[MAX_DIM],
+                         double (*x)[MAX_DIM]);
 
 void ChangeOfCoord_No1(struct Element *Element, double vBFu[], double vBFx[]);
 void ChangeOfCoord_No123(struct Element *Element, double vBFu[], double vBFx[]);

@@ -1820,6 +1820,10 @@ struct CurrentData {
   bool AddAllRows;
   int SubTimeStep;
 
+  // Set while a Galerkin term is evaluated by the functions that ask for only
+  // a part of its elementary matrix to be assembled: 1 for its diagonal
+  // (VirtualWork[], NodeForceDensity[], Felec[], AssDiag[1]), 2 for ones on
+  // the diagonal (AssDiag[]); 0 otherwise (see Cal_GalerkinTermOfFemEquation)
   int flagAssDiag;
 
   // All values below must be double
