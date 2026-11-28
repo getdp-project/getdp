@@ -1854,7 +1854,8 @@ struct CurrentData {
 /*  E l e m e n t                                                           */
 /* ------------------------------------------------------------------------ */
 
-#define NBR_MAX_NODES_IN_ELEMENT 60
+// (the number of nodes of a hexahedron of order 4)
+#define NBR_MAX_NODES_IN_ELEMENT 125
 #define NBR_MAX_ENTITIES_IN_ELEMENT 60
 #define NBR_MAX_SUBENTITIES_IN_ELEMENT 5
 

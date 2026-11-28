@@ -817,11 +817,146 @@ Create_LagrangePostElement(struct Geo_Element *GE, int Index, int Order)
   return PE;
 }
 
-#define POS_CUT_FILL                                                           \
-  Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex)
-#define POS_CUT_SKIN                                                           \
-  Cut_PostElement(PE, GE, PE_L, Index, Depth, 1, DecomposeInSimplex)
+// The reference element of each first order shape: its vertices, its center,
+// and the pieces (each given by its type and its vertices) in which it is
+// divided to be printed: the element itself, its division in simplices, its
+// facets (oriented with normals pointing outwards), and the division of these
+// facets in simplices.
 
+struct ReferencePiece {
+  int Type, NbrNodes, Nodes[8];
+};
+
+struct ReferenceElement {
+  int Type, NbrNodes;
+  double Vertices[8][3], Center[3];
+  std::vector<ReferencePiece> Simplices, Facets, SimplexFacets;
+};
+
+static const struct ReferenceElement *Get_ReferenceElement(int Type)
+{
+  static const struct ReferenceElement point = {
+    POINT_ELEMENT, 1, {{0., 0., 0.}}, {0., 0., 0.}, {}, {}, {}};
+
+  static const struct ReferenceElement line = {
+    LINE, 2, {{-1., 0., 0.}, {1., 0., 0.}}, {0., 0., 0.}, {}, {}, {}};
+
+  static const struct ReferenceElement triangle = {
+    TRIANGLE,
+    3,
+    {{0., 0., 0.}, {1., 0., 0.}, {0., 1., 0.}},
+    {1. / 3., 1. / 3., 0.},
+    {},
+    {{LINE, 2, {0, 1}}, {LINE, 2, {1, 2}}, {LINE, 2, {2, 0}}},
+    {}};
+
+  static const struct ReferenceElement quadrangle = {
+    QUADRANGLE,
+    4,
+    {{-1., -1., 0.}, {1., -1., 0.}, {1., 1., 0.}, {-1., 1., 0.}},
+    {0., 0., 0.},
+    {{TRIANGLE, 3, {0, 1, 3}}, {TRIANGLE, 3, {1, 2, 3}}},
+    {{LINE, 2, {0, 1}}, {LINE, 2, {1, 2}}, {LINE, 2, {2, 3}}, {LINE, 2, {3, 0}}},
+    {}};
+
+  static const struct ReferenceElement tetrahedron = {
+    TETRAHEDRON,
+    4,
+    {{0., 0., 0.}, {1., 0., 0.}, {0., 1., 0.}, {0., 0., 1.}},
+    {0.25, 0.25, 0.25},
+    {},
+    {{TRIANGLE, 3, {0, 1, 3}},
+     {TRIANGLE, 3, {0, 2, 1}},
+     {TRIANGLE, 3, {0, 3, 2}},
+     {TRIANGLE, 3, {1, 2, 3}}},
+    {}};
+
+  static const struct ReferenceElement hexahedron = {
+    HEXAHEDRON,
+    8,
+    {{-1., -1., -1.}, {1., -1., -1.}, {1., 1., -1.}, {-1., 1., -1.},
+     {-1., -1., 1.},  {1., -1., 1.},  {1., 1., 1.},  {-1., 1., 1.}},
+    {0., 0., 0.},
+    {{TETRAHEDRON, 4, {0, 1, 2, 5}}, {TETRAHEDRON, 4, {0, 2, 5, 6}},
+     {TETRAHEDRON, 4, {0, 4, 5, 6}}, {TETRAHEDRON, 4, {0, 2, 3, 6}},
+     {TETRAHEDRON, 4, {0, 4, 6, 7}}, {TETRAHEDRON, 4, {0, 3, 6, 7}}},
+    {{QUADRANGLE, 4, {0, 1, 5, 4}}, {QUADRANGLE, 4, {0, 3, 2, 1}},
+     {QUADRANGLE, 4, {0, 4, 7, 3}}, {QUADRANGLE, 4, {1, 2, 6, 5}},
+     {QUADRANGLE, 4, {2, 3, 7, 6}}, {QUADRANGLE, 4, {4, 5, 6, 7}}},
+    {{TRIANGLE, 3, {0, 3, 1}}, {TRIANGLE, 3, {1, 3, 2}},
+     {TRIANGLE, 3, {4, 5, 7}}, {TRIANGLE, 3, {5, 6, 7}},
+     {TRIANGLE, 3, {0, 4, 3}}, {TRIANGLE, 3, {4, 7, 3}},
+     {TRIANGLE, 3, {1, 2, 5}}, {TRIANGLE, 3, {5, 2, 6}},
+     {TRIANGLE, 3, {4, 0, 5}}, {TRIANGLE, 3, {5, 0, 1}},
+     {TRIANGLE, 3, {7, 6, 3}}, {TRIANGLE, 3, {6, 2, 3}}}};
+
+  static const struct ReferenceElement prism = {
+    PRISM,
+    6,
+    {{0., 0., -1.}, {1., 0., -1.}, {0., 1., -1.},
+     {0., 0., 1.},  {1., 0., 1.},  {0., 1., 1.}},
+    {1. / 3., 1. / 3., 0.},
+    {{TETRAHEDRON, 4, {0, 1, 2, 4}},
+     {TETRAHEDRON, 4, {0, 2, 4, 5}},
+     {TETRAHEDRON, 4, {0, 3, 4, 5}}},
+    {{TRIANGLE, 3, {0, 2, 1}},
+     {TRIANGLE, 3, {3, 4, 5}},
+     {QUADRANGLE, 4, {0, 1, 4, 3}},
+     {QUADRANGLE, 4, {0, 3, 5, 2}},
+     {QUADRANGLE, 4, {1, 2, 5, 4}}},
+    {{TRIANGLE, 3, {0, 2, 1}}, {TRIANGLE, 3, {3, 4, 5}},
+     {TRIANGLE, 3, {0, 1, 4}}, {TRIANGLE, 3, {0, 4, 3}},
+     {TRIANGLE, 3, {0, 5, 2}}, {TRIANGLE, 3, {0, 3, 5}},
+     {TRIANGLE, 3, {1, 2, 4}}, {TRIANGLE, 3, {2, 5, 4}}}};
+
+  static const struct ReferenceElement pyramid = {
+    PYRAMID,
+    5,
+    {{-1., -1., 0.}, {1., -1., 0.}, {1., 1., 0.}, {-1., 1., 0.}, {0., 0., 1.}},
+    {0., 0., 1. / 3.},
+    {{TETRAHEDRON, 4, {0, 1, 3, 4}}, {TETRAHEDRON, 4, {1, 2, 3, 4}}},
+    {{TRIANGLE, 3, {0, 1, 4}},
+     {TRIANGLE, 3, {1, 2, 4}},
+     {TRIANGLE, 3, {2, 3, 4}},
+     {TRIANGLE, 3, {3, 0, 4}},
+     {QUADRANGLE, 4, {0, 3, 2, 1}}},
+    {{TRIANGLE, 3, {0, 1, 4}}, {TRIANGLE, 3, {1, 2, 4}},
+     {TRIANGLE, 3, {2, 3, 4}}, {TRIANGLE, 3, {3, 0, 4}},
+     {TRIANGLE, 3, {0, 2, 1}}, {TRIANGLE, 3, {0, 3, 2}}}};
+
+  switch(Geo_GetFirstOrderElementType(Type)) {
+  case POINT_ELEMENT: return &point;
+  case LINE: return &line;
+  case TRIANGLE: return &triangle;
+  case QUADRANGLE: return &quadrangle;
+  case TETRAHEDRON: return &tetrahedron;
+  case HEXAHEDRON: return &hexahedron;
+  case PRISM: return &prism;
+  case PYRAMID: return &pyramid;
+  default: return NULL;
+  }
+}
+
+// The post element of a piece of an element
+static struct PostElement *Create_PiecePostElement(
+  struct Geo_Element *GE, int Index, const struct ReferenceElement *R,
+  const struct ReferencePiece &P)
+{
+  struct PostElement *PE = Create_PostElement(Index, P.Type, P.NbrNodes, 1);
+  for(int i = 0; i < P.NbrNodes; i++) {
+    const int n = P.Nodes[i];
+    PE->NumNodes[i] = GE->NumNodes[n];
+    PE->u[i] = R->Vertices[n][0];
+    PE->v[i] = R->Vertices[n][1];
+    PE->w[i] = R->Vertices[n][2];
+  }
+  return PE;
+}
+
+// Fills the list with the post elements of an element: one Lagrange element
+// of the given order (ExportOrder), points (the Gauss points, or the center
+// of the element if Depth is 0) or pieces (the facets of the element with
+// Skin, the element itself otherwise), further divided up to Depth
 void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
                       int Depth, int Skin, int DecomposeInSimplex,
                       int HighOrder, int Gauss, int ExportOrder)
@@ -837,8 +972,9 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
     return;
   }
 
+  const struct ReferenceElement *R = Get_ReferenceElement(GE->Type);
+
   if(Gauss > 0) {
-    Depth = 0;
     int error;
     void (*f)(int, int, double *, double *, double *, double *);
     Get_FunctionForDefine(FunctionForGauss, GE->Type, &error,
@@ -848,1323 +984,50 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
       for(int i = 0; i < Gauss; i++) {
         PE = Create_PostElement(Index, POINT_ELEMENT, 1, 0);
         f(Gauss, i, &PE->u[0], &PE->v[0], &PE->w[0], &dummy);
-        POS_CUT_FILL;
+        Cut_PostElement(PE, GE, PE_L, Index, 0, 0, DecomposeInSimplex);
       }
     }
   }
   else if(!Depth) {
     PE = Create_PostElement(Index, POINT_ELEMENT, 1, 0);
-    switch(GE->Type) {
-    case POINT_ELEMENT:
-      PE->u[0] = 0.;
-      PE->v[0] = 0.;
-      PE->w[0] = 0.;
-      break;
-    case LINE:
-    case LINE_2:
-    case LINE_3:
-    case LINE_4:
-      PE->u[0] = 0.;
-      PE->v[0] = 0.;
-      PE->w[0] = 0.;
-      break;
-    case TRIANGLE:
-    case TRIANGLE_2:
-    case TRIANGLE_3:
-    case TRIANGLE_4:
-      PE->u[0] = 1. / 3.;
-      PE->v[0] = 1. / 3.;
-      PE->w[0] = 0.;
-      break;
-    case QUADRANGLE:
-    case QUADRANGLE_2:
-    case QUADRANGLE_2_8N:
-    case QUADRANGLE_3:
-    case QUADRANGLE_4:
-      PE->u[0] = 0.;
-      PE->v[0] = 0.;
-      PE->w[0] = 0.;
-      break;
-    case TETRAHEDRON:
-    case TETRAHEDRON_2:
-    case TETRAHEDRON_3:
-    case TETRAHEDRON_4:
-      PE->u[0] = 0.25;
-      PE->v[0] = 0.25;
-      PE->w[0] = 0.25;
-      break;
-    case HEXAHEDRON:
-    case HEXAHEDRON_2:
-    case HEXAHEDRON_2_20N:
-    case HEXAHEDRON_3:
-    case HEXAHEDRON_4:
-      PE->u[0] = 0.;
-      PE->v[0] = 0.;
-      PE->w[0] = 0.;
-      break;
-    case PRISM:
-    case PRISM_2:
-    case PRISM_2_15N:
-    case PRISM_3:
-    case PRISM_4:
-      PE->u[0] = 1. / 3.;
-      PE->v[0] = 1. / 3.;
-      PE->w[0] = 0.;
-      break;
-    case PYRAMID:
-    case PYRAMID_2:
-    case PYRAMID_2_13N:
-    case PYRAMID_3:
-      // case PYRAMID_4 :
-      PE->u[0] = 0.;
-      PE->v[0] = 0.;
-      PE->w[0] = 1. / 3.;
-      break;
+    PE->u[0] = R ? R->Center[0] : 0.;
+    PE->v[0] = R ? R->Center[1] : 0.;
+    PE->w[0] = R ? R->Center[2] : 0.;
+    Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
+  }
+  else if(!R) {
+    return;
+  }
+  else if(Skin) {
+    for(auto &P : (DecomposeInSimplex && !R->SimplexFacets.empty()) ?
+                    R->SimplexFacets :
+                    R->Facets) {
+      PE = Create_PiecePostElement(GE, Index, R, P);
+      Cut_PostElement(PE, GE, PE_L, Index, Depth, 1, DecomposeInSimplex);
     }
-    POS_CUT_FILL;
   }
   else {
-    if(!Skin) {
-      PE = NULL;
-
-      switch(GE->Type) {
-      case POINT_ELEMENT:
-        PE = Create_PostElement(Index, POINT_ELEMENT, 1, 1); /* node 1 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        POS_CUT_FILL;
-        break;
-
-      case LINE:
-      case LINE_2:
-      case LINE_3:
-      case LINE_4:
-        if(HighOrder && GE->Type != LINE)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 1 2 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->u[0] = -1.;
-          PE->v[0] = 0.;
-          PE->w[0] = 0.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = 0.;
-        }
-        POS_CUT_FILL;
-        break;
-
-      case TRIANGLE:
-      case TRIANGLE_2:
-      case TRIANGLE_3:
-      case TRIANGLE_4:
-        if(HighOrder && GE->Type != TRIANGLE)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 2 3 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = 0.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = 0.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = 0.;
-        }
-        POS_CUT_FILL;
-        break;
-
-      case QUADRANGLE:
-      case QUADRANGLE_2:
-      case QUADRANGLE_2_8N:
-      case QUADRANGLE_3:
-      case QUADRANGLE_4:
-        if(HighOrder && GE->Type != QUADRANGLE)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          if(DecomposeInSimplex) {
-            PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 2 4 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[3];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 0.;
-            PE->u[2] = -1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-            POS_CUT_FILL;
-            PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 3 4 */
-            PE->NumNodes[0] = GE->NumNodes[1];
-            PE->NumNodes[1] = GE->NumNodes[2];
-            PE->NumNodes[2] = GE->NumNodes[3];
-            PE->u[0] = 1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = 1.;
-            PE->w[1] = 0.;
-            PE->u[2] = -1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-          }
-          else {
-            PE =
-              Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 2 3 4 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[3];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 0.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-            PE->u[3] = -1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 0.;
-          }
-        }
-        POS_CUT_FILL;
-        break;
-
-      case TETRAHEDRON:
-      case TETRAHEDRON_2:
-      case TETRAHEDRON_3:
-      case TETRAHEDRON_4:
-        if(HighOrder && GE->Type != TETRAHEDRON)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          PE = Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 2 3 4 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->NumNodes[3] = GE->NumNodes[3];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = 0.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = 0.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = 0.;
-          PE->u[3] = 0.;
-          PE->v[3] = 0.;
-          PE->w[3] = 1.;
-        }
-        POS_CUT_FILL;
-        break;
-
-      case HEXAHEDRON:
-      case HEXAHEDRON_2:
-      case HEXAHEDRON_2_20N:
-      case HEXAHEDRON_3:
-      case HEXAHEDRON_4:
-        if(HighOrder && GE->Type != HEXAHEDRON)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          if(DecomposeInSimplex) {
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 2 3 6 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[5];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = -1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = -1.;
-            PE->u[3] = 1.;
-            PE->v[3] = -1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 3 6 7 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[2];
-            PE->NumNodes[2] = GE->NumNodes[5];
-            PE->NumNodes[3] = GE->NumNodes[6];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = 1.;
-            PE->w[1] = -1.;
-            PE->u[2] = 1.;
-            PE->v[2] = -1.;
-            PE->w[2] = 1.;
-            PE->u[3] = 1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 5 6 7 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[4];
-            PE->NumNodes[2] = GE->NumNodes[5];
-            PE->NumNodes[3] = GE->NumNodes[6];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = -1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 1.;
-            PE->u[2] = 1.;
-            PE->v[2] = -1.;
-            PE->w[2] = 1.;
-            PE->u[3] = 1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 3 4 7 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[2];
-            PE->NumNodes[2] = GE->NumNodes[3];
-            PE->NumNodes[3] = GE->NumNodes[6];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = 1.;
-            PE->w[1] = -1.;
-            PE->u[2] = -1.;
-            PE->v[2] = 1.;
-            PE->w[2] = -1.;
-            PE->u[3] = 1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 5 7 8 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[4];
-            PE->NumNodes[2] = GE->NumNodes[6];
-            PE->NumNodes[3] = GE->NumNodes[7];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = -1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 1.;
-            PE->u[3] = -1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 4 7 8 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[3];
-            PE->NumNodes[2] = GE->NumNodes[6];
-            PE->NumNodes[3] = GE->NumNodes[7];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = -1.;
-            PE->v[1] = 1.;
-            PE->w[1] = -1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 1.;
-            PE->u[3] = -1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-          }
-          else {
-            PE = Create_PostElement(Index, HEXAHEDRON, 8,
-                                    1); /* nodes 1 2 3 4 5 6 7 8 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[3];
-            PE->NumNodes[4] = GE->NumNodes[4];
-            PE->NumNodes[5] = GE->NumNodes[5];
-            PE->NumNodes[6] = GE->NumNodes[6];
-            PE->NumNodes[7] = GE->NumNodes[7];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = -1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = -1.;
-            PE->u[3] = -1.;
-            PE->v[3] = 1.;
-            PE->w[3] = -1.;
-            PE->u[4] = -1.;
-            PE->v[4] = -1.;
-            PE->w[4] = 1.;
-            PE->u[5] = 1.;
-            PE->v[5] = -1.;
-            PE->w[5] = 1.;
-            PE->u[6] = 1.;
-            PE->v[6] = 1.;
-            PE->w[6] = 1.;
-            PE->u[7] = -1.;
-            PE->v[7] = 1.;
-            PE->w[7] = 1.;
-          }
-        }
-        POS_CUT_FILL;
-        break;
-
-      case PRISM:
-      case PRISM_2:
-      case PRISM_2_15N:
-      case PRISM_3:
-      case PRISM_4:
-        if(HighOrder && GE->Type != PRISM)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          if(DecomposeInSimplex) {
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 2 3 5 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[4];
-            PE->u[0] = 0.;
-            PE->v[0] = 0.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = 0.;
-            PE->w[1] = -1.;
-            PE->u[2] = 0.;
-            PE->v[2] = 1.;
-            PE->w[2] = -1.;
-            PE->u[3] = 1.;
-            PE->v[3] = 0.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 3 5 6 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[2];
-            PE->NumNodes[2] = GE->NumNodes[4];
-            PE->NumNodes[3] = GE->NumNodes[5];
-            PE->u[0] = 0.;
-            PE->v[0] = 0.;
-            PE->w[0] = -1.;
-            PE->u[1] = 0.;
-            PE->v[1] = 1.;
-            PE->w[1] = -1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 0.;
-            PE->w[2] = 1.;
-            PE->u[3] = 0.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 4 5 6 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[3];
-            PE->NumNodes[2] = GE->NumNodes[4];
-            PE->NumNodes[3] = GE->NumNodes[5];
-            PE->u[0] = 0.;
-            PE->v[0] = 0.;
-            PE->w[0] = -1.;
-            PE->u[1] = 0.;
-            PE->v[1] = 0.;
-            PE->w[1] = 1.;
-            PE->u[2] = 1.;
-            PE->v[2] = 0.;
-            PE->w[2] = 1.;
-            PE->u[3] = 0.;
-            PE->v[3] = 1.;
-            PE->w[3] = 1.;
-          }
-          else {
-            PE = Create_PostElement(Index, PRISM, 6, 1); /* nodes 1 2 3 4 5 6 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[3];
-            PE->NumNodes[4] = GE->NumNodes[4];
-            PE->NumNodes[5] = GE->NumNodes[5];
-            PE->u[0] = 0.;
-            PE->v[0] = 0.;
-            PE->w[0] = -1.;
-            PE->u[1] = 1.;
-            PE->v[1] = 0.;
-            PE->w[1] = -1.;
-            PE->u[2] = 0.;
-            PE->v[2] = 1.;
-            PE->w[2] = -1.;
-            PE->u[3] = 0.;
-            PE->v[3] = 0.;
-            PE->w[3] = 1.;
-            PE->u[4] = 1.;
-            PE->v[4] = 0.;
-            PE->w[4] = 1.;
-            PE->u[5] = 0.;
-            PE->v[5] = 1.;
-            PE->w[5] = 1.;
-          }
-        }
-        POS_CUT_FILL;
-        break;
-
-      case PYRAMID:
-      case PYRAMID_2:
-      case PYRAMID_2_13N:
-      case PYRAMID_3: // case PYRAMID_4 :
-        if(HighOrder && GE->Type != PYRAMID)
-          PE = Create_HighOrderPostElement(GE, Index);
-        if(!PE) {
-          if(DecomposeInSimplex) {
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 1 2 4 5 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[3];
-            PE->NumNodes[3] = GE->NumNodes[4];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 0.;
-            PE->u[2] = -1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-            PE->u[3] = 0.;
-            PE->v[3] = 0.;
-            PE->w[3] = 1.;
-            POS_CUT_FILL;
-            PE =
-              Create_PostElement(Index, TETRAHEDRON, 4, 1); /* nodes 2 3 4 5 */
-            PE->NumNodes[0] = GE->NumNodes[1];
-            PE->NumNodes[1] = GE->NumNodes[2];
-            PE->NumNodes[2] = GE->NumNodes[3];
-            PE->NumNodes[3] = GE->NumNodes[4];
-            PE->u[0] = 1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = 1.;
-            PE->w[1] = 0.;
-            PE->u[2] = -1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-            PE->u[3] = 0.;
-            PE->v[3] = 0.;
-            PE->w[3] = 1.;
-          }
-          else {
-            PE = Create_PostElement(Index, PYRAMID, 5, 1); /* nodes 1 2 3 4 5 */
-            PE->NumNodes[0] = GE->NumNodes[0];
-            PE->NumNodes[1] = GE->NumNodes[1];
-            PE->NumNodes[2] = GE->NumNodes[2];
-            PE->NumNodes[3] = GE->NumNodes[3];
-            PE->NumNodes[4] = GE->NumNodes[4];
-            PE->u[0] = -1.;
-            PE->v[0] = -1.;
-            PE->w[0] = 0.;
-            PE->u[1] = 1.;
-            PE->v[1] = -1.;
-            PE->w[1] = 0.;
-            PE->u[2] = 1.;
-            PE->v[2] = 1.;
-            PE->w[2] = 0.;
-            PE->u[3] = -1.;
-            PE->v[3] = 1.;
-            PE->w[3] = 0.;
-            PE->u[4] = 0.;
-            PE->v[4] = 0.;
-            PE->w[4] = 1.;
-          }
-        }
-        POS_CUT_FILL;
-        break;
+    // an element of higher order is kept as such if it can be
+    PE = (HighOrder && GE->Type != R->Type) ?
+           Create_HighOrderPostElement(GE, Index) :
+           NULL;
+    if(PE) {
+      Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
+    }
+    else if(DecomposeInSimplex && !R->Simplices.empty()) {
+      for(auto &P : R->Simplices) {
+        PE = Create_PiecePostElement(GE, Index, R, P);
+        Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
       }
     }
-    else { /* Skin: facets oriented with normals pointing outwards */
-
-      switch(GE->Type) {
-      case TRIANGLE:
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 1 2 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[1];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = 0.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 2 3 */
-        PE->NumNodes[0] = GE->NumNodes[1];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->u[0] = 1.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 0.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 3 1 */
-        PE->NumNodes[0] = GE->NumNodes[2];
-        PE->NumNodes[1] = GE->NumNodes[0];
-        PE->u[0] = 0.;
-        PE->v[0] = 1.;
-        PE->w[0] = 0.;
-        PE->u[1] = 0.;
-        PE->v[1] = 0.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-        break;
-
-      case QUADRANGLE:
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 1 2 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[1];
-        PE->u[0] = -1.;
-        PE->v[0] = -1.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = -1.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 2 3 */
-        PE->NumNodes[0] = GE->NumNodes[1];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->u[0] = 1.;
-        PE->v[0] = -1.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 3 4 */
-        PE->NumNodes[0] = GE->NumNodes[2];
-        PE->NumNodes[1] = GE->NumNodes[3];
-        PE->u[0] = 1.;
-        PE->v[0] = 1.;
-        PE->w[0] = 0.;
-        PE->u[1] = -1.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, LINE, 2, 1); /* nodes 4 1 */
-        PE->NumNodes[0] = GE->NumNodes[3];
-        PE->NumNodes[1] = GE->NumNodes[0];
-        PE->u[0] = -1.;
-        PE->v[0] = 1.;
-        PE->w[0] = 0.;
-        PE->u[1] = -1.;
-        PE->v[1] = -1.;
-        PE->w[1] = 0.;
-        POS_CUT_SKIN;
-        break;
-
-      case TETRAHEDRON:
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 2 4 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[1];
-        PE->NumNodes[2] = GE->NumNodes[3];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = 0.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 3 2 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->NumNodes[2] = GE->NumNodes[1];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 0.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 1.;
-        PE->v[2] = 0.;
-        PE->w[2] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 4 3 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[3];
-        PE->NumNodes[2] = GE->NumNodes[2];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 0.;
-        PE->v[1] = 0.;
-        PE->w[1] = 1.;
-        PE->u[2] = 0.;
-        PE->v[2] = 1.;
-        PE->w[2] = 0.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 3 4 */
-        PE->NumNodes[0] = GE->NumNodes[1];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->NumNodes[2] = GE->NumNodes[3];
-        PE->u[0] = 1.;
-        PE->v[0] = 0.;
-        PE->w[0] = 0.;
-        PE->u[1] = 0.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-        POS_CUT_SKIN;
-        break;
-
-      case HEXAHEDRON:
-        if(DecomposeInSimplex) {
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 4 2 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[1];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 4 3 */
-          PE->NumNodes[0] = GE->NumNodes[1];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 5 6 8 */
-          PE->NumNodes[0] = GE->NumNodes[4];
-          PE->NumNodes[1] = GE->NumNodes[5];
-          PE->NumNodes[2] = GE->NumNodes[7];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = -1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 6 7 8 */
-          PE->NumNodes[0] = GE->NumNodes[5];
-          PE->NumNodes[1] = GE->NumNodes[6];
-          PE->NumNodes[2] = GE->NumNodes[7];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 5 4 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[4];
-          PE->NumNodes[2] = GE->NumNodes[3];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = -1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 5 8 4 */
-          PE->NumNodes[0] = GE->NumNodes[4];
-          PE->NumNodes[1] = GE->NumNodes[7];
-          PE->NumNodes[2] = GE->NumNodes[3];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 3 6 */
-          PE->NumNodes[0] = GE->NumNodes[1];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 6 3 7 */
-          PE->NumNodes[0] = GE->NumNodes[5];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[6];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 5 1 6 */
-          PE->NumNodes[0] = GE->NumNodes[4];
-          PE->NumNodes[1] = GE->NumNodes[0];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = -1.;
-          PE->v[1] = -1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 6 1 2 */
-          PE->NumNodes[0] = GE->NumNodes[5];
-          PE->NumNodes[1] = GE->NumNodes[0];
-          PE->NumNodes[2] = GE->NumNodes[1];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = -1.;
-          PE->v[1] = -1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 8 7 4 */
-          PE->NumNodes[0] = GE->NumNodes[7];
-          PE->NumNodes[1] = GE->NumNodes[6];
-          PE->NumNodes[2] = GE->NumNodes[3];
-          PE->u[0] = -1.;
-          PE->v[0] = 1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 7 3 4 */
-          PE->NumNodes[0] = GE->NumNodes[6];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[3];
-          PE->u[0] = 1.;
-          PE->v[0] = 1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-        }
-        else {
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 2 6 5 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->NumNodes[3] = GE->NumNodes[4];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = -1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = 1.;
-          PE->u[3] = -1.;
-          PE->v[3] = -1.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes  1 4 3 2 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->NumNodes[3] = GE->NumNodes[1];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          PE->u[3] = 1.;
-          PE->v[3] = -1.;
-          PE->w[3] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 5 8 4 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[4];
-          PE->NumNodes[2] = GE->NumNodes[7];
-          PE->NumNodes[3] = GE->NumNodes[3];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = -1.;
-          PE->w[1] = 1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = -1.;
-          PE->v[3] = 1.;
-          PE->w[3] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 2 3 7 6 */
-          PE->NumNodes[0] = GE->NumNodes[1];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[6];
-          PE->NumNodes[3] = GE->NumNodes[5];
-          PE->u[0] = 1.;
-          PE->v[0] = -1.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = 1.;
-          PE->v[3] = -1.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 3 4 8 7 */
-          PE->NumNodes[0] = GE->NumNodes[2];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[7];
-          PE->NumNodes[3] = GE->NumNodes[6];
-          PE->u[0] = 1.;
-          PE->v[0] = 1.;
-          PE->w[0] = -1.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = -1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = 1.;
-          PE->v[3] = 1.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 5 6 7 8 */
-          PE->NumNodes[0] = GE->NumNodes[4];
-          PE->NumNodes[1] = GE->NumNodes[5];
-          PE->NumNodes[2] = GE->NumNodes[6];
-          PE->NumNodes[3] = GE->NumNodes[7];
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 1.;
-          PE->u[1] = 1.;
-          PE->v[1] = -1.;
-          PE->w[1] = 1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = -1.;
-          PE->v[3] = 1.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-        }
-        break;
-
-      case PRISM:
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 3 2 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->NumNodes[2] = GE->NumNodes[1];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = -1.;
-        PE->u[1] = 0.;
-        PE->v[1] = 1.;
-        PE->w[1] = -1.;
-        PE->u[2] = 1.;
-        PE->v[2] = 0.;
-        PE->w[2] = -1.;
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 4 5 6 */
-        PE->NumNodes[0] = GE->NumNodes[3];
-        PE->NumNodes[1] = GE->NumNodes[4];
-        PE->NumNodes[2] = GE->NumNodes[5];
-        PE->u[0] = 0.;
-        PE->v[0] = 0.;
-        PE->w[0] = 1.;
-        PE->u[1] = 1.;
-        PE->v[1] = 0.;
-        PE->w[1] = 1.;
-        PE->u[2] = 0.;
-        PE->v[2] = 1.;
-        PE->w[2] = 1.;
-        POS_CUT_SKIN;
-
-        if(DecomposeInSimplex) {
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 2 5 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->NumNodes[2] = GE->NumNodes[4];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 0.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 5 4 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[4];
-          PE->NumNodes[2] = GE->NumNodes[3];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = 1.;
-          PE->u[2] = 0.;
-          PE->v[2] = 0.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 6 3 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[5];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 1.;
-          PE->w[1] = 1.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 4 6 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 0.;
-          PE->w[1] = 1.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 3 5 */
-          PE->NumNodes[0] = GE->NumNodes[1];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[4];
-          PE->u[0] = 1.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 0.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 3 6 5 */
-          PE->NumNodes[0] = GE->NumNodes[2];
-          PE->NumNodes[1] = GE->NumNodes[5];
-          PE->NumNodes[2] = GE->NumNodes[4];
-          PE->u[0] = 0.;
-          PE->v[0] = 1.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 1.;
-          PE->w[1] = 1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 0.;
-          PE->w[2] = 1.;
-          POS_CUT_SKIN;
-        }
-        else {
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 2 5 4 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[1];
-          PE->NumNodes[2] = GE->NumNodes[4];
-          PE->NumNodes[3] = GE->NumNodes[3];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 1.;
-          PE->v[1] = 0.;
-          PE->w[1] = -1.;
-          PE->u[2] = 1.;
-          PE->v[2] = 0.;
-          PE->w[2] = 1.;
-          PE->u[3] = 0.;
-          PE->v[3] = 0.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 4 6 3 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->NumNodes[3] = GE->NumNodes[2];
-          PE->u[0] = 0.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 0.;
-          PE->w[1] = 1.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = 0.;
-          PE->v[3] = 1.;
-          PE->w[3] = -1.;
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 2 3 6 5 */
-          PE->NumNodes[0] = GE->NumNodes[1];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[5];
-          PE->NumNodes[3] = GE->NumNodes[4];
-          PE->u[0] = 1.;
-          PE->v[0] = 0.;
-          PE->w[0] = -1.;
-          PE->u[1] = 0.;
-          PE->v[1] = 1.;
-          PE->w[1] = -1.;
-          PE->u[2] = 0.;
-          PE->v[2] = 1.;
-          PE->w[2] = 1.;
-          PE->u[3] = 1.;
-          PE->v[3] = 0.;
-          PE->w[3] = 1.;
-          POS_CUT_SKIN;
-        }
-        break;
-
-      case PYRAMID:
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 2 5 */
-        PE->NumNodes[0] = GE->NumNodes[0];
-        PE->NumNodes[1] = GE->NumNodes[1];
-        PE->NumNodes[2] = GE->NumNodes[4];
-
-        PE->u[0] = -1.;
-        PE->v[0] = -1.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = -1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 2 3 5 */
-        PE->NumNodes[0] = GE->NumNodes[1];
-        PE->NumNodes[1] = GE->NumNodes[2];
-        PE->NumNodes[2] = GE->NumNodes[4];
-
-        PE->u[0] = 1.;
-        PE->v[0] = -1.;
-        PE->w[0] = 0.;
-        PE->u[1] = 1.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 3 4 5 */
-        PE->NumNodes[0] = GE->NumNodes[2];
-        PE->NumNodes[1] = GE->NumNodes[3];
-        PE->NumNodes[2] = GE->NumNodes[4];
-
-        PE->u[0] = 1.;
-        PE->v[0] = 1.;
-        PE->w[0] = 0.;
-        PE->u[1] = -1.;
-        PE->v[1] = 1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-
-        POS_CUT_SKIN;
-
-        PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 4 1 5 */
-        PE->NumNodes[0] = GE->NumNodes[3];
-        PE->NumNodes[1] = GE->NumNodes[0];
-        PE->NumNodes[2] = GE->NumNodes[4];
-
-        PE->u[0] = -1.;
-        PE->v[0] = 1.;
-        PE->w[0] = 0.;
-        PE->u[1] = -1.;
-        PE->v[1] = -1.;
-        PE->w[1] = 0.;
-        PE->u[2] = 0.;
-        PE->v[2] = 0.;
-        PE->w[2] = 1.;
-
-        POS_CUT_SKIN;
-
-        if(DecomposeInSimplex) {
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 3 2 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[2];
-          PE->NumNodes[2] = GE->NumNodes[1];
-
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 0.;
-          PE->u[1] = 1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 0.;
-          PE->u[2] = 1.;
-          PE->v[2] = -1.;
-          PE->w[2] = 0.;
-
-          POS_CUT_SKIN;
-
-          PE = Create_PostElement(Index, TRIANGLE, 3, 1); /* nodes 1 4 3 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[2];
-
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 0.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 0.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 0.;
-
-          POS_CUT_SKIN;
-        }
-        else {
-          PE = Create_PostElement(Index, QUADRANGLE, 4, 1); /* nodes 1 4 3 2 */
-          PE->NumNodes[0] = GE->NumNodes[0];
-          PE->NumNodes[1] = GE->NumNodes[3];
-          PE->NumNodes[2] = GE->NumNodes[2];
-          PE->NumNodes[3] = GE->NumNodes[1];
-
-          PE->u[0] = -1.;
-          PE->v[0] = -1.;
-          PE->w[0] = 0.;
-          PE->u[1] = -1.;
-          PE->v[1] = 1.;
-          PE->w[1] = 0.;
-          PE->u[2] = 1.;
-          PE->v[2] = 1.;
-          PE->w[2] = 0.;
-          PE->u[3] = 1.;
-          PE->v[3] = -1.;
-          PE->w[3] = 0.;
-
-          POS_CUT_SKIN;
-        }
-        break;
-      }
+    else {
+      struct ReferencePiece P = {R->Type, R->NbrNodes, {0, 1, 2, 3, 4, 5, 6, 7}};
+      PE = Create_PiecePostElement(GE, Index, R, P);
+      Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
     }
   }
 }
 
-#undef POS_CUT_FILL
-#undef POS_CUT_SKIN
 
 /* ------------------------------------------------------------------------ */
 /*  S o r t B y C o n n e c t i v i t y                                     */

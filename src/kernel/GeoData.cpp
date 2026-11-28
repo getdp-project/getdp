@@ -930,7 +930,7 @@ int Geo_GetNbNodesPerElement(int Type)
   case TETRAHEDRON_2: return 10;
   case HEXAHEDRON_2: return 27;
   case PRISM_2: return 18;
-  case PYRAMID_2: return 13;
+  case PYRAMID_2: return 14;
   case QUADRANGLE_2_8N: return 8;
   case HEXAHEDRON_2_20N: return 20;
   case PRISM_2_15N: return 15;
