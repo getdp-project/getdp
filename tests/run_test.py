@@ -1,115 +1,33 @@
 #!/usr/bin/env python3
 """
-Run a GetDP tutorial (or any gmsh + getdp pipeline) as a CTest test.
+Run a GetDP test: gmsh, then getdp, in a copy of a directory of the sources.
 
-Designed to be invoked from CMake/CTest with the paths to the gmsh and getdp
-executables (typically found by find_program() or coming from a build target)
-and the per-test options for each:
+The tests are declared in tests/CMakeLists.txt with getdp_test(), which calls
+this script (see tests/README.md); it can also be run by hand:
 
-    python run_test.py \\
-        --gmsh /path/to/gmsh \\
-        --getdp /path/to/getdp \\
-        --workdir /path/to/tutorial/01-Electrostatics \\
-        --name "tutorial 01" \\
+    python3 run_test.py --gmsh gmsh --getdp getdp \\
+        --workdir ../tutorials/01-Electrostatics --name test \\
         --gmsh-options "microstrip.geo -2" \\
-        --getdp-options "microstrip.pro -solve Ele -pos Map"
+        --getdp-options "microstrip.pro -solve #1 -pos #1"
 
-The script runs gmsh (if ``--gmsh-options'' is non-empty) and then getdp (if
-``--getdp-options'' is non-empty) in the working directory. It returns 0 on
-success or the failing step's non-zero exit code on failure. Either step can
-be skipped by passing an empty option string, so the same script handles
-mesh-only, solve-only, or full pipeline tests.
+The .geo and .pro files of --workdir are copied into a new temporary
+directory (with the files given by --extra-files, e.g. "../Lib.pro", at the
+same relative position), so that several tests can use the same directory at
+the same time. gmsh is run with each command of --gmsh-options, then getdp
+with each command of --getdp-options (each option can be repeated, and
+commands can also be separated by " ; "; either can be empty). The test passes if they all succeed; the temporary directory
+is then removed, and otherwise kept for inspection (its path is printed).
 
-The script is cross-platform (Windows, macOS, Linux). It copies the
-tutorial's .geo and .pro files into a fresh temporary directory before
-running, so several tests sharing the same source tutorial directory
-can run concurrently without stepping on each other's output files
-(.msh, .pos, .txt, .res, ...). The temp tree is named with the test
-name (sanitised) and a random suffix; on success it is deleted, on
-failure it is kept and its path is printed so the failure can be
-inspected.
-
-The basename of --workdir is preserved one level inside the temp tree,
-so source files that reference siblings via ``..'' (e.g. the bonus
-tutorial in 09-Template_library/bonus, whose .pro file includes
-``../Lib_Magnetoquasistatics_av_2D_Cir.pro'') still resolve correctly
-provided the dependency is brought in with --extra-files.
-
-Output of gmsh and getdp is streamed straight through to the parent
-process so CTest can capture and display it. Code-coverage support
-(e.g. lcov/gcov for native builds) lives in the build system and in
-the binaries themselves -- the runner does not need to do anything
-special.
-
-Example CMake usage:
-
-    find_package(Python3 REQUIRED COMPONENTS Interpreter)
-    find_program(GMSH gmsh REQUIRED)
-
-    function(add_tutorial_test name dir gmsh_opts getdp_opts)
-      add_test(NAME tutorial_${name}
-        COMMAND ${Python3_EXECUTABLE} /path/to/run_test.py
-          --gmsh ${GMSH}
-          --getdp $<TARGET_FILE:getdp>
-          --workdir ${CMAKE_SOURCE_DIR}/tutorials/${dir}
-          --name "${name}"
-          --gmsh-options "${gmsh_opts}"
-          --getdp-options "${getdp_opts}"
-      )
-    endfunction()
-
-    add_tutorial_test(electrostatics 01-Electrostatics
-                      "microstrip.geo -2"
-                      "microstrip.pro -solve Ele -pos Map")
-
-For a tutorial that depends on a file outside its workdir (such as the
-09-Template_library/bonus tutorial, which includes ``../Lib_*.pro''),
-pass each such dependency with --extra-files (a path relative to
---workdir), and it will be copied to the temp tree at the same relative
-position:
-
-    add_test(NAME tutorial_template_library_bonus
-      COMMAND ${Python3_EXECUTABLE} /path/to/run_test.py
-        --gmsh ${GMSH}
-        --getdp $<TARGET_FILE:getdp>
-        --workdir ${CMAKE_SOURCE_DIR}/tutorials/09-Template_library/bonus
-        --extra-files ../Lib_Magnetoquasistatics_av_2D_Cir.pro
-        --gmsh-options "electromagnet.geo -2"
-        --getdp-options "electromagnet.pro -solve Mag -pos Map")
-
-Note: in CMake, keep each ``*-options'' value as a single quoted string. If
-you set it via ``set(VAR a b c)'' (a CMake list, semicolon-joined), the
-expansion will pass each token as a separate argument and only the first
-will be picked up by ``--gmsh-options''.
-
-Parallel tests: with --mpiexec and --ranks the getdp step is run once without
-MPI and once per rank count in a copy of the run directory (``mpiexec -n N
-getdp ...'', on the same mesh), and the numbers of all the text files that
-the sequential run wrote (.txt, .dat, .pos) are compared with those of each
-parallel run. The test fails if a file is missing, if two files do not hold
-the same number of values or if they differ by more than --tolerance,
-relative to the largest value of the file. No reference solution is stored:
-the sequential run of the same executable is the reference, so the test
-does not depend on the machine or on the version of the solver.
-
-    add_test(NAME tutorial_electrostatics_mpi
-      COMMAND ${Python3_EXECUTABLE} /path/to/run_test.py
-        --gmsh ${GMSH}
-        --getdp $<TARGET_FILE:getdp>
-        --mpiexec ${MPIEXEC_EXECUTABLE} --ranks 2,3
-        --workdir ${CMAKE_SOURCE_DIR}/tutorials/01-Electrostatics
-        --gmsh-options "microstrip.geo -2"
-        --getdp-options "microstrip.pro -solve Ele -pos Map")
-
-The post-processing files must be written in text format for the comparison
-(no ``-bin'' in the getdp options).
-
-Future extensions:
-  * Output-quantity checks (e.g. compare values from a ``Format Table''
-    PostOperation against expected ranges). Add a ``--check'' option that
-    accepts a spec like ``file:column:expected:tolerance'' and validate it
-    after the getdp step.
-  * Per-step timeouts via ``subprocess.run(..., timeout=...)''.
+Parallel tests: with --mpiexec and --ranks, the getdp commands are also run
+on each number of ranks ("mpiexec -n N getdp ...", on the same mesh, in a
+copy of the directory), and the numbers of all the text files that the run
+without MPI wrote (.txt, .dat, .pos) are compared with those of each parallel
+run. The test fails if a file is missing, if two files do not hold the same
+number of values, or if they differ by more than --tolerance, relative to the
+largest value of the file (--ignore leaves a file out). No reference solution
+is stored: the run without MPI of the same executable is the reference, so
+the test does not depend on the machine or on the version of the solver. The
+results must be written in text format (no "-bin" in the getdp options).
 """
 
 import argparse
@@ -384,7 +302,7 @@ def run_step(label, executable, args, workdir, env=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description='Run a GetDP tutorial (gmsh + getdp) as a CTest test.',
+        description='Run a GetDP test (gmsh + getdp), see tests/README.md.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='Returns 0 if every requested step succeeds, or the failing '
                'step\'s exit code otherwise.')
@@ -402,19 +320,19 @@ def main(argv=None):
         '--name', metavar='NAME', default='',
         help='Human-readable test name shown in log output.')
     parser.add_argument(
-        '--gmsh-options', metavar='STRING', default='',
+        '--gmsh-options', metavar='STRING', action='append', default=[],
         help='Shell-style string of arguments for gmsh, split exactly as a '
              'shell would (e.g. "microstrip.geo -2"). Empty (the default) '
              'skips the gmsh step. Several gmsh commands, run one after the '
-             'other, are separated by " ; " (e.g. "a.geo -3 ; a.msh -part 3 '
-             '-part_split -save").')
+             'other, are given by repeating the option (or separated by '
+             '" ; ").')
     parser.add_argument(
-        '--getdp-options', metavar='STRING', default='',
+        '--getdp-options', metavar='STRING', action='append', default=[],
         help='Shell-style string of arguments for getdp (e.g. '
              '"microstrip.pro -solve Ele -pos Map"). Empty (the default) '
              'skips the getdp step. Several getdp commands, run one after '
-             'the other, are separated by " ; " (e.g. "a.pro -pre Ele ; '
-             'a.pro -cal -pos Map").')
+             'the other, are given by repeating the option (or separated by '
+             '" ; ").')
     parser.add_argument(
         '--extra-files', metavar='PATH', action='append', default=[],
         help='Extra file or directory to copy into the temp working tree '
@@ -453,12 +371,14 @@ def main(argv=None):
 
     # the arguments of each gmsh and getdp command (separated by ";")
     def commands(options):
-        cmds = [[]]
-        for word in _split_options(options):
-            if word == ';':
-                cmds.append([])
-            else:
-                cmds[-1].append(word)
+        cmds = []
+        for option in options:
+            cmds.append([])
+            for word in _split_options(option):
+                if word == ';':
+                    cmds.append([])
+                else:
+                    cmds[-1].append(word)
         return [c for c in cmds if c]
     gmsh_commands = commands(args.gmsh_options)
     getdp_commands = commands(args.getdp_options)
