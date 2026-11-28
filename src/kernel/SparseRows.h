@@ -11,8 +11,9 @@
 #include <vector>
 
 // A sparse matrix stored by rows, in which the finite element assembly adds its
-// entries one at a time: add(i, j, v) adds v to the entry of row i and column
-// j, which is created if it does not exist yet. The nonzero pattern of the
+// entries: add(i, j, v) adds v to the entry of row i and column j, which is
+// created if it does not exist yet, and addSorted adds several entries of a
+// row at once (a row of an elementary matrix). The nonzero pattern of the
 // matrix is thus built on the fly.
 //
 // Each row is the list of its columns with the list of their values. The

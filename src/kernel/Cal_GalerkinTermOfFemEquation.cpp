@@ -534,11 +534,6 @@ void Cal_InitGalerkinTermOfFemEquation(
 
   // initialisation of MHBilinear-term (nonlinear multi-harmonics)
   Cal_InitGalerkinTermOfFemEquation_MHBilinear(EquationTerm_P);
-
-  if(EquationTerm_P->Case.LocalTerm.Full_Matrix) {
-    FI->Full_Matrix = 1;
-    FI->FirstElements = List_Create(20, 10, sizeof(struct FirstElement));
-  }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -626,7 +621,7 @@ void Cal_applyMetricTensor(struct EquationTerm *EquationTerm_P,
 /*  C a l _ v B F x D o f                                                   */
 /* ------------------------------------------------------------------------ */
 
-int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
+static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
                 struct FemLocalTermActive *FI,
                 struct QuantityStorage *QuantityStorage_P0,
                 struct QuantityStorage *QuantityStorageDof_P, int Nbr_Dof,
@@ -1411,7 +1406,10 @@ namespace {
         return QuantityStorageDof_P->BasisFunction[j].Dof;
       };
 
-      if(!Current.flagAssDiag) { /*+++prov*/
+      // (Current.flagAssDiag is set by the functions AssDiag[...] while the
+      // term is evaluated: only the diagonal of the elementary matrix is
+      // then assembled, or the unit matrix)
+      if(!Current.flagAssDiag) {
         gMatrix *Mat;
         gVector *Vec;
         List_T *Vecs;
@@ -1460,7 +1458,7 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
   extern int Flag_RHS;
   struct FemLocalTermActive *FI = EquationTerm_P->Case.LocalTerm.Active;
 
-  Current.flagAssDiag = 0; /*+++prov*/
+  Current.flagAssDiag = 0;
 
   /* the terms of the Jacobian matrix are not computed if there is none */
   if((FI->Function_AssembleTerm == Cal_AssembleTerm_JacNL ||
@@ -1515,5 +1513,5 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
     Term.assemble();
   }
 
-  Current.flagAssDiag = 0; /*+++prov*/
+  Current.flagAssDiag = 0;
 }

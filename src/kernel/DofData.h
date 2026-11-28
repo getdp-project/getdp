@@ -116,17 +116,16 @@ struct DofData {
   // For recalculating only the matrices that are required
   List_T *OnlyTheseMatrices;
 
-  // Flag_Init[0] == 1 || Flag_Init[0] == 2
+  // The matrix, the right-hand side, the solver, the residual and the
+  // increment of the system (created when Flag_Init[0] >= 1, see
+  // Init_SystemData)
   gMatrix A;
   gVector b;
   gSolver Solver;
-
-  // Flag_Init[0] == 2
-  gMatrix Jac;
   gVector res, dx;
 
-  // Flag_Init[0] == 3
-  gVector df;
+  // The Jacobian matrix (Flag_Init[0] == 2)
+  gMatrix Jac;
 
   // Flag_Init[1,2,3,4,5,6,7] == 1
   gMatrix M1, M2, M3, M4, M5, M6, M7;

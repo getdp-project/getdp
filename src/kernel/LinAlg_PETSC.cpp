@@ -244,10 +244,11 @@ template <class T> static bool _addsRow(T *MV, int i)
 
 // The matrices are assembled in a storage of our own (see SparseRows.h), and
 // given to PETSc when they are assembled (LinAlg_AssembleMatrix). The element
-// loop adds the entries of the elementary matrices one at a time: giving each
-// of them to PETSc (MatSetValues) costs a search in the PETSc row for each
-// entry, and PETSc needs the number of nonzeros of each row before the first
-// entry is added, not to reallocate the matrix again and again. With the
+// loop adds the elementary matrices row by row (or entry by entry for the
+// terms that cannot be added as a whole): giving them to PETSc (MatSetValues)
+// costs a search in the PETSc row for each entry, and PETSc needs the number
+// of nonzeros of each row before the first entry is added, not to reallocate
+// the matrix again and again. With the
 // storage the nonzero pattern is built on the fly by each assembly, the PETSc
 // matrix is preallocated exactly, and its rows are set in one call each.
 //

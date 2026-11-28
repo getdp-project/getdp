@@ -167,7 +167,6 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y);
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z);
 
 double *Geo_GetNodes_uvw(int Type, int *nbn);
-double *Geo_GetBarycenter_uvw(int Type);
 
 // The key of a node for the orientation of the edges and facets of an element
 // from the order of their nodes, so that an entity and its periodic

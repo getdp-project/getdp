@@ -123,7 +123,7 @@ static bool IsFunctionNonLocal(void (*Function)())
 
 // called for each basis function of each element: the answer for the last
 // function is remembered, as the list of comparisons above is long
-bool IsEquationNonLocal(BasisFunction *bf)
+static bool IsEquationNonLocal(BasisFunction *bf)
 {
   static void (*last)() = nullptr;
   static bool lastNonLocal = false;
@@ -133,6 +133,73 @@ bool IsEquationNonLocal(BasisFunction *bf)
     lastNonLocal = IsFunctionNonLocal(last);
   }
   return lastNonLocal;
+}
+
+// Defines the Dof of a basis function of a quantity, according to the
+// constraint found for it (see Treatment_ConstraintForElement): an unknown, a
+// fixed value (Assign), an initial value (Init), a value given by another
+// resolution, or a link to another Dof. Partition is the mesh partition of the
+// element for the Dofs that are (or become) unknowns, or -1 for the non-local
+// ones (the Dofs of the global quantities, which have no owning partition:
+// they are numbered after the Dofs of the partitions, see
+// Dof_NumberUnknownDof). Without Unknowns the unconstrained Dofs are left
+// alone: a Dof becomes an unknown through the equation that it gets from a
+// test function, not by being used as a shape function.
+static void Pre_DefineDof(struct QuantityStorageBasisFunction *BF,
+                          int Partition, bool Unknowns)
+{
+  switch(BF->Constraint) {
+  case NONE:
+    if(Unknowns)
+      Dof_DefineUnknownDof(BF->CodeBasisFunction, BF->CodeEntity,
+                           Current.NbrHar, Partition);
+    break;
+  case ASSIGN:
+    Dof_DefineAssignFixedDof(BF->CodeBasisFunction, BF->CodeEntity,
+                             Current.NbrHar, BF->Value, BF->TimeFunctionIndex);
+    break;
+  case INIT:
+    Dof_DefineInitFixedDof(BF->CodeBasisFunction, BF->CodeEntity,
+                           Current.NbrHar, BF->Value, BF->Value2, Partition);
+    break;
+  case ASSIGNFROMRESOLUTION:
+    Dof_DefineAssignSolveDof(BF->CodeBasisFunction, BF->CodeEntity,
+                             Current.NbrHar, BF->TimeFunctionIndex);
+    break;
+  case INITFROMRESOLUTION:
+    Dof_DefineInitSolveDof(BF->CodeBasisFunction, BF->CodeEntity,
+                           Current.NbrHar, Partition);
+    break;
+  case CST_LINK:
+    Dof_DefineLinkDof(BF->CodeBasisFunction, BF->CodeEntity, Current.NbrHar,
+                      BF->Value, BF->CodeEntity_Link);
+    break;
+  case CST_LINKCPLX:
+    Dof_DefineLinkCplxDof(BF->CodeBasisFunction, BF->CodeEntity,
+                          Current.NbrHar, BF->Value, BF->CodeEntity_Link);
+    break;
+  }
+}
+
+// Updates the value of the constraint of the Dof of a basis function (when the
+// constraints are evaluated again, e.g. at a new time step): the fixed values
+// (and the initial ones with Init) and the coefficients of the links
+static void Cst_UpdateDof(struct QuantityStorageBasisFunction *BF, bool Init)
+{
+  switch(BF->Constraint) {
+  case INIT:
+    if(!Init) break;
+    // (and as Assign)
+  case ASSIGN:
+    Dof_UpdateAssignFixedDof(BF->CodeBasisFunction, BF->CodeEntity,
+                             Current.NbrHar, BF->Value, BF->Value2);
+    break;
+  case CST_LINK:
+  case CST_LINKCPLX:
+    Dof_UpdateLinkDof(BF->CodeBasisFunction, BF->CodeEntity, Current.NbrHar,
+                      BF->Value, BF->CodeEntity_Link);
+    break;
+  }
 }
 
 void Pre_TermOfFemEquation(struct Element *Element,
@@ -163,58 +230,12 @@ void Pre_TermOfFemEquation(struct Element *Element,
     }
 
     for(i = 0; i < QuantityStorageEqu_P->NbrElementaryBasisFunction; i++) {
-      bool NonLocal = (QuantityStorageEqu_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
-                 IsEquationNonLocal(
-                   QuantityStorageEqu_P->BasisFunction[i].BasisFunction);
-      switch(QuantityStorageEqu_P->BasisFunction[i].Constraint) {
-      case NONE:
-        Dof_DefineUnknownDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          NonLocal ? -1 : Element->GeoElement->Partition);
-        break;
-      case ASSIGN:
-        Dof_DefineAssignFixedDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].TimeFunctionIndex);
-        break;
-      case INIT:
-        Dof_DefineInitFixedDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].Value2,
-          NonLocal ? -1 : Element->GeoElement->Partition);
-        break;
-      case ASSIGNFROMRESOLUTION:
-        Dof_DefineAssignSolveDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].TimeFunctionIndex);
-        break;
-      case INITFROMRESOLUTION:
-        Dof_DefineInitSolveDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          NonLocal ? -1 : Element->GeoElement->Partition);
-        break;
-      case CST_LINK:
-        Dof_DefineLinkDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      case CST_LINKCPLX:
-        Dof_DefineLinkCplxDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      }
+      struct QuantityStorageBasisFunction *BF =
+        &QuantityStorageEqu_P->BasisFunction[i];
+      bool NonLocal =
+        (QuantityStorageEqu_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
+        IsEquationNonLocal(BF->BasisFunction);
+      Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, true);
     }
   }
 
@@ -223,53 +244,12 @@ void Pre_TermOfFemEquation(struct Element *Element,
     QuantityStorageDof_P->NumLastElementForDofDefinition = Element->Num;
 
     for(i = 0; i < QuantityStorageDof_P->NbrElementaryBasisFunction; i++) {
-      bool NonLocal = (QuantityStorageDof_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
-                 IsEquationNonLocal(
-                   QuantityStorageDof_P->BasisFunction[i].BasisFunction);
-
-      switch(QuantityStorageDof_P->BasisFunction[i].Constraint) {
-      case ASSIGN:
-        Dof_DefineAssignFixedDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].TimeFunctionIndex);
-        break;
-      case INIT:
-        Dof_DefineInitFixedDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].Value2,
-          NonLocal ? -1 : Element->GeoElement->Partition);
-        break;
-      case ASSIGNFROMRESOLUTION:
-        Dof_DefineAssignSolveDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].TimeFunctionIndex);
-        break;
-      case INITFROMRESOLUTION:
-        Dof_DefineInitSolveDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          NonLocal ? -1 : Element->GeoElement->Partition);
-        break;
-      case CST_LINK:
-        Dof_DefineLinkDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      case CST_LINKCPLX:
-        Dof_DefineLinkCplxDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      }
+      struct QuantityStorageBasisFunction *BF =
+        &QuantityStorageDof_P->BasisFunction[i];
+      bool NonLocal =
+        (QuantityStorageDof_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
+        IsEquationNonLocal(BF->BasisFunction);
+      Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, false);
     }
   }
 }
@@ -310,141 +290,28 @@ void Pre_GlobalTermOfFemEquation(int Num_Region,
 {
   struct QuantityStorage *QuantityStorageEqu_P, *QuantityStorageDof_P;
 
-  //+++ Num_Region, QuantityStorage_P0: not used any more
-  /*
-  QuantityStorageEqu_P = QuantityStorage_P0 +
-    EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexEqu ;
-  QuantityStorageDof_P =
-    (EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof >= 0)?
-      QuantityStorage_P0 +
-    EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof : NULL ;
-  */
+  // (Num_Region and QuantityStorage_P0 are not used any more)
   QuantityStorageEqu_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageEqu_P;
   QuantityStorageDof_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageDof_P;
 
-  if(QuantityStorageEqu_P->NbrElementaryBasisFunction == 1) {
-    switch(QuantityStorageEqu_P->BasisFunction[0].Constraint) {
-    case NONE:
-      // Global-quantity dofs (GlobalTerm/GlobalEquation) have no owning mesh
-      // partition: PartitionOrNonLocal = -1 numbers them after the Dofs of
-      // the partitions (see Dof_NumberUnknownDof), and marks their equations
-      // as non-local.
-      Dof_DefineUnknownDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        -1);
-      break;
-    case ASSIGN:
-      Dof_DefineAssignFixedDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].TimeFunctionIndex);
-      break;
-    case INIT:
-      Dof_DefineInitFixedDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].Value2, -1);
-      break;
-    case ASSIGNFROMRESOLUTION:
-      Dof_DefineAssignSolveDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].TimeFunctionIndex);
-      break;
-    case INITFROMRESOLUTION:
-      Dof_DefineInitSolveDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar);
-      break;
-    case CST_LINK:
-      Dof_DefineLinkDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity_Link);
-      break;
-    case CST_LINKCPLX:
-      Dof_DefineLinkCplxDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity_Link);
-      break;
-    }
-  }
+  // (the Dofs of the global quantities are non-local)
+  if(QuantityStorageEqu_P->NbrElementaryBasisFunction == 1)
+    Pre_DefineDof(&QuantityStorageEqu_P->BasisFunction[0], -1, true);
 
-  if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P)) {
-    if(QuantityStorageDof_P->NbrElementaryBasisFunction == 1) {
-      switch(QuantityStorageDof_P->BasisFunction[0].Constraint) {
-      case NONE:
-        if(!QuantityStorageDof_P->BasisFunction[0].CodeAssociateBasisFunction)
-          // see the NONE case above: global-quantity dofs are non-local.
-          Dof_DefineUnknownDof(
-            QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-            QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-            -1);
-        else
-          Dof_DefineAssociateDof(
-            QuantityStorageDof_P->BasisFunction[0].CodeAssociateBasisFunction,
-            QuantityStorageDof_P->BasisFunction[0].CodeEntity,
-            QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-            QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-            0, NULL);
-        break;
-      case ASSIGN:
-        Dof_DefineAssignFixedDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].TimeFunctionIndex);
-        break;
-      case INIT:
-        /* This was used instead of what follows... Why!!!
-      Dof_DefineAssociateDof
-        (QuantityStorageDof_P->BasisFunction[0].CodeAssociateBasisFunction,
-         QuantityStorageDof_P->BasisFunction[0].CodeEntity,
-         QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-         QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-             1, QuantityStorageDof_P->BasisFunction[0].Value) ;
-        */
-        Dof_DefineInitFixedDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].Value2, -1);
-        break;
-      case ASSIGNFROMRESOLUTION:
-        Dof_DefineAssignSolveDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].TimeFunctionIndex);
-        break;
-      case INITFROMRESOLUTION:
-        Dof_DefineInitSolveDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar);
-        break;
-      case CST_LINK:
-        Dof_DefineLinkDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity_Link);
-        break;
-      case CST_LINKCPLX:
-        Dof_DefineLinkCplxDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity_Link);
-        break;
-      }
-    }
+  if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P) &&
+     QuantityStorageDof_P->NbrElementaryBasisFunction == 1) {
+    struct QuantityStorageBasisFunction *BF =
+      &QuantityStorageDof_P->BasisFunction[0];
+    // an unconstrained global quantity that is associated with another one
+    // (e.g. a voltage with a current) is not an unknown of its own
+    if(BF->Constraint == NONE && BF->CodeAssociateBasisFunction)
+      Dof_DefineAssociateDof(BF->CodeAssociateBasisFunction, BF->CodeEntity,
+                             BF->CodeBasisFunction, BF->CodeEntity,
+                             Current.NbrHar, 0, NULL);
+    else
+      Pre_DefineDof(BF, -1, true);
   }
 }
 
@@ -458,61 +325,18 @@ void Cst_GlobalTermOfFemEquation(int Num_Region,
 {
   struct QuantityStorage *QuantityStorageEqu_P, *QuantityStorageDof_P;
 
-  //+++ Num_Region, QuantityStorage_P0: not used any more
-  /*
-  QuantityStorageEqu_P = QuantityStorage_P0 +
-    EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexEqu ;
-  QuantityStorageDof_P =
-    (EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof >= 0)?
-      QuantityStorage_P0 +
-    EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof : NULL ;
-  */
+  // (Num_Region and QuantityStorage_P0 are not used any more)
   QuantityStorageEqu_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageEqu_P;
   QuantityStorageDof_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageDof_P;
 
-  if(QuantityStorageEqu_P->NbrElementaryBasisFunction == 1) {
-    switch(QuantityStorageEqu_P->BasisFunction[0].Constraint) {
-    case ASSIGN:
-      Dof_UpdateAssignFixedDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].Value2);
-      break;
-    case CST_LINK:
-    case CST_LINKCPLX:
-      Dof_UpdateLinkDof(
-        QuantityStorageEqu_P->BasisFunction[0].CodeBasisFunction,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-        QuantityStorageEqu_P->BasisFunction[0].Value,
-        QuantityStorageEqu_P->BasisFunction[0].CodeEntity_Link);
-      break;
-    }
-  }
+  if(QuantityStorageEqu_P->NbrElementaryBasisFunction == 1)
+    Cst_UpdateDof(&QuantityStorageEqu_P->BasisFunction[0], false);
 
-  if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P)) {
-    if(QuantityStorageDof_P->NbrElementaryBasisFunction == 1) {
-      switch(QuantityStorageDof_P->BasisFunction[0].Constraint) {
-      case ASSIGN:
-        Dof_UpdateAssignFixedDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].Value2);
-        break;
-      case CST_LINK:
-      case CST_LINKCPLX:
-        Dof_UpdateLinkDof(
-          QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].CodeEntity_Link);
-        break;
-      }
-    }
-  }
+  if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P) &&
+     QuantityStorageDof_P->NbrElementaryBasisFunction == 1)
+    Cst_UpdateDof(&QuantityStorageDof_P->BasisFunction[0], false);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -536,51 +360,9 @@ void Pre_FemGlobalEquation2(int Index_DefineQuantity, int Num_Region,
   Get_DofOfRegion(Num_Region, GlobalQuantity_P,
                   QuantityStorage_P->FunctionSpace, &QuaSto_S);
 
-  if(QuaSto_S.NbrElementaryBasisFunction == 1) {
-    switch(QuaSto_S.BasisFunction[0].Constraint) {
-    case NONE:
-      // see Pre_GlobalTermOfFemEquation: global-quantity dofs are non-local.
-      Dof_DefineUnknownDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                           QuaSto_S.BasisFunction[0].CodeEntity, Current.NbrHar,
-                           -1);
-      break;
-    case ASSIGN:
-      Dof_DefineAssignFixedDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                               QuaSto_S.BasisFunction[0].CodeEntity,
-                               Current.NbrHar, QuaSto_S.BasisFunction[0].Value,
-                               QuaSto_S.BasisFunction[0].TimeFunctionIndex);
-      break;
-    case INIT:
-      Dof_DefineInitFixedDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                             QuaSto_S.BasisFunction[0].CodeEntity,
-                             Current.NbrHar, QuaSto_S.BasisFunction[0].Value,
-                             QuaSto_S.BasisFunction[0].Value2, -1);
-      break;
-    case ASSIGNFROMRESOLUTION:
-      Dof_DefineAssignSolveDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                               QuaSto_S.BasisFunction[0].CodeEntity,
-                               Current.NbrHar,
-                               QuaSto_S.BasisFunction[0].TimeFunctionIndex);
-      break;
-    case INITFROMRESOLUTION:
-      Dof_DefineInitSolveDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                             QuaSto_S.BasisFunction[0].CodeEntity,
-                             Current.NbrHar);
-      break;
-    case CST_LINK:
-      Dof_DefineLinkDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                        QuaSto_S.BasisFunction[0].CodeEntity, Current.NbrHar,
-                        QuaSto_S.BasisFunction[0].Value,
-                        QuaSto_S.BasisFunction[0].CodeEntity_Link);
-      break;
-    case CST_LINKCPLX:
-      Dof_DefineLinkCplxDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
-                            QuaSto_S.BasisFunction[0].CodeEntity,
-                            Current.NbrHar, QuaSto_S.BasisFunction[0].Value,
-                            QuaSto_S.BasisFunction[0].CodeEntity_Link);
-      break;
-    }
-  }
+  // (the Dofs of the global quantities are non-local)
+  if(QuaSto_S.NbrElementaryBasisFunction == 1)
+    Pre_DefineDof(&QuaSto_S.BasisFunction[0], -1, true);
 }
 
 void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
@@ -639,7 +421,7 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
   Nbr_EquAndDof = List_Nbr(RegionIndex_L);
   if(!Nbr_EquAndDof) { return; }
 
-  /* Codes des Dof globaux pour Equ, DofNode, DofLoop */
+  /* the codes of the global Dofs for Equ, DofNode and DofLoop */
 
   Nbr_GlobalEqu = 0;
   Nbr_GlobalEquationTerm =
@@ -705,44 +487,7 @@ void Cst_TermOfFemEquation(struct Element *Element,
     QuantityStorageEqu_P->NumLastElementForEquDefinition = Element->Num;
 
     for(i = 0; i < QuantityStorageEqu_P->NbrElementaryBasisFunction; i++)
-      switch(QuantityStorageEqu_P->BasisFunction[i].Constraint) {
-        /*
-          case NONE:
-        Dof_DefineUnknownDof
-          (QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-           QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar) ;
-        break;
-        */
-      case ASSIGN:
-      case INIT:
-        Dof_UpdateAssignFixedDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].Value2);
-        break;
-        /*
-          case ASSIGNFROMRESOLUTION:
-        Dof_DefineAssignSolveDof
-          (QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-           QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-           QuantityStorageEqu_P->BasisFunction[i].TimeFunctionIndex) ;
-        break;
-          case INITFROMRESOLUTION:
-        Dof_DefineInitSolveDof
-          (QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-           QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar);
-        break;
-        */
-      case CST_LINK:
-      case CST_LINKCPLX:
-        Dof_UpdateLinkDof(
-          QuantityStorageEqu_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageEqu_P->BasisFunction[i].Value,
-          QuantityStorageEqu_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      }
+      Cst_UpdateDof(&QuantityStorageEqu_P->BasisFunction[i], true);
   }
 
   if(QuantityStorageDof_P && (QuantityStorageDof_P != QuantityStorageEqu_P) &&
@@ -750,37 +495,6 @@ void Cst_TermOfFemEquation(struct Element *Element,
     QuantityStorageDof_P->NumLastElementForDofDefinition = Element->Num;
 
     for(i = 0; i < QuantityStorageDof_P->NbrElementaryBasisFunction; i++)
-
-      switch(QuantityStorageDof_P->BasisFunction[i].Constraint) {
-      case ASSIGN:
-      case INIT:
-        Dof_UpdateAssignFixedDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].Value2);
-        break;
-        /*
-          case ASSIGNFROMRESOLUTION:
-        Dof_DefineAssignSolveDof
-          (QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-           QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-           QuantityStorageDof_P->BasisFunction[i].TimeFunctionIndex) ;
-        break;
-          case INITFROMRESOLUTION:
-        Dof_DefineInitSolveDof
-          (QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-           QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar);
-        break;
-        */
-      case CST_LINK:
-      case CST_LINKCPLX:
-        Dof_UpdateLinkDof(
-          QuantityStorageDof_P->BasisFunction[i].CodeBasisFunction,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity, Current.NbrHar,
-          QuantityStorageDof_P->BasisFunction[i].Value,
-          QuantityStorageDof_P->BasisFunction[i].CodeEntity_Link);
-        break;
-      }
+      Cst_UpdateDof(&QuantityStorageDof_P->BasisFunction[i], true);
   }
 }

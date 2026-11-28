@@ -593,12 +593,6 @@ struct IntegralQuantityActive {
   void (*xChangeOfCoordinates)();
 };
 
-struct FirstElement {
-  struct Dof *Equ;
-  struct Dof *Dof;
-  double Value;
-};
-
 struct DefineQuantity {
   char *Name;
   int Type;
@@ -659,7 +653,6 @@ struct QuantityStorageBasisFunction {
   int CodeBasisFunction, CodeEntity;
   int CodeAssociateBasisFunction;
   int Constraint;
-  int Constraint_Index;
   double Value[NBR_MAX_HARMONIC];
   double Value2[NBR_MAX_HARMONIC]; // for two-step INIT
   int TimeFunctionIndex;
@@ -819,11 +812,6 @@ struct FemLocalTermActive {
   List_T *MHBilinear_WholeQuantity_L;
   double **MHBilinear_H, ***MHBilinear_HH, *MHBilinear_t, *MHBilinear_w;
 
-  int Full_Matrix;
-  int NbrEqu, NbrHar, *NumEqu, *NumDof;
-  struct Dof *Equ, *Dof;
-  List_T *FirstElements;
-  double **Matrix;
 };
 
 struct FemGlobalTermActive {
@@ -1432,7 +1420,6 @@ struct IterativeLoopSystem {
 #define OPERATION_BREAK 6
 #define OPERATION_BROADCASTFIELDS 7
 #define OPERATION_CHANGEOFCOORDINATES 8
-#define OPERATION_CHANGEOFCOORDINATES2 9
 #define OPERATION_CREATEDIR 10
 #define OPERATION_DEFORMMESH 11
 #define OPERATION_DELETEFILE 12
@@ -1469,10 +1456,8 @@ struct IterativeLoopSystem {
 #define OPERATION_LANCZOS 43
 #define OPERATION_MESH_MOVINGBAND2D 44
 #define OPERATION_MULTIPLYSOLUTION 45
-#define OPERATION_PERTURBATION 46
 #define OPERATION_POSTOPERATION 47
 #define OPERATION_PRINT 48
-#define OPERATION_READ 49
 #define OPERATION_READSOLUTION 50
 #define OPERATION_SAVEMESH 51
 #define OPERATION_SAVESOLUTION 52
@@ -1480,7 +1465,6 @@ struct IterativeLoopSystem {
 #define OPERATION_SAVESOLUTIONMHTOTIME 54
 #define OPERATION_SAVESOLUTIONS 55
 #define OPERATION_SAVESOLUTION_WITH_ENTITY_NUM 56
-#define OPERATION_SCAN 57
 #define OPERATION_SELECTCORRECTION 58
 #define OPERATION_SETCOMMSELF 59
 #define OPERATION_SETCOMMWORLD 60
@@ -1721,7 +1705,6 @@ struct PostOpSolutions {
 /* PostOperation.SubType */
 #define PRINT_ONREGION 1
 #define PRINT_ONELEMENTSOF 2
-#define PRINT_ONSECTION_1D 3
 #define PRINT_ONSECTION_2D 4
 #define PRINT_ONGRID 5
 #define PRINT_ONGRID_0D 6

@@ -765,8 +765,8 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
       Current.AddAllRows = true;
     }
 
-    // the entries added by the terms of this element are accumulated, and
-    // inserted together in the matrices and vectors after the last term
+    // the entries added to the vectors by the terms of this element are
+    // accumulated, and inserted together after the last term
     LinAlg_StartElementCache();
 
     // first Loop for all equation terms with GroupIn_P->TYPE != ELEMENTLIST it

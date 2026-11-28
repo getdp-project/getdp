@@ -18,6 +18,7 @@
 #include "ProParser.h"
 #include "GeoData.h"
 #include "DofData.h"
+#include "Cal_AssembleTerm.h"
 #include "Cal_Quantity.h"
 #include "Cal_Value.h"
 #include "MovingBand2D.h"
@@ -51,7 +52,9 @@ extern char *Name_MshFile, *Name_ResFile[NBR_MAX_RES];
 
 extern List_T *GeoData_L;
 
-static int Flag_IterativeLoop = 0; /* Attention: phase de test */
+// the Flag given to IterativeLoop (experimental: selects another way of
+// accepting the iterates of SolveJac)
+static int Flag_IterativeLoop = 0;
 
 struct Group *Generate_Group = NULL;
 
@@ -139,28 +142,15 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
   /* GenerateOnly: Taking advantage of the invariant parts of the matrix in
      every time-step */
 
-  if(DofData_P->Flag_InitOnly[0] == 1) {
-    DofData_P->Flag_InitOnly[0] = 2;
-    Message::Info("Initializing System {A1,b1}");
-    LinAlg_CreateMatrix(&DofData_P->A1, &DofData_P->Solver, DofData_P->NbrDof,
+  gMatrix *As[3] = {&DofData_P->A1, &DofData_P->A2, &DofData_P->A3};
+  gVector *bs[3] = {&DofData_P->b1, &DofData_P->b2, &DofData_P->b3};
+  for(int k = 0; k < 3; k++) {
+    if(DofData_P->Flag_InitOnly[k] != 1) continue;
+    DofData_P->Flag_InitOnly[k] = 2;
+    Message::Info("Initializing System {A%d,b%d}", k + 1, k + 1);
+    LinAlg_CreateMatrix(As[k], &DofData_P->Solver, DofData_P->NbrDof,
                         DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->b1, &DofData_P->Solver, DofData_P->NbrDof);
-  }
-
-  if(DofData_P->Flag_InitOnly[1] == 1) {
-    DofData_P->Flag_InitOnly[1] = 2;
-    Message::Info("Initializing System {A2,b2}");
-    LinAlg_CreateMatrix(&DofData_P->A2, &DofData_P->Solver, DofData_P->NbrDof,
-                        DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->b2, &DofData_P->Solver, DofData_P->NbrDof);
-  }
-
-  if(DofData_P->Flag_InitOnly[2] == 1) {
-    DofData_P->Flag_InitOnly[2] = 2;
-    Message::Info("Initializing System {A3,b3}");
-    LinAlg_CreateMatrix(&DofData_P->A3, &DofData_P->Solver, DofData_P->NbrDof,
-                        DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->b3, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(bs[k], &DofData_P->Solver, DofData_P->NbrDof);
   }
 
   if(DofData_P->Flag_Init[0] < 2 && Flag_Jac) {
@@ -168,6 +158,19 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
     LinAlg_CreateMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof,
                         DofData_P->NbrDof);
   }
+}
+
+// A new solution of a system for the current time step: its time and the
+// values of the time functions are set, and its vector is created (not set)
+static void Init_Solution(struct Solution *Solution_P,
+                          struct DofData *DofData_P)
+{
+  Solution_P->TimeStep = (int)Current.TimeStep;
+  Solution_P->Time = Current.Time;
+  Solution_P->TimeImag = Current.TimeImag;
+  Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+  Solution_P->SolutionExist = 1;
+  LinAlg_CreateVector(&Solution_P->x, &DofData_P->Solver, DofData_P->NbrDof);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -289,8 +292,9 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   struct Solution *Solution_P, Solution_S;
   struct Formulation *Formulation_P;
 
-  /* (Re)creation des liens entre FunctionSpace et DofData: seuls les FS
-     n'intervenant pas dans le DD courant peuvent pointer vers un autre DD */
+  /* (Re)creates the links between the function spaces and the DofData: only
+     the function spaces that are not used in the current DofData can point
+     to another one */
   Init_DofDataInFunctionSpace(1, DofData_P);
 
   if(!DofData_P->Solutions)
@@ -300,12 +304,7 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
 
   if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
                                                    &i_TimeStep, fcmp_int))) {
-    Solution_S.TimeStep = (int)Current.TimeStep;
-    Solution_S.Time = Current.Time;
-    Solution_S.TimeImag = Current.TimeImag;
-    Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-    Solution_S.SolutionExist = 1;
-    LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+    Init_Solution(&Solution_S, DofData_P);
     if(List_Nbr(DofData_P->Solutions)) {
       if(Flag_ExtrapolationOrder <= 0) {
         LinAlg_CopyVector(
@@ -350,54 +349,16 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
     for(int i = 0; i < List_Nbr(Problem_S.Expression); i++) {
       DofData_P->CurrentSolution->TimeFunctionValues[i] = 1.;
     }
-    if(Current.DofData->Flag_Init[1] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M1, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m1);
-      for(int i = 0; i < List_Nbr(DofData_P->m1s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m1s, i));
-    }
-    if(Current.DofData->Flag_Init[2] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M2, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m2);
-      for(int i = 0; i < List_Nbr(DofData_P->m2s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m2s, i));
-    }
-    if(Current.DofData->Flag_Init[3] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M3, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m3);
-      for(int i = 0; i < List_Nbr(DofData_P->m3s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m3s, i));
-    }
-    if(Current.DofData->Flag_Init[4] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M4, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m4);
-      for(int i = 0; i < List_Nbr(DofData_P->m4s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m4s, i));
-    }
-    if(Current.DofData->Flag_Init[5] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M5, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m5);
-      for(int i = 0; i < List_Nbr(DofData_P->m5s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m5s, i));
-    }
-    if(Current.DofData->Flag_Init[6] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M6, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m6);
-      for(int i = 0; i < List_Nbr(DofData_P->m6s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m6s, i));
-    }
-    if(Current.DofData->Flag_Init[7] && !Flag_Cumulative) {
-      ZeroMatrix(&Current.DofData->M7, &Current.DofData->Solver,
-                 Current.DofData->NbrDof);
-      LinAlg_ZeroVector(&Current.DofData->m7);
-      for(int i = 0; i < List_Nbr(DofData_P->m7s); i++)
-        LinAlg_ZeroVector((gVector *)List_Pointer(DofData_P->m7s, i));
+    for(int k = 1; k <= 7; k++) {
+      if(!DofData_P->Flag_Init[k] || Flag_Cumulative) continue;
+      gMatrix *M;
+      gVector *m;
+      List_T **ms;
+      Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+      ZeroMatrix(M, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_ZeroVector(m);
+      for(int i = 0; i < List_Nbr(*ms); i++)
+        LinAlg_ZeroVector((gVector *)List_Pointer(*ms, i));
     }
   }
   else {
@@ -460,47 +421,16 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   if(Flag_Separate) {
     DofData_P->CurrentSolution->TimeFunctionValues =
       Get_TimeFunctionValues(DofData_P);
-    if(DofData_P->Flag_Init[1]) {
-      LinAlg_AssembleMatrix(&DofData_P->M1);
-      LinAlg_AssembleVector(&DofData_P->m1);
-      for(int i = 0; i < List_Nbr(DofData_P->m1s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m1s, i));
-    }
-    if(DofData_P->Flag_Init[2]) {
-      LinAlg_AssembleMatrix(&DofData_P->M2);
-      LinAlg_AssembleVector(&DofData_P->m2);
-      for(int i = 0; i < List_Nbr(DofData_P->m2s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m2s, i));
-    }
-    if(DofData_P->Flag_Init[3]) {
-      LinAlg_AssembleMatrix(&DofData_P->M3);
-      LinAlg_AssembleVector(&DofData_P->m3);
-      for(int i = 0; i < List_Nbr(DofData_P->m3s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m3s, i));
-    }
-    if(DofData_P->Flag_Init[4]) {
-      LinAlg_AssembleMatrix(&DofData_P->M4);
-      LinAlg_AssembleVector(&DofData_P->m4);
-      for(int i = 0; i < List_Nbr(DofData_P->m4s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m4s, i));
-    }
-    if(DofData_P->Flag_Init[5]) {
-      LinAlg_AssembleMatrix(&DofData_P->M5);
-      LinAlg_AssembleVector(&DofData_P->m5);
-      for(int i = 0; i < List_Nbr(DofData_P->m5s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m5s, i));
-    }
-    if(DofData_P->Flag_Init[6]) {
-      LinAlg_AssembleMatrix(&DofData_P->M6);
-      LinAlg_AssembleVector(&DofData_P->m6);
-      for(int i = 0; i < List_Nbr(DofData_P->m6s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m6s, i));
-    }
-    if(DofData_P->Flag_Init[7]) {
-      LinAlg_AssembleMatrix(&DofData_P->M7);
-      LinAlg_AssembleVector(&DofData_P->m7);
-      for(int i = 0; i < List_Nbr(DofData_P->m7s); i++)
-        LinAlg_AssembleVector((gVector *)List_Pointer(DofData_P->m7s, i));
+    for(int k = 1; k <= 7; k++) {
+      if(!DofData_P->Flag_Init[k]) continue;
+      gMatrix *M;
+      gVector *m;
+      List_T **ms;
+      Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+      LinAlg_AssembleMatrix(M);
+      LinAlg_AssembleVector(m);
+      for(int i = 0; i < List_Nbr(*ms); i++)
+        LinAlg_AssembleVector((gVector *)List_Pointer(*ms, i));
     }
   }
   else {
@@ -684,7 +614,7 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
     Treatment_Formulation(Formulation_P);
   }
 
-  Dof_InitDofType(DofData_P); /* Attention: Init for only one DofData */
+  Dof_InitDofType(DofData_P); /* (for this DofData only) */
 
   TreatmentStatus = Save_TreatmentStatus;
 }
@@ -855,11 +785,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       DofData_P->TotalNumberOfRHS = Operation_P->Case.Generate.NumListOfRHS;
       Init_SystemData(DofData_P, 0);
       DofData_P->Flag_ListOfRHS = 1;
-      // if(Operation_P->Case.Generate.GroupIndex >= 0){
-      //   Generate_Group = (struct Group *)
-      //     List_Pointer(Problem_S.Group,
-      //                  Operation_P->Case.Generate.GroupIndex) ;
-      // }
       Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0, 0);
       DofData_P->CounterOfRHS += 1;
     } break;
@@ -867,8 +792,8 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       /*  -->  G e n e r a t e                        */
       /*  ------------------------------------------  */
 
-    case OPERATION_GENERATEJAC: Flag_Jac = 1;
-    case OPERATION_GENERATEJAC_CUMULATIVE: Flag_Jac = 1;
+    case OPERATION_GENERATEJAC:
+    case OPERATION_GENERATEJAC_CUMULATIVE: Flag_Jac = 1; // (and the rest)
     case OPERATION_GENERATERHS:
     case OPERATION_GENERATERHS_CUMULATIVE:
     case OPERATION_GENERATE:
@@ -1068,13 +993,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       if(DofData_P->CorrectionSolutions.Flag) {
         if(DofData_P->CorrectionSolutions.Save_CurrentFullSolution->TimeStep !=
            DofData_P->CurrentSolution->TimeStep) {
-          Solution_S.TimeStep = (int)Current.TimeStep;
-          Solution_S.Time = Current.Time;
-          Solution_S.TimeImag = Current.TimeImag;
-          Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-          Solution_S.SolutionExist = 1;
-          LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver,
-                              DofData_P->NbrDof);
+          Init_Solution(&Solution_S, DofData_P);
           LinAlg_ZeroVector(&Solution_S.x);
 
           List_Add(DofData_P->CorrectionSolutions.Save_FullSolutions,
@@ -1089,7 +1008,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
           &DofData_P->CurrentSolution->x,
           &DofData_P->CorrectionSolutions.Save_CurrentFullSolution->x, 0,
           &MeanError);
-        // LinAlg_VectorNorm2(&DofData_P->CurrentSolution->x, &MeanError);
         Message::Info("Mean error: %.3e  (after %d iteration%s)", MeanError,
                       (int)Current.Iteration,
                       ((int)Current.Iteration == 1) ? "" : "s");
@@ -1124,13 +1042,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                              &DofData_P, Resolution2_P);
 
       if(DofData_P->CorrectionSolutions.Flag) {
-        Solution_S.TimeStep = (int)Current.TimeStep;
-        Solution_S.Time = Current.Time;
-        Solution_S.TimeImag = Current.TimeImag;
-        Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-        Solution_S.SolutionExist = 1;
-        LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver,
-                            DofData_P->NbrDof);
+        Init_Solution(&Solution_S, DofData_P);
 
         /* The last full solution, if any, initializes the current correction */
         if(List_Nbr(DofData_P->CorrectionSolutions.Save_FullSolutions)) {
@@ -1584,7 +1496,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         LinAlg_ProdVectorDouble(&DofData_P->dx, Current.RelaxationFactor,
                                 &DofData_P->dx);
       }
-      else { // Attention: phase test ... Technique bricolee ... provisoire
+      else { // (experimental, see Flag_IterativeLoop)
         if(Current.Iteration == 1. ||
            MeanError < Current.RelativeDifferenceOld) {
           LinAlg_ProdVectorDouble(&DofData_P->dx, Current.RelaxationFactor,
@@ -1835,12 +1747,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       if(!DofData_P->Solutions)
         DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));
 
-      Solution_S.TimeStep = (int)Current.TimeStep;
-      Solution_S.Time = Current.Time;
-      Solution_S.TimeImag = Current.TimeImag;
-      Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-      Solution_S.SolutionExist = 1;
-      LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+      Init_Solution(&Solution_S, DofData_P);
       LinAlg_ZeroVector(&Solution_S.x);
       {
         int ts = Operation_P->Case.CreateSolution.CopyFromTimeStep;
@@ -1896,13 +1803,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         if(!DofData_P->Solutions)
           DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));
 
-        Solution_S.TimeStep = (int)Current.TimeStep;
-        Solution_S.Time = Current.Time;
-        Solution_S.TimeImag = Current.TimeImag;
-        Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
-        Solution_S.SolutionExist = 1;
-        LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver,
-                            DofData_P->NbrDof);
+        Init_Solution(&Solution_S, DofData_P);
 
         /* The last solution, if any, initializes the current one.  Otherwise a
            null solution is used.  a revoir qd les conditions initiales
@@ -2014,25 +1915,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                            DofData_P->CurrentSolution->TimeImag, i);
       }
       break;
-
-#if 0 // TODO
-      /*  -->  S a v e P r e                          */
-      /*  ------------------------------------------  */
-
-    case OPERATION_SAVEPRE:
-      // useful when changing the mesh/constraints during a resolution, and one
-      // wants to post-process solutions after the run
-      Init_OperationOnSystem("SavePre", Resolution_P, Operation_P,
-                             DofData_P0, GeoData_P0, &DefineSystem_P,
-                             &DofData_P, Resolution2_P);
-      if(!Flag_SPLIT) {
-        // save (overwrite) .pre
-      }
-      else {
-        // save .pre per time step
-      }
-      break;
-#endif
 
       /*  -->  M o v i n g   B a n d                  */
       /*  ------------------------------------------  */
@@ -2666,10 +2548,9 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         Dof_TransferDof(DofData_P, &DofData2_P);
       }
       else {
-        /* a changer!!! Il faut se mettre d'accord sur ce que doit faire
-           Dof_TransferDof. Ceci sert a transferer la derniere solution d'un
-           DofData dans un autre (ds la meme resolution), base sur le meme
-           espace fonctionnel. */
+        /* transfers the last solution of a DofData to another one of the same
+           resolution, based on the same function space (what Dof_TransferDof
+           should do in general remains to be settled) */
         DofData2_P = DofData_P0 + DefineSystem_P->DestinationSystemIndex;
 
         // with rank-local Dofs a rank only knows the number of unknowns
@@ -2679,13 +2560,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
           break;
         }
 
-        Solution_S.TimeStep = (int)Current.TimeStep;
-        Solution_S.Time = Current.Time;
-        Solution_S.TimeImag = Current.TimeImag;
-        Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData2_P);
-        Solution_S.SolutionExist = 1;
-        LinAlg_CreateVector(&Solution_S.x, &DofData2_P->Solver,
-                            DofData2_P->NbrDof);
+        Init_Solution(&Solution_S, DofData2_P);
         LinAlg_ZeroVector(&Solution_S.x);
 
         if(List_Nbr(DofData_P->Solutions)) {
@@ -2807,7 +2682,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
 
       Save_TypeTime = Current.TypeTime;
       Save_DTime = Current.DTime;
-      Flag_NextThetaFixed = 0; /* Attention: Test */
+      Flag_NextThetaFixed = 0; /* (experimental) */
 
       Current.TypeTime = TIME_THETA;
       if(Flag_RESTART) {
@@ -2828,7 +2703,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount())
           break;
 
-        if(!Flag_NextThetaFixed) { // Attention: Test
+        if(!Flag_NextThetaFixed) { // (experimental)
           Get_ValueOfExpressionByIndex(
             Operation_P->Case.TimeLoopTheta.ThetaIndex, NULL, 0., 0., 0.,
             &Value);
@@ -2840,7 +2715,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         // don't reevaluate if constant (it could have been changed via SetDTime
         // in a previous operation)
         if(!Is_ExpressionConstant(DTimeExpr) &&
-           Flag_NextThetaFixed != 2) { // Attention: Test
+           Flag_NextThetaFixed != 2) { // (experimental)
           Get_ValueOfExpression(DTimeExpr, NULL, 0., 0., 0., &Value);
           Current.DTime = Value.Val[0];
         }
@@ -2963,7 +2838,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         }
 
         Flag_IterativeLoop =
-          Operation_P->Case.IterativeLoop.Flag; /* Attention: Test */
+          Operation_P->Case.IterativeLoop.Flag; /* (experimental) */
 
         // NB: SolveJac OR SolveJacAdapt are called here
         //  Resolution2_P and DofData2_P0 added as arguments for allowing
@@ -2994,7 +2869,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         }
 
         Current.RelativeDifferenceOld =
-          Current.RelativeDifference; /* Attention: pt */
+          Current.RelativeDifference;
       }
 
       if((Num_Iteration > Operation_P->Case.IterativeLoop.NbrMaxIteration) ||

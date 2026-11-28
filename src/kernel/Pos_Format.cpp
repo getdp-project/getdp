@@ -35,7 +35,6 @@
 #include "Cal_Quantity.h"
 #include "MallocUtils.h"
 #include "Message.h"
-#include "kissfft.hh"
 
 #if defined(HAVE_MPI)
 #include <mpi.h>
@@ -2085,30 +2084,6 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
 
   static int Warning_FirstHarmonic = 0;
 
-  /* TODO
-
-  static int  Size = 0 ;
-
-  int flag_storeAllTimeResults, indexInTmpValues;
-  static struct Value  TmpValue, *TmpValues ;
-  static double *Times ;
-  struct Value *FourierValues;
-
-  flag_storeAllTimeResults = PSO_P->TimeToHarmonic ;
-  indexInTmpValues = flag_storeAllTimeResults? iTime * NbrRegion : 0 ;
-
-  if(1){
-    switch(PE->Value[0].Type){
-    case SCALAR      : Size = 1 ; break ;
-    case VECTOR      : Size = 3 ; break ;
-    case TENSOR_DIAG : Size = 3 ; break ;
-    case TENSOR_SYM  : Size = 6 ; break ;
-    case TENSOR      : Size = 9 ; break ;
-    default          : Size = 9 ; break ;
-    }
-  }
-  */
-
   if(PE->NumElement)
     Num_Element = PE->NumElement;
   else if(PE->Index != NO_ELEMENT)
@@ -2485,20 +2460,6 @@ void Pos_FourierTransform(int NbrTimeStep, int NbrRegion, double *Times,
                           int Nb_Freq_Select_0, int *NbrFreq,
                           double **Frequencies, struct Value **OutValues)
 {
-#if NEW_CODE
-  *NbrFreq = (NbrTimeStep - 1) / 2 + 1;
-  *Frequencies = (double *)Malloc(*NbrFreq * sizeof(double));
-  *OutValues = (struct Value *)Malloc(*NbrFreq * sizeof(struct Value));
-
-  int nfft = *NbrFreq;
-  kissfft<double> fft(nfft, false);
-  std::vector<std::complex<double> > inbuf(nfft);
-  std::vector<std::complex<double> > outbuf(nfft);
-  for(int k = 0; k < nfft; ++k)
-    inbuf[k] = std::complex<double>(rand() / (double)RAND_MAX - .5,
-                                    rand() / (double)RAND_MAX - .5);
-  fft.transform(&inbuf[0], &outbuf[0]);
-#else
 
   int iTime, iRegion, k_fc, i_k, j, k;
   int N, Nhalf, NbrFourierComps;
@@ -2603,5 +2564,4 @@ void Pos_FourierTransform(int NbrTimeStep, int NbrRegion, double *Times,
   }
 
   Free(val_FourierComps);
-#endif
 }

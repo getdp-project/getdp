@@ -1344,10 +1344,6 @@ void Pos_PrintOnSection(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
   };
 
   switch(PSO_P->SubType) {
-  case PRINT_ONSECTION_1D:
-    Message::Error("Print on 1D cuts not done (use Print OnLine instead)");
-    break;
-
   case PRINT_ONSECTION_2D:
 
     /* Ax+By+Cz+D=0  from  (x0,y0,z0),(x1,y1,z1),(x2,y2,z2) */
@@ -1916,13 +1912,6 @@ void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
        PostQuantityTerm->InIndex. This is not done.
     */
 
-    /* code original - enlever apres vérification FH
-    Support_L = // for e.g. PQ[ Support ] ...
-      ((struct Group *)
-       List_Pointer(Problem_S.Group,
-                    PSO_P->PostQuantitySupport[Order]))->InitialList ;
-    */
-
     // FIXME reuse Group_P instead of definig a specific variable ?
     struct Group *SupportGroup_P = (struct Group *)List_Pointer(
       Problem_S.Group, PSO_P->PostQuantitySupport[Order]);
@@ -2006,7 +1995,7 @@ void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
     }
     else if(Group_P->FunctionType == NODESOF) {
       if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-      Region_L = Group_P->ExtendedList; /* Attention: new Region_L */
+      Region_L = Group_P->ExtendedList; /* (a new Region_L) */
       Nbr_Region = List_Nbr(Region_L);
     }
     else {

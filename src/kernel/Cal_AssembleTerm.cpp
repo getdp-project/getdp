@@ -27,27 +27,39 @@ static int Warning_DtDt = 0, Warning_DtDtStatic = 0, Warning_DtDtFirstOrder = 0;
 // Creates the k-th matrix of GenerateSeparate (M1 to M7) and its vectors, if
 // they do not exist yet. They are created the first time a term is assembled
 // in them: which ones exist tells e.g. the eigensolvers the kind of problem.
+void Cal_GetSeparate(struct DofData *D, int k, gMatrix **M, gVector **m,
+                     List_T ***ms)
+{
+  gMatrix *Ms[8] = {NULL,   &D->M1, &D->M2, &D->M3,
+                    &D->M4, &D->M5, &D->M6, &D->M7};
+  gVector *vs[8] = {NULL,   &D->m1, &D->m2, &D->m3,
+                    &D->m4, &D->m5, &D->m6, &D->m7};
+  List_T **ls[8] = {NULL,    &D->m1s, &D->m2s, &D->m3s,
+                    &D->m4s, &D->m5s, &D->m6s, &D->m7s};
+  *M = Ms[k];
+  *m = vs[k];
+  *ms = ls[k];
+}
+
 void Cal_InitSeparate(int k)
 {
   struct DofData *D = Current.DofData;
   if(D->Flag_Init[k]) return;
   D->Flag_Init[k] = 1;
-  gMatrix *M[8] = {NULL,   &D->M1, &D->M2, &D->M3,
-                   &D->M4, &D->M5, &D->M6, &D->M7};
-  gVector *m[8] = {NULL,   &D->m1, &D->m2, &D->m3,
-                   &D->m4, &D->m5, &D->m6, &D->m7};
-  List_T **ms[8] = {NULL,    &D->m1s, &D->m2s, &D->m3s,
-                    &D->m4s, &D->m5s, &D->m6s, &D->m7s};
-  LinAlg_CreateMatrix(M[k], &D->Solver, D->NbrDof, D->NbrDof);
-  LinAlg_CreateVector(m[k], &D->Solver, D->NbrDof);
-  LinAlg_ZeroMatrix(M[k]);
-  LinAlg_ZeroVector(m[k]);
-  *ms[k] = List_Create(10, 10, sizeof(gVector));
+  gMatrix *M;
+  gVector *m;
+  List_T **ms;
+  Cal_GetSeparate(D, k, &M, &m, &ms);
+  LinAlg_CreateMatrix(M, &D->Solver, D->NbrDof, D->NbrDof);
+  LinAlg_CreateVector(m, &D->Solver, D->NbrDof);
+  LinAlg_ZeroMatrix(M);
+  LinAlg_ZeroVector(m);
+  *ms = List_Create(10, 10, sizeof(gVector));
   for(int i = 0; i < List_Nbr(D->TimeFunctionIndex); i++) {
     gVector v;
     LinAlg_CreateVector(&v, &D->Solver, D->NbrDof);
     LinAlg_ZeroVector(&v);
-    List_Add(*ms[k], &v);
+    List_Add(*ms, &v);
   }
 }
 
@@ -153,6 +165,27 @@ bool Cal_GetAssembleTermMatrix(void (*Function)(struct Dof *, struct Dof *,
   return true;
 }
 
+// Adds an entry of an elementary matrix to the matrix M<n> of the separate
+// assembly (and what it brings to the right-hand side, for the fixed Dofs, to
+// the vectors m<n> and m<n>s). Val holds the real and imaginary parts for
+// each harmonic; the Dofs of the successive harmonics follow each other in
+// the list of Dofs: one Dof per harmonic with complex scalars (gSCALAR_SIZE
+// == 2), two (real and imaginary parts) with real scalars.
+static void Cal_AssembleInSeparate(int n, struct Dof *Equ, struct Dof *Dof,
+                                   double Val[])
+{
+  Cal_InitSeparate(n);
+  gMatrix *M;
+  gVector *m;
+  List_T **ms;
+  Cal_GetSeparate(Current.DofData, n, &M, &m, &ms);
+  for(int k = 0; k < Current.NbrHar; k += 2) {
+    int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
+    Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k], M, m,
+                      *ms);
+  }
+}
+
 /* ------------------------------------------------------------------------ */
 /*  No Time Derivative                                                      */
 /* ------------------------------------------------------------------------ */
@@ -163,13 +196,7 @@ void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   double tmp[2];
 
   if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(1);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M1, &Current.DofData->m1,
-                        Current.DofData->m1s);
-    }
+    Cal_AssembleInSeparate(1, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
@@ -226,13 +253,7 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
   double tmp[2];
 
   if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(2);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M2, &Current.DofData->m2,
-                        Current.DofData->m2s);
-    }
+    Cal_AssembleInSeparate(2, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
@@ -353,13 +374,7 @@ void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
   double tmp[2];
 
   if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(3);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M3, &Current.DofData->m3,
-                        Current.DofData->m3s);
-    }
+    Cal_AssembleInSeparate(3, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
@@ -420,167 +435,77 @@ void Cal_AssembleTerm_DtDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 /* ------------------------------------------------- */
 void Cal_AssembleTerm_DtDtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(4);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M4, &Current.DofData->m4,
-                        Current.DofData->m4s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(4, Equ, Dof, Val);
+  else
     Message::Error("DtDtDtDof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_DtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
                                   double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(5);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M5, &Current.DofData->m5,
-                        Current.DofData->m5s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(5, Equ, Dof, Val);
+  else
     Message::Error("DtDtDtDtDof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_DtDtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
                                     double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(6);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M6, &Current.DofData->m6,
-                        Current.DofData->m6s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(6, Equ, Dof, Val);
+  else
     Message::Error("DtDtDtDtDtDof only available with GenerateSeparate");
-    return;
-  }
 }
 
 // nleigchange
 void Cal_AssembleTerm_NLEig1Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(7);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M7, &Current.DofData->m7,
-                        Current.DofData->m7s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(7, Equ, Dof, Val);
+  else
     Message::Error("NLEig1Dof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_NLEig2Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(6);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M6, &Current.DofData->m6,
-                        Current.DofData->m6s);
-    }
-  }
-  else {
-    Message::Error("NLEig3Dof only available with GenerateSeparate");
-    return;
-  }
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(6, Equ, Dof, Val);
+  else
+    Message::Error("NLEig2Dof only available with GenerateSeparate");
 }
 
 void Cal_AssembleTerm_NLEig3Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(5);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M5, &Current.DofData->m5,
-                        Current.DofData->m5s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(5, Equ, Dof, Val);
+  else
     Message::Error("NLEig3Dof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_NLEig4Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(4);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M4, &Current.DofData->m4,
-                        Current.DofData->m4s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(4, Equ, Dof, Val);
+  else
     Message::Error("NLEig4Dof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_NLEig5Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(3);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M3, &Current.DofData->m3,
-                        Current.DofData->m3s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(3, Equ, Dof, Val);
+  else
     Message::Error("NLEig5Dof only available with GenerateSeparate");
-    return;
-  }
 }
 
 void Cal_AssembleTerm_NLEig6Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  int k;
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(2);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M2, &Current.DofData->m2,
-                        Current.DofData->m2s);
-    }
-  }
-  else {
+  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+    Cal_AssembleInSeparate(2, Equ, Dof, Val);
+  else
     Message::Error("NLEig6Dof only available with GenerateSeparate");
-    return;
-  }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -601,9 +526,6 @@ void Cal_AssembleTerm_JacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
       switch(Current.TypeTime) {
       case TIME_STATIC:
       case TIME_THETA:
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, &Val[0],
-                          &Current.DofData->Jac, NULL);
-        break;
       case TIME_GEAR:
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, &Val[0],
                           &Current.DofData->Jac, NULL);
@@ -675,13 +597,7 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   int k;
 
   if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Cal_InitSeparate(1);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
-      Dof_AssembleInMat(Equ + incr, Dof + incr, Current.NbrHar, &Val[k],
-                        &Current.DofData->M1, &Current.DofData->m1,
-                        Current.DofData->m1s);
-    }
+    Cal_AssembleInSeparate(1, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {

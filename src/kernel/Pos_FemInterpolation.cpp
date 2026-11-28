@@ -525,11 +525,10 @@ void Pos_FemInterpolation(struct Element *Element,
        -------- */
 
     /*
-      FIXME: Ce qu'il faut faire, c'est ne pas reinterpoler ici, mais
-      laisser au Cal_Quantity dans Cal_IntegralQuantity le soin de
-      reinterpoler directment la quantity local intervenant ds la qte
-      integrale s'il y a lieu (mais, comment faire avec l'integration
-      analytique ?)
+      FIXME: the local quantity of an integral quantity should not be
+      interpolated here: Cal_Quantity, called by Cal_IntegralQuantity, should
+      interpolate it when it is needed (but how, with the analytic
+      integration?)
     */
 
     else {

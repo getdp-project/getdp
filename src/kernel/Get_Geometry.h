@@ -97,7 +97,6 @@ void ChangeOfCoord_Form1S(struct Element *Element, double vBFu[],
 /* -------- */
 
 double Cal_Product123(double v1[], double v2[]);
-double Cal_Product12(double v1[], double v2[]);
 double Cal_Product3(double v1[], double v2[]);
 double Cal_Product1(double v1[], double v2[]);
 

@@ -75,7 +75,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
     if(QuantityStorage.DefineQuantity->Type == INTEGRALQUANTITY &&
        QuantityStorage.DefineQuantity->IntegralQuantity.DefineQuantityIndexDof <
          0) {
-      QuantityStorage.TypeQuantity = VECTOR; /* on ne sait pas... */
+      QuantityStorage.TypeQuantity = VECTOR; /* (unknown at this point) */
     }
     else {
       QuantityStorage.TypeQuantity =
@@ -104,7 +104,6 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
       Pos_PrintOnElementsOf(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
                             QuantityStorage_P0, PostSubOperation_P);
       break;
-    case PRINT_ONSECTION_1D:
     case PRINT_ONSECTION_2D:
       Pos_PrintOnSection(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
                          QuantityStorage_P0, PostSubOperation_P);

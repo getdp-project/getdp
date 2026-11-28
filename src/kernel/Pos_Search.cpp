@@ -468,7 +468,4 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
     Message::Warning(
       "Maximum number of iterations exceeded in xyz2uvwInAnElement");
 
-#if 0
-  Message::Info("%d iterations in xyz2uvw", iter);
-#endif
 }

@@ -83,7 +83,6 @@ void LinAlg_GetComplexInMatrix(double *d1, double *d2, gMatrix *M, int i, int j,
   err;
 }
 void LinAlg_GetColumnInMatrix(gMatrix *M, int col, gVector *V1) { err; }
-void LinAlg_GetMatrixContext(gMatrix *A, void **myCtx) { err; }
 void LinAlg_SetScalar(gScalar *S, double *d) { err; }
 void LinAlg_SetVector(gVector *V, double *v) { err; }
 void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i) { err; }
@@ -93,7 +92,6 @@ void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j)
 {
   err;
 }
-void LinAlg_SetScalarInMatrix(gScalar *S, gMatrix *M, int i, int j) { err; }
 void LinAlg_AddScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3) { err; }
 void LinAlg_DummyVector(gVector *V) { err; }
 void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i) { err; }

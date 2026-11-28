@@ -377,8 +377,8 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     Cal_ZeroValue(&Integral);
     Integral.Type = SCALAR;
 
-    Type_Quantity = LOCALQUANTITY; /* Attention... il faut se comprendre: */
-    /* il s'agit de grandeurs locales qui seront integrees */
+    // (local quantities, which are integrated here)
+    Type_Quantity = LOCALQUANTITY;
     for(std::size_t i = 0; i < elements.size(); i++) {
       i_Element = elements[i];
       if(i_Element < 0) break;
@@ -507,8 +507,6 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
         Current.SubRegion = -1;
       }
     }
-    //+++ Not in pos!!!    else
-    //      Current.SubRegion = -1;
 
     Type_InRegion = Group_P ? Group_P->FunctionType : REGION;
 
@@ -539,15 +537,9 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
       }
       else {
         if(Type_Quantity == GLOBALQUANTITY) {
-          /* Plus de test ici... vu que le OnRegion de la PostOperation n'a rien
-             a voir avec le support d'une integration ...
-          if (!List_Search(InRegion_L, &Current.Region, fcmp_int)) {
-            Type_Quantity = -1 ;
-          }
-          */
-          /* Il faut plutot voir si il existe au moins une region de InRegion_L
-             qui soit dans Support_L ... cela est fait apres, pour chaque
-             element */
+          /* (no test on the region here: the OnRegion of the PostOperation
+             is not the support of the integration. Whether a region of
+             InRegion_L is in Support_L is checked later, for each element) */
         }
         else if(Type_Quantity != INTEGRALQUANTITY) {
           Type_Quantity = -1;

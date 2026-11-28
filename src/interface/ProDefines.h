@@ -165,7 +165,7 @@ struct StringXDefine Equation_SubType[] = {
   {NULL, EQ_ST_SELF}};
 
 struct StringXDefine DefineQuantity_Type[] = {
-  /* a supprimer */
+  /* (deprecated names) */
   {"LocalQuantity", LOCALQUANTITY},
   {"GlobalQuantity", GLOBALQUANTITY},
   {"IntegralQuantity", INTEGRALQUANTITY},
@@ -356,7 +356,7 @@ struct StringXDefine PostSubOperation_Format[] = {
   {"RegionTable", FORMAT_REGION_TABLE},
   {"RegionValue", FORMAT_REGION_VALUE},
   {"FrequencyRegionValue", FORMAT_FREQUENCY_REGION_VALUE},
-  {"HarmonicToTimeTable", FORMAT_TIME_TABLE}, // a supprimer
+  {"HarmonicToTimeTable", FORMAT_TIME_TABLE}, // (deprecated)
   {"FrequencyTable", FORMAT_FREQUENCY_TABLE},
   {"GetDP", FORMAT_GETDP},
   {"Gmsh", FORMAT_GMSH},

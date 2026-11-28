@@ -1601,7 +1601,9 @@ void Dof_InitDofType(struct DofData *DofData_P)
          Dof_P->Case.Link.Dof == Dof_GetDofStruct(DofData_P, Dof_P->NumType,
                                                   Dof_P->Entity,
                                                   Dof_P->Harmonic)) {
-        Dof_P->Case.Link.Dof = /* Attention: bricolage ... */
+        // (a Link to a Dof of the associate basis function, whose number
+        // precedes that of the basis function)
+        Dof_P->Case.Link.Dof =
           Dof_GetDofStruct(DofData_P, Dof_P->NumType - 1,
                            Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
         if(Dof_P->Case.Link.Dof == NULL)

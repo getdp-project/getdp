@@ -44,7 +44,6 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
   struct Group *GroupEntity_Pr;
 
   QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint = NONE;
-  QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint_Index = -1;
 
   Constraint_L = FunctionSpace_P->Constraint;
   Nbr_Constraint = List_Nbr(Constraint_L);
@@ -75,8 +74,6 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                            abs(Num_Entity[i_Entity]), 1)) {
             QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
               ConstraintPerRegion_P->Type;
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-              .Constraint_Index = i_Constraint;
 
             if(ConstraintPerRegion_P->Type == ASSIGN ||
                ConstraintPerRegion_P->Type == INIT) {
@@ -426,7 +423,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
   else if(Constraint_P->Active.Active->TimeStep != (int)Current.TimeStep)
     Generate_Link(Constraint_P, 0);
   else if(Constraint_P->Active.Active->SubTimeStep != Current.SubTimeStep)
-    Generate_Link(Constraint_P, 0); /* +++ */
+    Generate_Link(Constraint_P, 0);
 
   TwoIntOneDouble_P =
     (struct TwoIntOneDouble

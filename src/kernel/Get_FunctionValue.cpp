@@ -425,10 +425,7 @@ void Get_InitFunctionValue(int Type_Operator,
   case OP_D1:
   case OP_D2:
   case OP_D3:
-    if(QuantityStorage_P->TypeQuantity == VECTOR)
-      *Type_Form = VECTOR;
-    else
-      *Type_Form = VECTOR;
+    *Type_Form = VECTOR;
     break;
 
   default: Message::Error("Unknown operator in 'Get_InitFunctionValue'"); break;

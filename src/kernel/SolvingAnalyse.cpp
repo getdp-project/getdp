@@ -17,11 +17,10 @@
 #include "F.h"
 #include "ExtendedGroup.h"
 #include "Treatment_Formulation.h"
-#include "Cal_Quantity.h"
 #include "Get_DofOfElement.h"
+#include "Cal_Quantity.h"
 #include "Pos_Formulation.h"
 #include "Pos_Print.h"
-#include "Cal_Quantity.h"
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
 #include "Message.h"
@@ -255,9 +254,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
       return;
     }
     Current.DofData = DofData_P0 + i;
-    /* (Re)creation des liens entre FunctionSpace et DofData:
-       seuls les FS n'intervenant pas dans le DD courant peuvent
-       pointer vers un autre DD */
+    /* (Re)creates the links between the function spaces and the DofData:
+       only the function spaces that are not used in the current DofData can
+       point to another one */
     Init_DofDataInFunctionSpace(1, Current.DofData);
   }
   else {
@@ -892,7 +891,7 @@ void SolvingAnalyse()
 
       TreatmentStatus = STATUS_CAL;
 
-      Current.NbrSystem = Nbr_DefineSystem2; /* Attention: init for Dt[] */
+      Current.NbrSystem = Nbr_DefineSystem2; /* (needed by Dt[]) */
       Current.DofData_P0 = DofData2_P0;
 
       Treatment_Operation(Resolution2_P, Resolution2_P->Operation, DofData2_P0,
@@ -1026,7 +1025,7 @@ void SolvingAnalyse()
     Current.TypeTime = TIME_STATIC;
     Current.RelativeDifference = 0.;
     Current.RelaxationFactor = 1.;
-    Current.NbrSystem = Nbr_DefineSystem; /* Attention: init for Dt[] */
+    Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
     Current.DofData_P0 = DofData_P0;
     Current.Breakpoint = -1;
 
@@ -1089,8 +1088,9 @@ void SolvingAnalyse()
 
       Current.NbrHar = Current.DofData->NbrHar;
       Nbr_Solution = List_Nbr(DofData_P->Solutions);
-      if(Nbr_Solution == 0) { /* en cas de pos sans cal, apres calcul de
-                                 function de base globale... a reorganiser */
+      // (no solution: post-processing without processing, after the
+      // computation of a global basis function)
+      if(Nbr_Solution == 0) {
         if(DofData_P->Solutions == NULL)
           DofData_P->Solutions = List_Create(1, 1, sizeof(struct Solution));
         Solution_S.Time = 0.;
@@ -1099,7 +1099,7 @@ void SolvingAnalyse()
         List_Add(DofData_P->Solutions, &Solution_S);
         Nbr_Solution = 1;
       }
-      if(!Flag_CAL) { /* Pas necessaire si Flag_CAL */
+      if(!Flag_CAL) { /* (already done by the processing otherwise) */
         for(j = 0; j < Nbr_Solution; j++) {
           Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, j);
           Current.Time = Solution_P->Time;
@@ -1114,11 +1114,11 @@ void SolvingAnalyse()
         (Nbr_Solution) ?
           (struct Solution *)List_Pointer(DofData_P->Solutions, 0) :
           NULL;
-      /* La solution courante est la 1ere. A mieux gerer ? */
+      /* (the current solution is the first one) */
     }
     Init_DofDataInFunctionSpace(Nbr_DefineSystem, DofData_P0);
 
-    Current.NbrSystem = Nbr_DefineSystem; /* Attention: init for Dt[] */
+    Current.NbrSystem = Nbr_DefineSystem; /* (needed by Dt[]) */
     Current.DofData_P0 = DofData_P0;
 
     i = 0;

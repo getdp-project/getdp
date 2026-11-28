@@ -529,7 +529,8 @@ void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
       Element->GlobalBasisFunction[Element->NbrGroupsOfEntities] =
         (struct GlobalBasisFunction *)List_Pointer(
           BasisFunction_P->GlobalBasisFunction, i);
-      /* Attention: correspondance i-i si liste triee ! fait dans yacc */
+      /* (entry i of both lists: they are sorted in the same way by the
+         parser) */
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Num_Global[i];
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {

@@ -9,6 +9,10 @@
 #include "ProData.h"
 
 void Cal_InitSeparate(int k);
+// The matrix M<k>, the vector m<k> and the list of vectors m<k>s (one per
+// time function) of the separate assembly, for k from 1 to 7
+void Cal_GetSeparate(struct DofData *D, int k, gMatrix **M, gVector **m,
+                     List_T ***ms);
 int Cal_GetSeparateIndex(int TypeTimeDerivative);
 bool Cal_HasJacobianMatrix();
 bool Cal_GetAssembleTermMatrix(void (*Function)(struct Dof *, struct Dof *,
