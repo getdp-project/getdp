@@ -110,23 +110,23 @@ bool Cal_HasJacobianMatrix()
 /*  Terms assembled in a single matrix                                      */
 /* ------------------------------------------------------------------------ */
 
-// In the most common cases all that Function (Cal_AssembleTerm_NoDt, _DtDof,
-// _DtDtDof or _JacNL) does with a value is to assemble it, times a factor, in
-// one matrix (with Dof_AssembleInMat): in a static or a harmonic analysis
-// (with a single frequency and complex scalars), with separate matrices, or
-// for the Jacobian matrix. Returns
-// that matrix, with its vectors, and the (complex) factor in these cases, so
-// that elementary matrices can be assembled as a whole (see
+// In the most common cases all that the assembly function of a term
+// (Cal_AssembleTerm_NoDt, _DtDof, _DtDtDof or _JacNL, for the types of time
+// derivative NODT_, DTDOF_, DTDTDOF_ and JACNL_) does with a value is to
+// assemble it, times a factor, in one matrix (with Dof_AssembleInMat): in a
+// static or a harmonic analysis (with a single frequency and complex
+// scalars), with separate matrices, or for the Jacobian matrix. Returns that
+// matrix, with its vectors, and the (complex) factor in these cases, so that
+// elementary matrices can be assembled as a whole (see
 // Dof_AssembleElementaryMatrix), and false otherwise.
-bool Cal_GetAssembleTermMatrix(void (*Function)(struct Dof *, struct Dof *,
-                                                double *),
-                               gMatrix **Mat, gVector **Vec, List_T **Vecs,
-                               double Factor[2])
+bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
+                               gVector **Vec, List_T **Vecs, double Factor[2])
 {
-  int type = (Function == Cal_AssembleTerm_NoDt) ? 1 :
-             (Function == Cal_AssembleTerm_DtDof) ? 2 :
-             (Function == Cal_AssembleTerm_DtDtDof) ? 3 :
-             (Function == Cal_AssembleTerm_JacNL) ? 4 : 0;
+  int type = (TypeTimeDerivative == NODT_)    ? 1 :
+             (TypeTimeDerivative == DTDOF_)   ? 2 :
+             (TypeTimeDerivative == DTDTDOF_) ? 3 :
+             (TypeTimeDerivative == JACNL_)   ? 4 :
+                                                0;
   if(!type) return false;
   if(Current.NbrHar != 1 && !(Current.NbrHar == 2 && gSCALAR_SIZE == 2))
     return false;

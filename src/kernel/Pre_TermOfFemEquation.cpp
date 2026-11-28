@@ -43,98 +43,6 @@ void Pre_InitTermOfFemEquation(struct EquationTerm *EquationTerm_P,
 /*  P r e _ T e r m O f F e m F o r m u l a t i o n                         */
 /* ------------------------------------------------------------------------ */
 
-static bool IsFunctionNonLocal(void (*Function)())
-{
-  if(Function == (void (*)())BF_Region ||
-     Function == (void (*)())BF_RegionX ||
-     Function == (void (*)())BF_RegionY ||
-     Function == (void (*)())BF_RegionZ ||
-     Function == (void (*)())BF_Global ||
-     Function == (void (*)())BF_dGlobal ||
-     Function == (void (*)())BF_Zero ||
-     Function == (void (*)())BF_One ||
-     Function == (void (*)())BF_GroupOfNodes ||
-     Function == (void (*)())BF_GroupOfNodes_2E ||
-     Function == (void (*)())BF_GroupOfNodes_2F ||
-     Function == (void (*)())BF_GroupOfNodes_2V ||
-     Function == (void (*)())BF_GroupOfNodes_3E ||
-     Function == (void (*)())BF_GroupOfNodes_3F ||
-     Function == (void (*)())BF_GroupOfNodes_3V ||
-     Function == (void (*)())BF_GradGroupOfNodes ||
-     Function == (void (*)())BF_GradGroupOfNodes_2E ||
-     Function == (void (*)())BF_GradGroupOfNodes_2F ||
-     Function == (void (*)())BF_GradGroupOfNodes_2V ||
-     Function == (void (*)())BF_GradGroupOfNodes_3E ||
-     Function == (void (*)())BF_GradGroupOfNodes_3F ||
-     Function == (void (*)())BF_GradGroupOfNodes_3V ||
-     Function == (void (*)())BF_GroupOfEdges ||
-     Function == (void (*)())BF_GroupOfEdges_2E ||
-     Function == (void (*)())BF_GroupOfEdges_2F ||
-     Function == (void (*)())BF_GroupOfEdges_2V ||
-     Function == (void (*)())BF_GroupOfEdges_3E ||
-     Function == (void (*)())BF_GroupOfEdges_3F_a ||
-     Function == (void (*)())BF_GroupOfEdges_3F_b ||
-     Function == (void (*)())BF_GroupOfEdges_3F_c ||
-     Function == (void (*)())BF_GroupOfEdges_3V ||
-     Function == (void (*)())BF_GroupOfEdges_4E ||
-     Function == (void (*)())BF_GroupOfEdges_4F ||
-     Function == (void (*)())BF_GroupOfEdges_4V ||
-     Function == (void (*)())BF_CurlGroupOfEdges ||
-     Function == (void (*)())BF_CurlGroupOfEdges_2E ||
-     Function == (void (*)())BF_CurlGroupOfEdges_2F ||
-     Function == (void (*)())BF_CurlGroupOfEdges_2V ||
-     Function == (void (*)())BF_CurlGroupOfEdges_3E ||
-     Function == (void (*)())BF_CurlGroupOfEdges_3F_a ||
-     Function == (void (*)())BF_CurlGroupOfEdges_3F_b ||
-     Function == (void (*)())BF_CurlGroupOfEdges_3F_c ||
-     Function == (void (*)())BF_CurlGroupOfEdges_3V ||
-     Function == (void (*)())BF_CurlGroupOfEdges_4E ||
-     Function == (void (*)())BF_CurlGroupOfEdges_4F ||
-     Function == (void (*)())BF_CurlGroupOfEdges_4V ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_2E ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_2F ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_2V ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_3E ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_3F ||
-     Function == (void (*)())BF_GroupOfPerpendicularEdges_3V ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_2E ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_2F ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_2V ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_3E ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_3F ||
-     Function == (void (*)())BF_CurlGroupOfPerpendicularEdges_3V ||
-     Function == (void (*)())BF_GroupOfNodesX ||
-     Function == (void (*)())BF_GroupOfNodesY ||
-     Function == (void (*)())BF_GroupOfNodesZ ||
-     Function == (void (*)())BF_GroupOfNodesX_D1 ||
-     Function == (void (*)())BF_GroupOfNodesY_D1 ||
-     Function == (void (*)())BF_GroupOfNodesZ_D1 ||
-     Function == (void (*)())BF_GroupOfNodesX_D2 ||
-     Function == (void (*)())BF_GroupOfNodesY_D2 ||
-     Function == (void (*)())BF_GroupOfNodesZ_D2 ||
-     Function == (void (*)())BF_GroupOfNodesX_D12 ||
-     Function == (void (*)())BF_GroupOfNodesY_D12 ||
-     Function == (void (*)())BF_GroupOfNodesZ_D12)
-    return true;
-  return false;
-}
-
-// called for each basis function of each element: the answer for the last
-// function is remembered, as the list of comparisons above is long
-static bool IsEquationNonLocal(BasisFunction *bf)
-{
-  static void (*last)() = nullptr;
-  static bool lastNonLocal = false;
-  if(!bf) return false;
-  if(bf->Function != last) {
-    last = bf->Function;
-    lastNonLocal = IsFunctionNonLocal(last);
-  }
-  return lastNonLocal;
-}
-
 // Defines the Dof of a basis function of a quantity, according to the
 // constraint found for it (see Treatment_ConstraintForElement): an unknown, a
 // fixed value (Assign), an initial value (Init), a value given by another
@@ -234,7 +142,7 @@ void Pre_TermOfFemEquation(struct Element *Element,
         &QuantityStorageEqu_P->BasisFunction[i];
       bool NonLocal =
         (QuantityStorageEqu_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
-        IsEquationNonLocal(BF->BasisFunction);
+        (BF->BasisFunction && BF->BasisFunction->ExtendedSupport);
       Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, true);
     }
   }
@@ -248,7 +156,7 @@ void Pre_TermOfFemEquation(struct Element *Element,
         &QuantityStorageDof_P->BasisFunction[i];
       bool NonLocal =
         (QuantityStorageDof_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
-        IsEquationNonLocal(BF->BasisFunction);
+        (BF->BasisFunction && BF->BasisFunction->ExtendedSupport);
       Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, false);
     }
   }

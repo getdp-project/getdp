@@ -80,6 +80,21 @@ void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
                        MATRIX3x3 *AB);
 
 /* -------- */
+// The change of coordinates of the values of the functions of a form, from
+// the reference element to the element (with Flag_ChangeCoord, otherwise the
+// values are kept): as a CHANGEOFCOORD_ value, and as a function
+enum {
+  CHANGEOFCOORD_NONE, // unknown form
+  CHANGEOFCOORD_NO1, // a scalar, kept
+  CHANGEOFCOORD_NO123, // a vector, kept
+  CHANGEOFCOORD_FORM1,
+  CHANGEOFCOORD_FORM2,
+  CHANGEOFCOORD_FORM3,
+  CHANGEOFCOORD_FORM1P,
+  CHANGEOFCOORD_FORM2P,
+  CHANGEOFCOORD_FORM1S
+};
+int Get_ChangeOfCoordinatesType(int Flag_ChangeCoord, int Type_Form);
 void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form);
 
 void ChangeOfCoord_No1(struct Element *Element, double vBFu[], double vBFx[]);

@@ -770,7 +770,7 @@ static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
 }
 
 void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
-                           struct PostQuantity *CPQ_P, int Order,
+                           struct PostQuantity *CPQ_P, int NonCumulativeFirst,
                            struct DefineQuantity *DefineQuantity_P0,
                            struct QuantityStorage *QuantityStorage_P0,
                            struct PostSubOperation *PSO_P)
@@ -806,7 +806,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
   NbrGeo = Geo_GetNbrGeoElements();
 
   if(printHere)
-    Format_PostHeader(PSO_P, NbrTimeStep, Order,
+    Format_PostHeader(PSO_P, NbrTimeStep, NonCumulativeFirst,
                       PSO_P->Label ? PSO_P->Label :
                                      (NCPQ_P ? NCPQ_P->Name : NULL),
                       PSO_P->Label ? NULL : (CPQ_P ? CPQ_P->Name : NULL));
@@ -821,7 +821,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
   /* Compute the Cumulative quantity, if any */
 
   if(CPQ_P) {
-    Cal_PostCumulativeQuantity(Region_L, PSO_P->PostQuantitySupport[Order],
+    Cal_PostCumulativeQuantity(Region_L,
+                               PSO_P->PostQuantitySupport[NonCumulativeFirst],
                                PSO_P->TimeStep_L, CPQ_P, DefineQuantity_P0,
                                QuantityStorage_P0, &CumulativeValues);
   }
@@ -931,13 +932,14 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
          !Dof_IsPartitionOfThisRank(Element.GeoElement->Partition))
         continue;
       if(Pos_IsInGroup(Group_P, Element.GeoElement)) {
-        int HighOrder =
+        // (the Gmsh views can have curved elements)
+        int KeepCurvedElements =
           (PSO_P->Format == FORMAT_GMSH &&
            (PSO_P->StoreInField >= 0 || Format_GmshMeshBased(PSO_P))) ?
             1 :
             0;
         Fill_PostElement(Element.GeoElement, PostElement_L, iGeo, PSO_P->Depth,
-                         PSO_P->Skin, DecomposeInSimplex, HighOrder,
+                         PSO_P->Skin, DecomposeInSimplex, KeepCurvedElements,
                          PSO_P->Gauss, PSO_P->ExportOrder);
       }
     }
@@ -978,7 +980,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
                                NULL, &Element, PE->u[iNode], PE->v[iNode],
                                PE->w[iNode], &PE->Value[iNode]);
               if(CPQ_P)
-                Combine_PostQuantity(PSO_P->CombinationType, Order,
+                Combine_PostQuantity(PSO_P->CombinationType, NonCumulativeFirst,
                                      &PE->Value[iNode],
                                      &CumulativeValues[iTime]);
             }
@@ -1031,7 +1033,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *NCPQ_P,
                                NULL, &Element, PE->u[iNode], PE->v[iNode],
                                PE->w[iNode], &PE->Value[iNode]);
               if(CPQ_P)
-                Combine_PostQuantity(PSO_P->CombinationType, Order,
+                Combine_PostQuantity(PSO_P->CombinationType, NonCumulativeFirst,
                                      &PE->Value[iNode],
                                      &CumulativeValues[iTime]);
             }
@@ -1264,7 +1266,8 @@ static struct PostElement *Pos_CutPostElement(int iGeo, int Depth, int n,
 }
 
 void Pos_PrintOnSection(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
-                        int Order, struct DefineQuantity *DefineQuantity_P0,
+                        int NonCumulativeFirst,
+                        struct DefineQuantity *DefineQuantity_P0,
                         struct QuantityStorage *QuantityStorage_P0,
                         struct PostSubOperation *PSO_P)
 {
@@ -1290,15 +1293,15 @@ void Pos_PrintOnSection(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
   PE_L = List_Create(10, 10, sizeof(struct PostElement *));
 
   if(printHere)
-    Format_PostHeader(PSO_P, NbTimeStep, Order,
-                    PSO_P->Label ? PSO_P->Label :
-                                   (NCPQ_P ? NCPQ_P->Name : NULL),
-                    PSO_P->Label ? NULL : (CPQ_P ? CPQ_P->Name : NULL));
+    Format_PostHeader(PSO_P, NbTimeStep, NonCumulativeFirst,
+                      PSO_P->Label ? PSO_P->Label :
+                                     (NCPQ_P ? NCPQ_P->Name : NULL),
+                      PSO_P->Label ? NULL : (CPQ_P ? CPQ_P->Name : NULL));
 
   if(CPQ_P) {
-    Cal_PostCumulativeQuantity(NULL, PSO_P->PostQuantitySupport[Order],
-                               PSO_P->TimeStep_L, CPQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &CumulativeValues);
+    Cal_PostCumulativeQuantity(
+      NULL, PSO_P->PostQuantitySupport[NonCumulativeFirst], PSO_P->TimeStep_L,
+      CPQ_P, DefineQuantity_P0, QuantityStorage_P0, &CumulativeValues);
   }
 
   // evaluates the quantity on PE, the post element of a cut of Element (or on
@@ -1325,7 +1328,7 @@ void Pos_PrintOnSection(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
                              PSO_P->SingleProcess, NULL, &Element, PE->u[iNode],
                              PE->v[iNode], PE->w[iNode], &PE->Value[iNode]);
             if(CPQ_P)
-              Combine_PostQuantity(PSO_P->CombinationType, Order,
+              Combine_PostQuantity(PSO_P->CombinationType, NonCumulativeFirst,
                                    &PE->Value[iNode], &CumulativeValues[iTime]);
           }
           else
@@ -1653,7 +1656,8 @@ static void Pos_PrintOnParamGrid(struct PostSubOperation *PSO_P, bool print,
 }
 
 void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
-                     int Order, struct DefineQuantity *DefineQuantity_P0,
+                     int NonCumulativeFirst,
+                     struct DefineQuantity *DefineQuantity_P0,
                      struct QuantityStorage *QuantityStorage_P0,
                      struct PostSubOperation *PSO_P)
 {
@@ -1670,9 +1674,9 @@ void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 
   if(CPQ_P) {
-    Cal_PostCumulativeQuantity(NULL, PSO_P->PostQuantitySupport[Order],
-                               PSO_P->TimeStep_L, CPQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &CumulativeValues);
+    Cal_PostCumulativeQuantity(
+      NULL, PSO_P->PostQuantitySupport[NonCumulativeFirst], PSO_P->TimeStep_L,
+      CPQ_P, DefineQuantity_P0, QuantityStorage_P0, &CumulativeValues);
   }
 
   // With rank-local Dofs the points are visited twice. All the ranks first
@@ -1754,8 +1758,8 @@ void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
                          PSO_P->SingleProcess, NULL, &Element, u, v, w,
                          &PE->Value[0]);
         if(CPQ_P)
-          Combine_PostQuantity(PSO_P->CombinationType, Order, &PE->Value[0],
-                               &CumulativeValues[ts]);
+          Combine_PostQuantity(PSO_P->CombinationType, NonCumulativeFirst,
+                               &PE->Value[0], &CumulativeValues[ts]);
       }
       else {
         PE->Value[0].Type = types[other * NbTimeStep + ts];
@@ -1772,7 +1776,7 @@ void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
   };
 
   if(printHere)
-    Format_PostHeader(PSO_P, NbTimeStep, Order,
+    Format_PostHeader(PSO_P, NbTimeStep, NonCumulativeFirst,
                       PSO_P->Label ? PSO_P->Label :
                                      (NCPQ_P ? NCPQ_P->Name : NULL),
                       PSO_P->Label ? NULL : (CPQ_P ? CPQ_P->Name : NULL));
@@ -1871,7 +1875,8 @@ void Pos_PrintOnGrid(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
 /* ------------------------------------------------------------------------ */
 
 void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
-                       int Order, struct DefineQuantity *DefineQuantity_P0,
+                       int NonCumulativeFirst,
+                       struct DefineQuantity *DefineQuantity_P0,
                        struct QuantityStorage *QuantityStorage_P0,
                        struct PostSubOperation *PSO_P)
 {
@@ -1911,7 +1916,7 @@ void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
 
     // FIXME reuse Group_P instead of definig a specific variable ?
     struct Group *SupportGroup_P = (struct Group *)List_Pointer(
-      Problem_S.Group, PSO_P->PostQuantitySupport[Order]);
+      Problem_S.Group, PSO_P->PostQuantitySupport[NonCumulativeFirst]);
 
     Support_L = SupportGroup_P->InitialList; // for e.g. PQ[ Support ] ...
 
@@ -1927,7 +1932,7 @@ void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
     Support_L = NULL;
   }
 
-  Format_PostHeader(PSO_P, NbrTimeStep, Order,
+  Format_PostHeader(PSO_P, NbrTimeStep, NonCumulativeFirst,
                     PSO_P->Label ? PSO_P->Label :
                                    (NCPQ_P ? NCPQ_P->Name : NULL),
                     PSO_P->Label ? NULL : (CPQ_P ? CPQ_P->Name : NULL));
@@ -2107,7 +2112,7 @@ void Pos_PrintOnRegion(struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
 /* ------------------------------------------------------------------------ */
 
 void Pos_PrintWithArgument(struct PostQuantity *NCPQ_P,
-                           struct PostQuantity *CPQ_P, int Order,
+                           struct PostQuantity *CPQ_P, int NonCumulativeFirst,
                            struct DefineQuantity *DefineQuantity_P0,
                            struct QuantityStorage *QuantityStorage_P0,
                            struct PostSubOperation *PSO_P)

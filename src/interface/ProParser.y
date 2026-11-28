@@ -2700,6 +2700,7 @@ BasisFunction :
       BasisFunction_S.SupportIndex = -1;
       BasisFunction_S.EntityIndex  = -1;
       BasisFunction_S.EntityFilter = ENTITYFILTER_NONE;
+      BasisFunction_S.ExtendedSupport = false;
       BasisFunction_S.Parent = -1;
       BasisFunction_S.HigherOrder = 0;
       if(Legendre_Name) Free(Legendre_Name);
@@ -2754,9 +2755,9 @@ BasisFunctionTerm :
 	 &BasisFunction_S.Function, &BasisFunction_S.dFunction,
 	 &BasisFunction_S.dInvFunction, &BasisFunction_S.Order,
 	 &BasisFunction_S.ElementType, &BasisFunction_S.Orient);
+      BasisFunction_S.ExtendedSupport = BF_HasExtendedSupport($2);
       // the first order nodal functions are borne by the vertices only
-      if(BasisFunction_S.Function == (void(*)())BF_Node_1N ||
-         BasisFunction_S.Function == (void(*)())BF_GradNode_1N)
+      if(!strcmp($2, "BF_Node_1N") || !strcmp($2, "BF_GradNode_1N"))
         BasisFunction_S.EntityFilter = ENTITYFILTER_VERTICES;
       // the Legendre functions of arbitrary order are not in the table
       if(FlagError && BF_GetLegendre($2, &BasisFunction_S)) {
@@ -7596,7 +7597,7 @@ PostSubOperations :
       PostSubOperation_S.Format = -1;
       PostSubOperation_S.FileOut = NULL;
       PostSubOperation_S.Depth = 1;
-      PostSubOperation_S.HighOrder = 0;
+      PostSubOperation_S.RequestedExportOrder = 0;
       PostSubOperation_S.ExportOrder = 0;
       PostSubOperation_S.Smoothing = 0;
       PostSubOperation_S.Skin = 0;
@@ -8067,13 +8068,13 @@ PrintOption :
     }
   | ',' tOrder FExpr
     {
-      PostSubOperation_S.HighOrder = (int)$3;
-      if(PostSubOperation_S.HighOrder < 1)
+      PostSubOperation_S.RequestedExportOrder = (int)$3;
+      if(PostSubOperation_S.RequestedExportOrder < 1)
         vyyerror(0, "Order of Print should be at least 1");
     }
   | ',' tOrder tAuto
     {
-      PostSubOperation_S.HighOrder = -1;
+      PostSubOperation_S.RequestedExportOrder = -1;
     }
   | ',' tSkin
     {

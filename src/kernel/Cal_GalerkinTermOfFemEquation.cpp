@@ -439,6 +439,11 @@ void Cal_InitGalerkinTermOfFemEquation(
     (void (*)(struct Element *, double *, double *))Get_ChangeOfCoordinates(
       FI->Flag_ChangeCoord, FI->Type_FormDof);
 
+  FI->Type_ChangeOfCoordinatesEqu =
+    Get_ChangeOfCoordinatesType(FI->Flag_ChangeCoord, FI->Type_FormEqu);
+  FI->Type_ChangeOfCoordinatesDof =
+    Get_ChangeOfCoordinatesType(FI->Flag_ChangeCoord, FI->Type_FormDof);
+
   /*  G e t   C a l _ P r o d u c t x  */
   /*  -------------------------------- */
 
@@ -448,16 +453,30 @@ void Cal_InitGalerkinTermOfFemEquation(
   case FORM2:
   case FORM2P:
   case FORM2S:
-  case VECTOR: FI->Cal_Productx = (double (*)())Cal_Product123; break;
+  case VECTOR:
+    FI->Cal_Productx = (double (*)())Cal_Product123;
+    FI->FirstCompProduct = 0;
+    FI->NbrCompProduct = 3;
+    break;
   case FORM1P:
-  case VECTORP: FI->Cal_Productx = (double (*)())Cal_Product3; break;
+  case VECTORP:
+    FI->Cal_Productx = (double (*)())Cal_Product3;
+    FI->FirstCompProduct = 2;
+    FI->NbrCompProduct = 1;
+    break;
   case FORM0:
   case FORM3:
   case FORM3P:
-  case SCALAR: FI->Cal_Productx = (double (*)())Cal_Product1; break;
+  case SCALAR:
+    FI->Cal_Productx = (double (*)())Cal_Product1;
+    FI->FirstCompProduct = 0;
+    FI->NbrCompProduct = 1;
+    break;
   default:
     Message::Error("Unknown type of Form (%d)", FI->Type_FormEqu);
     FI->Cal_Productx = (double (*)())Cal_Product123;
+    FI->FirstCompProduct = 0;
+    FI->NbrCompProduct = 3;
     break;
   }
 
@@ -762,23 +781,24 @@ namespace {
   }
 
   // The change of coordinates of n functions, from their values u in the
-  // reference element to their values x in the element (the usual ones
-  // without a call per function)
-  void changeOfCoordinates(ChangeOfCoord_Pointer Function,
-                           struct Element *Element, int n,
-                           double (*u)[MAX_DIM], double (*x)[MAX_DIM])
+  // reference element to their values x in the element: Type is the
+  // CHANGEOFCOORD_ value of the change, Function the same as a function (the
+  // usual ones are done here, without a call per function)
+  void changeOfCoordinates(int Type, ChangeOfCoord_Pointer Function,
+                           struct Element *Element, int n, double (*u)[MAX_DIM],
+                           double (*x)[MAX_DIM])
   {
-    if(Function == ChangeOfCoord_No1) {
+    if(Type == CHANGEOFCOORD_NO1) {
       for(int i = 0; i < n; i++) x[i][0] = u[i][0];
     }
-    else if(Function == ChangeOfCoord_No123) {
+    else if(Type == CHANGEOFCOORD_NO123) {
       for(int i = 0; i < n; i++) {
         x[i][0] = u[i][0];
         x[i][1] = u[i][1];
         x[i][2] = u[i][2];
       }
     }
-    else if(Function == ChangeOfCoord_Form1) {
+    else if(Type == CHANGEOFCOORD_FORM1) {
       const MATRIX3x3 J = Element->InvJac;
       for(int i = 0; i < n; i++) {
         const double a = u[i][0], b = u[i][1], c = u[i][2];
@@ -787,7 +807,7 @@ namespace {
         x[i][2] = a * J.c31 + b * J.c32 + c * J.c33;
       }
     }
-    else if(Function == ChangeOfCoord_Form2 && Element->DetJac) {
+    else if(Type == CHANGEOFCOORD_FORM2 && Element->DetJac) {
       const MATRIX3x3 J = Element->Jac;
       const double d = Element->DetJac;
       for(int i = 0; i < n; i++) {
@@ -797,7 +817,7 @@ namespace {
         x[i][2] = (a * J.c13 + b * J.c23 + c * J.c33) / d;
       }
     }
-    else if(Function == ChangeOfCoord_Form3 && Element->DetJac) {
+    else if(Type == CHANGEOFCOORD_FORM3 && Element->DetJac) {
       const double d = Element->DetJac;
       for(int i = 0; i < n; i++) x[i][0] = u[i][0] / d;
     }
@@ -893,8 +913,9 @@ namespace {
     void testFunctions()
     {
       auto &Term = EquationTerm_P->Case.LocalTerm.Term;
-      changeOfCoordinates(FI->xChangeOfCoordinatesEqu,
-                          Element, Nbr_Equ, vBFuEqu.data(), vBFxEqu.data());
+      changeOfCoordinates(FI->Type_ChangeOfCoordinatesEqu,
+                          FI->xChangeOfCoordinatesEqu, Element, Nbr_Equ,
+                          vBFuEqu.data(), vBFxEqu.data());
       if(Term.CanonicalWholeQuantity_Equ == CWQ_NONE) return;
 
       struct Value Expression, V1, V2;
@@ -1050,10 +1071,8 @@ namespace {
       // one row per point and component (the three components of the
       // functions, the third one or the first one), until their products are
       // added to the elementary matrix (see Cal_AddTransposeProduct)
-      const int FirstComp =
-        (FI->Cal_Productx == (double (*)())Cal_Product3) ? 2 : 0;
-      const int NbrComp =
-        (FI->Cal_Productx == (double (*)())Cal_Product123) ? 3 : 1;
+      const int FirstComp = FI->FirstCompProduct;
+      const int NbrComp = FI->NbrCompProduct;
       // (the tables are kept from one element to the next, unless this is a
       // term computed while another one is: none in practice)
       static std::vector<double> StaticEqu, StaticDof;
@@ -1202,9 +1221,9 @@ namespace {
                   Element,
                   QuantityStorageDof_P->BasisFunction[j].NumEntityInElement + 1,
                   Current.u, Current.v, Current.w, vBFuDof[j]);
-            changeOfCoordinates(
-              FI->xChangeOfCoordinatesDof, Element,
-              Nbr_Dof, vBFuDof.data(), vBFxDofDirect.data());
+            changeOfCoordinates(FI->Type_ChangeOfCoordinatesDof,
+                                FI->xChangeOfCoordinatesDof, Element, Nbr_Dof,
+                                vBFuDof.data(), vBFxDofDirect.data());
             x = vBFxDofDirect.data();
           }
           else
@@ -1414,7 +1433,12 @@ namespace {
         gVector *Vec;
         List_T *Vecs;
         double Factor[2];
-        if(Cal_GetAssembleTermMatrix(Assemble, &Mat, &Vec, &Vecs, Factor)) {
+        // (the terms of the moving band of a multi-harmonic system have an
+        // assembly function of their own)
+        if(!OpState.MHMovingAssemblyType &&
+           Cal_GetAssembleTermMatrix(
+             EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative, &Mat, &Vec,
+             &Vecs, Factor)) {
           // the whole elementary matrix at once
           StackArray<struct Dof *, NBR_BASISFUNCTIONS_ON_STACK> Equ, Dof;
           Equ.resize(Nbr_Equ);

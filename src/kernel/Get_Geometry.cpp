@@ -1930,43 +1930,44 @@ void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
 /*   G e t _ C h a n g e O f C o o r d i n a t e s                          */
 /* ------------------------------------------------------------------------ */
 
-void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form)
+int Get_ChangeOfCoordinatesType(int Flag_ChangeCoord, int Type_Form)
 {
   switch(Type_Form) {
   case SCALAR:
-  case FORM0: return ((void *)ChangeOfCoord_No1);
-
+  case FORM0: return CHANGEOFCOORD_NO1;
   case FORM1:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1 :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1 : CHANGEOFCOORD_NO123;
   case FORM2:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form2 :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM2 : CHANGEOFCOORD_NO123;
   case FORM3:
   case FORM3P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form3 :
-                                 (void *)ChangeOfCoord_No1);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM3 : CHANGEOFCOORD_NO1;
   case FORM1P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1P :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1P : CHANGEOFCOORD_NO123;
   case FORM2P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form2P :
-                                 (void *)ChangeOfCoord_No123);
-
-  case VECTOR: return ((void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM2P : CHANGEOFCOORD_NO123;
+  case VECTOR: return CHANGEOFCOORD_NO123;
   case FORM1S:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1S :
-                                 (void *)ChangeOfCoord_No123);
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1S : CHANGEOFCOORD_NO123;
+  default: return CHANGEOFCOORD_NONE;
+  }
+}
 
+void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form)
+{
+  switch(Get_ChangeOfCoordinatesType(Flag_ChangeCoord, Type_Form)) {
+  case CHANGEOFCOORD_NO1: return (void *)ChangeOfCoord_No1;
+  case CHANGEOFCOORD_NO123: return (void *)ChangeOfCoord_No123;
+  case CHANGEOFCOORD_FORM1: return (void *)ChangeOfCoord_Form1;
+  case CHANGEOFCOORD_FORM2: return (void *)ChangeOfCoord_Form2;
+  case CHANGEOFCOORD_FORM3: return (void *)ChangeOfCoord_Form3;
+  case CHANGEOFCOORD_FORM1P: return (void *)ChangeOfCoord_Form1P;
+  case CHANGEOFCOORD_FORM2P: return (void *)ChangeOfCoord_Form2P;
+  case CHANGEOFCOORD_FORM1S: return (void *)ChangeOfCoord_Form1S;
   default:
     Message::Error("Unknown type of field (%s)",
                    Get_StringForDefine(Field_Type, Type_Form));
-    return (NULL);
+    return NULL;
   }
 }
 

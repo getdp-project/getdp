@@ -10,8 +10,8 @@
 #include "ProData.h"
 
 #define ARG                                                                    \
-  struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P, int Order,          \
-    struct DefineQuantity *DefineQuantity_P0,                                  \
+  struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,                     \
+    int NonCumulativeFirst, struct DefineQuantity *DefineQuantity_P0,          \
     struct QuantityStorage *QuantityStorage_P0,                                \
     struct PostSubOperation *PostSubOperation_P
 

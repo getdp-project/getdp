@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <string.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "BF.h"
@@ -253,4 +254,18 @@ void BF_dInvGlobal(struct Element *Element, int NumGlobal, double u, double v,
                    double w, double *s)
 {
   BF_Global_OP(Element, NumGlobal, u, v, w, s, EXTDERINV);
+}
+
+/* ------------------------------------------------------------------------ */
+/*  B F _ H a s E x t e n d e d S u p p o r t                               */
+/* ------------------------------------------------------------------------ */
+
+bool BF_HasExtendedSupport(const char *Name)
+{
+  // the functions of a region (BF_Region, BF_RegionX...), of a global
+  // quantity, the constant ones, and those of a group of entities
+  // (BF_GroupOfNodes, BF_CurlGroupOfEdges, BF_GroupOfFacets...)
+  return !strncmp(Name, "BF_Region", 9) || !strcmp(Name, "BF_Global") ||
+         !strcmp(Name, "BF_dGlobal") || !strcmp(Name, "BF_Zero") ||
+         !strcmp(Name, "BF_One") || strstr(Name, "GroupOf");
 }

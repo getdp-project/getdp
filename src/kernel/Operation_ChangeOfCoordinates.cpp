@@ -174,55 +174,32 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
     FunctionSpace3_P = (struct FunctionSpace *)List_Pointer(
       Problem_S.FunctionSpace, DQ3_P->FunctionSpaceIndex);
 
+  // the numbers of the basis functions of the nodal components x, y and z of
+  // the displacement: those of BF_NodeX, BF_NodeY and BF_NodeZ in the first
+  // space, or those of BF_Node in the three spaces
   for(i = 0; i < List_Nbr(FunctionSpace_P->BasisFunction); i++) {
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeX)
-      NumBF_X = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeY)
-      NumBF_Y = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeZ)
-      NumBF_Z = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_Node)
-      NumBF_X = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
+    struct BasisFunction *BF_P =
+      (struct BasisFunction *)List_Pointer(FunctionSpace_P->BasisFunction, i);
+    if(BF_P->Function == (void (*)())BF_NodeX ||
+       BF_P->Function == (void (*)())BF_Node)
+      NumBF_X = BF_P->Num;
+    if(BF_P->Function == (void (*)())BF_NodeY) NumBF_Y = BF_P->Num;
+    if(BF_P->Function == (void (*)())BF_NodeZ) NumBF_Z = BF_P->Num;
   }
 
   if(FunctionSpace2_P) {
     for(i = 0; i < List_Nbr(FunctionSpace2_P->BasisFunction); i++) {
-      if((void (*)())((struct BasisFunction *)List_Pointer(
-                        FunctionSpace2_P->BasisFunction, i))
-           ->Function == (void (*)())BF_Node)
-        NumBF_Y = ((struct BasisFunction *)List_Pointer(
-                     FunctionSpace2_P->BasisFunction, i))
-                    ->Num;
+      struct BasisFunction *BF_P = (struct BasisFunction *)List_Pointer(
+        FunctionSpace2_P->BasisFunction, i);
+      if(BF_P->Function == (void (*)())BF_Node) NumBF_Y = BF_P->Num;
     }
   }
 
   if(FunctionSpace3_P) {
     for(i = 0; i < List_Nbr(FunctionSpace3_P->BasisFunction); i++) {
-      if((void (*)())((struct BasisFunction *)List_Pointer(
-                        FunctionSpace3_P->BasisFunction, i))
-           ->Function == (void (*)())BF_Node)
-        NumBF_Z = ((struct BasisFunction *)List_Pointer(
-                     FunctionSpace3_P->BasisFunction, i))
-                    ->Num;
+      struct BasisFunction *BF_P = (struct BasisFunction *)List_Pointer(
+        FunctionSpace3_P->BasisFunction, i);
+      if(BF_P->Function == (void (*)())BF_Node) NumBF_Z = BF_P->Num;
     }
   }
 

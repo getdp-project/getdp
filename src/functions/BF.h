@@ -311,6 +311,10 @@ struct BasisFunction;
    BF_CurlHcurlLegendre, BF_DivHdivLegendre) */
 bool BF_IsLegendreSpace(const char *Name);
 
+// Whether the basis function of the given name (BF_Region, BF_GroupOfEdges...)
+// has a support that is not limited to the elements around one entity
+bool BF_HasExtendedSupport(const char *Name);
+
 /* get the functions of the space of the given order borne by the nodes,
    edges, facets or volumes (EntityType 0, 1, 2 or 3), in the order of their
    position on the entity: their Function, dFunction, dInvFunction, Order,

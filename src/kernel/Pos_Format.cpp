@@ -1605,7 +1605,7 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
 /* ------------------------------------------------------------------------ */
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
-                       int Order, char *Name1, char *Name2)
+                       int NonCumulativeFirst, char *Name1, char *Name2)
 {
   int Format = PSO_P->Format;
   double Time = Current.Time;
@@ -1625,9 +1625,9 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
   }
 
   if(Name1 && Name2) {
-    strcpy(name, Order ? Name1 : Name2);
+    strcpy(name, NonCumulativeFirst ? Name1 : Name2);
     strcat(name, Get_StringForDefine(PostSubOperation_CombinationType, Type));
-    strcat(name, Order ? Name2 : Name1);
+    strcat(name, NonCumulativeFirst ? Name2 : Name1);
   }
   else if(Name1)
     strcpy(name, Name1);

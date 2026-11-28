@@ -412,6 +412,10 @@ struct BasisFunction {
   // the other basis functions), and whether the function is not one of the
   // functions of lowest order of the space
   int Parent, HigherOrder;
+  // whether the support of the function is not limited to the elements
+  // around one entity: the functions of a region, of a global quantity or of
+  // a group of entities (their Dofs belong to no partition of the mesh)
+  bool ExtendedSupport = false;
 };
 
 /* BasisFunction.EntityFilter: all the entities, the vertices of the element
@@ -802,7 +806,12 @@ struct FemLocalTermActive {
 
   void (*xChangeOfCoordinatesEqu)(struct Element *, double *, double *);
   void (*xChangeOfCoordinatesDof)(struct Element *, double *, double *);
+  // the same changes of coordinates, as CHANGEOFCOORD_ values
+  int Type_ChangeOfCoordinatesEqu, Type_ChangeOfCoordinatesDof;
   double (*Cal_Productx)();
+  // the components of the functions that Cal_Productx multiplies: NbrComp
+  // components from FirstComp
+  int FirstCompProduct, NbrCompProduct;
   void (*Function_AssembleTerm)(struct Dof *, struct Dof *, double *);
 
   struct IntegralQuantityActive IntegralQuantityActive;
@@ -1619,10 +1628,10 @@ struct PostSubOperation {
   int PostQuantityIndex[2], PostQuantitySupport[2];
   int Type, SubType, CombinationType;
   int Depth, Skin, Smoothing, Dimension, HarmonicToTime, CatFile;
-  // the order of the elements on which the field is exported (Order: 0 if
-  // not given, -1 for Auto), and the one that is used for the current Print
-  // (0 for none, see Pos_Formulation)
-  int HighOrder, ExportOrder;
+  // the order of the elements on which the field is exported, as given by
+  // the Order option (0 if not given, -1 for Auto), and the one that is used
+  // for the current Print (0 for none, see Pos_SetExportOrder)
+  int RequestedExportOrder, ExportOrder;
   char *Comma;
   int TimeToHarmonic;
   int FourierTransform;

@@ -687,8 +687,9 @@ void Cut_PostElement(struct PostElement *PE, struct Geo_Element *GE,
 /*  F i l l _ P o s t E l e m e n t                                         */
 /* ------------------------------------------------------------------------ */
 
-static struct PostElement *Create_HighOrderPostElement(struct Geo_Element *GE,
-                                                       int Index)
+// The post element of a high order (curved) element, with all its nodes
+static struct PostElement *Create_CurvedPostElement(struct Geo_Element *GE,
+                                                    int Index)
 {
   struct PostElement *PE = NULL;
 #if defined(HAVE_GMSH)
@@ -956,10 +957,12 @@ static struct PostElement *Create_PiecePostElement(
 // Fills the list with the post elements of an element: one Lagrange element
 // of the given order (ExportOrder), points (the Gauss points, or the center
 // of the element if Depth is 0) or pieces (the facets of the element with
-// Skin, the element itself otherwise), further divided up to Depth
+// Skin, the element itself otherwise), further divided up to Depth. With
+// KeepCurvedElements a high order element is kept as such, with all its nodes
+// (otherwise only its vertices are used).
 void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
                       int Depth, int Skin, int DecomposeInSimplex,
-                      int HighOrder, int Gauss, int ExportOrder)
+                      int KeepCurvedElements, int Gauss, int ExportOrder)
 {
   struct PostElement *PE;
 
@@ -1008,8 +1011,8 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
   }
   else {
     // an element of higher order is kept as such if it can be
-    PE = (HighOrder && GE->Type != R->Type) ?
-           Create_HighOrderPostElement(GE, Index) :
+    PE = (KeepCurvedElements && GE->Type != R->Type) ?
+           Create_CurvedPostElement(GE, Index) :
            NULL;
     if(PE) {
       Cut_PostElement(PE, GE, PE_L, Index, Depth, 0, DecomposeInSimplex);
