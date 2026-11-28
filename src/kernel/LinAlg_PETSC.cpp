@@ -81,51 +81,25 @@ static void _try(int ierr)
 
 static int SolverInitialized = 0;
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 7)
-#define PetscTruth PetscBool
-#define PetscOptionsGetTruth(A, B, C, D) PetscOptionsGetBool(A, NULL, B, C, D)
-#define PetscOptionsInsertFile(A, B, C) PetscOptionsInsertFile(A, NULL, B, C)
-#define PetscOptionsGetInt(A, B, C, D) PetscOptionsGetInt(NULL, A, B, C, D);
-#define PetscOptionsSetValue(A, B) PetscOptionsSetValue(NULL, A, B)
-#define PetscOptionsInsertString(A) PetscOptionsInsertString(NULL, A)
-#define PetscViewerSetFormat(A, B) PetscViewerPushFormat(A, B)
-#elif((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2))
-#define PetscTruth PetscBool
-#define PetscOptionsGetTruth PetscOptionsGetBool
-#endif
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 9)
-#define PCFactorSetMatSolverPackage PCFactorSetMatSolverType
-#endif
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR > 19)
-#undef PETSC_NULL
-#define PETSC_NULL PETSC_NULLPTR
-#endif
-
 void LinAlg_InitializeSolver(int *argc, char ***argv)
 {
   if(SolverInitialized) return;
   SolverInitialized = 1;
 
   // This function detects if MPI is initialized
-  PetscInitialize(argc, argv, PETSC_NULL, PETSC_NULL);
+  PetscInitialize(argc, argv, NULL, NULL);
   PetscPopSignalHandler();
   MyPetscViewer = PETSC_VIEWER_STDOUT_SELF;
   MyComm = PETSC_COMM_WORLD;
 #if defined(HAVE_SLEPC)
-  SlepcInitialize(argc, argv, PETSC_NULL, PETSC_NULL);
+  SlepcInitialize(argc, argv, NULL, NULL);
 #endif
 
   // get additional petsc options from specified file (useful e.g. on
   // Windows where we don't know where to search for ~/.petscrc)
   for(int i = 0; i < *argc - 1; i++) {
     if(!strcmp((*argv)[i], "-solver")) {
-#if(PETSC_VERSION_MAJOR == 2)
-      PetscOptionsInsertFile((*argv)[i + 1]);
-#else
-      PetscOptionsInsertFile(MyComm, (*argv)[i + 1], PETSC_TRUE);
-#endif
+      PetscOptionsInsertFile(MyComm, NULL, (*argv)[i + 1], PETSC_TRUE);
     }
   }
 }
@@ -270,11 +244,11 @@ struct _Assembly {
   bool isNew = false; // the PETSc matrix was just created: preallocate it
   // the matrix that this one replaces, kept until the first assembly if it
   // can be reused (see _assembleInPrevious)
-  Mat previous = PETSC_NULL;
+  Mat previous = NULL;
 };
 
 static std::map<Mat, _Assembly> _assembly;
-static Mat _lastMat = PETSC_NULL;
+static Mat _lastMat = NULL;
 static _Assembly *_lastAssembly = nullptr;
 
 static _Assembly &_getAssembly(Mat M)
@@ -298,7 +272,7 @@ static void _dropAssembly(Mat M)
   if(it != _assembly.end() && it->second.previous)
     _try(MatDestroy(&it->second.previous));
   _assembly.erase(M);
-  _lastMat = PETSC_NULL;
+  _lastMat = NULL;
 }
 
 static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
@@ -399,8 +373,8 @@ static void _preallocate(Mat M, _Storage &S)
         onnz[i - S.first()]++;
     }
   }
-  _try(MatXAIJSetPreallocation(M, 1, dnnz.data(), onnz.data(), PETSC_NULL,
-                               PETSC_NULL));
+  _try(MatXAIJSetPreallocation(M, 1, dnnz.data(), onnz.data(), NULL,
+                               NULL));
   // the pattern of the matrix can still change, e.g. if a matrix is added to it
   _try(MatSetOption(M, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
 }
@@ -455,11 +429,11 @@ static bool _assembleInPrevious(gMatrix *G)
   // the previous matrix replaces the new, empty one
   Mat fresh = G->M;
   _Assembly moved = std::move(A);
-  moved.previous = PETSC_NULL;
+  moved.previous = NULL;
   moved.isNew = false;
   moved.rows.clear();
   _assembly.erase(fresh);
-  _lastMat = PETSC_NULL;
+  _lastMat = NULL;
   _try(MatDestroy(&fresh));
   G->M = P;
   _assembly[P] = std::move(moved);
@@ -493,7 +467,7 @@ static bool _elementCache = false;
 static const std::size_t _maxSearch = 128;
 
 struct _VecBuf {
-  Vec V = PETSC_NULL;
+  Vec V = NULL;
   std::size_t last = 0;
   std::vector<PetscInt> rows;
   std::vector<PetscScalar> vals;
@@ -872,8 +846,8 @@ void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
   _try(MatCreate(seq ? PETSC_COMM_SELF : MyComm, &M->M));
   _try(MatSetSizes(M->M, nloc, mloc, n, m));
   _try(MatSetType(M->M, MATAIJ));
-  _try(MatSeqAIJSetPreallocation(M->M, 0, PETSC_NULL));
-  _try(MatMPIAIJSetPreallocation(M->M, 0, PETSC_NULL, 0, PETSC_NULL));
+  _try(MatSeqAIJSetPreallocation(M->M, 0, NULL));
+  _try(MatMPIAIJSetPreallocation(M->M, 0, NULL, 0, NULL));
   _try(MatSetOption(M->M, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
 
   // override the default options with the ones from the option
@@ -892,7 +866,7 @@ void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
   rows.clear();
   // an assembled sequential AIJ matrix is kept until the new one is assembled
   // (see _assembleInPrevious)
-  Mat previous = PETSC_NULL;
+  Mat previous = NULL;
   PetscBool seq = PETSC_FALSE, assembled = PETSC_FALSE;
   _try(PetscObjectTypeCompare((PetscObject)M->M, MATSEQAIJ, &seq));
   if(seq) _try(MatAssembled(M->M, &assembled));
@@ -911,7 +885,6 @@ void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
 void LinAlg_DestroySolver(gSolver *Solver)
 {
   for(int i = 0; i < 10; i++) {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
     if(Solver->ksp[i]) {
       _try(KSPDestroy(&Solver->ksp[i]));
       Solver->ksp[i] = NULL;
@@ -920,16 +893,6 @@ void LinAlg_DestroySolver(gSolver *Solver)
       _try(SNESDestroy(&Solver->snes[i]));
       Solver->snes[i] = NULL;
     }
-#else
-    if(Solver->ksp[i]) {
-      _try(KSPDestroy(Solver->ksp[i]));
-      Solver->ksp[i] = NULL;
-    }
-    if(Solver->snes[i]) {
-      _try(SNESDestroy(Solver->snes[i]));
-      Solver->snes[i] = NULL;
-    }
-#endif
   }
 }
 
@@ -944,23 +907,14 @@ void LinAlg_DestroyVector(gVector *V)
     }
     _releaseGhosts(V->G);
   }
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
   _try(VecDestroy(&V->V));
   if(V->G) _try(VecDestroy(&V->Vseq));
-#else
-  _try(VecDestroy(V->V));
-  if(V->G) _try(VecDestroy(V->Vseq));
-#endif
 }
 
 void LinAlg_DestroyMatrix(gMatrix *M)
 {
   _dropAssembly(M->M);
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
   _try(MatDestroy(&M->M));
-#else
-  _try(MatDestroy(M->M));
-#endif
 }
 
 void LinAlg_CopyScalar(gScalar *S1, gScalar *S2) { S1->s = S2->s; }
@@ -1127,14 +1081,10 @@ void LinAlg_PrintVector(FILE *file, gVector *V, bool matlab,
   else {
     PetscViewer fd;
     _try(PetscViewerASCIIOpen(MyComm, fileName, &fd));
-    _try(PetscViewerSetFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
+    _try(PetscViewerPushFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
     _try(PetscObjectSetName((PetscObject)V->V, varName));
     _try(VecView(V->V, fd));
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
     _try(PetscViewerDestroy(&fd));
-#else
-    _try(PetscViewerDestroy(fd));
-#endif
   }
 }
 
@@ -1164,7 +1114,7 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab,
     // ASCII
     PetscViewer fd;
     _try(PetscViewerASCIIOpen(MyComm, fileName, &fd));
-    _try(PetscViewerSetFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
+    _try(PetscViewerPushFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
     _try(PetscObjectSetName((PetscObject)M->M, varName));
     _try(MatView(M->M, fd));
 
@@ -1173,16 +1123,11 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab,
     std::string tmp(fileName);
     _try(PetscViewerBinaryOpen(MyComm, (tmp + ".bin").c_str(), FILE_MODE_WRITE,
                                &fd2));
-    _try(PetscViewerSetFormat(fd2, PETSC_VIEWER_DEFAULT));
+    _try(PetscViewerPushFormat(fd2, PETSC_VIEWER_DEFAULT));
     _try(MatView(M->M, fd2));
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
     _try(PetscViewerDestroy(&fd));
     _try(PetscViewerDestroy(&fd2));
-#else
-    _try(PetscViewerDestroy(fd));
-    _try(PetscViewerDestroy(fd2));
-#endif
   }
 }
 
@@ -1621,8 +1566,8 @@ static MatStructure _getStructure(Mat X, Mat Y)
   for(PetscInt r = sx; r < ex && subset; r++) {
     PetscInt ncx, ncy;
     const PetscInt *cx, *cy;
-    _try(MatGetRow(X, r, &ncx, &cx, PETSC_NULL));
-    _try(MatGetRow(Y, r, &ncy, &cy, PETSC_NULL));
+    _try(MatGetRow(X, r, &ncx, &cx, NULL));
+    _try(MatGetRow(Y, r, &ncy, &cy, NULL));
     if(ncx != ncy || memcmp(cx, cy, ncx * sizeof(PetscInt))) {
       same = 0;
       // columns are sorted: X's must all appear in Y's
@@ -1632,8 +1577,8 @@ static MatStructure _getStructure(Mat X, Mat Y)
         if(k == ncy || cy[k] != cx[i]) subset = 0;
       }
     }
-    _try(MatRestoreRow(X, r, &ncx, &cx, PETSC_NULL));
-    _try(MatRestoreRow(Y, r, &ncy, &cy, PETSC_NULL));
+    _try(MatRestoreRow(X, r, &ncx, &cx, NULL));
+    _try(MatRestoreRow(Y, r, &ncy, &cy, NULL));
   }
   int loc[2] = {same, subset}, glob[2];
   MPI_Allreduce(loc, glob, 2, MPI_INT, MPI_MIN,
@@ -1661,12 +1606,7 @@ void LinAlg_AddMatrixProdMatrixDouble(gMatrix *M1, gMatrix *M2, double d,
   if(M3 == M1)
     _try(MatAXPY(M1->M, tmp, M2->M, _getStructure(M2->M, M1->M)));
   else if(M3 == M2)
-#if(PETSC_VERSION_MAJOR == 2) && (PETSC_VERSION_MINOR == 3) &&                 \
-  (PETSC_VERSION_SUBMINOR < 2)
-    _try(MatAYPX(M2->M, tmp, M1->M));
-#else
     _try(MatAYPX(M2->M, tmp, M1->M, _getStructure(M1->M, M2->M)));
-#endif
   else
     Message::Error("Wrong arguments in 'LinAlg_AddMatrixProdMatrixDouble'");
 }
@@ -1861,13 +1801,13 @@ static void _zitsol(gMatrix *A, gVector *B, gVector *X)
 {
   int precond = 1, lfil = 30, im = 100, maxits = 200;
   double tol0 = 0.01, tol = 1e-10;
-  PetscTruth set;
-  PetscOptionsGetInt(PETSC_NULL, "-zitsol_precond", &precond, &set);
-  PetscOptionsGetInt(PETSC_NULL, "-zitsol_lfil", &lfil, &set);
-  PetscOptionsGetInt(PETSC_NULL, "-zitsol_im", &im, &set);
-  PetscOptionsGetInt(PETSC_NULL, "-zitsol_maxits", &maxits, &set);
-  PetscOptionsGetReal(PETSC_NULL, "-zitsol_tol0", &tol0, &set);
-  PetscOptionsGetReal(PETSC_NULL, "-zitsol_tol", &tol, &set);
+  PetscBool set;
+  PetscOptionsGetInt(NULL, NULL, "-zitsol_precond", &precond, &set);
+  PetscOptionsGetInt(NULL, NULL, "-zitsol_lfil", &lfil, &set);
+  PetscOptionsGetInt(NULL, NULL, "-zitsol_im", &im, &set);
+  PetscOptionsGetInt(NULL, NULL, "-zitsol_maxits", &maxits, &set);
+  PetscOptionsGetReal(NULL, NULL, "-zitsol_tol0", &tol0, &set);
+  PetscOptionsGetReal(NULL, NULL, "-zitsol_tol", &tol, &set);
 
   MatInfo info;
   _try(MatGetInfo(A->M, MAT_LOCAL, &info));
@@ -1976,7 +1916,6 @@ static PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm,
   return 0;
 }
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 5)
 // Operator to give to an existing KSP for solving with matrix M. Systems are
 // regenerated in new matrices (see ZeroMatrix in SolvingOperations.cpp), which
 // makes PETSc redo the symbolic factorization (e.g. the ordering and analysis
@@ -1986,7 +1925,7 @@ static PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm,
 // numerical factorization is then redone.
 static Mat _getOperator(KSP ksp, Mat M)
 {
-  Mat Amat = PETSC_NULL, Pmat = PETSC_NULL;
+  Mat Amat = NULL, Pmat = NULL;
   _try(KSPGetOperators(ksp, &Amat, &Pmat));
   if(!Pmat || Pmat == M || Amat != Pmat) return M;
   // the PC holds 2 references (Amat and Pmat): any other means the matrix is
@@ -2005,7 +1944,6 @@ static Mat _getOperator(KSP ksp, Mat M)
   _try(MatCopy(M, Pmat, SAME_NONZERO_PATTERN));
   return Pmat;
 }
-#endif
 
 #if defined(PETSC_HAVE_HYPRE)
 // hypre's AMS (Hiptmair-Xu) preconditioner for edge unknowns needs the discrete
@@ -2279,7 +2217,7 @@ static void _checkAMS(Mat A, Mat G)
   Vec x, Gx, AGx;
   _try(MatCreateVecs(G, &x, &Gx));
   _try(VecDuplicate(Gx, &AGx));
-  _try(VecSetRandom(x, PETSC_NULL));
+  _try(VecSetRandom(x, NULL));
   _try(MatMult(G, x, Gx));
   _try(MatMult(A, Gx, AGx));
   PetscReal nA, nGx, nAGx;
@@ -2319,7 +2257,7 @@ static void _setupAMS(PC pc, Mat A, const AMSField *field = nullptr)
   _try(MatGetOwnershipRange(A, &rstart, &rend));
   Mat G;
   _try(MatCreateAIJ(PetscObjectComm((PetscObject)A), rend - rstart, nloc,
-                    PETSC_DETERMINE, ncols, 2, PETSC_NULL, 2, PETSC_NULL, &G));
+                    PETSC_DETERMINE, ncols, 2, NULL, 2, NULL, &G));
   for(auto &ed : a.edges) {
     if(ed.row < rstart || ed.row >= rend) continue;
     for(int j = 0; j < 2; j++) {
@@ -2341,13 +2279,13 @@ static void _setupAMS(PC pc, Mat A, const AMSField *field = nullptr)
   _try(PCHYPRESetDiscreteGradient(pc, G));
   _try(PCSetCoordinates(pc, 3, nloc, xyz.data()));
   PetscBool zeroBeta = PETSC_FALSE, check = PETSC_FALSE;
-  _try(PetscOptionsGetBool(PETSC_NULL, PETSC_NULL, "-getdp_ams_zero_beta",
-                           &zeroBeta, PETSC_NULL));
-  _try(PetscOptionsGetBool(PETSC_NULL, PETSC_NULL, "-getdp_ams_check", &check,
-                           PETSC_NULL));
-  if(zeroBeta) _try(PCHYPRESetBetaPoissonMatrix(pc, PETSC_NULL));
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_zero_beta",
+                           &zeroBeta, NULL));
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_check", &check,
+                           NULL));
+  if(zeroBeta) _try(PCHYPRESetBetaPoissonMatrix(pc, NULL));
   PetscInt nrows;
-  _try(MatGetSize(A, &nrows, PETSC_NULL));
+  _try(MatGetSize(A, &nrows, NULL));
   Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s",
                 (int)nrows, (int)ncols, zeroBeta ? ", no mass term" : "");
   if(check) _checkAMS(A, G);
@@ -2366,7 +2304,7 @@ static bool _isHypre(PC pc)
 // The discrete gradient given to AMS by _setupAMS, or NULL
 static Mat _getAMSGradient(PC pc)
 {
-  PetscObject G = PETSC_NULL;
+  PetscObject G = NULL;
   _try(PetscObjectQuery((PetscObject)pc, "getdp_ams_G", &G));
   return (Mat)G;
 }
@@ -2508,7 +2446,7 @@ static void _gaugeOnTreeForAMS(PC pc, gVector *X)
 {
   char name[256];
   PetscBool set = PETSC_FALSE;
-  _try(PetscOptionsGetString(PETSC_NULL, PETSC_NULL, "-getdp_ams_tree_group",
+  _try(PetscOptionsGetString(NULL, NULL, "-getdp_ams_tree_group",
                              name, sizeof(name), &set));
   if(!set || !_getAMSGradient(pc)) return;
   std::set<int> tree;
@@ -2584,8 +2522,8 @@ static void _gaugeOnTreeForAMS(PC pc, gVector *X)
 static void _cleanRHSForAMS(PC pc, gVector *B)
 {
   PetscBool clean = PETSC_FALSE;
-  _try(PetscOptionsGetBool(PETSC_NULL, PETSC_NULL, "-getdp_ams_clean_rhs",
-                           &clean, PETSC_NULL));
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs",
+                           &clean, NULL));
   Mat G = _getAMSGradient(pc), L;
   if(!clean || !G) return;
   Vec b = B->V;
@@ -2630,12 +2568,8 @@ static void _cleanRHSForAMS(PC pc, gVector *B)
 static void _createKSP(KSP *ksp, Mat M)
 {
   _try(KSPCreate(MyComm, ksp));
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 5)
   _try(KSPSetOperators(*ksp, M, M));
-#else
-  _try(KSPSetOperators(*ksp, M, M, DIFFERENT_NONZERO_PATTERN));
-#endif
-  _try(KSPMonitorSet(*ksp, _myKspMonitor, PETSC_NULL, PETSC_NULL));
+  _try(KSPMonitorSet(*ksp, _myKspMonitor, NULL, NULL));
   PC pc;
   _try(KSPGetPC(*ksp, &pc));
 
@@ -2643,21 +2577,16 @@ static void _createKSP(KSP *ksp, Mat M)
   // native PETSc LU)
   _try(KSPSetType(*ksp, "preonly"));
   _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverPackage(pc, "mumps"));
-#elif(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MKL_PARDISO)
-  _try(PCFactorSetMatSolverPackage(pc, "mkl_pardiso"));
-#elif(PETSC_VERSION_MAJOR > 2) &&                                              \
-  (defined(PETSC_HAVE_UMFPACK) || defined(PETSC_HAVE_SUITESPARSE))
-  _try(PCFactorSetMatSolverPackage(pc, "umfpack"));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
+#elif defined(PETSC_HAVE_MKL_PARDISO)
+  _try(PCFactorSetMatSolverType(pc, "mkl_pardiso"));
+#elif defined(PETSC_HAVE_UMFPACK) || defined(PETSC_HAVE_SUITESPARSE)
+  _try(PCFactorSetMatSolverType(pc, "umfpack"));
 #else
-  _try(PetscOptionsSetValue("-pc_factor_nonzeros_along_diagonal", "1e-12"));
-#if(PETSC_VERSION_MAJOR == 2) && (PETSC_VERSION_MINOR == 3) &&                 \
-  (PETSC_VERSION_SUBMINOR < 3)
-  _try(PCFactorSetMatOrdering(pc, MATORDERING_RCM));
-#else
+  _try(PetscOptionsSetValue(NULL, "-pc_factor_nonzeros_along_diagonal",
+                             "1e-12"));
   _try(PCFactorSetMatOrderingType(pc, MATORDERINGRCM));
-#endif
 #endif
 }
 
@@ -2667,14 +2596,10 @@ static void _createKSP(KSP *ksp, Mat M)
 static bool _setOperators(KSP ksp, Mat M, int precond)
 {
   bool reused = false;
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 5)
   _try(KSPSetReusePreconditioner(ksp, precond ? PETSC_FALSE : PETSC_TRUE));
   Mat op = _getOperator(ksp, M);
   reused = (op != M);
   _try(KSPSetOperators(ksp, op, op));
-#else
-  if(precond) _try(KSPSetOperators(ksp, M, M, DIFFERENT_NONZERO_PATTERN));
-#endif
   return reused;
 }
 
@@ -2800,7 +2725,7 @@ static std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
   char *keep[100];
   PetscInt nkeep = 100;
   PetscBool set = PETSC_FALSE;
-  _try(PetscOptionsGetStringArray(PETSC_NULL, PETSC_NULL,
+  _try(PetscOptionsGetStringArray(NULL, NULL,
                                   "-getdp_fieldsplit_fields", keep, &nkeep,
                                   &set));
   std::vector<DofField> fields;
@@ -2892,10 +2817,10 @@ static void _setupAMSOfFields(KSP ksp, PC pc, Mat A)
                      "(field '%s')", fields[i].name.c_str());
       continue;
     }
-    AMSField field = {fields[i].types[0], A, PETSC_NULL};
+    AMSField field = {fields[i].types[0], A, NULL};
     _try(PCFieldSplitGetISByIndex(pc, i, &field.is));
     Mat subA;
-    _try(KSPGetOperators(sub[i], &subA, PETSC_NULL));
+    _try(KSPGetOperators(sub[i], &subA, NULL));
     _setupAMS(subpc, subA, &field);
   }
   _try(PetscFree(sub));
@@ -2918,7 +2843,7 @@ static bool _usesAMS(KSP ksp)
   for(PetscInt i = 0; i < n && !ams; i++) {
     PC subpc;
     _try(KSPGetPC(sub[i], &subpc));
-    ams = (_getAMSGradient(subpc) != PETSC_NULL);
+    ams = (_getAMSGradient(subpc) != NULL);
   }
   _try(PetscFree(sub));
   return ams;
@@ -2959,8 +2884,8 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 {
 #if defined(HAVE_ZITSOL)
   // testing Yousef's new preconditioners and solvers
-  PetscTruth set, zitsol = PETSC_FALSE;
-  PetscOptionsGetTruth(PETSC_NULL, "-zitsol", &zitsol, &set);
+  PetscBool set, zitsol = PETSC_FALSE;
+  PetscOptionsGetBool(NULL, NULL, "-zitsol", &zitsol, &set);
   if(zitsol) {
     _zitsol(A, B, X);
     return;
@@ -3007,27 +2932,13 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     _setupAMSOfFields(ksp, pc, A->M);
 #endif
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 4)
   const char *ksptype = "";
   _try(KSPGetType(ksp, &ksptype));
   const char *pctype = "";
   _try(PCGetType(pc, &pctype));
-#else
-  const KSPType ksptype;
-  _try(KSPGetType(ksp, &ksptype));
-  const PCType pctype;
-  _try(PCGetType(pc, &pctype));
-#endif
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 9)
   MatSolverType stype;
   _try(PCFactorGetMatSolverType(pc, &stype));
-#elif(PETSC_VERSION_MAJOR > 2)
-  const MatSolverPackage stype;
-  _try(PCFactorGetMatSolverPackage(pc, &stype));
-#else
-  const char *stype = "";
-#endif
 
   Message::Info("N: %ld - %s %s %s", long(i), ksptype, pctype, stype);
 
@@ -3055,7 +2966,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     // cause of the failure (e.g. a work array that is now too small), the
     // system is solved again from scratch.
     _try(KSPDestroy(&ksp));
-    ksp = PETSC_NULL;
+    ksp = NULL;
     if(reused) {
       Message::Info("Solving again without reusing the previous "
                     "factorization");
@@ -3071,8 +2982,8 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     return;
   }
 
-  PetscTruth set, kspfree = PETSC_FALSE;
-  PetscOptionsGetTruth(PETSC_NULL, "-kspfree", &kspfree, &set);
+  PetscBool set, kspfree = PETSC_FALSE;
+  PetscOptionsGetBool(NULL, NULL, "-kspfree", &kspfree, &set);
   if(kspfree) {
     Message::Info("Freeing KSP solver");
     LinAlg_DestroySolver(Solver);
@@ -3093,7 +3004,7 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 
 void LinAlg_SetGlobalSolverOptions(const std::string &opt)
 {
-  _try(PetscOptionsInsertString(opt.c_str()));
+  _try(PetscOptionsInsertString(NULL, opt.c_str()));
 }
 
 extern void Generate_Residual(gVector *x, gVector *f);
@@ -3110,29 +3021,6 @@ static PetscErrorCode _NLFormFunction(SNES snes, Vec x, Vec f, void *mctx)
   return 0;
 }
 
-#if(PETSC_VERSION_MAJOR == 2) ||                                               \
-  ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5))
-static PetscErrorCode _NLFormJacobian(SNES snes, Vec x, Mat *J, Mat *PC,
-                                      MatStructure *flag, void *mctx)
-{
-  gVector gx;
-  gx.V = x;
-  gx.G = NULL;
-  gMatrix gJ;
-  gJ.M = *J;
-  Generate_FullJacobian(&gx, &gJ);
-  *J = gJ.M;
-  *flag = DIFFERENT_NONZERO_PATTERN;
-  Message::Barrier();
-  _try(MatAssemblyBegin(*J, MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd(*J, MAT_FINAL_ASSEMBLY));
-  if(*PC != *J) {
-    _try(MatAssemblyBegin(*PC, MAT_FINAL_ASSEMBLY));
-    _try(MatAssemblyEnd(*PC, MAT_FINAL_ASSEMBLY));
-  }
-  return 0;
-}
-#else
 // Copies the Jacobian X assembled by GetDP into the matrix Y of SNES
 // (collective). The Jacobian is assembled in a new matrix at each iteration
 // (Generate_Residual regenerates the system, see ZeroMatrix in
@@ -3159,17 +3047,17 @@ static void _copyJacobian(SNES snes, Mat X, Mat Y)
   _try(MatGetOwnershipRangeColumn(X, &cfirst, &clast));
   std::vector<PetscInt> dnnz(last - first, 0), onnz(last - first, 0);
   for(PetscInt i = first; i < last; i++) {
-    _try(MatGetRow(X, i, &nc, &cols, PETSC_NULL));
+    _try(MatGetRow(X, i, &nc, &cols, NULL));
     for(PetscInt k = 0; k < nc; k++) {
       if(cols[k] >= cfirst && cols[k] < clast)
         dnnz[i - first]++;
       else
         onnz[i - first]++;
     }
-    _try(MatRestoreRow(X, i, &nc, &cols, PETSC_NULL));
+    _try(MatRestoreRow(X, i, &nc, &cols, NULL));
   }
-  _try(MatXAIJSetPreallocation(Y, 1, dnnz.data(), onnz.data(), PETSC_NULL,
-                               PETSC_NULL));
+  _try(MatXAIJSetPreallocation(Y, 1, dnnz.data(), onnz.data(), NULL,
+                               NULL));
   for(PetscInt i = first; i < last; i++) {
     _try(MatGetRow(X, i, &nc, &cols, &vals));
     _try(MatSetValues(Y, 1, &i, nc, cols, vals, INSERT_VALUES));
@@ -3196,7 +3084,6 @@ static PetscErrorCode _NLFormJacobian(SNES snes, Vec x, Mat J, Mat P,
   if(P != J) _copyJacobian(snes, gJ.M, P);
   return 0;
 }
-#endif
 
 static PetscErrorCode _mySnesMonitor(SNES snes, PetscInt it, PetscReal rnorm,
                                      void *mctx)
@@ -3228,33 +3115,28 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
   // Setting nonlinear solver defaults
   if(!Solver->snes[solverIndex]) {
     _try(SNESCreate(MyComm, &Solver->snes[solverIndex]));
-    _try(SNESMonitorSet(Solver->snes[solverIndex], _mySnesMonitor, PETSC_NULL,
-                        PETSC_NULL));
+    _try(SNESMonitorSet(Solver->snes[solverIndex], _mySnesMonitor, NULL,
+                        NULL));
     _try(SNESSetTolerances(Solver->snes[solverIndex], 1.e-12, PETSC_DEFAULT,
                            PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
 
     // override default options with those from database (if any)
     _try(SNESSetFromOptions(Solver->snes[solverIndex]));
 
-    PetscTruth fd_jacobian = PETSC_FALSE, snes_fd = PETSC_FALSE;
-    PetscOptionsGetTruth(PETSC_NULL, "-fd_jacobian", &fd_jacobian, 0);
-    PetscOptionsGetTruth(PETSC_NULL, "-snes_fd", &snes_fd, 0);
+    PetscBool fd_jacobian = PETSC_FALSE, snes_fd = PETSC_FALSE;
+    PetscOptionsGetBool(NULL, NULL, "-fd_jacobian", &fd_jacobian, 0);
+    PetscOptionsGetBool(NULL, NULL, "-snes_fd", &snes_fd, 0);
     if(fd_jacobian || snes_fd) {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 4)
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
-                           SNESComputeJacobianDefault, PETSC_NULL));
-#else
-      _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
-                           SNESDefaultComputeJacobian, PETSC_NULL));
-#endif
+                           SNESComputeJacobianDefault, NULL));
     }
     else {
       Message::Info("Jacobian computed by GetDP");
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
-                           _NLFormJacobian, PETSC_NULL));
+                           _NLFormJacobian, NULL));
     }
     _try(SNESSetFunction(Solver->snes[solverIndex], R->V, _NLFormFunction,
-                         PETSC_NULL)); // R(x) = A(x)*x-b
+                         NULL)); // R(x) = A(x)*x-b
   }
 
   KSP ksp;
@@ -3263,10 +3145,10 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
   _try(KSPGetPC(ksp, &pc));
   _try(KSPSetType(ksp, "preonly"));
   _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverPackage(pc, "mumps"));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
 #endif
-  _try(SNESSolve(Solver->snes[solverIndex], PETSC_NULL, X->V));
+  _try(SNESSolve(Solver->snes[solverIndex], NULL, X->V));
 
   // get the ghosts of the solution from the ranks that own them
   _fillseq(X);

@@ -46,21 +46,8 @@
 #include "Message.h"
 #include "MallocUtils.h"
 #include <slepceps.h>
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-#include <slepcqep.h>
-#else
 #include <slepcpep.h>
 #include <slepcnep.h> //nleigchange
-#endif
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 9)
-#define PCFactorSetMatSolverPackage PCFactorSetMatSolverType
-#endif
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR > 19)
-#undef PETSC_NULL
-#define PETSC_NULL PETSC_NULLPTR
-#endif
 
 extern struct CurrentData Current;
 
@@ -101,16 +88,6 @@ static PetscErrorCode _myEpsMonitor(EPS eps, PetscInt its,  PetscInt nconv,
   return _myMonitor("EPS", its, nconv, eigr, eigi, errest);
 }
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-
-static PetscErrorCode _myQepMonitor(QEP qep, PetscInt its,  PetscInt nconv,
-                                    PetscScalar *eigr, PetscScalar *eigi,
-                                    PetscReal *errest,  PetscInt nest, void *mctx)
-{
-  return _myMonitor("QEP", its, nconv, eigr, eigi, errest);
-}
-
-#else
 
 static PetscErrorCode _myPepMonitor(PEP pep, PetscInt its, PetscInt nconv,
                                     PetscScalar *eigr, PetscScalar *eigi,
@@ -119,7 +96,6 @@ static PetscErrorCode _myPepMonitor(PEP pep, PetscInt its, PetscInt nconv,
   return _myMonitor("PEP", its, nconv, eigr, eigi, errest);
 }
 
-#endif
 
 // Copies a vector computed by SLEPc (its real and imaginary parts xr and xi in
 // real arithmetic) in a solution vector: each rank sets the entries that it
@@ -153,11 +129,7 @@ static void _storeVector(Vec xr, Vec xi, gVector *x)
 }
 
 static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS eps,
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-                               QEP qep,
-#else
                                PEP pep, NEP nep,
-#endif
                                int filterExpressionIndex)
 {
   if(nconv <= 0) return;
@@ -166,17 +138,12 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
   // eigenvectors
   Vec xr, xi;
   if(!nep) {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-    _try(MatGetVecs(DofData_P->M1.M, PETSC_NULL, &xr));
-    _try(MatGetVecs(DofData_P->M1.M, PETSC_NULL, &xi));
-#else
-    _try(MatCreateVecs(DofData_P->M1.M, PETSC_NULL, &xr));
-    _try(MatCreateVecs(DofData_P->M1.M, PETSC_NULL, &xi));
-#endif
+    _try(MatCreateVecs(DofData_P->M1.M, NULL, &xr));
+    _try(MatCreateVecs(DofData_P->M1.M, NULL, &xi));
   }
   else {
-    _try(MatCreateVecs(DofData_P->M7.M, PETSC_NULL, &xr));
-    _try(MatCreateVecs(DofData_P->M7.M, PETSC_NULL, &xi));
+    _try(MatCreateVecs(DofData_P->M7.M, NULL, &xr));
+    _try(MatCreateVecs(DofData_P->M7.M, NULL, &xi));
   }
 
   Message::Info("               %-24s%-24s%-12s", "Re", "Im", "Relative error");
@@ -186,27 +153,12 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     PetscReal error = 0.;
     if(eps) {
       _try(EPSGetEigenpair(eps, i, &kr, &ki, xr, xi));
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-      _try(EPSComputeRelativeError(eps, i, &error));
-#else
       _try(EPSComputeError(eps, i, EPS_ERROR_RELATIVE, &error));
-#endif
     }
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-    else if(qep) {
-      _try(QEPGetEigenpair(qep, i, &kr, &ki, xr, xi));
-      _try(QEPComputeRelativeError(qep, i, &error));
-    }
-#else
     else if(pep) {
       _try(PEPGetEigenpair(pep, i, &kr, &ki, xr, xi));
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-      _try(PEPComputeRelativeError(pep, i, &error));
-#else
       _try(PEPComputeError(pep, i, PEP_ERROR_BACKWARD, &error));
-#endif
     }
-#endif
     else if(nep) {
       _try(NEPGetEigenpair(nep, i, &kr, &ki, xr, xi));
       _try(NEPComputeError(nep, i, NEP_ERROR_RELATIVE, &error));
@@ -230,19 +182,6 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
       Message::Info("          f = %s%.16e %s%.16e", (fre < 0) ? "" : " ", fre,
                     (fim < 0) ? "" : " ", fim);
     }
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-    else if(qep) {
-      // lambda = iw
-      ore = im;
-      oim = -re;
-      Message::Info("EIG %03d   w = %s%.16e %s%.16e  %3.6e", i,
-                    (ore < 0) ? "" : " ", ore, (oim < 0) ? "" : " ", oim,
-                    error);
-      double fre = ore / 2. / M_PI, fim = oim / 2. / M_PI;
-      Message::Info("          f = %s%.16e %s%.16e", (fre < 0) ? "" : " ", fre,
-                    (fim < 0) ? "" : " ", fim);
-    }
-#else
     else if(pep) {
       // lambda = iw
       ore = im;
@@ -254,7 +193,6 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
       Message::Info("          f = %s%.16e %s%.16e", (fre < 0) ? "" : " ", fre,
                     (fim < 0) ? "" : " ", fim);
     }
-#endif
     else if(nep) {
       // lambda = iw
       ore = im;
@@ -323,13 +261,8 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     Current.TimeStep += 1.;
   }
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
   _try(VecDestroy(&xr));
   _try(VecDestroy(&xi));
-#else
-  _try(VecDestroy(xr));
-  _try(VecDestroy(xi));
-#endif
 }
 
 static void _storeExpansion(struct DofData *DofData_P,
@@ -338,7 +271,7 @@ static void _storeExpansion(struct DofData *DofData_P,
                             std::vector<Vec> &ListOfExpansionResults)
 {
   Vec x;
-  _try(MatCreateVecs(DofData_P->M7.M, PETSC_NULL, &x));
+  _try(MatCreateVecs(DofData_P->M7.M, NULL, &x));
 
 
   bool newsol = true;
@@ -403,7 +336,7 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   _try(EPSSetTolerances(eps, 1.e-6, 100));
   _try(EPSSetType(eps, EPSKRYLOVSCHUR));
   _try(EPSSetWhichEigenpairs(eps, EPS_SMALLEST_MAGNITUDE));
-  _try(EPSMonitorSet(eps, _myEpsMonitor, PETSC_NULL, PETSC_NULL));
+  _try(EPSMonitorSet(eps, _myEpsMonitor, NULL, NULL));
 
   // apply shift-and-invert transformation, with a direct solver by default
   ST st;
@@ -415,8 +348,8 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   PC pc;
   _try(KSPGetPC(ksp, &pc));
   _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverPackage(pc, "mumps"));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
 #endif
 
   // override these options at runtime, petsc-style (e.g. -st_ksp_type and
@@ -441,16 +374,11 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   }
 
   // print info
-#if(PETSC_VERSION_RELASE == 0) ||                                              \
-  ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR == 4))
   const char *type = "";
-#else
-  const EPSType type;
-#endif
   _try(EPSGetType(eps, &type));
   Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
-  _try(EPSGetDimensions(eps, &nev, PETSC_NULL, PETSC_NULL));
+  _try(EPSGetDimensions(eps, &nev, NULL, NULL));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -472,10 +400,6 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
     Message::Error("SLEPc diverged after %d iterations", (int)its);
   else if(reason == EPS_DIVERGED_BREAKDOWN)
     Message::Error("SLEPc generic breakdown in method");
-#if !((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2))
-  else if(reason == EPS_DIVERGED_NONSYMMETRIC)
-    Message::Error("The operator is nonsymmetric");
-#endif
 
   // get number of converged approximate eigenpairs
   PetscInt nconv;
@@ -486,138 +410,12 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   if(nconv > nev) nconv = nev;
 
   // print eigenvalues and store eigenvectors in DofData
-  _storeEigenVectors(DofData_P, nconv, eps, PETSC_NULL, PETSC_NULL,
+  _storeEigenVectors(DofData_P, nconv, eps, NULL, NULL,
                      filterExpressionIndex);
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
   _try(EPSDestroy(&eps));
-#else
-  _try(EPSDestroy(eps));
-#endif
 }
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-// SLEPc < 3.5 interface using QEP
-
-static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
-                          double shift_r, double shift_i,
-                          int filterExpressionIndex)
-{
-  Message::Info("Solving quadratic eigenvalue problem using QEP");
-
-  // GetDP notation: -w^2 M3 x + iw M2 x + M1 x = 0
-  // SLEPC notations for quadratic EVP: (\lambda^2 M + \lambda C + K) x = 0
-  Mat M = DofData_P->M3.M;
-  Mat C = DofData_P->M2.M;
-  Mat K = DofData_P->M1.M;
-
-  QEP qep;
-  _try(QEPCreate(PETSC_COMM_WORLD, &qep));
-  _try(QEPSetOperators(qep, M, C, K));
-  _try(QEPSetProblemType(qep, QEP_GENERAL));
-
-  // set some default options
-  _try(QEPSetDimensions(qep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
-  _try(QEPSetTolerances(qep, 1.e-6, 100));
-  _try(QEPSetType(qep, QEPLINEAR));
-  _try(QEPSetWhichEigenpairs(qep, QEP_SMALLEST_MAGNITUDE));
-  _try(QEPMonitorSet(qep, _myQepMonitor, PETSC_NULL, PETSC_NULL));
-
-  // if we linearize we can set additional options
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR == 4)
-  const char *type = "";
-#else
-  const QEPType type;
-#endif
-  _try(QEPGetType(qep, &type));
-  if(!strcmp(type, QEPLINEAR)) {
-    EPS eps;
-    _try(QEPLinearGetEPS(qep, &eps));
-    _try(EPSSetType(eps, EPSKRYLOVSCHUR));
-
-    // apply shift-and-invert transformation
-    ST st;
-    _try(EPSGetST(eps, &st));
-    _try(STSetType(st, STSINVERT));
-    _try(EPSSetWhichEigenpairs(eps, EPS_TARGET_MAGNITUDE));
-    if(shift_r || shift_i) {
-#if defined(PETSC_USE_COMPLEX)
-      PetscScalar shift = shift_r + PETSC_i * shift_i;
-#else
-      PetscScalar shift = shift_r;
-      if(shift_i)
-        Message::Warning(
-          "Imaginary part of shift discarded: use PETSc with complex numbers");
-#endif
-      _try(EPSSetTarget(eps, shift));
-    }
-    _try(QEPLinearSetExplicitMatrix(qep, PETSC_TRUE));
-    Message::Info("SLEPc forcing explicit construction of matrix");
-    KSP ksp;
-    _try(STGetKSP(st, &ksp));
-    _try(KSPSetType(ksp, "preonly"));
-    PC pc;
-    _try(KSPGetPC(ksp, &pc));
-    _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-    _try(PCFactorSetMatSolverPackage(pc, "mumps"));
-#endif
-  }
-
-  // override these options at runtime, if necessary
-  _try(QEPSetFromOptions(qep));
-
-  // force options specified directly as arguments
-  if(numEigenValues)
-    _try(QEPSetDimensions(qep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
-
-  // print info
-  Message::Info("SLEPc solution method: %s", type);
-  PetscInt nev;
-  _try(QEPGetDimensions(qep, &nev, PETSC_NULL, PETSC_NULL));
-  Message::Info("SLEPc number of requested eigenvalues: %d", nev);
-  PetscReal tol;
-  PetscInt maxit;
-  _try(QEPGetTolerances(qep, &tol, &maxit));
-  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
-
-  // solve
-  _try(QEPSolve(qep));
-
-  // check convergence
-  PetscInt its;
-  _try(QEPGetIterationNumber(qep, &its));
-  QEPConvergedReason reason;
-  _try(QEPGetConvergedReason(qep, &reason));
-  if(reason == QEP_CONVERGED_TOL)
-    Message::Info("SLEPc converged in %d iterations", (int)its);
-  else if(reason == QEP_DIVERGED_ITS)
-    Message::Error("SLEPc diverged after %d iterations", (int)its);
-  else if(reason == QEP_DIVERGED_BREAKDOWN)
-    Message::Error("SLEPc generic breakdown in method");
-  else if(reason == QEP_CONVERGED_ITERATING)
-    Message::Error("QEP converged interating");
-
-  // get number of converged approximate eigenpairs
-  PetscInt nconv;
-  _try(QEPGetConverged(qep, &nconv));
-  Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
-
-  // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > nev) nconv = nev;
-
-  // print eigenvalues and store eigenvectors in DofData
-  _storeEigenVectors(DofData_P, nconv, PETSC_NULL, qep, PETSC_NULL,
-                     filterExpressionIndex);
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)
-  _try(QEPDestroy(&qep));
-#else
-  _try(QEPDestroy(qep));
-#endif
-}
-
-#else // SLEPc >= 3.5 interface using PEP
 
 static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
                           double shift_r, double shift_i,
@@ -653,10 +451,10 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   _try(KSPSetType(ksp, KSPPREONLY));
   _try(KSPGetPC(ksp, &pc));
   _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverPackage(pc, "mumps"));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
 #endif
-  _try(PEPMonitorSet(pep, _myPepMonitor, PETSC_NULL, PETSC_NULL));
+  _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
 #if defined(PETSC_USE_COMPLEX)
   PetscScalar shift = shift_r + PETSC_i * shift_i;
 #else
@@ -666,7 +464,7 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
 #endif
   _try(PEPSetTarget(pep, shift));
 
-  //   _try(PEPMonitorSet(pep, _myPepMonitor, PETSC_NULL, PETSC_NULL));
+  //   _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
   //
   //   // shift
   //   PetscScalar shift = 0;
@@ -708,19 +506,14 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   //     PC pc;
   //     _try(KSPGetPC(ksp, &pc));
   //     _try(PCSetType(pc, PCLU));
-  // #if (PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  //     _try(PCFactorSetMatSolverPackage(pc, "mumps"));
+  // #if defined(PETSC_HAVE_MUMPS)
+  //     _try(PCFactorSetMatSolverType(pc, "mumps"));
   // #endif
   //     _try(EPSSetFromOptions(eps));
   //   }
 
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, PETSC_DECIDE,
-                   PETSC_DECIDE));
-#else
-  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, PETSC_NULL, PETSC_NULL,
+  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, NULL, NULL,
                    PETSC_DECIDE, PETSC_DECIDE));
-#endif
 
   // override these options at runtime, petsc-style
   _try(PEPSetFromOptions(pep));
@@ -734,7 +527,7 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   _try(PEPGetType(pep, &type));
   Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
-  _try(PEPGetDimensions(pep, &nev, PETSC_NULL, PETSC_NULL));
+  _try(PEPGetDimensions(pep, &nev, NULL, NULL));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -765,7 +558,7 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   if(nconv > nev) nconv = nev;
 
   // print eigenvalues and store eigenvectors in DofData
-  _storeEigenVectors(DofData_P, nconv, PETSC_NULL, pep, PETSC_NULL,
+  _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
                      filterExpressionIndex);
 
   _try(PEPDestroy(&pep));
@@ -818,10 +611,10 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   _try(KSPSetType(ksp, KSPPREONLY));
   _try(KSPGetPC(ksp, &pc));
   _try(PCSetType(pc, PCLU));
-#if(PETSC_VERSION_MAJOR > 2) && defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverPackage(pc, "mumps"));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
 #endif
-  _try(PEPMonitorSet(pep, _myPepMonitor, PETSC_NULL, PETSC_NULL));
+  _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
 #if defined(PETSC_USE_COMPLEX)
   PetscScalar shift = shift_r + PETSC_i * shift_i;
 #else
@@ -839,19 +632,14 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   // print info
   // Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
-  _try(PEPGetDimensions(pep, &nev, PETSC_NULL, PETSC_NULL));
+  _try(PEPGetDimensions(pep, &nev, NULL, NULL));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
   _try(PEPGetTolerances(pep, &tol, &maxit));
   Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, PETSC_DECIDE,
-                   PETSC_DECIDE));
-#else
-  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, PETSC_NULL, PETSC_NULL,
+  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, NULL, NULL,
                    PETSC_DECIDE, PETSC_DECIDE));
-#endif
 
   // solve
   _try(PEPSolve(pep));
@@ -878,13 +666,12 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   if(nconv > nev) nconv = nev;
 
   // print eigenvalues and store eigenvectors in DofData
-  _storeEigenVectors(DofData_P, nconv, PETSC_NULL, pep, PETSC_NULL,
+  _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
                      filterExpressionIndex);
 
   _try(PEPDestroy(&pep));
 }
 
-#endif
 
 #if defined(PETSC_USE_COMPLEX)
 
@@ -902,7 +689,6 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                          List_T *ApplyResolventRealFreqs,
                          struct DofData *DofData_P2)
 {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 8)
   NEP nep;
   NEPType type;
   const int max_Nchar = 1000;
@@ -1090,20 +876,16 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   _try(NEPSetType(nep, NEPNLEIGS));
   _try(NEPSetProblemType(nep, NEP_RATIONAL));
   _try(NEPSetWhichEigenpairs(nep, NEP_TARGET_MAGNITUDE));
-  _try(NEPMonitorSet(nep, _myNepMonitor, PETSC_NULL, PETSC_NULL));
+  _try(NEPMonitorSet(nep, _myNepMonitor, NULL, NULL));
   _try(NEPSetTarget(nep, shift));
   _try(NEPSetConvergenceTest(nep, NEP_CONV_REL));
 
   if(Flag_ApplyResolvent) {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 12)
     Message::Info("Using full basis variant (required for ApplyResolvent)");
     Message::Info("Using two sided variant  (required for ApplyResolvent)");
     _try(NEPNLEIGSSetFullBasis(nep, PETSC_TRUE));
     _try(NEPNLEIGSSetRestart(nep, 0.5));
     _try(NEPSetTwoSided(nep, PETSC_TRUE));
-#else
-    Message::Error("SLEPC >= 3.12 required for ApplyResolvant");
-#endif
   }
 
   _try(NEPSetFromOptions(nep));
@@ -1112,7 +894,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   _try(NEPGetType(nep, &type));
   Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
-  _try(NEPGetDimensions(nep, &nev, PETSC_NULL, PETSC_NULL));
+  _try(NEPGetDimensions(nep, &nev, NULL, NULL));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -1144,7 +926,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   // ignore additional eigenvalues if we get more than what we asked
   if(nconv > nev) nconv = nev;
 
-  _storeEigenVectors(DofData_P, nconv, PETSC_NULL, PETSC_NULL, nep,
+  _storeEigenVectors(DofData_P, nconv, NULL, NULL, nep,
                      filterExpressionIndex);
   // TODO ? : we could print the left eigenvectors as well
 
@@ -1155,7 +937,6 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   // static PetscViewer myviewer;
 
   if(Flag_ApplyResolvent) {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 12)
     Message::Info("A RHS term is available for ApplyResolvent!");
     ListOfExpansionResults.reserve(nbApplyResolventRealFreqs);
     for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
@@ -1167,7 +948,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
       // PetscViewerPopFormat(myviewer);
 
       _try(
-        MatCreateVecs(DofData_P->M7.M, PETSC_NULL, &ListOfExpansionResults[i]));
+        MatCreateVecs(DofData_P->M7.M, NULL, &ListOfExpansionResults[i]));
       Lambda = PETSC_i * tabApplyResolventRealFreqs[i];
       Message::Info("Applying Resolvent with real angular frequency : %f",
                     tabApplyResolventRealFreqs[i]);
@@ -1176,15 +957,9 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
     }
     _storeExpansion(DofData_P, nbApplyResolventRealFreqs,
                     tabApplyResolventRealFreqs, ListOfExpansionResults);
-#else
-    Message::Error("SLEPC >= 3.12 required for ApplyResolvant");
-#endif
   }
   // _try(PetscViewerDestroy(&myviewer));
   _try(NEPDestroy(&nep));
-#else
-  Message::Error("Nonlinear eigenvalue solver requires PETSc/SLEPc >= 3.8");
-#endif
 }
 
 #endif
@@ -1233,28 +1008,16 @@ void EigenSolve_SLEPC(struct DofData *DofData_P, int numEigenValues,
       }
     }
     else {
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 5)
-      Message::Error(
-        "Please upgrade to slepc >= 3.5.1 for polynomial EVP support!");
-      return;
-#else
       // the shift refers to w
       _polynomialEVP(DofData_P, numEigenValues, shift_r, shift_i,
                      FilterExpressionIndex);
-#endif
     }
   }
   else {
 #if defined(PETSC_USE_COMPLEX)
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 7)
-    Message::Error(
-      "Please upgrade to slepc >= 3.7.3 for non-linear EVP support!");
-    return;
-#else
     _rationalEVP(DofData_P, numEigenValues, shift_r, shift_i,
                  FilterExpressionIndex, RationalCoefsNum, RationalCoefsDen,
                  ApplyResolventRealFreqs, DofData_P2);
-#endif
 #else
     Message::Error("Please compile Petsc/Slepc with complex arithmetic for non "
                    "linear EVP support!");

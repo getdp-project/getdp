@@ -25,16 +25,6 @@ extern struct CurrentData Current;
 #include <gmsh/PView.h>
 #include <gmsh/PViewData.h>
 
-#if((PETSC_VERSION_RELEASE == 0) ||                                            \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 7)))
-#define PetscViewerSetFormat(A, B) PetscViewerPushFormat(A, B)
-#endif
-
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR > 19)
-#undef PETSC_NULL
-#define PETSC_NULL PETSC_NULLPTR
-#endif
-
 static void _try(int ierr)
 {
   CHKERRCONTINUE(ierr);
@@ -766,7 +756,7 @@ static PetscErrorCode MatMultILSMat(Mat A, Vec X, Vec Y)
     3, "Processus %d ended iteration in %g seconds with %g for communication",
     Message::GetCommRank(), t_MatMult, t_Bcast);
 #endif
-  _try(PetscBarrier((PetscObject)PETSC_NULL));
+  _try(PetscBarrier((PetscObject)NULL));
   PetscFunctionReturn(0);
 }
 
@@ -788,8 +778,8 @@ static PetscErrorCode BuildIterationMatrix(Mat A, Mat *IterationMatrix)
   _try(MatSetUp((*IterationMatrix)));
   _try(MatGetOwnershipRange((*IterationMatrix), &m_start, &m_end));
   _try(MatGetLocalSize((*IterationMatrix), &m_loc, &n_loc));
-  _try(MatMPIAIJSetPreallocation((*IterationMatrix), m_loc, PETSC_NULL,
-                                 n - m_loc, PETSC_NULL));
+  _try(MatMPIAIJSetPreallocation((*IterationMatrix), m_loc, NULL,
+                                 n - m_loc, NULL));
   std::vector<PetscInt> ix(m);
   for(PetscInt i = 0; i < m; i++) ix[i] = m_start + i;
 
@@ -836,14 +826,9 @@ static PetscErrorCode PrintMatrix(Mat A, const char *filename,
   _try(MatGetSize(A, &m, &n));
   PetscViewer viewer;
   _try(PetscViewerASCIIOpen(PETSC_COMM_WORLD, filename, &viewer));
-  _try(PetscViewerSetFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
   _try(MatView(A, viewer));
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
   _try(PetscViewerDestroy(&viewer));
-#else
-  _try(PetscViewerDestroy(viewer));
-#endif
 
   // BINARY
   // Add the petscfolder/bin/matlab path to your matlab paths and
@@ -854,14 +839,9 @@ static PetscErrorCode PrintMatrix(Mat A, const char *filename,
   PetscViewer viewer_bin;
   _try(PetscViewerBinaryOpen(PETSC_COMM_WORLD, (tmp + ".bin").c_str(),
                              FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerSetFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
+  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
   _try(MatView(A, viewer_bin));
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
   _try(PetscViewerDestroy(&viewer_bin));
-#else
-  _try(PetscViewerDestroy(viewer_bin));
-#endif
 
   PetscFunctionReturn(0);
 }
@@ -875,21 +855,15 @@ static PetscErrorCode PrintVecSeq(Vec b, const char *filename,
 
   _try(PetscObjectSetName((PetscObject)b, varname));
   _try(PetscViewerASCIIOpen(PETSC_COMM_SELF, filename, &viewer));
-  _try(PetscViewerSetFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
   // see PrintMat function for the how-to use it
   _try(PetscViewerBinaryOpen(PETSC_COMM_SELF, (tmp + ".bin").c_str(),
                              FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerSetFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
+  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
   VecView(b, viewer);
   VecView(b, viewer_bin);
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
   _try(PetscViewerDestroy(&viewer));
   _try(PetscViewerDestroy(&viewer_bin));
-#else
-  _try(PetscViewerDestroy(viewer));
-  _try(PetscViewerDestroy(viewer_bin));
-#endif
 
   PetscFunctionReturn(0);
 }
@@ -900,12 +874,7 @@ static PetscErrorCode PrintVec(Vec b, const char *filename, const char *varname)
   // This function is copy/paste of function LinAlg_PrintMatrix function
   // located in Kernel/LinAlg_PETSC.cpp
 
-#if(PETSC_VERSION_MAJOR == 0) ||                                               \
-  ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 4))
   const char *type = "";
-#else
-  const VecType type;
-#endif
   _try(VecGetType(b, &type));
   if(!strcmp(type, "seq")) { // AND NUM_PROC > 1 !
     _try(PrintVecSeq(b, filename, varname));
@@ -917,21 +886,15 @@ static PetscErrorCode PrintVec(Vec b, const char *filename, const char *varname)
   _try(PetscObjectSetName((PetscObject)b, varname));
   // ASCII
   _try(PetscViewerASCIIOpen(PETSC_COMM_WORLD, filename, &viewer));
-  _try(PetscViewerSetFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
   // see PrintMat function for the how-to use it
   _try(PetscViewerBinaryOpen(PETSC_COMM_WORLD, (tmp + ".bin").c_str(),
                              FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerSetFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
+  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
   VecView(b, viewer);
   VecView(b, viewer_bin);
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
   _try(PetscViewerDestroy(&viewer));
   _try(PetscViewerDestroy(&viewer_bin));
-#else
-  _try(PetscViewerDestroy(viewer));
-  _try(PetscViewerDestroy(viewer_bin));
-#endif
   PetscFunctionReturn(0);
 }
 
@@ -1008,7 +971,7 @@ static PetscErrorCode MatMultPC(PC pc, Vec X, Vec Y)
   // Convert the obtained vector to a Petsc Vec
   _try(STD_vector_to_PETSc_Vec(std_vec, Y, ctx->MyField));
 
-  _try(PetscBarrier((PetscObject)PETSC_NULL));
+  _try(PetscBarrier((PetscObject)NULL));
   PetscFunctionReturn(0);
 }
 
@@ -1116,7 +1079,7 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
                       AllField.n_elem, ctx, &A));
   _try(MatShellSetContext(A, ctx));
   _try(MatShellSetOperation(A, MATOP_MULT, (void (*)(void))MatMultILSMat));
-  _try(PetscBarrier((PetscObject)PETSC_NULL));
+  _try(PetscBarrier((PetscObject)NULL));
 
   // Creation of the iterative solver + solving
 
@@ -1131,16 +1094,9 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     Message::Info(3, "Printing Right Hand Side...");
     _try(PrintVec(B, "file_vec_rhs.m", "RightHandSide"));
     Message::Info(3, "done");
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
     _try(VecDestroy(&X));
     _try(VecDestroy(&B));
     _try(MatDestroy(&A));
-#else
-    _try(VecDestroy(X));
-    _try(VecDestroy(B));
-    _try(MatDestroy(A));
-#endif
     PetscFunctionReturn(0);
   }
   else if(Solver == "jacobi") {
@@ -1149,14 +1105,9 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
   else {
     // Krylov subspace solver
     _try(KSPCreate(ILSComm, &ksp));
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 5)))
     _try(KSPSetOperators(ksp, A, A));
-#else
-    _try(KSPSetOperators(ksp, A, A, DIFFERENT_NONZERO_PATTERN));
-#endif
     _try(KSPSetTolerances(ksp, Tol, PETSC_DEFAULT, PETSC_DEFAULT, MaxIter));
-    _try(KSPMonitorSet(ksp, KspMonitor, PETSC_NULL, PETSC_NULL));
+    _try(KSPMonitorSet(ksp, KspMonitor, NULL, NULL));
     // Preconditioning
     bool pcright = true;
     std::string match = "_pcleft";
@@ -1180,12 +1131,7 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
       _try(PCSetType(pc, PCSHELL));
       _try(PCShellSetContext(pc, ctx_pc));
       _try(PCShellSetApply(pc, MatMultPC));
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
       _try(KSPSetPCSide(ksp, pcright ? PC_RIGHT : PC_LEFT));
-#else
-      _try(KSPSetPreconditionerSide(ksp, pcright ? PC_RIGHT : PC_LEFT));
-#endif
     }
     _try(KSPSetType(ksp, Solver.c_str()));
     if(Restart > 0 && Solver.find("gmres") != std::string::npos) {
@@ -1206,12 +1152,7 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     _try(KSPGetIterationNumber(ksp, &its));
     Current.KSPIterations = its;
 
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
     _try(KSPDestroy(&ksp));
-#else
-    _try(KSPDestroy(ksp));
-#endif
   }
 
   // computing solution
@@ -1234,16 +1175,9 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
 #endif
 
   // cleaning
-#if(PETSC_VERSION_RELEASE == 0 ||                                              \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 2)))
   _try(VecDestroy(&X));
   _try(VecDestroy(&B));
   _try(MatDestroy(&A));
-#else
-  _try(VecDestroy(X));
-  _try(VecDestroy(B));
-  _try(MatDestroy(A));
-#endif
 #ifdef TIMER
   time_total = MPI_Wtime() - time_start;
 #endif
@@ -1279,7 +1213,7 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
   // reset pointers to static fields
   MyStaticField = AllStaticField = 0;
 
-  _try(PetscBarrier((PetscObject)PETSC_NULL));
+  _try(PetscBarrier((PetscObject)NULL));
   PetscFunctionReturn(0);
 }
 

@@ -50,7 +50,7 @@ static void CreateMatrix(Mat &Matrix, PetscInt nbrows, PetscInt nbcols)
   // full matrix... but in AIJ format for subsequent operations in mma
   PetscInt prealloc = nbcols;
   MatCreateAIJ(MPI_COMM_WORLD, PETSC_DECIDE, PETSC_DECIDE, nbrows, nbcols,
-               prealloc, PETSC_NULL, prealloc, PETSC_NULL, &Matrix);
+               prealloc, NULL, prealloc, NULL, &Matrix);
 
   // Preallocation routines automatically set now
   // MAT_NEW_NONZERO_ALLOCATION_ERR, what causes a problem when the mask of the

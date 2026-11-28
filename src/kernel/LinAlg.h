@@ -40,13 +40,12 @@ typedef struct {
 #elif defined(HAVE_PETSC)
 
 #include "petsc.h"
-#if(PETSC_VERSION_MAJOR < 2) ||                                                \
-  ((PETSC_VERSION_MAJOR == 2) && (PETSC_VERSION_MINOR < 3))
-#error "GetDP requires PETSc version 2.3 or higher"
-#else
+#if(PETSC_VERSION_MAJOR < 3) ||                                                \
+  ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 12))
+#error "GetDP requires PETSc 3.12 or newer"
+#endif
 #include "petscksp.h"
 #include "petscsnes.h"
-#endif
 #if defined(PETSC_USE_COMPLEX)
 #define gSCALAR_SIZE 2
 #define gCOMPLEX_INCREMENT 1

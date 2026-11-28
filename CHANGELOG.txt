@@ -31,8 +31,8 @@ on quadrangles; new resolution operation (ReadTable); new post-operation option
 type (Collocation); new built-in functions (GetRank, ValueFromMap,
 ValueFromFile, ...); renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the
 Python interpreter is only started if a Python function is used; GetDP now
-requires C++17 and CMake 3.10; bug fixes (SaveMesh, adaptive time stepping with
-MPI, duplicate values in ONELAB parameter choices).
+requires C++17, CMake 3.10 and PETSc 3.12; bug fixes (SaveMesh, adaptive time
+stepping with MPI, duplicate values in ONELAB parameter choices).
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
