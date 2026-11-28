@@ -1456,7 +1456,8 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
 
   if(Current.DofData->DummyDof) {
     if(Current.DofData->DummyDof[i] == 1) iok = 0;
-    if(Current.DofData->DummyDof[j] == 1) jok = 0;
+    // (j is -1 with complex scalars)
+    if(j >= 0 && Current.DofData->DummyDof[j] == 1) jok = 0;
   }
 
 #if defined(PETSC_USE_COMPLEX)

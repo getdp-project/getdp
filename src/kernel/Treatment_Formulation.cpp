@@ -413,7 +413,8 @@ void Treatment_FemFormulation_LocalTerm(
               Element->ElementTrace->Num;
             Get_DofOfElement(
               Element->ElementTrace, QuantityStorage_P->FunctionSpace,
-              QuantityStorage_P, DefineQuantity_P->IndexInFunctionSpace);
+              QuantityStorage_P,
+              QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);
           }
           Cal_GalerkinTermOfFemEquation(Element, EquationTerm_P,
                                         QuantityStorage_P0);

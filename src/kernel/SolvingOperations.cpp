@@ -766,7 +766,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
   int Save_TypeTime;
   double Save_Time, Save_DTime;
   double Save_Iteration;
-  double MeanError, RelFactor_Modified;
+  double MeanError = 0., RelFactor_Modified;
   char ResName[256], ResNum[256];
   char FileName[256];
   char FileName_exMH[256];
@@ -775,7 +775,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
 
   struct Operation *Operation_P;
   struct DefineSystem *DefineSystem_P;
-  struct DofData *DofData_P, *DofData2_P;
+  struct DofData *DofData_P = NULL, *DofData2_P = NULL;
   struct Solution *Solution_P, Solution_S;
   struct Dof *Dof_P;
   struct Value Value;
@@ -3746,6 +3746,10 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
 
       /*  -->  O t h e r                              */
       /*  ------------------------------------------  */
+
+    case OPERATION_LANCZOS:
+      Message::Error("Lanczos is not available: use EigenSolve");
+      break;
 
     default: Message::Warning("Operation: ? ? ?"); break;
     }

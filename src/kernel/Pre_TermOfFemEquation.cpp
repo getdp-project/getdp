@@ -416,7 +416,7 @@ void Pre_GlobalTermOfFemEquation(int Num_Region,
           QuantityStorageDof_P->BasisFunction[0].CodeBasisFunction,
           QuantityStorageDof_P->BasisFunction[0].CodeEntity, Current.NbrHar,
           QuantityStorageDof_P->BasisFunction[0].Value,
-          QuantityStorageDof_P->BasisFunction[0].Value2, true);
+          QuantityStorageDof_P->BasisFunction[0].Value2, -1);
         break;
       case ASSIGNFROMRESOLUTION:
         Dof_DefineAssignSolveDof(
@@ -554,7 +554,7 @@ void Pre_FemGlobalEquation2(int Index_DefineQuantity, int Num_Region,
       Dof_DefineInitFixedDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,
                              QuaSto_S.BasisFunction[0].CodeEntity,
                              Current.NbrHar, QuaSto_S.BasisFunction[0].Value,
-                             QuaSto_S.BasisFunction[0].Value2, true);
+                             QuaSto_S.BasisFunction[0].Value2, -1);
       break;
     case ASSIGNFROMRESOLUTION:
       Dof_DefineAssignSolveDof(QuaSto_S.BasisFunction[0].CodeBasisFunction,

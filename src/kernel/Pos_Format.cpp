@@ -478,7 +478,6 @@ static void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
                 jj = symIndex[j];
               else
                 jj = j;
-              jj = symIndex[j];
               fprintf(PostStream, "%.16g", TmpValue.Val[jj]);
             }
             else {
@@ -1860,7 +1859,7 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
       }
       fprintf(PostStream, "};\n");
     }
-    fprintf(PostStream, "};\n");
+    if(PostStream) fprintf(PostStream, "};\n");
     break;
   case FORMAT_GMSH:
     if(Gmsh_StartNewView) Gmsh_ResetStaticLists(); // nothing to print!
@@ -2373,6 +2372,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     // FIXME: this leads to output files without the total number of nodes at
     // the beginning (i.e. not compatible with NodeTable obtained e.g. for
     // OnElementsOf)
+    if(!PostStream) return;
     fprintf(PostStream, "%d", numRegion);
     Geo_GetNodesCoordinates(1, &numRegion, &x, &y, &z);
     fprintf(PostStream, " %.16g %.16g %.16g", x, y, z);
