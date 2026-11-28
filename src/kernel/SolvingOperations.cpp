@@ -35,21 +35,8 @@
 #include <gmsh/PView.h>
 #endif
 
-#define TWO_PI 6.2831853071795865
-#define GOLDENRATIO 1.6180339887498948482
-
-extern struct Problem Problem_S;
 extern struct CurrentData Current;
-
-extern int TreatmentStatus;
-
-extern int Flag_POS;
-extern int Flag_RESTART;
-extern int Flag_BIN, Flag_SPLIT;
-
-extern char *Name_Generic, *Name_Path;
-extern char *Name_MshFile, *Name_ResFile[NBR_MAX_RES];
-
+extern char *Name_MshFile;
 extern List_T *GeoData_L;
 
 // the state shared by the operations (see SolvingOperations.h)
@@ -59,6 +46,8 @@ struct OperationState OpState;
 /*  I n i t _ O p e r a t i o n O n S y s t e m                             */
 /* ------------------------------------------------------------------------ */
 
+// Makes the system of an operation the current one (with its DofData and its
+// GeoData), and prints the name of the operation
 void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -81,7 +70,7 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
   if((*DefineSystem_P)->DestinationSystemName &&
      (*DefineSystem_P)->DestinationSystemIndex == -1) {
     int i;
-    if(Resolution2_P) { /* pre-resolution */
+    if(Resolution2_P) { // pre-resolution
       if((i = List_ISearchSeq(Resolution2_P->DefineSystem,
                               (*DefineSystem_P)->DestinationSystemName,
                               fcmp_DefineSystem_Name)) < 0) {
@@ -93,7 +82,7 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
       (*DefineSystem_P)->DestinationSystemIndex = i;
       Dof_DefineUnknownDofFromSolveOrInitDof(DofData_P);
     }
-    else { /* a changer !!! */
+    else {
       if((i = List_ISearchSeq(Resolution_P->DefineSystem,
                               (*DefineSystem_P)->DestinationSystemName,
                               fcmp_DefineSystem_Name)) < 0) {
@@ -117,8 +106,10 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  S e t C u r r e n t S y s t e m        */
-/*  ------------------------------------------  */
+/* ------------------------------------------------------------------------ */
+/*  O p e r a t i o n _ S e t C u r r e n t S y s t e m                     */
+/* ------------------------------------------------------------------------ */
+
 void Operation_SetCurrentSystem(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -130,8 +121,8 @@ void Operation_SetCurrentSystem(struct Resolution *Resolution_P,
   struct DofData *DofData_P;
 
   Init_OperationOnSystem("SetCurrentSystem", Resolution_P, Operation_P,
-                         DofData_P0, GeoData_P0, &DefineSystem_P,
-                         &DofData_P, Resolution2_P);
+                         DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
+                         Resolution2_P);
 }
 
 /* ------------------------------------------------------------------------ */
@@ -163,13 +154,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
     case OPERATION_SYSTEMCOMMAND:
       BlockingSystemCall(Operation_P->Case.SystemCommand.String);
       break;
-
-      /*  -->  E r r o r                              */
-      /*  ------------------------------------------  */
-
-    case OPERATION_ERROR:
-      Message::Error(Operation_P->Case.Error.String);
-      break;
+    case OPERATION_ERROR: Message::Error(Operation_P->Case.Error.String); break;
     case OPERATION_GENERATELISTOFRHS:
       Operation_GenerateListOfRHS(Resolution_P, Operation_P, DofData_P0,
                                   GeoData_P0, Resolution2_P, DofData2_P0);
@@ -192,10 +177,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_GenerateOnly(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                              Resolution2_P, DofData2_P0);
       break;
-
-      /*  -->  U p d a t e                            */
-      /*  ------------------------------------------  */
-
     case OPERATION_UPDATE: {
       struct DefineSystem *DefineSystem_P;
       struct DofData *DofData_P;
@@ -249,9 +230,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_SwapSolutionAndResidual(Resolution_P, Operation_P, DofData_P0,
                                         GeoData_P0, Resolution2_P, DofData2_P0);
       break;
-
-      /*  -->  C o p y V e c t o r                  */
-      /*  ----------------------------------------  */
     case OPERATION_COPYSOLUTION:
     case OPERATION_COPYRHS:
     case OPERATION_COPYRESIDUAL:
@@ -267,9 +245,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         &DofData_P, Resolution2_P);
       Operation_CopyVector(Operation_P, DofData_P);
     } break;
-
-      /*  -->  A d d V e c t o r                    */
-      /*  ----------------------------------------  */
     case OPERATION_ADDVECTOR: {
       struct DefineSystem *DefineSystem_P;
       struct DofData *DofData_P;
@@ -371,22 +346,15 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                                          GeoData_P0, Resolution2_P,
                                          DofData2_P0);
       break;
-
     case OPERATION_DOFSFREQUENCYSPECTRUM:
+      // finds the Dofs of the harmonics that are not considered in a region
+      // (e.g. when the rotor and the stator have different spectra)
       Dof_GetDummies(Current.DefineSystem_P, Current.DofData);
       Message::Info("DofsFrequencySpectrum... DummyDofs");
-      // FIXME: Name is misleading
-      // what is taken care of by this function is the Dofs linked to the
-      // harmonics that are not considered in a particular region (e.g. when
-      // rotor and stator have different spectrum) dummydofs ==
-      // DOFS_NOT_IN_FREQUENCYSPECTRUM_OF_QUANTITY
       break;
-
     case OPERATION_ADDMHMOVING:
+      // (could be merged with GenerateMHMovingSeparate)
       OpState.AddMHMoving = 1;
-      // I think this operation could be merged with GenerateMHMovingSeparate
-      // LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
-      // &DofData_P->A) ;
       Message::Info("AddMHMoving: contribution of moving band precalculated");
       break;
     case OPERATION_SAVESOLUTIONEXTENDEDMH:
@@ -469,31 +437,26 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_IterativeLoop(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                               Resolution2_P, DofData2_P0);
       break;
-
     case OPERATION_ITERATIVELINEARSOLVER:
       Message::Info("IterativeLinearSolver ...");
       Operation_IterativeLinearSolver(Resolution_P, Operation_P, DofData_P0,
                                       GeoData_P0);
       break;
-
     case OPERATION_BROADCASTFIELDS:
       Message::Info("BroadcastFields ...");
       Operation_BroadcastFields(Resolution_P, Operation_P, DofData_P0,
                                 GeoData_P0);
       break;
-
     case OPERATION_BROADCASTVARIABLES:
       Message::Info("BroadcastVariables ...");
       Operation_BroadcastVariables(Resolution_P, Operation_P, DofData_P0,
                                    GeoData_P0);
       break;
-
     case OPERATION_GATHERVARIABLES:
       Message::Info("GatherVariables ...");
       Operation_GatherVariables(Resolution_P, Operation_P, DofData_P0,
                                 GeoData_P0);
       break;
-
     case OPERATION_SCATTERVARIABLES:
       Message::Info("ScatterVariables ...");
       Operation_ScatterVariables(Resolution_P, Operation_P, DofData_P0,
@@ -503,24 +466,17 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_ClearVariables(Resolution_P, Operation_P, DofData_P0,
                                GeoData_P0, Resolution2_P, DofData2_P0);
       break;
-
     case OPERATION_CHECKVARIABLES:
       Message::Info("CheckVariables ...");
       Operation_CheckVariables(Resolution_P, Operation_P, DofData_P0,
                                GeoData_P0);
       break;
-
     case OPERATION_CLEARVECTORS: {
       Message::Info("ClearVectors ...");
       Operation_ClearVectors(Operation_P, Current.DofData);
     } break;
-
-      /*  -->  I t e r a t i v e T i m e R e d u c t i o n  */
-      /*  ------------------------------------------------  */
-
     case OPERATION_ITERATIVETIMEREDUCTION:
       Message::Info("IterativeTimeReduction ...");
-
       Operation_IterativeTimeReduction(Resolution_P, Operation_P, DofData_P0,
                                        GeoData_P0);
       break;
@@ -545,7 +501,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_Print(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                       Resolution2_P, DofData2_P0);
       break;
-
     case OPERATION_DEBUG: {
       struct DefineSystem *DefineSystem_P;
       struct DofData *DofData_P;
@@ -554,21 +509,11 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                              Resolution2_P);
       Operation_Debug(Operation_P, DofData_P);
     } break;
-
-      /*  -->  C h a n g e O f C o o r d i n a t e s */
-      /*  ------------------------------------------ */
-
     case OPERATION_CHANGEOFCOORDINATES:
-      if(Message::GetVerbosity() == 10) // +++
-        Message::Info("ChangeOfCoordinates");
-      /* Geo_SetCurrentGeoData(Current.GeoData = GeoData_P0) ; */
+      if(Message::GetVerbosity() == 10) Message::Info("ChangeOfCoordinates");
       Operation_ChangeOfCoordinates(Resolution_P, Operation_P, DofData_P0,
                                     GeoData_P0);
       break;
-
-      /*  -->  D e f o r m e M e s h                 */
-      /*  ------------------------------------------ */
-
     case OPERATION_DEFORMMESH: {
       if(Operation_P->Case.DeformMesh.Name_MshFile == NULL)
         Operation_P->Case.DeformMesh.Name_MshFile = Name_MshFile;
@@ -588,30 +533,17 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         break;
       }
       Operation_P->Case.DeformMesh.GeoDataIndex = i;
-
       Operation_DeformMesh(Resolution_P, Operation_P, DofData_P0, GeoData_P0);
     } break;
-
-      /*  -->  P o s t O p e r a t i o n  */
-      /*  ------------------------------- */
-
     case OPERATION_POSTOPERATION:
       Message::Info("PostOperation");
       Operation_PostOperation(Resolution_P, DofData_P0, GeoData_P0,
                               Operation_P->Case.PostOperation.PostOperations);
       break;
-
-      /*  -->  D e l e t e F i l e  */
-      /*  ------------------------- */
-
     case OPERATION_DELETEFILE:
       Message::Info("DeleteFile[%s]", Operation_P->Case.DeleteFile.FileName);
       RemoveFile(Operation_P->Case.DeleteFile.FileName);
       break;
-
-      /*  -->  R e n a m e F i l e  */
-      /*  ------------------------- */
-
     case OPERATION_RENAMEFILE:
       Message::Info("RenameFile[%s, %s]",
                     Operation_P->Case.RenameFile.OldFileName,
@@ -619,22 +551,14 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       RenameFile(Operation_P->Case.RenameFile.OldFileName,
                  Operation_P->Case.RenameFile.NewFileName);
       break;
-
-      /*  -->  C r e a t e D i r   */
-      /*  ------------------------ */
-
     case OPERATION_CREATEDIR:
       Message::Info("CreateDir[%s]", Operation_P->Case.CreateDir.DirName);
       CreateDirs(Operation_P->Case.CreateDir.DirName);
       break;
-
-      /*  -->  T i m e L o o p A d a p t i v e  */
-      /*  ------------------------------------- */
-
     case OPERATION_TIMELOOPADAPTIVE: {
       int Save_TypeTime;
       double Save_DTime;
-      Message::Info("TimeLoopAdaptve ...");
+      Message::Info("TimeLoopAdaptive ...");
       Save_TypeTime = Current.TypeTime;
       Save_DTime = Current.DTime;
       Operation_TimeLoopAdaptive(Resolution_P, Operation_P, DofData_P0,
@@ -642,10 +566,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Current.TypeTime = Save_TypeTime;
       Current.DTime = Save_DTime;
     } break;
-
-      /*  -->  I t e r a t i v e L o o p A d v a n c e d */
-      /*  ------------------------------------------  */
-
     case OPERATION_ITERATIVELOOPADVANCED: {
       double Save_Iteration;
       Message::Info("IterativeLoopAdvanced ...");
@@ -663,26 +583,14 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_TimeLoopRungeKutta(Resolution_P, Operation_P, DofData_P0,
                                    GeoData_P0, Resolution2_P, DofData2_P0);
       break;
-
-    case OPERATION_BREAK:
-      OpState.Break = 1; break;
-
-    case OPERATION_EXIT:
-      Message::Exit(0); break;
+    case OPERATION_BREAK: OpState.Break = 1; break;
+    case OPERATION_EXIT: Message::Exit(0); break;
     case OPERATION_SLEEP:
       Operation_Sleep(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                       Resolution2_P, DofData2_P0);
       break;
-
-      /*  -->  P a r a l l e l   C o m p u t i n g	  */
-      /*  ------------------------------------------  */
-
-    case OPERATION_SETCOMMSELF:
-      LinAlg_SetCommSelf(); break;
-
-    case OPERATION_SETCOMMWORLD:
-      LinAlg_SetCommWorld(); break;
-
+    case OPERATION_SETCOMMSELF: LinAlg_SetCommSelf(); break;
+    case OPERATION_SETCOMMWORLD: LinAlg_SetCommWorld(); break;
     case OPERATION_BARRIER:
 #if defined(HAVE_PETSC)
       Message::Info("Barrier: waiting");
@@ -690,31 +598,19 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Message::Info("Barrier: let's continue");
 #endif
       break;
-
-      /*  -->  O p t i m i z e r                      */
-      /*  ------------------------------------------  */
-
     case OPERATION_OPTIMIZER_INITIALIZE:
       Operation_OptimizerInitialize(Operation_P);
       break;
-
     case OPERATION_OPTIMIZER_UPDATE:
       Operation_OptimizerUpdate(Operation_P);
       break;
-
     case OPERATION_OPTIMIZER_FINALIZE:
       Operation_OptimizerFinalize(Operation_P);
       break;
-
-      /*  -->  O t h e r                              */
-      /*  ------------------------------------------  */
-
     case OPERATION_LANCZOS:
       Message::Error("Lanczos is not available: use EigenSolve");
       break;
-
-    default:
-      Message::Warning(""); break;
+    default: Message::Warning(""); break;
     }
   }
 

@@ -76,126 +76,16 @@ struct OperationState {
 
 extern struct OperationState OpState;
 
-void ReGenerate_System(struct DefineSystem *DefineSystem_P,
-                       struct DofData *DofData_P, struct DofData *DofData_P0,
-                       int Flag_Jac = 0);
+// The functions that perform the operations of a resolution are declared
+// below, grouped by the file that defines them: first those with arguments of
+// their own, then those that all have the same arguments.
+
+// SolvingOperations.cpp
 
 void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                          struct DofData *DofData_P0, struct GeoData *GeoData_P0,
                          struct Resolution *Resolution2_P,
                          struct DofData *DofData2_P0);
-
-int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
-                                    struct Operation *Operation_P,
-                                    struct DofData *DofData_P0,
-                                    struct GeoData *GeoData_P0);
-
-int Operation_BroadcastFields(struct Resolution *Resolution_P,
-                              struct Operation *Operation_P,
-                              struct DofData *DofData_P0,
-                              struct GeoData *GeoData_P0);
-
-int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
-                                     struct Operation *Operation_P,
-                                     struct DofData *DofData_P0,
-                                     struct GeoData *GeoData_P0);
-
-int Operation_BroadcastVariables(struct Resolution *Resolution_P,
-                                 struct Operation *Operation_P,
-                                 struct DofData *DofData_P0,
-                                 struct GeoData *GeoData_P0);
-
-int Operation_GatherVariables(struct Resolution *Resolution_P,
-                              struct Operation *Operation_P,
-                              struct DofData *DofData_P0,
-                              struct GeoData *GeoData_P0);
-
-int Operation_ScatterVariables(struct Resolution *Resolution_P,
-                               struct Operation *Operation_P,
-                               struct DofData *DofData_P0,
-                               struct GeoData *GeoData_P0);
-
-int Operation_CheckVariables(struct Resolution *Resolution_P,
-                             struct Operation *Operation_P,
-                             struct DofData *DofData_P0,
-                             struct GeoData *GeoData_P0);
-
-void Operation_TimeLoopAdaptive(struct Resolution *Resolution_P,
-                                struct Operation *Operation_P,
-                                struct DofData *DofData_P0,
-                                struct GeoData *GeoData_P0, int *Flag_Break);
-
-void Operation_IterativeLoopAdvanced(struct Resolution *Resolution_P,
-                                     struct Operation *Operation_P,
-                                     struct DofData *DofData_P0,
-                                     struct GeoData *GeoData_P0,
-                                     struct Resolution *Resolution2_P,
-                                     struct DofData *DofData2_P0,
-                                     int *Flag_Break);
-
-void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
-                                      struct Operation *Operation_P,
-                                      struct DofData *DofData_P0,
-                                      struct GeoData *GeoData_P0);
-
-void Operation_Update(struct DefineSystem *DefineSystem_P,
-                      struct DofData *DofData_P, struct DofData *DofData_P0,
-                      int TimeFunctionIndex);
-
-void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
-                                   struct Operation *Operation_P,
-                                   struct DofData *DofData_P0,
-                                   struct GeoData *GeoData_P0);
-
-void Operation_DeformMesh(struct Resolution *Resolution_P,
-                          struct Operation *Operation_P,
-                          struct DofData *DofData_P0,
-                          struct GeoData *GeoData_P0);
-
-void Operation_PostOperation(struct Resolution *Resolution_P,
-                             struct DofData *DofData_P0,
-                             struct GeoData *GeoData_P0,
-                             List_T *PostOperations);
-
-void Operation_CopyVector(struct Operation *Operation_P,
-                          struct DofData *DofData_P);
-
-void Operation_AddVector(struct Operation *Operation_P,
-                         struct DofData *DofData_P);
-
-void Operation_ClearVectors(struct Operation *Operation_P,
-                            struct DofData *DofData_P);
-
-void Operation_Debug(struct Operation *Operation_P, struct DofData *DofData_P);
-
-void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
-                         GeoData *GeoData_P0, List_T *PostOp_L,
-                         List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L);
-
-void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
-                          GeoData *GeoData_P0, List_T *LEPostOp_L,
-                          List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L,
-                          bool Delete_LEPostOp_L);
-
-void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
-                            double abstol, int NormType, double *ErrorRatio);
-
-void Operation_OptimizerInitialize(struct Operation *Operation_P);
-
-void Operation_OptimizerUpdate(struct Operation *Operation_P);
-
-void Operation_OptimizerFinalize(struct Operation *Operation_P);
-
-void Cal_SolutionError(gVector *dx, gVector *x, int diff, double *MeanError);
-
-void Free_UnusedSolutions(struct DofData *DofData_P);
-
-void Free_UnusedPOresults();
-
-void Free_AllPOresults();
-
-
-// SolvingOperations.cpp
 void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -205,12 +95,16 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
                             struct Resolution *Resolution2_P);
 
 // Operation_Generate.cpp
+
 void Init_SystemData(struct DofData *DofData_P, int Flag_Jac);
 void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
                              struct Solution *Solution_S);
 void Generate_System(struct DefineSystem *DefineSystem_P,
                      struct DofData *DofData_P, struct DofData *DofData_P0,
                      int Flag_Jac, int Flag_Separate, int Flag_Cumulative = 0);
+void ReGenerate_System(struct DefineSystem *DefineSystem_P,
+                       struct DofData *DofData_P, struct DofData *DofData_P0,
+                       int Flag_Jac = 0);
 void Generate_Residual(gVector *x, gVector *f);
 void Generate_FullJacobian(gVector *x, gMatrix *Jac);
 void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
@@ -218,16 +112,134 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
                              struct DofData *DofData_P0, int GroupIndex,
                              int Type_Constraint, int Flag_Jac);
 
-void Init_Solution(struct Solution *Solution_P, struct DofData *DofData_P);
+// Operation_Solution.cpp
 
-// The operations of a resolution (Generate, Solve, TimeLoopTheta, Print, ...).
-// Treatment_Operation (SolvingOperations.cpp) calls the function of each
-// operation of a list, in turn. All these functions have the same arguments:
-// the resolution and the operation to perform, the first DofData and GeoData
-// of the resolution (those of a system are found from its index), and, when
-// the resolution is a pre-resolution (one that computes a constraint of
-// another), that other resolution and its first DofData, to which the result
-// is transferred.
+void Init_Solution(struct Solution *Solution_P, struct DofData *DofData_P);
+void Free_UnusedSolutions(struct DofData *DofData_P);
+
+// Operation_Update.cpp
+
+void Operation_Update(struct DefineSystem *DefineSystem_P,
+                      struct DofData *DofData_P, struct DofData *DofData_P0,
+                      int TimeFunctionIndex);
+
+// Operation_Vector.cpp
+
+void Operation_CopyVector(struct Operation *Operation_P,
+                          struct DofData *DofData_P);
+void Operation_AddVector(struct Operation *Operation_P,
+                         struct DofData *DofData_P);
+void Operation_ClearVectors(struct Operation *Operation_P,
+                            struct DofData *DofData_P);
+
+// Operation_Debug.cpp
+
+void Operation_Debug(struct Operation *Operation_P, struct DofData *DofData_P);
+
+// Operation_IterativeLinearSolver.cpp
+
+int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
+                                    struct Operation *Operation_P,
+                                    struct DofData *DofData_P0,
+                                    struct GeoData *GeoData_P0);
+int Operation_BroadcastFields(struct Resolution *Resolution_P,
+                              struct Operation *Operation_P,
+                              struct DofData *DofData_P0,
+                              struct GeoData *GeoData_P0);
+
+// Operation_Broadcast.cpp
+
+int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
+                                     struct Operation *Operation_P,
+                                     struct DofData *DofData_P0,
+                                     struct GeoData *GeoData_P0);
+int Operation_BroadcastVariables(struct Resolution *Resolution_P,
+                                 struct Operation *Operation_P,
+                                 struct DofData *DofData_P0,
+                                 struct GeoData *GeoData_P0);
+int Operation_GatherVariables(struct Resolution *Resolution_P,
+                              struct Operation *Operation_P,
+                              struct DofData *DofData_P0,
+                              struct GeoData *GeoData_P0);
+int Operation_ScatterVariables(struct Resolution *Resolution_P,
+                               struct Operation *Operation_P,
+                               struct DofData *DofData_P0,
+                               struct GeoData *GeoData_P0);
+int Operation_CheckVariables(struct Resolution *Resolution_P,
+                             struct Operation *Operation_P,
+                             struct DofData *DofData_P0,
+                             struct GeoData *GeoData_P0);
+
+// Operation_TimeLoopAdaptive.cpp
+
+void Operation_TimeLoopAdaptive(struct Resolution *Resolution_P,
+                                struct Operation *Operation_P,
+                                struct DofData *DofData_P0,
+                                struct GeoData *GeoData_P0, int *Flag_Break);
+
+// Operation_IterativeLoopAdvanced.cpp
+
+void Operation_IterativeLoopAdvanced(struct Resolution *Resolution_P,
+                                     struct Operation *Operation_P,
+                                     struct DofData *DofData_P0,
+                                     struct GeoData *GeoData_P0,
+                                     struct Resolution *Resolution2_P,
+                                     struct DofData *DofData2_P0,
+                                     int *Flag_Break);
+
+// Operation_IterativeTimeReduction.cpp
+
+void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
+                                      struct Operation *Operation_P,
+                                      struct DofData *DofData_P0,
+                                      struct GeoData *GeoData_P0);
+
+// Cal_SolutionErrorRatio.cpp
+
+void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
+                            double abstol, int NormType, double *ErrorRatio);
+void Cal_SolutionError(gVector *dx, gVector *x, int diff, double *MeanError);
+
+// Operation_ChangeOfCoordinates.cpp
+
+void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
+                                   struct Operation *Operation_P,
+                                   struct DofData *DofData_P0,
+                                   struct GeoData *GeoData_P0);
+void Operation_DeformMesh(struct Resolution *Resolution_P,
+                          struct Operation *Operation_P,
+                          struct DofData *DofData_P0,
+                          struct GeoData *GeoData_P0);
+
+// Operation_PostOperation.cpp
+
+void Operation_PostOperation(struct Resolution *Resolution_P,
+                             struct DofData *DofData_P0,
+                             struct GeoData *GeoData_P0,
+                             List_T *PostOperations);
+void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
+                         GeoData *GeoData_P0, List_T *PostOp_L,
+                         List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L);
+void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
+                          GeoData *GeoData_P0, List_T *LEPostOp_L,
+                          List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L,
+                          bool Delete_LEPostOp_L);
+void Free_UnusedPOresults();
+void Free_AllPOresults();
+
+// Operation_Optimizer.cpp
+
+void Operation_OptimizerInitialize(struct Operation *Operation_P);
+void Operation_OptimizerUpdate(struct Operation *Operation_P);
+void Operation_OptimizerFinalize(struct Operation *Operation_P);
+
+// The operations of a resolution (Generate, Solve, TimeLoopTheta, Print, ...)
+// that Treatment_Operation calls with the same arguments: the resolution and
+// the operation to perform, the first DofData and GeoData of the resolution
+// (those of a system are found from its index), and, when the resolution is a
+// pre-resolution (one that computes a constraint of another), that other
+// resolution and its first DofData, to which the result is transferred.
+
 // SolvingOperations.cpp
 
 void Operation_SetCurrentSystem(struct Resolution *Resolution_P,
