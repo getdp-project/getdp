@@ -2499,11 +2499,11 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
 // the rows: assembling them one by one costs a search in the row of the
 // matrix for each entry, which dominates for the high order elements. The
 // other entries (fixed Dofs, etc.) are assembled one by one.
-void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
-                                  struct Dof **Dof, int NbrHar,
-                                  const double *Val, int NbrCol,
-                                  const double Factor[2], gMatrix *Mat,
-                                  gVector *Vec, List_T *Vecs)
+static void AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
+                                     struct Dof **Dof, int NbrHar,
+                                     const double *Val, int NbrCol,
+                                     const double Factor[2], gMatrix *Mat,
+                                     gVector *Vec, List_T *Vecs)
 {
   static std::vector<int> row, col, order, cols;
   static std::vector<double> rowCoef, colCoef, re, im;
@@ -2575,6 +2575,87 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
         tmp[0] = Factor[0] * v[j];
       Dof_AssembleInMat(Equ[i], Dof[j], NbrHar, tmp, Mat, Vec, Vecs);
     }
+  }
+}
+
+// While the terms of an element are assembled (between
+// Dof_StartElementMatrices and Dof_FlushElementMatrices), the elementary
+// matrices of consecutive terms with the same equations and Dofs that go to
+// the same matrix (e.g. the stiffness and the mass terms) are summed, times
+// their factor, and assembled once, when the next one differs or when the
+// element is done: each assembly of an elementary matrix inserts its rows in
+// the matrix, which costs more than computing the matrix at low order.
+static bool ElementMatrices = false;
+static struct {
+  bool on = false;
+  int NbrEqu = 0, NbrDof = 0, NbrHar = 0;
+  std::vector<struct Dof *> Equ, Dof;
+  std::vector<double> Val;
+  gMatrix *Mat = nullptr;
+  gVector *Vec = nullptr;
+  List_T *Vecs = nullptr;
+} Pending;
+
+static void FlushPending()
+{
+  if(!Pending.on) return;
+  Pending.on = false;
+  const double one[2] = {1., 0.};
+  AssembleElementaryMatrix(Pending.NbrEqu, Pending.Equ.data(), Pending.NbrDof,
+                           Pending.Dof.data(), Pending.NbrHar,
+                           Pending.Val.data(), Pending.NbrDof, one, Pending.Mat,
+                           Pending.Vec, Pending.Vecs);
+}
+
+void Dof_StartElementMatrices() { ElementMatrices = true; }
+
+void Dof_FlushElementMatrices()
+{
+  FlushPending();
+  ElementMatrices = false;
+}
+
+void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
+                                  struct Dof **Dof, int NbrHar,
+                                  const double *Val, int NbrCol,
+                                  const double Factor[2], gMatrix *Mat,
+                                  gVector *Vec, List_T *Vecs)
+{
+  if(!ElementMatrices) {
+    AssembleElementaryMatrix(NbrEqu, Equ, NbrDof, Dof, NbrHar, Val, NbrCol,
+                             Factor, Mat, Vec, Vecs);
+    return;
+  }
+  const bool same =
+    Pending.on && Pending.Mat == Mat && Pending.Vec == Vec &&
+    Pending.Vecs == Vecs && Pending.NbrHar == NbrHar &&
+    Pending.NbrEqu == NbrEqu && Pending.NbrDof == NbrDof &&
+    !memcmp(Pending.Equ.data(), Equ, NbrEqu * sizeof(struct Dof *)) &&
+    !memcmp(Pending.Dof.data(), Dof, NbrDof * sizeof(struct Dof *));
+  if(!same) {
+    FlushPending();
+    Pending.on = true;
+    Pending.NbrEqu = NbrEqu;
+    Pending.NbrDof = NbrDof;
+    Pending.NbrHar = NbrHar;
+    Pending.Equ.assign(Equ, Equ + NbrEqu);
+    Pending.Dof.assign(Dof, Dof + NbrDof);
+    Pending.Val.assign((std::size_t)NbrEqu * NbrDof * NbrHar, 0.);
+    Pending.Mat = Mat;
+    Pending.Vec = Vec;
+    Pending.Vecs = Vecs;
+  }
+  for(int i = 0; i < NbrEqu; i++) {
+    const double *v = Val + (std::size_t)i * NbrCol * NbrHar;
+    double *w = Pending.Val.data() + (std::size_t)i * NbrDof * NbrHar;
+    if(NbrHar == 2)
+      for(int j = 0; j < NbrDof; j++) {
+        const double a = v[2 * j], b = v[2 * j + 1];
+        w[2 * j] += a * Factor[0] - b * Factor[1];
+        w[2 * j + 1] += a * Factor[1] + b * Factor[0];
+      }
+    else
+      for(int j = 0; j < NbrDof; j++) w[j] += Factor[0] * v[j];
   }
 }
 

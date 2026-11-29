@@ -793,8 +793,10 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     }
 
     // the entries added to the vectors by the terms of this element are
-    // accumulated, and inserted together after the last term
+    // accumulated, and inserted together after the last term; so are the
+    // elementary matrices with the same equations and Dofs
     LinAlg_StartElementCache();
+    Dof_StartElementMatrices();
 
     // the terms on the region of the element
     for(int i_EquTerm : termsOfRegion) treatTerm(i_EquTerm);
@@ -807,6 +809,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
         treatTerm(i_EquTerm);
     }
 
+    Dof_FlushElementMatrices();
     LinAlg_FlushElementCache();
 
     Message::ProgressMeter(i_Element + 1, Nbr_Element,

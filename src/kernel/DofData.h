@@ -274,6 +274,11 @@ void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2);
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);
 
+// between these two calls (the terms of an element), the elementary matrices
+// with the same equations and Dofs are summed before they are assembled (see
+// Dof_AssembleElementaryMatrix)
+void Dof_StartElementMatrices();
+void Dof_FlushElementMatrices();
 void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
                                   struct Dof **Dof, int NbrHar,
                                   const double *Val, int NbrCol,
