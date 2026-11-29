@@ -772,7 +772,16 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 
   Message::ResetProgressMeter();
 
-  for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
+  // The assembly visits the elements by increasing node numbers, so that
+  // successive elements add to the same rows of the matrix (see
+  // Geo_GetElementOrder). The other passes keep the order of the mesh, in
+  // which the pre-processing mostly creates the Dofs in the order of their
+  // numbers.
+  const std::vector<int> *order =
+    (TreatmentStatus == STATUS_CAL) ? &Geo_GetElementOrder() : nullptr;
+
+  for(int i_Order = 0; i_Order < Nbr_Element; i_Order++) {
+    const int i_Element = order ? (*order)[i_Order] : i_Order;
     Element.GeoElement = Geo_GetGeoElement(i_Element);
     Element.Num = Element.GeoElement->Num;
     Element.Type = Element.GeoElement->Type;
@@ -814,7 +823,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
 
-    Message::ProgressMeter(i_Element + 1, Nbr_Element,
+    Message::ProgressMeter(i_Order + 1, Nbr_Element,
                            (TreatmentStatus == STATUS_PRE) ?
                              "Pre-processing" :
                              "Processing (Generate)");

@@ -4,8 +4,11 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
 #include <math.h>
 #include <vector>
+#include <utility>
 #include <unordered_set>
 #include <algorithm>
 #include "GetDPConfig.h"
@@ -375,6 +378,7 @@ void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
   GeoData_P->Elements = elements;
   GeoData_P->Nodes = nodes;
   GeoData_P->NodeIndex->size = GeoData_P->ElementIndex->size = -1;
+  GeoData_P->ElementOrder->clear();
   if(GeoData_P->EdgesXNodes) GeoData_P->EdgesXNodes->keepOnly(keepEdge);
   if(GeoData_P->FacetsXEdges) GeoData_P->FacetsXEdges->keepOnly(keepFacet);
   delete GeoData_P->FirstRankPart;
@@ -840,6 +844,7 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, char *Name)
 
   GeoData_P->NodeIndex = new Geo_NumberIndex;
   GeoData_P->ElementIndex = new Geo_NumberIndex;
+  GeoData_P->ElementOrder = new std::vector<int>;
 
   GeoData_P->HasParts = GeoData_P->IsPart = false;
   GeoData_P->FirstRankPart = NULL;
@@ -867,6 +872,7 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   delete GeoData_P->FacetsXEdges;
   delete GeoData_P->NodeIndex;
   delete GeoData_P->ElementIndex;
+  delete GeoData_P->ElementOrder;
   delete GeoData_P->FirstRankPart;
   if(GeoData_P->NodesXElements) {
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);
@@ -1883,6 +1889,40 @@ struct Geo_Element *Geo_GetGeoElement(int Index_Element)
 {
   return ((struct Geo_Element *)List_Pointer(CurrentGeoData->Elements,
                                              Index_Element));
+}
+
+/* ------------------------------------------------------------------------ */
+/*  G e o _ G e t E l e m e n t O r d e r                                   */
+/* ------------------------------------------------------------------------ */
+
+// The positions of the elements, sorted by the smallest of their node
+// numbers: the order in which the systems are assembled (see
+// Treatment_LocalTerms). Successive elements of a mesh are often far from
+// each other: they then add to rows of the matrix that are far apart in
+// memory, and the processor mostly waits for them. In this order the elements
+// around a node follow each other, so that most of the rows of an element are
+// still in the cache of the processor from the previous ones.
+//
+// The order is computed once for a mesh. It is kept if the nodes of the
+// elements change (moving band): any order is valid.
+const std::vector<int> &Geo_GetElementOrder()
+{
+  std::vector<int> &order = *CurrentGeoData->ElementOrder;
+  const int n = Geo_GetNbrGeoElements();
+  if((int)order.size() == n) return order;
+  // (the smallest node number of each element, and its position)
+  std::vector<std::pair<int, int> > key(n);
+  for(int i = 0; i < n; i++) {
+    struct Geo_Element *e = Geo_GetGeoElement(i);
+    int node = INT_MAX;
+    for(int k = 0; k < e->NbrNodes; k++)
+      node = std::min(node, abs(e->NumNodes[k]));
+    key[i] = {node, i};
+  }
+  std::sort(key.begin(), key.end());
+  order.resize(n);
+  for(int i = 0; i < n; i++) order[i] = key[i].second;
+  return order;
 }
 
 /* ------------------------------------------------------------------------ */

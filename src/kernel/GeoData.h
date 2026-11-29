@@ -90,6 +90,10 @@ struct GeoData {
   // Geo_GetGeoElementOfNum)
   struct Geo_NumberIndex *NodeIndex, *ElementIndex;
 
+  // the positions of the elements sorted by their smallest node number, the
+  // order in which the systems are assembled (see Geo_GetElementOrder)
+  std::vector<int> *ElementOrder;
+
   // In parallel, with rank-local Dofs, each rank only has the part of the mesh
   // it needs: the first rank reads the mesh and sends their part to the other
   // ranks (Geo_SendParts, Geo_ReceivePart), or each rank reads the mesh file of
@@ -144,6 +148,7 @@ int Geo_GetNbrPartitions(void);
 
 int Geo_GetNbrGeoElements(void);
 struct Geo_Element *Geo_GetGeoElement(int Index_Element);
+const std::vector<int> &Geo_GetElementOrder();
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement);
 struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
 int Geo_GetDimOfElement(int Type);
