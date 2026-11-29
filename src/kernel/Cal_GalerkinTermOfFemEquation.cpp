@@ -988,8 +988,10 @@ namespace {
       // one row per point and component (the three components of the
       // functions, the third one or the first one), until their products are
       // added to the elementary matrix (see Cal_AddTransposeProduct)
-      const int FirstComp = FI->FirstCompProduct;
-      const int NbrComp = FI->NbrCompProduct;
+      // (1 or 3 components, from the first or the third one: written so that
+      // the compiler knows it, and specializes the loops on the tables)
+      const int FirstComp = (FI->FirstCompProduct == 2) ? 2 : 0;
+      const int NbrComp = (FI->NbrCompProduct == 3) ? 3 : 1;
       // (the tables are kept from one element to the next, unless this is a
       // term computed while another one is: none in practice)
       static std::vector<double> StaticEqu, StaticDof;

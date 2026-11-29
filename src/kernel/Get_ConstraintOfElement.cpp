@@ -38,11 +38,16 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
   BF_P->Constraint = NONE;
 
   // the first constraint of the function space that applies to the function
-  for(int i_Constraint = 0; i_Constraint < List_Nbr(FunctionSpace_P->Constraint) &&
-                            !BF_P->Constraint;
+  // (this is done for each function of each element: the list of the
+  // constraints is read directly)
+  const int Nbr_Constraint = List_Nbr(FunctionSpace_P->Constraint);
+  struct ConstraintInFS *Constraint_P0 =
+    Nbr_Constraint ?
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, 0) :
+      NULL;
+  for(int i_Constraint = 0; i_Constraint < Nbr_Constraint && !BF_P->Constraint;
       i_Constraint++) {
-    struct ConstraintInFS *Constraint_P = (struct ConstraintInFS *)List_Pointer(
-      FunctionSpace_P->Constraint, i_Constraint);
+    struct ConstraintInFS *Constraint_P = Constraint_P0 + i_Constraint;
     const int Type = Constraint_P->ConstraintPerRegion->Type;
 
     if(Type != ASSIGN && Type != INIT && Type != ASSIGNFROMRESOLUTION &&
