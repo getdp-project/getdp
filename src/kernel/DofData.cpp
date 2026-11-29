@@ -2493,127 +2493,24 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
 // Assembles an elementary matrix times Factor in Mat, as Dof_AssembleInMat
 // does for each of its entries: Val gives the NbrHar values of the entry of
 // the equation i and the Dof j at ((i * NbrCol) + j) * NbrHar (NbrHar is 1, or
-// 2 with complex scalars). The entries of the equations and Dofs that are
-// unknowns (directly or through links with real coefficients), i.e. nearly all
-// of them, are added one row at a time, with the columns sorted once for all
-// the rows: assembling them one by one costs a search in the row of the
-// matrix for each entry, which dominates for the high order elements. The
-// other entries (fixed Dofs, etc.) are assembled one by one.
-static void AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
-                                     struct Dof **Dof, int NbrHar,
-                                     const double *Val, int NbrCol,
-                                     const double Factor[2], gMatrix *Mat,
-                                     gVector *Vec, List_T *Vecs)
-{
-  static std::vector<int> row, col, order, cols;
-  static std::vector<double> rowCoef, colCoef, re, im;
-
-  // follows the links with real coefficients
-  auto resolve = [](struct Dof *D, double &coef) {
-    coef = 1.;
-    while(D->Type == DOF_LINK) {
-      coef *= D->Case.Link.Coef;
-      D = D->Case.Link.Dof;
-    }
-    return D;
-  };
-
-  // the rows and the columns of the unknowns (-1 for the others)
-  row.resize(NbrEqu);
-  rowCoef.resize(NbrEqu);
-  for(int i = 0; i < NbrEqu; i++) {
-    struct Dof *D = resolve(Equ[i], rowCoef[i]);
-    row[i] = (D->Type == DOF_UNKNOWN || D->Type == DOF_FIXEDWITHASSOCIATE) ?
-               D->Case.Unknown.NumDof - 1 : -1;
-  }
-  col.resize(NbrDof);
-  colCoef.resize(NbrDof);
-  order.clear();
-  for(int j = 0; j < NbrDof; j++) {
-    struct Dof *D = resolve(Dof[j], colCoef[j]);
-    col[j] = (D->Type == DOF_UNKNOWN) ? D->Case.Unknown.NumDof - 1 : -1;
-    if(col[j] >= 0) order.push_back(j);
-  }
-  std::sort(order.begin(), order.end(),
-            [&](int a, int b) { return col[a] < col[b]; });
-  const int n = (int)order.size();
-  cols.resize(n);
-  for(int k = 0; k < n; k++) cols[k] = col[order[k]];
-  re.resize(n);
-  im.resize(n);
-
-  const bool complex = (NbrHar == 2);
-  const bool noMatrix = Current.DofData->Flag_RHS;
-  double tmp[2];
-  for(int i = 0; i < NbrEqu; i++) {
-    const double *v = Val + (std::size_t)i * NbrCol * NbrHar;
-    if(row[i] >= 0 && !noMatrix && n) {
-      for(int k = 0; k < n; k++) {
-        const int j = order[k];
-        const double c = rowCoef[i] * colCoef[j];
-        if(complex) {
-          const double a = v[2 * j], b = v[2 * j + 1];
-          re[k] = c * (a * Factor[0] - b * Factor[1]);
-          im[k] = c * (a * Factor[1] + b * Factor[0]);
-        }
-        else
-          re[k] = c * Factor[0] * v[j];
-      }
-      LinAlg_AddRowInMatrix(Mat, row[i], n, cols.data(), re.data(),
-                            complex ? im.data() : NULL);
-    }
-    // the other entries
-    if(row[i] >= 0 && n == NbrDof) continue;
-    for(int j = 0; j < NbrDof; j++) {
-      if(row[i] >= 0 && col[j] >= 0) continue;
-      if(complex) {
-        const double a = v[2 * j], b = v[2 * j + 1];
-        tmp[0] = a * Factor[0] - b * Factor[1];
-        tmp[1] = a * Factor[1] + b * Factor[0];
-      }
-      else
-        tmp[0] = Factor[0] * v[j];
-      Dof_AssembleInMat(Equ[i], Dof[j], NbrHar, tmp, Mat, Vec, Vecs);
-    }
-  }
-}
-
-// While the terms of an element are assembled (between
-// Dof_StartElementMatrices and Dof_FlushElementMatrices), the elementary
-// matrices of consecutive terms with the same equations and Dofs that go to
-// the same matrix (e.g. the stiffness and the mass terms) are summed, times
-// their factor, and assembled once, when the next one differs or when the
-// element is done: each assembly of an elementary matrix inserts its rows in
-// the matrix, which costs more than computing the matrix at low order.
-static bool ElementMatrices = false;
+// 2 with complex scalars).
+//
+// The matrix is not assembled at once: it is kept (Pending), and the
+// elementary matrices of the next terms that have the same equations and Dofs
+// and go to the same matrix (e.g. the stiffness and the mass terms of an
+// element) are added to it, times their factor. Dof_FlushElementaryMatrix
+// assembles the sum: each assembly inserts the rows in the matrix, which
+// costs more than computing an elementary matrix at low order. It is called
+// here when the next elementary matrix differs, and must be called when the
+// element is done and before the matrices of the system are changed.
 static struct {
-  bool on = false;
-  int NbrEqu = 0, NbrDof = 0, NbrHar = 0;
   std::vector<struct Dof *> Equ, Dof;
-  std::vector<double> Val;
-  gMatrix *Mat = nullptr;
+  int NbrHar = 0;
+  std::vector<double> Val; // the sum, with one column per Dof
+  gMatrix *Mat = nullptr; // (NULL if there is no pending matrix)
   gVector *Vec = nullptr;
   List_T *Vecs = nullptr;
 } Pending;
-
-static void FlushPending()
-{
-  if(!Pending.on) return;
-  Pending.on = false;
-  const double one[2] = {1., 0.};
-  AssembleElementaryMatrix(Pending.NbrEqu, Pending.Equ.data(), Pending.NbrDof,
-                           Pending.Dof.data(), Pending.NbrHar,
-                           Pending.Val.data(), Pending.NbrDof, one, Pending.Mat,
-                           Pending.Vec, Pending.Vecs);
-}
-
-void Dof_StartElementMatrices() { ElementMatrices = true; }
-
-void Dof_FlushElementMatrices()
-{
-  FlushPending();
-  ElementMatrices = false;
-}
 
 void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
                                   struct Dof **Dof, int NbrHar,
@@ -2621,25 +2518,17 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
                                   const double Factor[2], gMatrix *Mat,
                                   gVector *Vec, List_T *Vecs)
 {
-  if(!ElementMatrices) {
-    AssembleElementaryMatrix(NbrEqu, Equ, NbrDof, Dof, NbrHar, Val, NbrCol,
-                             Factor, Mat, Vec, Vecs);
-    return;
-  }
   const bool same =
-    Pending.on && Pending.Mat == Mat && Pending.Vec == Vec &&
-    Pending.Vecs == Vecs && Pending.NbrHar == NbrHar &&
-    Pending.NbrEqu == NbrEqu && Pending.NbrDof == NbrDof &&
+    Pending.Mat == Mat && Pending.Vec == Vec && Pending.Vecs == Vecs &&
+    Pending.NbrHar == NbrHar && (int)Pending.Equ.size() == NbrEqu &&
+    (int)Pending.Dof.size() == NbrDof &&
     !memcmp(Pending.Equ.data(), Equ, NbrEqu * sizeof(struct Dof *)) &&
     !memcmp(Pending.Dof.data(), Dof, NbrDof * sizeof(struct Dof *));
   if(!same) {
-    FlushPending();
-    Pending.on = true;
-    Pending.NbrEqu = NbrEqu;
-    Pending.NbrDof = NbrDof;
-    Pending.NbrHar = NbrHar;
+    Dof_FlushElementaryMatrix();
     Pending.Equ.assign(Equ, Equ + NbrEqu);
     Pending.Dof.assign(Dof, Dof + NbrDof);
+    Pending.NbrHar = NbrHar;
     Pending.Val.assign((std::size_t)NbrEqu * NbrDof * NbrHar, 0.);
     Pending.Mat = Mat;
     Pending.Vec = Vec;
@@ -2657,6 +2546,81 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
     else
       for(int j = 0; j < NbrDof; j++) w[j] += Factor[0] * v[j];
   }
+}
+
+// Assembles the pending elementary matrix, if any. The entries of the
+// equations and Dofs that are unknowns (directly or through links with real
+// coefficients), i.e. nearly all of them, are added one row at a time, with
+// the columns sorted once for all the rows: assembling them one by one costs
+// a search in the row of the matrix for each entry, which dominates for the
+// high order elements. The other entries (fixed Dofs, etc.) are assembled one
+// by one.
+void Dof_FlushElementaryMatrix()
+{
+  if(!Pending.Mat) return;
+  const int NbrEqu = (int)Pending.Equ.size(), NbrDof = (int)Pending.Dof.size();
+  const int NbrHar = Pending.NbrHar;
+  static std::vector<int> row, col, order, cols;
+  static std::vector<double> rowCoef, colCoef, re, im;
+
+  // follows the links with real coefficients
+  auto resolve = [](struct Dof *D, double &coef) {
+    coef = 1.;
+    while(D->Type == DOF_LINK) {
+      coef *= D->Case.Link.Coef;
+      D = D->Case.Link.Dof;
+    }
+    return D;
+  };
+
+  // the rows and the columns of the unknowns (-1 for the others)
+  row.resize(NbrEqu);
+  rowCoef.resize(NbrEqu);
+  for(int i = 0; i < NbrEqu; i++) {
+    struct Dof *D = resolve(Pending.Equ[i], rowCoef[i]);
+    row[i] = (D->Type == DOF_UNKNOWN || D->Type == DOF_FIXEDWITHASSOCIATE) ?
+               D->Case.Unknown.NumDof - 1 : -1;
+  }
+  col.resize(NbrDof);
+  colCoef.resize(NbrDof);
+  order.clear();
+  for(int j = 0; j < NbrDof; j++) {
+    struct Dof *D = resolve(Pending.Dof[j], colCoef[j]);
+    col[j] = (D->Type == DOF_UNKNOWN) ? D->Case.Unknown.NumDof - 1 : -1;
+    if(col[j] >= 0) order.push_back(j);
+  }
+  std::sort(order.begin(), order.end(),
+            [&](int a, int b) { return col[a] < col[b]; });
+  const int n = (int)order.size();
+  cols.resize(n);
+  for(int k = 0; k < n; k++) cols[k] = col[order[k]];
+  re.resize(n);
+  im.resize(n);
+
+  const bool complex = (NbrHar == 2);
+  const bool noMatrix = Current.DofData->Flag_RHS;
+  for(int i = 0; i < NbrEqu; i++) {
+    double *v = Pending.Val.data() + (std::size_t)i * NbrDof * NbrHar;
+    if(row[i] >= 0 && !noMatrix && n) {
+      for(int k = 0; k < n; k++) {
+        const int j = order[k];
+        const double c = rowCoef[i] * colCoef[j];
+        re[k] = c * v[NbrHar * j];
+        if(complex) im[k] = c * v[2 * j + 1];
+      }
+      LinAlg_AddRowInMatrix(Pending.Mat, row[i], n, cols.data(), re.data(),
+                            complex ? im.data() : NULL);
+    }
+    // the other entries
+    if(row[i] >= 0 && n == NbrDof) continue;
+    for(int j = 0; j < NbrDof; j++) {
+      if(row[i] >= 0 && col[j] >= 0) continue;
+      Dof_AssembleInMat(Pending.Equ[i], Pending.Dof[j], NbrHar,
+                        v + j * NbrHar, Pending.Mat, Pending.Vec,
+                        Pending.Vecs);
+    }
+  }
+  Pending.Mat = nullptr;
 }
 
 /* ------------------------------------------------------------------------ */

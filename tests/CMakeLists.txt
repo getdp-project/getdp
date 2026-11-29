@@ -213,6 +213,11 @@ endif()
 getdp_test(NAME auto GMSH "parallel.geo -2"
            GETDP "auto.pro -msh parallel.msh -solve Check -pos Check")
 
+# GenerateOnly: a term in a matrix of its own (MatrixIndex), which has the
+# same Dofs as another term of the element (see generate_only.pro)
+getdp_test(NAME generate_only GMSH "parallel.geo -2"
+           GETDP "generate_only.pro -msh parallel.msh -solve Check -pos Check")
+
 # Fourier transforms of a time history: the FourierTransform operation (into a
 # complex system), and the FourierTransform and CosineTransform options of
 # Print, checked against the exact transform of the imposed field (see

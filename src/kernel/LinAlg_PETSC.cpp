@@ -280,21 +280,14 @@ static _Assembly &_getAssembly(Mat M)
 // previous matrix is destroyed, and the assembly goes on as usual. (Until
 // then, the entries of the previous matrix that the new assembly no longer
 // has are kept, with zero values.)
-static void _openPrevious(_Assembly &A, PetscInt n, PetscInt m)
+static void _openPrevious(_Assembly &A)
 {
-  PetscInt pn, pm, nr;
-  PetscBool done = PETSC_FALSE;
-  _try(MatGetSize(A.previous, &pn, &pm));
-  if(pn == n && pm == m)
-    _try(MatGetRowIJ(A.previous, 0, PETSC_FALSE, PETSC_FALSE, &nr, &A.ia, &A.ja,
-                     &done));
-  if(!done) {
-    A.ia = A.ja = nullptr;
-    _try(MatDestroy(&A.previous));
-    return;
-  }
+  PetscInt n;
+  PetscBool done;
+  _try(MatZeroEntries(A.previous));
+  _try(MatGetRowIJ(A.previous, 0, PETSC_FALSE, PETSC_FALSE, &n, &A.ia, &A.ja,
+                   &done));
   _try(MatSeqAIJGetArray(A.previous, &A.array));
-  memset(A.array, 0, A.ia[nr] * sizeof(PetscScalar));
 }
 
 static void _closePrevious(_Assembly &A)
@@ -464,30 +457,24 @@ static void _preallocate(Mat M, _Storage &S)
   _try(MatSetOption(M, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
 }
 
-// The end of an assembly in the previous matrix: the entries of the storage
-// (e.g. those added one by one) are added in its array if they are all in its
-// pattern, and it replaces the new, empty matrix; returns false otherwise,
-// giving up the previous matrix.
+// The end of an assembly in the previous matrix: the rows of the storage
+// (the entries that were added one by one) are added in its array too, and it
+// replaces the new, empty matrix; returns false if one of them has a column
+// that the previous matrix does not have, which gives it up.
 static bool _assembledInPrevious(gMatrix *G)
 {
   _Assembly &A = _getAssembly(G->M);
   _Storage &S = A.rows;
-  static std::vector<PetscInt> pos;
-  pos.clear();
   for(PetscInt i = S.first(); i < S.last(); i++) {
-    const PetscInt *b = A.ja + A.ia[i], *e = A.ja + A.ia[i + 1];
-    for(PetscInt j : S.row(i).cols()) {
-      const PetscInt *p = std::lower_bound(b, e, j);
-      if(p == e || *p != j) {
-        _leavePrevious(A);
-        return false;
-      }
-      pos.push_back(p - A.ja);
-    }
+    _Storage::Row &r = S.row(i);
+    if(r.cols().empty()) continue;
+    if(!_addInPrevious(A, i, (int)r.cols().size(), r.cols().data(),
+                       r.vals().data()))
+      return false;
+    // (the row is in the array: it must not be added again if the previous
+    // matrix is given up for one of the next rows)
+    r.clear();
   }
-  std::size_t k = 0;
-  for(PetscInt i = S.first(); i < S.last(); i++)
-    for(PetscScalar v : S.row(i).vals()) A.array[pos[k++]] += v;
   _closePrevious(A);
   Mat P = A.previous;
   Mat fresh = G->M;
@@ -920,20 +907,24 @@ void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
   _getAssembly(M->M).isNew = true;
 }
 
-// Destroys and creates the matrix again, as LinAlg_DestroyMatrix followed by
-// LinAlg_CreateMatrix, but keeps the memory of its storage for the next
-// assembly
+// Empties the matrix for a new assembly: as LinAlg_DestroyMatrix followed by
+// LinAlg_CreateMatrix, but the memory of the storage is kept, and so is the
+// matrix itself if the next assembly can add its rows in it (see
+// _openPrevious). The nonzero pattern of the matrix is then the previous one
+// as long as the new assemblies fit in it, and that of the new assembly
+// otherwise: it does not grow with each assembly.
 void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
 {
   _Storage rows = std::move(_getAssembly(M->M).rows);
   rows.clear();
-  // an assembled sequential AIJ matrix is kept until the new one is assembled
-  // (see _openPrevious)
+  // an assembled sequential AIJ matrix of the same size is kept
   Mat previous = NULL;
   PetscBool seq = PETSC_FALSE, assembled = PETSC_FALSE;
+  PetscInt pn, pm;
   _try(PetscObjectTypeCompare((PetscObject)M->M, MATSEQAIJ, &seq));
   if(seq) _try(MatAssembled(M->M, &assembled));
-  if(seq && assembled) {
+  _try(MatGetSize(M->M, &pn, &pm));
+  if(seq && assembled && pn == n && pm == m) {
     previous = M->M;
     _dropAssembly(previous);
   }
@@ -941,8 +932,10 @@ void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
     LinAlg_DestroyMatrix(M);
   LinAlg_CreateMatrix(M, Solver, n, m);
   _Assembly &A = _getAssembly(M->M);
-  A.previous = previous;
-  if(previous) _openPrevious(A, n, m);
+  if(previous) {
+    A.previous = previous;
+    _openPrevious(A);
+  }
   _Storage &S = A.rows;
   if(rows.first() == S.first() && rows.last() == S.last()) S = std::move(rows);
 }

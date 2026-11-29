@@ -501,6 +501,9 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
   }
 
   if(Current.DofData->Flag_Only) {
+    // (the elementary matrix of the term is assembled before A and b are
+    // put back)
+    Dof_FlushElementaryMatrix();
     Current.DofData->A = A;
     Current.DofData->b = b;
   }
@@ -796,7 +799,6 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     // accumulated, and inserted together after the last term; so are the
     // elementary matrices with the same equations and Dofs
     LinAlg_StartElementCache();
-    Dof_StartElementMatrices();
 
     // the terms on the region of the element
     for(int i_EquTerm : termsOfRegion) treatTerm(i_EquTerm);
@@ -809,7 +811,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
         treatTerm(i_EquTerm);
     }
 
-    Dof_FlushElementMatrices();
+    Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
 
     Message::ProgressMeter(i_Element + 1, Nbr_Element,

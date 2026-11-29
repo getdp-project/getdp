@@ -70,11 +70,12 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
 
 static void ZeroMatrix(gMatrix *M, gSolver *S, int N)
 {
-  // We destroy and recreate the matrix instead of using LinAlg_ZeroMatrix, so
-  // that it only holds the entries of the next assembly: the nonzero pattern
-  // changes when the topology of the mesh does (remeshing, moving band, ...,
-  // e.g. in time loops) or when constraints are updated, and would otherwise
-  // fill up with the entries of all the past assemblies.
+  // We recreate the matrix instead of using LinAlg_ZeroMatrix: the nonzero
+  // pattern changes when the topology of the mesh does (remeshing, moving
+  // band, ..., e.g. in time loops) or when constraints are updated, and would
+  // otherwise fill up with the entries of all the past assemblies. (The
+  // pattern is kept as long as the next assemblies fit in it, see
+  // LinAlg_RecreateMatrix.)
   LinAlg_RecreateMatrix(M, S, N, N);
 }
 
