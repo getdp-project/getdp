@@ -83,6 +83,7 @@
 // for each orientation of a facet; the orientation of the edges and facets of
 // an element is applied here, as in Gmsh, from the tags of the nodes.
 
+#include <string>
 #include <algorithm>
 #include <array>
 #include <map>

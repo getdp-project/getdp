@@ -9,6 +9,7 @@
 //   Jose Geraldo A. Brito Neto
 //
 
+#include <complex>
 #include <climits>
 #include <map>
 #include <set>

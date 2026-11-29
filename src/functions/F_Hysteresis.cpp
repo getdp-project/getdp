@@ -8,6 +8,7 @@
 //   Kevin Jacques
 //
 
+#include <string.h>
 #include <math.h>
 #include "ProData.h"
 #include "F.h"

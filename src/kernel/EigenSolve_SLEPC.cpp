@@ -6,6 +6,7 @@
 // Contributor(s):
 //   Guillaume Demesy
 
+#include <complex>
 #include "GetDPConfig.h"
 
 #if defined(HAVE_SLEPC)
