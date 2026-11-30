@@ -21,14 +21,12 @@
 #include <mpi.h>
 #endif
 
-extern FILE *File_PRE;
-extern struct GeoData *CurrentGeoData;
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t N o d e s _ u v w                                         */
 /* ------------------------------------------------------------------------ */
 
-double *Geo_GetNodes_uvw(int Type, int *nbn)
+const double *Geo_GetNodes_uvw(int Type, int *nbn)
 {
   switch(Type) {
   case POINT_ELEMENT: *nbn = NbrNodes_Point; return (*Nodes_Point);
@@ -149,22 +147,24 @@ int Geo_GetNbrVerticesOfElementType(int Type)
 
 void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element)
 {
-  int Nbr_Entities2, *D_Element;
+  int Nbr_Entities2;
+  const int *D_Element;
 
   D_Element = Geo_GetIM_Den(Geo_Element->Type, &Nbr_Entities2);
   if(!Nbr_Entities2) return;
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrNodes, Geo_Element->NumNodes,
     &Geo_Element->NbrEdges, &Geo_Element->NumEdges,
-    &CurrentGeoData->NbrElementsWithEdges, &CurrentGeoData->NumCurrentEdge,
-    CurrentGeoData->EdgesXNodes);
+    &Current.GeoData->NbrElementsWithEdges, &Current.GeoData->NumCurrentEdge,
+    Current.GeoData->EdgesXNodes);
 }
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t N o d e s O f E d g e I n E l e m e n t                   */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element, int Num_Edge)
+const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
+                                       int Num_Edge)
 {
   int Nbr_Entities2;
 
@@ -176,8 +176,8 @@ int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element, int Num_Edge)
 /*  G e o _ G e t N o d e s O f F a c e t I n E l e m e n t                 */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
-                                  int Num_Facet)
+const int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
+                                        int Num_Facet)
 {
   int Nbr_Entities2;
 
@@ -191,22 +191,23 @@ int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
 
 void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element)
 {
-  int Nbr_Entities2, *D_Element;
+  int Nbr_Entities2;
+  const int *D_Element;
 
   D_Element = Geo_GetIM_Dfe(Geo_Element->Type, &Nbr_Entities2);
   if(!Nbr_Entities2) return;
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrEdges, Geo_Element->NumEdges,
     &Geo_Element->NbrFacets, &Geo_Element->NumFacets,
-    &CurrentGeoData->NbrElementsWithFacets, &CurrentGeoData->NumCurrentFacet,
-    CurrentGeoData->FacetsXEdges);
+    &Current.GeoData->NbrElementsWithFacets, &Current.GeoData->NumCurrentFacet,
+    Current.GeoData->FacetsXEdges);
 }
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t I M _ D e n                                               */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetIM_Den(int Type_Element, int *Nbe)
+const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbe = NbrEdges_Point; return (NULL);
@@ -262,7 +263,7 @@ int *Geo_GetIM_Den(int Type_Element, int *Nbe)
 /*  G e o _ G e t I M _ D f e                                               */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
+const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbf = NbrFacets_Point; return (NULL);
@@ -318,7 +319,7 @@ int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
 /*  G e o _ G e t I M _ D f n                                               */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
+const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbf = NbrFacets_Point; return (NULL);
@@ -374,7 +375,7 @@ int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
 /*  G e o _ G e t I M _ D e n _ X p                                         */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
+const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
 {
   switch(Type_Element) {
   case POINT_ELEMENT:
@@ -452,7 +453,7 @@ int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
 /*  G e o _ G e t I M _ D f e _ X p                                         */
 /* ------------------------------------------------------------------------ */
 
-int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
+const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
 {
   switch(Type_Element) {
   case POINT_ELEMENT:
@@ -531,14 +532,15 @@ int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
 /* ------------------------------------------------------------------------ */
 
 void Geo_CreateEntitiesOfElement(
-  int Nbr_Entities2, int *D_Element, int Geo_Element_NbrEntities1,
+  int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
   int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
   int **Geo_Element_NumEntities2, int *Geo_NbrElementsWithEntities2,
   int *Geo_NumCurrentEntity2, GeoEntityTable *Geo_Entities2XEntities1)
 {
   int i, j, Nbr_Entities1, Num_Entities1[NBR_MAX_SUBENTITIES_IN_ELEMENT],
     Sign_Entity2;
-  int *Entity_P, Entity;
+  const int *Entity_P;
+  int Entity;
 
   *Geo_Element_NbrEntities2 = Nbr_Entities2;
   *Geo_Element_NumEntities2 = (int *)Malloc(Nbr_Entities2 * sizeof(int));
@@ -572,9 +574,9 @@ void Geo_CreateEntitiesOfElement(
       // they were not numbered over the ranks (Geo_CreateEdgesAndFacets);
       // otherwise all the elements already have theirs.
       int level =
-        (Geo_Entities2XEntities1 == CurrentGeoData->EdgesXNodes) ? 1 : 2;
-      if(Geo_IsDistributed(CurrentGeoData) &&
-         CurrentGeoData->EntitiesLevel >= level)
+        (Geo_Entities2XEntities1 == Current.GeoData->EdgesXNodes) ? 1 : 2;
+      if(Geo_IsDistributed(Current.GeoData) &&
+         Current.GeoData->EntitiesLevel >= level)
         Message::Error("%s created on a part of the mesh: its number is not "
                        "the one of the other ranks (use -all-dofs)",
                        (level == 1) ? "Edge" : "Facet");
@@ -603,7 +605,7 @@ void Geo_CreateEntitiesOfElement(
 static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
                                         int *NumCurrentEntity)
 {
-  struct GeoData *geo = CurrentGeoData;
+  struct GeoData *geo = Current.GeoData;
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
   std::vector<struct Entity2XEntity1> &entities = table->entities();
   const int n = (int)entities.size();
@@ -740,7 +742,7 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
 // the facets, which are defined by their edges, after the edges.
 void Geo_CreateEdgesAndFacets(bool facets)
 {
-  struct GeoData *geo = CurrentGeoData;
+  struct GeoData *geo = Current.GeoData;
   int level = facets ? 2 : 1;
   if(geo->EntitiesLevel >= level) return;
   int n = List_Nbr(geo->Elements);
@@ -1158,7 +1160,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
 void Geo_AddGroupForPRE(int Num, bool byRank)
 {
   List_T *&list =
-    byRank ? CurrentGeoData->GroupForPREByRank : CurrentGeoData->GroupForPRE;
+    byRank ? Current.GeoData->GroupForPREByRank : Current.GeoData->GroupForPRE;
   if(list == NULL) list = List_Create(2, 2, sizeof(int));
   List_Add(list, &Num);
 }

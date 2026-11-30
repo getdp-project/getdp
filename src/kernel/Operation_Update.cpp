@@ -10,7 +10,6 @@
 #include "Cal_Quantity.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 #define SQU(a) ((a) * (a))
 

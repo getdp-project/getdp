@@ -8,8 +8,7 @@
 #include <stack>
 #include <string>
 #include "MacroManager.h"
-
-extern std::string getdp_yystring;
+#include "ProParser.h"
 
 class File_Position {
 public:

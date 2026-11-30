@@ -202,6 +202,10 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile);
 void Dof_FreeDofData(struct DofData *DofData_P);
 
+// The .pre file that is being read or written (the mesh entities are saved in
+// it by GeoEntity.cpp)
+extern FILE *File_PRE;
+
 void Dof_OpenFile(int Type, const char *Name, const char *Mode);
 void Dof_CloseFile(int Type);
 

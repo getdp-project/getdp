@@ -21,7 +21,6 @@
 
 #define GOLDENRATIO 1.6180339887498948482
 
-extern struct CurrentData Current;
 
 // The operations that solve the systems.
 

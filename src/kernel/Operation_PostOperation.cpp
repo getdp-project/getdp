@@ -14,8 +14,6 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-extern struct CurrentData Current;
-extern struct Problem Problem_S;
 
 /* ------------------------------------------------------------------------ */
 /*  O p e r a t i o n _ P o s t O p e r a t i o n                           */

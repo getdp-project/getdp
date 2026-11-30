@@ -16,8 +16,6 @@
 #include "Pos_FemInterpolation.h"
 #endif
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  B F _ S u b F u n c t i o n                                             */

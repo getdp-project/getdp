@@ -16,8 +16,6 @@
 #include "Pos_Format.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 // Print OnRegion and OnGlobal: global quantities (or quantities integrated

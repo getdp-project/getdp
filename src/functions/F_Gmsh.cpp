@@ -8,7 +8,6 @@
 #include "F.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 #if defined(HAVE_GMSH)
 

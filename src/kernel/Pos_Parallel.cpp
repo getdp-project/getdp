@@ -20,7 +20,6 @@
 #include <mpi.h>
 #endif
 
-extern struct CurrentData Current;
 
 // How the Prints are done in parallel
 // ------------------------------------

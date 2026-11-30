@@ -27,7 +27,6 @@
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 // Vectorized Jiles-Atherton hysteresis model
@@ -556,28 +555,28 @@ double norm(const double a[3])
 // SENSITIVE PARAMETERS SET AS GLOBAL VALUES
 //---------------------------------------------------------
 
-int FLAG_DIM;
-int FLAG_SYM;
-int FLAG_CENTRAL_DIFF;
-int FLAG_INVMETHOD;
-int FLAG_JACEVAL;
-int FLAG_APPROACH;
-int FLAG_MINMETHOD;
-int FLAG_ANHYLAW;
-int FLAG_WARNING;
-double TOLERANCE_JS;
-double TOLERANCE_0;
-double TOLERANCE_NR;
-int MAX_ITER_NR;
-double TOLERANCE_OM;
-int MAX_ITER_OM;
-int FLAG_ANA;
-double TOLERANCE_NJ;
-double DELTA_0;
-double DELTAJ_0;
-double SLOPE_FACTOR;
-int FLAG_HOMO;
-int NCOMP;
+static int FLAG_DIM;
+static int FLAG_SYM;
+static int FLAG_CENTRAL_DIFF;
+static int FLAG_INVMETHOD;
+static int FLAG_JACEVAL;
+static int FLAG_APPROACH;
+static int FLAG_MINMETHOD;
+static int FLAG_ANHYLAW;
+static int FLAG_WARNING;
+static double TOLERANCE_JS;
+static double TOLERANCE_0;
+static double TOLERANCE_NR;
+static int MAX_ITER_NR;
+static double TOLERANCE_OM;
+static int MAX_ITER_OM;
+static int FLAG_ANA;
+static double TOLERANCE_NJ;
+static double DELTA_0;
+static double DELTAJ_0;
+static double SLOPE_FACTOR;
+static int FLAG_HOMO;
+static int NCOMP;
 
 void set_sensi_param(struct FunctionActive *D)
 {

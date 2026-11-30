@@ -100,6 +100,9 @@ struct Problem {
   std::map<std::string, int> GroupIndices, ExpressionIndices;
 };
 
+// The problem that is read from the .pro file
+extern struct Problem Problem_S;
+
 /* ------------------------------------------------------------------------ */
 /*  G r o u p                                                               */
 /* ------------------------------------------------------------------------ */
@@ -2052,6 +2055,8 @@ struct CurrentData {
   double KSPIterations, KSPIteration, KSPResidual, KSPSystemSize;
   double KSPConvergedReason;
 };
+
+extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  E l e m e n t                                                           */

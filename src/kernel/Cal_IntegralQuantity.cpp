@@ -12,8 +12,6 @@
 #include "Get_FunctionValue.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // -----------------------------------------------------------------------------
 /*  C a l _ I n i t I n t e g r a l Q u a n t i t y */

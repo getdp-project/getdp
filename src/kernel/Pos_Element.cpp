@@ -27,7 +27,6 @@
 #include <gmsh/ElementType.h>
 #endif
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 // Create/Destroy/Compare

@@ -15,7 +15,6 @@
 #include "Cal_GalerkinTermOfFemEquation.h"
 #endif
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 // Get a Vector containing the current coordinates
@@ -196,7 +195,8 @@ void F_aX21_bY21_cZ21(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_aX21_bY21_cZ21 requires Kernel");
 #else
-  int k, *NumNodes;
+  int k;
+  const int *NumNodes;
   double X1, Y1, Z1, X2, Y2, Z2, tmp;
 
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)

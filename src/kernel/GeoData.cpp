@@ -33,12 +33,8 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct Problem Problem_S;
-
 static FILE *File_GEO;
 static const char *name;
-
-struct GeoData *CurrentGeoData;
 
 static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part = false);
 
@@ -795,8 +791,11 @@ int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
     if(Name_AdaptFile) {
       Message::Info("Loading Adaptation data '%s'", Name_AdaptFile);
       Geo_OpenFile(Name_AdaptFile, "r");
-      Geo_SetCurrentGeoData(&GeoData_S);
+      // (the adaptation data are attached to the elements of the current mesh)
+      struct GeoData *Previous = Current.GeoData;
+      Current.GeoData = &GeoData_S;
       Geo_ReadFileAdapt(&GeoData_S);
+      Current.GeoData = Previous;
       Geo_CloseFile();
     }
     List_Add(GeoData_L, &GeoData_S);
@@ -882,15 +881,6 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   Free_ElementSearch(GeoData_P);
   Free(GeoData_P->H);
   Free(GeoData_P->P);
-}
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ S e t C u r r e n t G e o D a t a B a s e                       */
-/* ------------------------------------------------------------------------ */
-
-void Geo_SetCurrentGeoData(struct GeoData *GeoData_P)
-{
-  CurrentGeoData = GeoData_P;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1857,7 +1847,7 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
 /*  G e o _ G e t N b r P a r t i t i o n s                                 */
 /* ------------------------------------------------------------------------ */
 
-int Geo_GetNbrPartitions(void) { return CurrentGeoData->NbrPartitions; }
+int Geo_GetNbrPartitions(void) { return Current.GeoData->NbrPartitions; }
 
 /* ------------------------------------------------------------------------ */
 /*  f c m p _ E l m   &   f c m p _ N o d                                   */
@@ -1877,7 +1867,8 @@ int fcmp_Nod(const void *a, const void *b)
 /*  G e o _ G e t N b r G e o E l e m e n t s                               */
 /* ------------------------------------------------------------------------ */
 
-int Geo_GetNbrGeoElements(void) { return (List_Nbr(CurrentGeoData->Elements)); }
+int Geo_GetNbrGeoElements(void)
+{ return (List_Nbr(Current.GeoData->Elements)); }
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t G e o E l e m e n t                                       */
@@ -1885,7 +1876,7 @@ int Geo_GetNbrGeoElements(void) { return (List_Nbr(CurrentGeoData->Elements)); }
 
 struct Geo_Element *Geo_GetGeoElement(int Index_Element)
 {
-  return ((struct Geo_Element *)List_Pointer(CurrentGeoData->Elements,
+  return ((struct Geo_Element *)List_Pointer(Current.GeoData->Elements,
                                              Index_Element));
 }
 
@@ -1905,7 +1896,7 @@ struct Geo_Element *Geo_GetGeoElement(int Index_Element)
 // elements change (moving band): any order is valid.
 const std::vector<int> &Geo_GetElementOrder()
 {
-  std::vector<int> &order = *CurrentGeoData->ElementOrder;
+  std::vector<int> &order = *Current.GeoData->ElementOrder;
   const int n = Geo_GetNbrGeoElements();
   if((int)order.size() == n) return order;
   // (the smallest node number of each element, and its position)
@@ -1930,7 +1921,7 @@ const std::vector<int> &Geo_GetElementOrder()
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement)
 {
   return (GeoElement -
-          (struct Geo_Element *)List_Pointer(CurrentGeoData->Elements, 0));
+          (struct Geo_Element *)List_Pointer(Current.GeoData->Elements, 0));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1942,7 +1933,7 @@ int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement)
 // first sorts the list, each time)
 struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element)
 {
-  struct GeoData *GeoData_P = CurrentGeoData;
+  struct GeoData *GeoData_P = Current.GeoData;
   struct Geo_NumberIndex &index = *GeoData_P->ElementIndex;
   int n = List_Nbr(GeoData_P->Elements);
   if(index.size != n) {
@@ -1959,7 +1950,7 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element)
 /*  G e o _ G e t N b r G e o N o d e s                                     */
 /* ------------------------------------------------------------------------ */
 
-int Geo_GetNbrGeoNodes(void) { return (List_Nbr(CurrentGeoData->Nodes)); }
+int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t G e o N o d e                                             */
@@ -1967,7 +1958,7 @@ int Geo_GetNbrGeoNodes(void) { return (List_Nbr(CurrentGeoData->Nodes)); }
 
 struct Geo_Node *Geo_GetGeoNode(int Index_Node)
 {
-  return ((struct Geo_Node *)List_Pointer(CurrentGeoData->Nodes, Index_Node));
+  return ((struct Geo_Node *)List_Pointer(Current.GeoData->Nodes, Index_Node));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1975,9 +1966,7 @@ struct Geo_Node *Geo_GetGeoNode(int Index_Node)
 /* ------------------------------------------------------------------------ */
 
 struct Geo_Node *Geo_GetGeoNodeOfNum(int Num_Node)
-{
-  return Geo_FindNode(CurrentGeoData, Num_Node);
-}
+{ return Geo_FindNode(Current.GeoData, Num_Node); }
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t N o d e s C o o r d i n a t e s                           */
@@ -1990,7 +1979,7 @@ void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(CurrentGeoData, abs(Num_Node[i])))) {
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
       Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
@@ -2012,7 +2001,7 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(CurrentGeoData, abs(Num_Node[i])))) {
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
       Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
@@ -2029,7 +2018,7 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(CurrentGeoData, abs(Num_Node[i])))) {
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
       Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
@@ -2044,7 +2033,7 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(CurrentGeoData, abs(Num_Node[i])))) {
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
       Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
@@ -2059,7 +2048,7 @@ void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(CurrentGeoData, abs(Num_Node[i])))) {
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
       Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }

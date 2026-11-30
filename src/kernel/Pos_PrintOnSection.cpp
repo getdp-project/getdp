@@ -19,7 +19,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct CurrentData Current;
 
 // Print OnSection: the quantity is evaluated on the intersection of the
 // elements of the mesh with a plane (a "real" cut of the mesh)
@@ -81,7 +80,8 @@ void normvec(double *a)
 static int Pos_CutElement(struct Element *Element, double A, double B, double C,
                           double D, bool uvw, struct CutEdge *e)
 {
-  int NbCut, iCut, iEdge, *NumNodes;
+  int NbCut, iCut, iEdge;
+  const int *NumNodes;
   double d1, d2, u, xcg, ycg, zcg;
 
   Get_NodesCoordinatesOfElement(Element);

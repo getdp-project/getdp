@@ -19,8 +19,6 @@
 #include "Message.h"
 #include "rtree.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 /* ------------------------------------------------------------------------ */
@@ -406,7 +404,7 @@ void Generate_ElementaryEntities_EdgeXYZ(List_T *InitialList,
   int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
 
   struct EdgeXYZ EdgeXYZ;
-  int *Num_Nodes;
+  const int *Num_Nodes;
 
   if(InitialList != NULL) {
     Entity_Tr = Tree_Create(sizeof(struct EdgeXYZ), fcmp_int);
@@ -451,7 +449,7 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
   int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
 
   struct FacetXYZ FacetXYZ;
-  int *Num_Nodes;
+  const int *Num_Nodes;
 
   if(InitialList != NULL) {
     Entity_Tr = Tree_Create(sizeof(struct FacetXYZ), fcmp_int);

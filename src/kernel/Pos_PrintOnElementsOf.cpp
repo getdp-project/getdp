@@ -24,8 +24,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // Print OnElementsOf: the quantity is evaluated on the elements of the mesh
 // (or of a group of elements), possibly divided (Depth), at their Gauss points,

@@ -14,7 +14,6 @@
 #include "Cal_Value.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 #define SQU(a) ((a) * (a))
 
@@ -38,8 +37,8 @@ static double c2[NBR_MAX_HARMONIC * MAX_DIM];
 static double c3[NBR_MAX_HARMONIC * MAX_DIM];
 static double tmp[27][NBR_MAX_HARMONIC * MAX_DIM];
 
-static int TENSOR_SYM_MAP[] = {0, 1, 2, 1, 3, 4, 2, 4, 5};
-static int TENSOR_DIAG_MAP[] = {0, -1, -1, -1, 1, -1, -1, -1, 2};
+static const int TENSOR_SYM_MAP[] = {0, 1, 2, 1, 3, 4, 2, 4, 5};
+static const int TENSOR_DIAG_MAP[] = {0, -1, -1, -1, 1, -1, -1, -1, 2};
 
 void Cal_ComplexProduct(double V1[], double V2[], double P[])
 {

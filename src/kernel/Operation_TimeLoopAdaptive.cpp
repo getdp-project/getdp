@@ -29,7 +29,6 @@ void F77NAME(dgesv)(int *N, int *nrhs, double *A, int *lda, int *ipiv,
 }
 #endif
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l c I n t e g r a t i o n C o e f f i c i e n t s                   */

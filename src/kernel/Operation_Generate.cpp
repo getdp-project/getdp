@@ -21,8 +21,6 @@
 #include "Message.h"
 
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // The operations that generate (assemble) the systems.
 

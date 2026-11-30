@@ -11,8 +11,6 @@
 #include "MallocUtils.h"
 #include "GeoElementRTree.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 static int Nbr_ElementSource, i_ElementSource;
 static List_T *RegionSource_L;

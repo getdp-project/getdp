@@ -13,7 +13,6 @@
 #include "Message.h"
 #include "OS.h"
 
-extern struct CurrentData Current;
 
 // for performance tests
 //#define TIMER

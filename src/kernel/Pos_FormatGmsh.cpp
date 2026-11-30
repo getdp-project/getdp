@@ -41,8 +41,6 @@
 
 #define NBR_MAX_ISO 200
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 

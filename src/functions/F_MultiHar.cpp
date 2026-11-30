@@ -24,8 +24,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 #if defined(HAVE_KERNEL)
 
@@ -38,7 +36,7 @@ struct MH_InitData {
   double *t, *w;
 };
 
-List_T *MH_InitData_L = NULL;
+static List_T *MH_InitData_L = NULL;
 
 int fcmp_MH_InitData(const void *a, const void *b)
 {

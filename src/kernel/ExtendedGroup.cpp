@@ -24,8 +24,6 @@
 #include <mpi.h>
 #endif
 
-extern struct Problem Problem_S;
-extern struct GeoData *CurrentGeoData;
 
 int fcmp_int2(const void *a, const void *b)
 {
@@ -432,7 +430,8 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity, Num_Element;
-  int *Num_Nodes, Num_Node;
+  int Num_Node;
+  const int *Num_Nodes;
   struct TwoInt Num_GroupOfEdges, *Key1_P, *Key2_P;
   List_T *ExtendedAuxList;
   struct Group *GroupForSupport_P;
@@ -586,7 +585,8 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity;
-  int *Num_Nodes, Num_Node;
+  int Num_Node;
+  const int *Num_Nodes;
   struct TwoInt Num_GroupOfFacets;
   List_T *ExtendedAuxList;
 
@@ -666,7 +666,8 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
     if(List_Search(InitialList, &Geo_Element->Region, fcmp_int)) {
       if(Geo_Element->NbrEdges == 0) Geo_CreateEdgesOfElement(Geo_Element);
       for(int i_Entity = 0; i_Entity < Geo_Element->NbrEdges; i_Entity++) {
-        int *Num_Nodes = Geo_GetNodesOfEdgeInElement(Geo_Element, i_Entity);
+        const int *Num_Nodes =
+          Geo_GetNodesOfEdgeInElement(Geo_Element, i_Entity);
         int N1 = Geo_Element->NumNodes[abs(Num_Nodes[0]) - 1];
         int N2 = Geo_Element->NumNodes[abs(Num_Nodes[1]) - 1];
         if(List_Search(NodeList, &N1, fcmp_absint) ^
@@ -845,7 +846,7 @@ List_T *GenEle_OnPositiveSideOf::gen_ExtendedList(List_T *InitialList,
 
   nb_Element = Geo_GetNbrGeoElements();
 
-  _isPart = CurrentGeoData->IsPart;
+  _isPart = Current.GeoData->IsPart;
   for(i_Element = 0; i_Element < nb_Element && _isPart; i_Element++) {
     geoElement = Geo_GetGeoElement(i_Element);
     if(Dof_IsPartitionOfThisRank(geoElement->Partition))
@@ -1357,8 +1358,8 @@ bool GenEle_OnPositiveSideOf::is_Complete(struct Geo_Element *geoElement,
   if(_type_Dimension_Sur == DIM_0D)
     return _partitionNodes.count(geoElement->NumNodes[i_Entity]);
   bool edge = (_type_Dimension_Sur == DIM_1D);
-  int *nodes = edge ? Geo_GetNodesOfEdgeInElement(geoElement, i_Entity) :
-                      Geo_GetNodesOfFacetInElement(geoElement, i_Entity);
+  const int *nodes = edge ? Geo_GetNodesOfEdgeInElement(geoElement, i_Entity) :
+                            Geo_GetNodesOfFacetInElement(geoElement, i_Entity);
   for(int k = 0; (edge ? k < 2 : nodes[k] != 0); k++)
     if(_partitionNodes.count(geoElement->NumNodes[abs(nodes[k]) - 1]))
       return true;

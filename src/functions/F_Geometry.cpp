@@ -23,7 +23,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct CurrentData Current;
 
 void F_Normal(F_ARG)
 {
@@ -666,7 +665,8 @@ void F_SquNormEdgeValues(F_ARG)
   Message::Error("F_SquNormEdgeValues requires Kernel");
 #else
   struct Geo_Element *GeoElement;
-  int i, *NumNodes;
+  int i;
+  const int *NumNodes;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
   double z[NBR_MAX_NODES_IN_ELEMENT];

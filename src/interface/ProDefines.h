@@ -17,12 +17,11 @@
 #include "BF.h"
 #include "GF.h"
 #include "Cal_Value.h"
-extern struct CurrentData Current;
 
-struct StringXDefine Mesh_Format[] = {
+const struct StringXDefine Mesh_Format[] = {
   {"gmsh", FORMAT_GMSH}, {"Gmsh", FORMAT_GMSH}, {NULL, FORMAT_GMSH}};
 
-struct StringXDefine Field_Type[] = {
+const struct StringXDefine Field_Type[] = {
   {"Form0", FORM0},   {"Form1", FORM1},          {"Form2", FORM2},
   {"Form3", FORM3},   {"Form0P", FORM0P},        {"Form1P", FORM1P},
   {"Form2P", FORM2P}, {"Form3P", FORM3P},        {"Form0S", FORM0S},
@@ -31,7 +30,7 @@ struct StringXDefine Field_Type[] = {
   {"Tensor", TENSOR}, {"TensorSym", TENSOR_SYM}, {"TensorDiag", TENSOR_DIAG},
   {NULL, FORM0}};
 
-struct StringXDefine FunctionForGroup_Type[] = {
+const struct StringXDefine FunctionForGroup_Type[] = {
   {"Region", REGION},
   {"Global", GLOBAL},
   {"NodesOf", NODESOF},
@@ -56,7 +55,7 @@ struct StringXDefine FunctionForGroup_Type[] = {
   {"MovingBand2D", MOVINGBAND2D},
   {NULL, 0}};
 
-struct StringXDefine FunctionForGroup_SuppList[] = {
+const struct StringXDefine FunctionForGroup_SuppList[] = {
   {"Not", SUPPLIST_NOT},
   {"StartingOn", SUPPLIST_STARTINGON},
   {"OnOneSideOf", SUPPLIST_ONONESIDEOF},
@@ -67,7 +66,7 @@ struct StringXDefine FunctionForGroup_SuppList[] = {
   {"DisjointOf", SUPPLIST_DISJOINTOF},
   {NULL, 0}};
 
-struct StringXDefine1Nbr Jacobian_Type[] = {
+const struct StringXDefine1Nbr Jacobian_Type[] = {
   {"Vol", JACOBIAN_VOL, 0},
   {"VolSphShell", JACOBIAN_VOL_SPH_SHELL, -1},
   {"VolCylShell", JACOBIAN_VOL_CYL_SHELL, -1},
@@ -93,56 +92,58 @@ struct StringXDefine1Nbr Jacobian_Type[] = {
   {"Lin", JACOBIAN_LIN, 0},
   {NULL, JACOBIAN_VOL, 0}};
 
-struct StringXDefine Integration_Type[] = {{"Gauss", GAUSS},
-                                           {"GaussLegendre", GAUSSLEGENDRE},
-                                           {"Analytic", ANALYTIC},
-                                           {"Collocation", COLLOCATION},
-                                           {NULL, GAUSS}};
+const struct StringXDefine Integration_Type[] = {
+  {"Gauss", GAUSS},
+  {"GaussLegendre", GAUSSLEGENDRE},
+  {"Analytic", ANALYTIC},
+  {"Collocation", COLLOCATION},
+  {NULL, GAUSS}};
 
-struct StringXDefine Integration_SubType[] = {{"Standard", STANDARD},
-                                              {"Singular", SINGULAR},
-                                              {"Adaptative", ADAPTATIVE},
-                                              {NULL, STANDARD}};
+const struct StringXDefine Integration_SubType[] = {{"Standard", STANDARD},
+                                                    {"Singular", SINGULAR},
+                                                    {"Adaptative", ADAPTATIVE},
+                                                    {NULL, STANDARD}};
 
-struct StringXDefine Element_Type[] = {{"Point", POINT_ELEMENT},
-                                       {"Line", LINE},
-                                       {"Line2", LINE_2},
-                                       {"Line3", LINE_3},
-                                       {"Line4", LINE_4},
-                                       {"Triangle", TRIANGLE},
-                                       {"Triangle2", TRIANGLE_2},
-                                       {"Triangle3", TRIANGLE_3},
-                                       {"Triangle4", TRIANGLE_4},
-                                       {"Quadrangle", QUADRANGLE},
-                                       {"Quadrangle2", QUADRANGLE_2},
-                                       {"Quadrangle2_8N", QUADRANGLE_2_8N},
-                                       {"Quadrangle3", QUADRANGLE_3},
-                                       {"Quadrangle4", QUADRANGLE_4},
-                                       {"Tetrahedron", TETRAHEDRON},
-                                       {"Tetrahedron2", TETRAHEDRON_2},
-                                       {"Tetrahedron3", TETRAHEDRON_3},
-                                       {"Tetrahedron4", TETRAHEDRON_4},
-                                       {"Hexahedron", HEXAHEDRON},
-                                       {"Hexahedron2", HEXAHEDRON_2},
-                                       {"Hexahedron2_20N", HEXAHEDRON_2_20N},
-                                       {"Hexahedron3", HEXAHEDRON_3},
-                                       {"Hexahedron4", HEXAHEDRON_4},
-                                       {"Prism", PRISM},
-                                       {"Prism2", PRISM_2},
-                                       {"Prism2_15N", PRISM_2_15N},
-                                       {"Prism3", PRISM_3},
-                                       {"Prism4", PRISM_4},
-                                       {"Pyramid", PYRAMID},
-                                       {"Pyramid2", PYRAMID_2},
-                                       {"Pyramid2_13N", PYRAMID_2_13N},
-                                       {"Pyramid3", PYRAMID_3},
-                                       //{"Pyramid4", PYRAMID_4},
-                                       {NULL, TRIANGLE}};
+const struct StringXDefine Element_Type[] = {
+  {"Point", POINT_ELEMENT},
+  {"Line", LINE},
+  {"Line2", LINE_2},
+  {"Line3", LINE_3},
+  {"Line4", LINE_4},
+  {"Triangle", TRIANGLE},
+  {"Triangle2", TRIANGLE_2},
+  {"Triangle3", TRIANGLE_3},
+  {"Triangle4", TRIANGLE_4},
+  {"Quadrangle", QUADRANGLE},
+  {"Quadrangle2", QUADRANGLE_2},
+  {"Quadrangle2_8N", QUADRANGLE_2_8N},
+  {"Quadrangle3", QUADRANGLE_3},
+  {"Quadrangle4", QUADRANGLE_4},
+  {"Tetrahedron", TETRAHEDRON},
+  {"Tetrahedron2", TETRAHEDRON_2},
+  {"Tetrahedron3", TETRAHEDRON_3},
+  {"Tetrahedron4", TETRAHEDRON_4},
+  {"Hexahedron", HEXAHEDRON},
+  {"Hexahedron2", HEXAHEDRON_2},
+  {"Hexahedron2_20N", HEXAHEDRON_2_20N},
+  {"Hexahedron3", HEXAHEDRON_3},
+  {"Hexahedron4", HEXAHEDRON_4},
+  {"Prism", PRISM},
+  {"Prism2", PRISM_2},
+  {"Prism2_15N", PRISM_2_15N},
+  {"Prism3", PRISM_3},
+  {"Prism4", PRISM_4},
+  {"Pyramid", PYRAMID},
+  {"Pyramid2", PYRAMID_2},
+  {"Pyramid2_13N", PYRAMID_2_13N},
+  {"Pyramid3", PYRAMID_3},
+  //{"Pyramid4", PYRAMID_4},
+  {NULL, TRIANGLE}};
 
-struct StringXDefine GlobalQuantity_Type[] = {
+const struct StringXDefine GlobalQuantity_Type[] = {
   {"AliasOf", ALIASOF}, {"AssociatedWith", ASSOCIATEDWITH}, {NULL, ALIASOF}};
 
-struct StringXDefine Constraint_Type[] = {
+const struct StringXDefine Constraint_Type[] = {
   {"Assign", ASSIGN},
   {"Init", INIT},
   {"AssignFromResolution", ASSIGNFROMRESOLUTION},
@@ -152,19 +153,20 @@ struct StringXDefine Constraint_Type[] = {
   {"LinkCplx", CST_LINKCPLX},
   {NULL, ASSIGN}};
 
-struct StringXDefine Formulation_Type[] = {{"FemEquation", FEMEQUATION},
-                                           {"BemEquation", BEMEQUATION},
-                                           {"GlobalEquation", GLOBALEQUATION},
-                                           {NULL, FEMEQUATION}};
+const struct StringXDefine Formulation_Type[] = {
+  {"FemEquation", FEMEQUATION},
+  {"BemEquation", BEMEQUATION},
+  {"GlobalEquation", GLOBALEQUATION},
+  {NULL, FEMEQUATION}};
 
-struct StringXDefine Equation_SubType[] = {
+const struct StringXDefine Equation_SubType[] = {
   {"Self", EQ_ST_SELF},
   {"Mutual", EQ_ST_MUTUAL},
   {"SelfAndMutual", EQ_ST_SELFANDMUTUAL},
   {"MutualAndSelf", EQ_ST_SELFANDMUTUAL},
   {NULL, EQ_ST_SELF}};
 
-struct StringXDefine DefineQuantity_Type[] = {
+const struct StringXDefine DefineQuantity_Type[] = {
   // (deprecated names)
   {"LocalQuantity", LOCALQUANTITY},
   {"GlobalQuantity", GLOBALQUANTITY},
@@ -175,42 +177,42 @@ struct StringXDefine DefineQuantity_Type[] = {
   {"Integral", INTEGRALQUANTITY},
   {NULL, LOCALQUANTITY}};
 
-struct StringXDefine Operator_Type[] = {{"NoOp", NOOP},
-                                        {"d", EXTDER},
-                                        {"dInv", EXTDERINV},
-                                        {"Grad", GRAD},
-                                        {"GradInv", GRADINV},
-                                        {"Curl", CURL},
-                                        {"CurlInv", CURLINV},
-                                        {"Rot", CURL},
-                                        {"RotInv", CURLINV},
-                                        {"Div", DIV},
-                                        {"DivInv", DIVINV},
+const struct StringXDefine Operator_Type[] = {{"NoOp", NOOP},
+                                              {"d", EXTDER},
+                                              {"dInv", EXTDERINV},
+                                              {"Grad", GRAD},
+                                              {"GradInv", GRADINV},
+                                              {"Curl", CURL},
+                                              {"CurlInv", CURLINV},
+                                              {"Rot", CURL},
+                                              {"RotInv", CURLINV},
+                                              {"Div", DIV},
+                                              {"DivInv", DIVINV},
 
-                                        // unused
-                                        {"NSx", NSx},
-                                        {"NSxd", NSxEXTDER},
-                                        {"NSxGrad", NSxGRAD},
-                                        {"NPxGrad", NPxGRAD},
+                                              // unused
+                                              {"NSx", NSx},
+                                              {"NSxd", NSxEXTDER},
+                                              {"NSxGrad", NSxGRAD},
+                                              {"NPxGrad", NPxGRAD},
 
-                                        {"D1", OP_D1},
-                                        {"D2", OP_D2},
-                                        {"D3", OP_D3},
+                                              {"D1", OP_D1},
+                                              {"D2", OP_D2},
+                                              {"D3", OP_D3},
 
-                                        {NULL, NOOP}};
+                                              {NULL, NOOP}};
 
-struct StringXDefine QuantityFromFS_Type[] = {{"Dof", QUANTITY_DOF},
-                                              {"BF", QUANTITY_BF},
-                                              {"NoDof", QUANTITY_NODOF},
-                                              {NULL, QUANTITY_SIMPLE}};
+const struct StringXDefine QuantityFromFS_Type[] = {{"Dof", QUANTITY_DOF},
+                                                    {"BF", QUANTITY_BF},
+                                                    {"NoDof", QUANTITY_NODOF},
+                                                    {NULL, QUANTITY_SIMPLE}};
 
-struct StringXDefine DefineSystem_Type[] = {{"RealValue", VAL_REAL},
-                                            {"Real", VAL_REAL},
-                                            {"ComplexValue", VAL_COMPLEX},
-                                            {"Complex", VAL_COMPLEX},
-                                            {NULL, VAL_REAL}};
+const struct StringXDefine DefineSystem_Type[] = {{"RealValue", VAL_REAL},
+                                                  {"Real", VAL_REAL},
+                                                  {"ComplexValue", VAL_COMPLEX},
+                                                  {"Complex", VAL_COMPLEX},
+                                                  {NULL, VAL_REAL}};
 
-struct StringXDefine Operation_Type[] = {
+const struct StringXDefine Operation_Type[] = {
   {"Apply", OPERATION_APPLY},
   {"RemoveLastSolution", OPERATION_REMOVELASTSOLUTION},
   {"DofsFrequencySpectrum", OPERATION_DOFSFREQUENCYSPECTRUM},
@@ -252,24 +254,24 @@ struct StringXDefine Operation_Type[] = {
   {"Debug", OPERATION_DEBUG},
   {NULL, OPERATION_NONE}};
 
-struct StringXDefine ChangeOfState_Type[] = {
+const struct StringXDefine ChangeOfState_Type[] = {
   {"ChangeSign", CHANGEOFSTATE_CHANGESIGN},
   {"ChangeLevel", CHANGEOFSTATE_CHANGELEVEL},
   {"ChangeReference", CHANGEOFSTATE_CHANGEREFERENCE},
   {"ChangeReference2", CHANGEOFSTATE_CHANGEREFERENCE2},
   {NULL, CHANGEOFSTATE_CHANGESIGN}};
 
-struct StringXDefine ErrorNorm_Type[] = {
+const struct StringXDefine ErrorNorm_Type[] = {
   {"LinfNorm", LINFNORM},     {"L1Norm", L1NORM},
   {"MeanL1Norm", MEANL1NORM}, {"L2Norm", L2NORM},
   {"MeanL2Norm", MEANL2NORM}, {NULL, LINFNORM}};
 
-struct StringXDefine NormOf_Type[] = {{"Solution", SOLUTION},
-                                      {"Residual", RESIDUAL},
-                                      {"RecalcResidual", RECALCRESIDUAL},
-                                      {NULL, SOLUTION}};
+const struct StringXDefine NormOf_Type[] = {{"Solution", SOLUTION},
+                                            {"Residual", RESIDUAL},
+                                            {"RecalcResidual", RECALCRESIDUAL},
+                                            {NULL, SOLUTION}};
 
-struct StringXPointer Current_Value[] = {
+const struct StringXPointer Current_Value[] = {
   {"Time", &Current.Time},
   {"DTime", &Current.DTime},
   {"Theta", &Current.Theta},
@@ -336,10 +338,10 @@ struct StringXPointer Current_Value[] = {
   {"KSPConvergedReason", &Current.KSPConvergedReason},
   {NULL, NULL}};
 
-struct StringXDefine PostQuantityTerm_EvaluationType[] = {
+const struct StringXDefine PostQuantityTerm_EvaluationType[] = {
   {"Local", LOCAL}, {"Term", LOCAL}, {"Integral", INTEGRAL}, {NULL, LOCAL}};
 
-struct StringXDefine PostSubOperation_Format[] = {
+const struct StringXDefine PostSubOperation_Format[] = {
   {"Table", FORMAT_SPACE_TABLE},
   {"SimpleTable", FORMAT_SIMPLE_SPACE_TABLE},
   {"NodeTable", FORMAT_NODE_TABLE},
@@ -361,25 +363,26 @@ struct StringXDefine PostSubOperation_Format[] = {
   {"Gnuplot", FORMAT_GNUPLOT},
   {NULL, FORMAT_GMSH}};
 
-struct StringXDefine PostSubOperation_FormatTag[] = {{"Time", TAG_TIME},
-                                                     {"TimeStep", TAG_TIMESTEP},
-                                                     {"Value", TAG_VALUE},
-                                                     {"X", TAG_X},
-                                                     {"Y", TAG_Y},
-                                                     {"Z", TAG_Z},
-                                                     {"Nodes", TAG_NODES},
-                                                     {"Type", TAG_TYPE},
-                                                     {"Version", TAG_VERSION},
-                                                     {"Date", TAG_DATE},
-                                                     {"Host", TAG_HOST},
-                                                     {"Filename", TAG_FILENAME},
-                                                     {"User", TAG_USER},
-                                                     {"Abscissa", TAG_ABSCISSA},
-                                                     {"Normal", TAG_NORMAL},
-                                                     {"Command", TAG_COMMAND},
-                                                     {NULL, 0}};
+const struct StringXDefine PostSubOperation_FormatTag[] = {
+  {"Time", TAG_TIME},
+  {"TimeStep", TAG_TIMESTEP},
+  {"Value", TAG_VALUE},
+  {"X", TAG_X},
+  {"Y", TAG_Y},
+  {"Z", TAG_Z},
+  {"Nodes", TAG_NODES},
+  {"Type", TAG_TYPE},
+  {"Version", TAG_VERSION},
+  {"Date", TAG_DATE},
+  {"Host", TAG_HOST},
+  {"Filename", TAG_FILENAME},
+  {"User", TAG_USER},
+  {"Abscissa", TAG_ABSCISSA},
+  {"Normal", TAG_NORMAL},
+  {"Command", TAG_COMMAND},
+  {NULL, 0}};
 
-struct StringXDefine PostSubOperation_SortType[] = {
+const struct StringXDefine PostSubOperation_SortType[] = {
   {"Position", SORT_BY_POSITION},
   {"Connection", SORT_BY_CONNECTIVITY},
   {NULL, 0}};
@@ -390,7 +393,7 @@ struct StringXDefine PostSubOperation_SortType[] = {
 
 #define CAST void (*)()
 
-struct DefineXFunction FunctionForGauss[] = {
+const struct DefineXFunction FunctionForGauss[] = {
 #if defined(HAVE_KERNEL)
   {POINT_ELEMENT, (CAST)Gauss_Point},
   {LINE, (CAST)Gauss_Line},
@@ -462,7 +465,7 @@ struct DefineXFunction FunctionForGauss[] = {
 #endif
   {0, 0}};
 
-struct DefineXFunction FunctionForSingularGauss[] = {
+const struct DefineXFunction FunctionForSingularGauss[] = {
 #if defined(HAVE_KERNEL)
   {TRIANGLE, (CAST)GaussSingularR_Triangle},
   {QUADRANGLE, (CAST)GaussSingularR_Quadrangle},
@@ -472,7 +475,7 @@ struct DefineXFunction FunctionForSingularGauss[] = {
 #endif
   {0, 0}};
 
-struct DefineXFunction FunctionForGaussLegendre[] = {
+const struct DefineXFunction FunctionForGaussLegendre[] = {
 #if defined(HAVE_KERNEL)
   {POINT_ELEMENT, (CAST)Gauss_Point},
   {LINE, (CAST)Gauss_Line},
@@ -544,7 +547,7 @@ struct DefineXFunction FunctionForGaussLegendre[] = {
 #endif
   {0, 0}};
 
-struct DefineXFunction FunctionForCollocation[] = {
+const struct DefineXFunction FunctionForCollocation[] = {
 #if defined(HAVE_KERNEL)
   {POINT_ELEMENT, (CAST)Gauss_Point},
   {LINE, (CAST)Collocation_Line},
@@ -568,7 +571,7 @@ struct DefineXFunction FunctionForCollocation[] = {
 #define PYR PYRAMID | PYRAMID_2 | PYRAMID_2_13N | PYRAMID_3 // | PYRAMID_4
 #define ALL POI | LIN | TRI | QUA | TET | HEX | PRI | PYR
 
-struct StringX3Function3Nbr BF_Function[] = {
+const struct StringX3Function3Nbr BF_Function[] = {
   // H^1 Basis Functions and their gradients
 
   {"BF_Node", (CAST)BF_Node, (CAST)BF_GradNode, (CAST)BF_Zero, 1., ALL, 0},
@@ -1124,7 +1127,7 @@ struct StringX3Function3Nbr BF_Function[] = {
 #undef PYR
 #undef ALL
 
-struct StringXFunction2Nbr F_Function[] = {
+const struct StringXFunction2Nbr F_Function[] = {
   // #Par #Arg
 
   // #Par = -1 => free number of Parameters ; = -2 free even number
@@ -1472,7 +1475,7 @@ struct StringXFunction2Nbr F_Function[] = {
 
 };
 
-struct FunctionXFunction GF_Function[] = {
+const struct FunctionXFunction GF_Function[] = {
   {(CAST)GF_Laplace, (CAST)GF_LaplacexForm},
   {(CAST)GF_GradLaplace, (CAST)GF_GradLaplacexForm},
   {(CAST)GF_NPxGradLaplace, (CAST)GF_NPxGradLaplacexForm},

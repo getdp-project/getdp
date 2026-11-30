@@ -29,8 +29,6 @@
 #endif
 #endif
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  G e t _ V a l u e O f E x p r e s s i o n                               */

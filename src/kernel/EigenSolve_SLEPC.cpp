@@ -48,7 +48,6 @@
 #include <slepcpep.h>
 #include <slepcnep.h> //nleigchange
 
-extern struct CurrentData Current;
 
 static void _try(int ierr)
 {

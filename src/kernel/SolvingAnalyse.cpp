@@ -29,8 +29,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 
@@ -114,8 +112,7 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
     DofData_P = DofData_P0 + i;
     Current.DofData = DofData_P;
 
-    Geo_SetCurrentGeoData(Current.GeoData =
-                            GeoData_P0 + DofData_P->GeoDataIndex);
+    Current.GeoData = GeoData_P0 + DofData_P->GeoDataIndex;
 
     Current.NbrHar = Current.DofData->NbrHar;
 
@@ -281,8 +278,7 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
   DefineSystem_P = DefineSystem_P0 + Current.DofData->Num;
   Current.NbrHar = Current.DofData->NbrHar;
 
-  Geo_SetCurrentGeoData(Current.GeoData =
-                          GeoData_P0 + Current.DofData->GeoDataIndex);
+  Current.GeoData = GeoData_P0 + Current.DofData->GeoDataIndex;
 
   Message::Info("Selected PostProcessing '%s'", PostProcessing_P->Name);
   Message::Info("Selected Mesh '%s'", Current.GeoData->Name);
@@ -983,8 +979,7 @@ static void Read_PreFile(struct Analysis &A)
 
   // as in the pre-processing, when the ranks only have a part of the mesh
   if(Dof_UseLocalDofs() && A.Nbr_DefineSystem) {
-    Geo_SetCurrentGeoData(Current.GeoData =
-                            A.GeoData_P0 + A.DofData_P0->GeoDataIndex);
+    Current.GeoData = A.GeoData_P0 + A.DofData_P0->GeoDataIndex;
     if(Geo_IsDistributed(Current.GeoData)) F_ComputeRegionMeasures();
   }
 }

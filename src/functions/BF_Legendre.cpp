@@ -559,7 +559,7 @@ namespace {
       if(ge->NbrEdges == 0) Geo_CreateEdgesOfElement(ge);
       _edges.assign(ge->NbrEdges, -1);
       for(int i = 0; i < ge->NbrEdges; i++) {
-        int *n = Geo_GetNodesOfEdgeInElement(ge, i);
+        const int *n = Geo_GetNodesOfEdgeInElement(ge, i);
         int mask = (1 << (abs(n[0]) - 1)) | (1 << (abs(n[1]) - 1));
         for(int j = 0; j < _shape->numEdges; j++)
           if(mask ==
@@ -570,7 +570,7 @@ namespace {
       if(ge->NbrFacets == 0) Geo_CreateFacetsOfElement(ge);
       _facets.assign(ge->NbrFacets, -1);
       for(int i = 0; i < ge->NbrFacets; i++) {
-        int *n = Geo_GetNodesOfFacetInElement(ge, i);
+        const int *n = Geo_GetNodesOfFacetInElement(ge, i);
         int mask = 0;
         for(int k = 0; k < 4 && n[k]; k++) mask |= (1 << (abs(n[k]) - 1));
         for(int j = 0; j < _shape->numFacets; j++) {
@@ -899,7 +899,6 @@ double BF_GetLegendreOrder(void (*Function)(), int ElementType,
 }
 
 #if defined(HAVE_KERNEL)
-extern struct CurrentData Current;
 #endif
 
 unsigned long long BF_GetLegendreOrientation(struct Element *Element)

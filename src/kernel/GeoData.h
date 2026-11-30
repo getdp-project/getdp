@@ -134,8 +134,6 @@ int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
 void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name);
 void Geo_FreeGeoData(struct GeoData *GeoData_P);
 
-void Geo_SetCurrentGeoData(struct GeoData *GeoData_P);
-
 void Geo_OpenFile(const char *Name, const char *Mode);
 void Geo_CloseFile(void);
 void Geo_ReadFile(struct GeoData *GeoData_P);
@@ -171,7 +169,7 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x);
 void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y);
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z);
 
-double *Geo_GetNodes_uvw(int Type, int *nbn);
+const double *Geo_GetNodes_uvw(int Type, int *nbn);
 
 // The key of a node for the orientation of the edges and facets of an element
 // from the order of their nodes, so that an entity and its periodic
@@ -201,20 +199,21 @@ bool Geo_IsNodeKeyBefore(const struct Geo_NodeKey &a,
 int Geo_GetFirstOrderElementType(int Type);
 int Geo_GetNbrVerticesOfElementType(int Type);
 void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element);
-int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element, int Num_Edge);
+const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
+                                       int Num_Edge);
 void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element);
 void Geo_CreateEdgesAndFacets(bool facets);
-int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
-                                  int Num_Facet);
+const int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
+                                        int Num_Facet);
 
-int *Geo_GetIM_Den(int Type_Element, int *Nbe);
-int *Geo_GetIM_Dfe(int Type_Element, int *Nbf);
-int *Geo_GetIM_Dfn(int Type_Element, int *Nbf);
-int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn);
-int *Geo_GetIM_Dfe_Xp(int Type_Element, int *Nbf, int *Nbe);
+const int *Geo_GetIM_Den(int Type_Element, int *Nbe);
+const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf);
+const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf);
+const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn);
+const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *Nbf, int *Nbe);
 
 void Geo_CreateEntitiesOfElement(
-  int Nbr_Entities2, int *D_Element, int Geo_Element_NbrEntities1,
+  int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
   int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
   int **Geo_Element_NumEntities2, int *Geo_NbrElementsWithEntities2,
   int *Geo_NumCurrentEntity2, class GeoEntityTable *Geo_Entities2XEntities1);

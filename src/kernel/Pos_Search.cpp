@@ -20,7 +20,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct CurrentData Current;
 
 static struct Geo_Element *LastGeoElement;
 

@@ -36,8 +36,6 @@
 #include "GeoData.h"
 #include "TreeUtils.h"
 #include "ExtendedGroup.h"
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 #if defined(HAVE_PETSC)
 
@@ -2122,7 +2120,7 @@ static bool _getAMSEdges(AMSEdges &a, const AMSField *field = nullptr)
     struct Geo_Element *ge = Geo_GetGeoElement(i);
     const bool own = Dof_IsPartitionOfThisRank(ge->Partition);
     for(int k = 0; k < ge->NbrEdges; k++) {
-      int *local = Geo_GetNodesOfEdgeInElement(ge, k);
+      const int *local = Geo_GetNodesOfEdgeInElement(ge, k);
       if(!local[0] || !local[1] || local[2]) continue;
       int n0 = abs(ge->NumNodes[abs(local[0]) - 1]);
       int n1 = abs(ge->NumNodes[abs(local[1]) - 1]);

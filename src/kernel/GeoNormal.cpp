@@ -12,8 +12,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct Problem Problem_S;
-extern struct GeoData *CurrentGeoData;
 
 int fcmp_NXE(const void *a, const void *b)
 {
@@ -52,16 +50,16 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
     RegionIndexForNXE = InIndex;
     Message::Info("  Generate NodesXElements information for Region '%s'",
                   Group_P->Name);
-    if(CurrentGeoData->NodesXElements)
-      Tree_Delete(CurrentGeoData->NodesXElements);
-    CurrentGeoData->NodesXElements =
+    if(Current.GeoData->NodesXElements)
+      Tree_Delete(Current.GeoData->NodesXElements);
+    Current.GeoData->NodesXElements =
       Tree_Create(sizeof(struct Entity2XEntity1), fcmp_NXE);
   }
 
   NXE.Num = NumNode;
 
   if((NXE_P = (struct Entity2XEntity1 *)Tree_PQuery(
-        CurrentGeoData->NodesXElements, &NXE))) {
+        Current.GeoData->NodesXElements, &NXE))) {
     *NbrElements = NXE_P->NbrEntities;
     *NumElements = NXE_P->NumEntities;
   }
@@ -84,7 +82,7 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
     }
     NXE.NumEntities = (int *)Malloc(NXE.NbrEntities * sizeof(int));
     memcpy(NXE.NumEntities, tmp, NXE.NbrEntities * sizeof(int));
-    Tree_Add(CurrentGeoData->NodesXElements, &NXE);
+    Tree_Add(Current.GeoData->NodesXElements, &NXE);
     *NbrElements = NXE.NbrEntities;
     *NumElements = NXE.NumEntities;
   }
@@ -141,7 +139,7 @@ void Geo_CreateNormalOfElement(struct Geo_Element *GeoElement, double *Normal)
   EXV.Num = GeoElement->Num;
 
   if((EXV_P =
-        (struct EntityXVector *)Tree_PQuery(CurrentGeoData->Normals, &EXV))) {
+        (struct EntityXVector *)Tree_PQuery(Current.GeoData->Normals, &EXV))) {
     memcpy(Normal, EXV_P->Vector, 3 * sizeof(double));
   }
   else {
@@ -149,6 +147,6 @@ void Geo_CreateNormalOfElement(struct Geo_Element *GeoElement, double *Normal)
                             z);
     Geo_CreateNormal(GeoElement->Type, x, y, z, Normal);
     memcpy(EXV.Vector, Normal, 3 * sizeof(double));
-    Tree_Add(CurrentGeoData->Normals, &EXV);
+    Tree_Add(Current.GeoData->Normals, &EXV);
   }
 }

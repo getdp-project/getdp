@@ -8,7 +8,6 @@
 #include "F.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 // This file defines a simple interface to Python.
 //

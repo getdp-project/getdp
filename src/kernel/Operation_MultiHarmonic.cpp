@@ -25,8 +25,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // The operations of the multi-harmonic analysis: moving band, solutions in
 // the time domain, Fourier transforms.

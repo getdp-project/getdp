@@ -13,7 +13,6 @@
 #include "OS.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 bool Operation_MustStop()
 {
@@ -58,8 +57,7 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
   Current.DofData = *DofData_P;
   Current.NbrHar = Current.DofData->NbrHar;
 
-  Geo_SetCurrentGeoData(Current.GeoData =
-                          GeoData_P0 + (*DofData_P)->GeoDataIndex);
+  Current.GeoData = GeoData_P0 + (*DofData_P)->GeoDataIndex;
 
   if((*DefineSystem_P)->DestinationSystemName &&
      (*DefineSystem_P)->DestinationSystemIndex == -1) {

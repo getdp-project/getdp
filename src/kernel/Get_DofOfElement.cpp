@@ -12,8 +12,6 @@
 #include "ExtendedGroup.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 
@@ -380,7 +378,8 @@ static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
                                               int *StartingIndex,
                                               struct Group *GroupEntity_P)
 {
-  int i, j, Num_Edge, *Num_Nodes, Num_Node;
+  int i, j, Num_Edge, Num_Node;
+  const int *Num_Nodes;
 
   *StartingIndex = Start_GroupsOfEntities(Element);
 
@@ -595,7 +594,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
     if(BasisFunction_P->EntityFilter != ENTITYFILTER_NONE) {
       if(EntityType == FACETSOF &&
          BasisFunction_P->EntityFilter != ENTITYFILTER_VERTICES) {
-        int *n =
+        const int *n =
           Geo_GetNodesOfFacetInElement(Current.Element->GeoElement, i_Entity);
         int nbr = 0;
         while(nbr < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[nbr]) nbr++;

@@ -16,8 +16,6 @@
 #include "Message.h"
 
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // The operations on the solutions of the systems: creation, initial values, files, corrections, and exchanges with the right-hand side and the residual.
 

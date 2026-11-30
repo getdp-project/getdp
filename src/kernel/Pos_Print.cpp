@@ -16,7 +16,6 @@
 #include "Pos_Format.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
 
 
 // The Prints of a post-operation (see Pos_Formulation, which prepares each one
@@ -124,7 +123,8 @@ void Pos_PrintGroup(struct PostSubOperation *PSO_P)
   struct Geo_Element *GeoElement;
   struct PostElement *SL, *ST, *SQ;
   List_T *Region_L;
-  int i, NbrGeo, iGeo, *NumNodes;
+  int i, NbrGeo, iGeo;
+  const int *NumNodes;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
   double z[NBR_MAX_NODES_IN_ELEMENT];

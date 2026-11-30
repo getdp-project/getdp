@@ -485,6 +485,7 @@ public:
 
 extern FILE *getdp_yyin;
 extern std::string getdp_yyname;
+extern std::string getdp_yystring;
 extern char getdp_yyincludename[256];
 extern long int getdp_yylinenum;
 extern int getdp_yycolnum;

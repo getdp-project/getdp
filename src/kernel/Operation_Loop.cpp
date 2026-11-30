@@ -16,8 +16,6 @@
 #include "Message.h"
 
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // The loops and the tests on the operations, and the operations that set the time, the time step and the frequency.
 

@@ -15,8 +15,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l _ S o l u t i o n E r r o r X                                     */

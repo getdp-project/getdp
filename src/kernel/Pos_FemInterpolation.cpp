@@ -15,8 +15,6 @@
 #include "Pos_Search.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 /* ------------------------------------------------------------------------ */
@@ -154,8 +152,7 @@ static struct Element *Get_ElementOfInterpolation(
   }
   if(UseNewGeo) {
     *PreviousGeoData = Current.GeoData;
-    Geo_SetCurrentGeoData(Current.GeoData = (struct GeoData *)List_Pointer(
-                            Run.GeoData_L, GeoDataNum));
+    Current.GeoData = (struct GeoData *)List_Pointer(Run.GeoData_L, GeoDataNum);
   }
   if(!UseXYZ) {
     x = y = z = 0.;
@@ -484,5 +481,5 @@ void Pos_FemInterpolation(struct Element *Element,
     break;
   }
 
-  if(PreviousGeoData) Geo_SetCurrentGeoData(Current.GeoData = PreviousGeoData);
+  if(PreviousGeoData) Current.GeoData = PreviousGeoData;
 }

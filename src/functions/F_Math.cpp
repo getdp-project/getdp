@@ -16,7 +16,6 @@
 #include "Message.h"
 #include "Bessel.h"
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 // C math functions (scalar, 1 argument, imaginary part set to zero)

@@ -22,8 +22,6 @@
 #include "ExtendedGroup.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 
 /* ------------------------------------------------------------------------ */

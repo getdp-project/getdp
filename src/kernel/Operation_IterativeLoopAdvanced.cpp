@@ -12,7 +12,6 @@
 #include "Message.h"
 #include "Cal_Quantity.h"
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l M a x E r r o r R a t i o                                         */

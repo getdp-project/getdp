@@ -12,7 +12,6 @@
 #include "GeoData.h"
 #endif
 
-extern struct CurrentData Current;
 
 // The non-symmetric facet functions are selected according to the NumIndex^th
 // smallest global node number
@@ -26,7 +25,8 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 
   if(Element->SortedNodesByFacetFor != Element->Num) {
     for(int i = 0; i < Element->GeoElement->NbrFacets; i++) {
-      int *NumNodes = Geo_GetNodesOfFacetInElement(Element->GeoElement, i);
+      const int *NumNodes =
+        Geo_GetNodesOfFacetInElement(Element->GeoElement, i);
       // Sort the nodes of the facet so that a facet and its periodic
       // counterpart select the same functions, and the two elements sharing a
       // facet sort its nodes in the same order (see Geo_NodeKey)

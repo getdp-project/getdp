@@ -20,7 +20,6 @@
 #include <mpi.h>
 #endif
 
-extern struct GeoData *CurrentGeoData;
 
 static int Tree_IndexToChange, Tree_NewIndex;
 
@@ -34,8 +33,8 @@ static void Geo_ChangeTreeIndex(void *a, void *b)
 /*  G e o _ G e n e r a t e E d g e s O f T r e e                           */
 /* ------------------------------------------------------------------------ */
 
-static bool testEdgeAlignedWith(double *x, double *y, double *z, int *Entity_P,
-                                int SuppListType2)
+static bool testEdgeAlignedWith(double *x, double *y, double *z,
+                                const int *Entity_P, int SuppListType2)
 {
   bool aligned = false;
   double val1 = 0, val2 = 0;
@@ -125,7 +124,7 @@ static void Geo_GenerateTreeOnSlidingSurface(List_T *InitialList,
 {
   int Nbr_Element, Nbr_Edges, i_Element, i_Edge, Num_Edge;
   struct Geo_Element *Geo_Element;
-  int *D_Element, *Entity_P;
+  const int *D_Element, *Entity_P;
   struct EntityInTree EntityInTree_S;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
@@ -207,7 +206,8 @@ static void Geo_GenerateEdgesOfTreeByDimension(int dim, List_T *List,
   int Nbr_Element, Num_Element, i_Element, Nbr_Entities2, i, Num_Entity1,
     Dim_Element;
   struct Geo_Element *Geo_Element;
-  int i_Entity2, Num_Entity2, *D_Element, *Entity_P, Entity, Flag_Change;
+  int i_Entity2, Num_Entity2, Entity, Flag_Change;
+  const int *D_Element, *Entity_P;
   int *EntitiesInTree_P[NBR_MAX_ENTITIES_IN_ELEMENT];
   struct EntityInTree EntityInTree_S;
 
@@ -440,11 +440,11 @@ static void Geo_ForestOfRank(List_T *InitialList, List_T *InitialSuppList,
       int d, n;
       Get_JacobianFunction(JACOBIAN_VOL, ge->Type, &d);
       if(dim >= 0 && d != dim) continue;
-      int *D = Geo_GetIM_Den(ge->Type, &n);
+      const int *D = Geo_GetIM_Den(ge->Type, &n);
       for(int k = 0; k < ge->NbrEdges; k++) {
         int num = abs(ge->NumEdges[k]);
         if(lowest[num] != me) continue;
-        int *ends = D + k * NBR_MAX_SUBENTITIES_IN_ELEMENT;
+        const int *ends = D + k * NBR_MAX_SUBENTITIES_IN_ELEMENT;
         int a = nodes.get(abs(ge->NumNodes[abs(ends[0]) - 1]));
         int b = nodes.get(abs(ge->NumNodes[abs(ends[1]) - 1]));
         if(nodes.sets.merge(a, b))
@@ -570,7 +570,7 @@ static void Geo_AddTreeEdgesOfOtherRanks(std::vector<int> &tree,
                                          std::unordered_map<int, int> &lowest)
 {
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
-  const long long nEdges = CurrentGeoData->NumCurrentEdge;
+  const long long nEdges = Current.GeoData->NumCurrentEdge;
   if(!nEdges) return;
   // (in 64 bits: the number of edges times the number of ranks overflows an
   // int, e.g. 6M edges on 384 ranks)
@@ -647,7 +647,8 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
 {
   int Nbr_Element, i_Element, Nbr_Entities2, i, Num_Entity1;
   struct Geo_Element *Geo_Element;
-  int i_Entity2, Num_Entity2, *D_Element, *Entity_P, Entity, Flag_Change;
+  int i_Entity2, Num_Entity2, Entity, Flag_Change;
+  const int *D_Element, *Entity_P;
   struct EntityInTree *EntitiesInTree_P[NBR_MAX_ENTITIES_IN_ELEMENT];
   struct EntityInTree EntityInTree_S;
 

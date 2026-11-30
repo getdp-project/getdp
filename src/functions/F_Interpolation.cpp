@@ -9,7 +9,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 // Interpolation

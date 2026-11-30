@@ -21,7 +21,6 @@
 
 #define NBR_MAX_ISO 200
 
-extern struct CurrentData Current;
 
 
 // The tables (Table, SimpleTable, TimeTable, ValueOnly, NodeTable,

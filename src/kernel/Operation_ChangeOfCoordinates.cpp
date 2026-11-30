@@ -13,8 +13,6 @@
 #include "BF.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  O p e r a t i o n _ C h a n g e O f C o o r d i n a t e s               */
@@ -213,16 +211,14 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
           &Value);
 
         // Reference mesh
-        Geo_SetCurrentGeoData(Current.GeoData =
-                                GeoData_P0 +
-                                Operation_P->Case.DeformMesh.GeoDataIndex);
+        Current.GeoData =
+          GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex;
         Geo_GetNodesCoordinates(1, &Num_Node, &un_x, &un_y, &un_z);
 
         // Mesh associated to the electromechanical system
         if(GeoData_P0 + DofData_P->GeoDataIndex !=
            GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex)
-          Geo_SetCurrentGeoData(Current.GeoData =
-                                  GeoData_P0 + DofData_P->GeoDataIndex);
+          Current.GeoData = GeoData_P0 + DofData_P->GeoDataIndex;
 
         if(((struct Dof *)List_Pointer(FunctionSpace_P->DofData->DofList, i))
              ->NumType == NumBF_X) {

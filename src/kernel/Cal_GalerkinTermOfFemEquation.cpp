@@ -31,10 +31,7 @@
 #include "BF.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-std::map<int, bool> assDiag_done;
+static std::map<int, bool> assDiag_done;
 
 /* ------------------------------------------------------------------------ */
 /*  R e f e r e n c e   v a l u e s                                         */

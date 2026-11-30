@@ -15,8 +15,6 @@
 
 #define SQU(a) ((a) * (a))
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 /* ------------------------------------------------------------------------ */
 /*  G e t _ V a l u e F r o m F o r m                                       */
@@ -453,7 +451,8 @@ double Cal_InterpolationOrder(struct Element *Element,
 
 double Cal_MaxEdgeLength(struct Element *Element)
 {
-  int i, *IM, *N, NbrEdges;
+  int i, NbrEdges;
+  const int *IM, *N;
   double l, lmax = 0.0;
 
   IM = Geo_GetIM_Den(Element->Type, &NbrEdges);

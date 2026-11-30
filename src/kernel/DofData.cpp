@@ -39,10 +39,8 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-FILE *File_PRE = 0, *File_RES = 0, *File_TMP = 0;
+FILE *File_PRE = 0;
+static FILE *File_RES = 0, *File_TMP = 0;
 
 // Hash index of the Dofs of a DofData, i.e. of its DofTree while the Dofs are
 // being defined and of its sorted DofList afterwards: looking Dofs up in the

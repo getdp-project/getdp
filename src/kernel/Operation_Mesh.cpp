@@ -20,8 +20,6 @@
 #include <gmsh/PView.h>
 #endif
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
 
 // The operations on the meshes and on the Gmsh data.
 
