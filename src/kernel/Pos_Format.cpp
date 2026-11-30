@@ -110,7 +110,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
       if(Opt.Binary) { // bricolage
         fprintf(View.Stream, "$View /* %s */\n", name);
         // old binary format does not support names with whitespace:
-        for(int i = 0; i < strlen(name); i++) {
+        for(std::size_t i = 0; i < strlen(name); i++) {
           if(name[i] == ' ') name[i] = '^';
         }
         fprintf(View.Stream, "%s ", name);

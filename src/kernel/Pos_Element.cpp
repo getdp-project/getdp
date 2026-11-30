@@ -483,6 +483,7 @@ static struct PostElement *Create_CurvedPostElement(struct Geo_Element *GE,
 
 static const struct LagrangePostElement *LagrangePostPoints = NULL;
 
+#if defined(HAVE_GMSH)
 static void Get_LagrangePostPoint(int Nbr_Points, int Num, double *u, double *v,
                                   double *w, double *wght)
 {
@@ -491,6 +492,7 @@ static void Get_LagrangePostPoint(int Nbr_Points, int Num, double *u, double *v,
   *w = LagrangePostPoints->w[Num];
   *wght = 0.;
 }
+#endif
 
 struct Quadrature *Get_LagrangePostPoints(const struct LagrangePostElement *L)
 {

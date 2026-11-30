@@ -59,9 +59,9 @@ void Operation_GmshRead(struct Resolution *Resolution_P,
                         struct Resolution *Resolution2_P,
                         struct DofData *DofData2_P0)
 {
+#if defined(HAVE_GMSH)
   struct Value Value;
 
-#if defined(HAVE_GMSH)
   if(Operation_P->Case.GmshRead.RunTimeVar) {
     // FIXME: well, this is reaaally ugly and unsafe - we should sanitize
     // the string and verify that it contains a valid format specification

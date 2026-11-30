@@ -8,6 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <set>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "SolvingOperations.h"

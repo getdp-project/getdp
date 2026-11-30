@@ -7,6 +7,7 @@
 #include <array>
 #include <climits>
 #include <map>
+#include <math.h>
 #include <set>
 #include <stdarg.h>
 #include <string.h>
