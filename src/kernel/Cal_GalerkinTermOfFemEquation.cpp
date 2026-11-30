@@ -488,7 +488,7 @@ void Cal_InitGalerkinTermOfFemEquation(
     FI->Function_AssembleTerm = Cal_AssembleTerm_NoDt;
   }
 
-  if(OpState.MHMovingAssemblyType)
+  if(Run.MHMovingAssemblyType)
     FI->Function_AssembleTerm = Cal_AssembleTerm_MHMoving;
 
   // TODO: if JACNL_, say to Cal_Init to assemble later in Jac, otherwise
@@ -1333,7 +1333,7 @@ namespace {
         double Factor[2];
         // (the terms of the moving band of a multi-harmonic system have an
         // assembly function of their own)
-        if(!OpState.MHMovingAssemblyType &&
+        if(!Run.MHMovingAssemblyType &&
            Cal_GetAssembleTermMatrix(
              EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative, &Mat, &Vec,
              &Vecs, Factor)) {
@@ -1393,7 +1393,7 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
     // if only the RHS of the system is to be calculated
     // (in case of adaptive relaxation of the Newton-Raphson scheme)
     // the (expensive and redundant) calculation of this term can be skipped
-    if(!OpState.OnlyRHS)
+    if(!Run.OnlyRHS)
       Cal_GalerkinTermOfFemEquation_MHBilinear(Element, EquationTerm_P,
                                                QuantityStorage_P0);
     return;

@@ -25,7 +25,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern int TreatmentStatus;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l _ F e m G l o b a l E q u a t i o n                               */
@@ -275,7 +274,7 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 /* ------------------------------------------------------------------------ */
 
 // A formulation is treated in the same way in the three passes of GetDP
-// (TreatmentStatus): the pre-processing (STATUS_PRE), which defines the Dofs,
+// (Run.Status): the pre-processing (STATUS_PRE), which defines the Dofs,
 // the update of the constraints (STATUS_CST), and the processing
 // (STATUS_CAL), which assembles the terms in the system. Treatment_
 // FemFormulation, at the end of this section, performs the phases one after
@@ -363,7 +362,7 @@ static void Init_EquationTerms(struct Formulation *Formulation_P,
       EquationTerm_P->Case.LocalTerm.Active =
         (struct FemLocalTermActive *)List_Pointer(FemLocalTermActive_L,
                                                   i_EquTerm);
-      switch(TreatmentStatus) {
+      switch(Run.Status) {
       case STATUS_PRE:
         Pre_InitTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
         break;
@@ -376,7 +375,7 @@ static void Init_EquationTerms(struct Formulation *Formulation_P,
       break;
 
     case GLOBALTERM:
-      switch(TreatmentStatus) {
+      switch(Run.Status) {
       case STATUS_PRE:
         Pre_InitGlobalTermOfFemEquation(EquationTerm_P, QuantityStorage_P0);
         break;
@@ -537,7 +536,7 @@ static void Treatment_LocalTerm(struct Element *Element,
                                DefineQuantity_P0, Formulation_P,
                                QuantityStorageTrace);
 
-  switch(TreatmentStatus) {
+  switch(Run.Status) {
   case STATUS_PRE:
     Pre_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
     break;
@@ -617,11 +616,11 @@ static bool IsElementOfAnElementOfThisRank(int i_Element)
 static bool IsElementOfThisRank(int i_Element)
 {
   const bool localDofs = Dof_UseLocalDofs();
-  if(localDofs && TreatmentStatus == STATUS_CST && !Dof_HasOnlyOwnDofs())
+  if(localDofs && Run.Status == STATUS_CST && !Dof_HasOnlyOwnDofs())
     return true;
   if(Dof_IsPartitionOfThisRank(Geo_GetGeoElement(i_Element)->Partition))
     return true;
-  return localDofs && TreatmentStatus != STATUS_CAL &&
+  return localDofs && Run.Status != STATUS_CAL &&
          (IsElementOnLinkRegion(i_Element) ||
           IsElementOfAnElementOfThisRank(i_Element));
 }
@@ -637,8 +636,8 @@ static void Init_SeparateMatricesOfAllRanks(struct Formulation *Formulation_P)
   std::unordered_set<int> regions;
   for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     int region = Geo_GetGeoElement(i_Element)->Region;
-    if(!OpState.GenerateGroup ||
-       List_Search(OpState.GenerateGroup->InitialList, &region, fcmp_int))
+    if(!Run.GenerateGroup ||
+       List_Search(Run.GenerateGroup->InitialList, &region, fcmp_int))
       regions.insert(region);
   }
   if(Geo_IsDistributed(Current.GeoData)) {
@@ -749,12 +748,12 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   struct DefineQuantity *DefineQuantity_P0 =
     (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
 
-  const bool parallelAssembly = TreatmentStatus == STATUS_CAL &&
+  const bool parallelAssembly = Run.Status == STATUS_CAL &&
                                 Message::GetCommSize() > 1 &&
                                 Message::GetIsCommWorld();
   const bool oneRankPerElement = Dof_UseLocalDofs() || parallelAssembly;
 
-  if(parallelAssembly && Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(parallelAssembly && Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Init_SeparateMatricesOfAllRanks(Formulation_P);
 
   Init_TermsOfElements(Formulation_P);
@@ -778,7 +777,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   // which the pre-processing mostly creates the Dofs in the order of their
   // numbers.
   const std::vector<int> *order =
-    (TreatmentStatus == STATUS_CAL) ? &Geo_GetElementOrder() : nullptr;
+    (Run.Status == STATUS_CAL) ? &Geo_GetElementOrder() : nullptr;
 
   for(int i_Order = 0; i_Order < Nbr_Element; i_Order++) {
     const int i_Element = order ? (*order)[i_Order] : i_Order;
@@ -788,8 +787,8 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     Element.Region = Element.GeoElement->Region;
 
     // an assembly limited to a group of regions
-    if(OpState.GenerateGroup && !List_Search(OpState.GenerateGroup->InitialList,
-                                             &Element.Region, fcmp_int))
+    if(Run.GenerateGroup &&
+       !List_Search(Run.GenerateGroup->InitialList, &Element.Region, fcmp_int))
       continue;
 
     Current.Region = Element.Region;
@@ -801,7 +800,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 
     if(oneRankPerElement) {
       if(!IsElementOfThisRank(i_Element)) continue;
-      Current.AddAllRows = true;
+      Run.AddAllRows = true;
     }
 
     // the entries added to the vectors by the terms of this element are
@@ -823,13 +822,12 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
 
-    Message::ProgressMeter(i_Order + 1, Nbr_Element,
-                           (TreatmentStatus == STATUS_PRE) ?
-                             "Pre-processing" :
-                             "Processing (Generate)");
+    Message::ProgressMeter(
+      i_Order + 1, Nbr_Element,
+      (Run.Status == STATUS_PRE) ? "Pre-processing" : "Processing (Generate)");
     if(Message::GetErrorCount()) break;
   }
-  Current.AddAllRows = false;
+  Run.AddAllRows = false;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -906,7 +904,7 @@ static void Treatment_GlobalTerm(struct Formulation *Formulation_P,
         EquationTerm_P->Case.GlobalTerm.Term.DefineQuantityIndexDof :
       NULL;
 
-  switch(TreatmentStatus) {
+  switch(Run.Status) {
   case STATUS_PRE:
     Pre_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0);
     break;
@@ -985,7 +983,7 @@ Treatment_GlobalEquations(struct Formulation *Formulation_P,
     if(EquationTerm_P->Type != GLOBALEQUATION ||
        EquationTerm_P->Case.GlobalEquation.ConstraintIndex < 0)
       continue;
-    switch(TreatmentStatus) {
+    switch(Run.Status) {
     case STATUS_PRE:
       Pre_FemGlobalEquation(EquationTerm_P, DefineQuantity_P0,
                             QuantityStorage_P0);
@@ -1038,7 +1036,7 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
 
   // (the assembly of the moving band of a multi-harmonic system only has
   // local terms)
-  if(!OpState.MHMovingMatrix) {
+  if(!Run.MHMovingMatrix) {
     Treatment_GlobalTerms(Formulation_P, QuantityStorage_P0,
                           &QuantityStorageNoDof_S, DofForNoDof_P);
     Treatment_GlobalEquations(Formulation_P, QuantityStorage_P0);
@@ -1046,7 +1044,7 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
 
   List_Delete(FemLocalTermActive_L);
   Free_QuantityStorage(QuantityStorage_L);
-  if(!OpState.MHMovingMatrix) Cal_EndGalerkinTermOfFemEquation();
+  if(!Run.MHMovingMatrix) Cal_EndGalerkinTermOfFemEquation();
 }
 
 /* ------------------------------------------------------------------------ */

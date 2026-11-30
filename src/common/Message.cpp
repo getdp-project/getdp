@@ -71,7 +71,6 @@ bool Message::_localCpu = false;
 int Message::_errorCount = 0;
 int Message::_lastPETScError = 0;
 int Message::_exitOnError = 0;
-bool Message::_operatingInTimeLoopAdaptive = false;
 int Message::_verbosity = 5;
 int Message::_progressMeterStep = 10;
 int Message::_progressMeterCurrent = 0;

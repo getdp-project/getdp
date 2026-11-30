@@ -15,11 +15,9 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern int TreatmentStatus;
 
 extern double Flag_ORDER;
 
-extern List_T *PreResolutionIndex_L;
 
 // What the functions of this file share while they associate, with an
 // element, the basis functions of one BasisFunction of a function space
@@ -116,7 +114,7 @@ void Get_DofOfElement(struct Element *Element,
 
   // Set the DofData if explicitely specified
 
-  switch(TreatmentStatus) {
+  switch(Run.Status) {
   case STATUS_CAL:
   case STATUS_POS:
     if(QuantityStorage_P->DefineQuantity->DofData)
@@ -556,7 +554,7 @@ static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
       }
     }
 
-    if(TreatmentStatus == STATUS_PRE)
+    if(Run.Status == STATUS_PRE)
       Get_PreResolutionForGlobalBasisFunction(Nbr_Global, *StartingIndex,
                                               Element);
   }
@@ -614,7 +612,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
     Code_BasisFunction =
       BasisFunction_P->Num + (Num_SubFunction ? Num_SubFunction[i_Entity] : 0);
 
-    switch(TreatmentStatus) {
+    switch(Run.Status) {
     case STATUS_CAL:
     case STATUS_POS:
     case STATUS_CST:
@@ -629,7 +627,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
 
       // with rank-local Dofs a missing Dof must not be mistaken for a Dof that
       // does not exist, which would silently give a wrong value
-      if(!CodeExist && TreatmentStatus == STATUS_POS && Dof_HasOnlyOwnDofs() &&
+      if(!CodeExist && Run.Status == STATUS_POS && Dof_HasOnlyOwnDofs() &&
          Current.Element && Current.Element->GeoElement &&
          !Dof_IsPartitionOfThisRank(Current.Element->GeoElement->Partition)) {
         Message::Error("Rank-local Dofs (use -all-dofs): rank %d evaluates a "
@@ -640,7 +638,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
         return;
       }
 
-      if(Context.SubSpace && CodeExist && TreatmentStatus != STATUS_POS)
+      if(Context.SubSpace && CodeExist && Run.Status != STATUS_POS)
         CodeExist = Check_IsEntityInExtendedGroup(GroupEntity_P,
                                                   abs(Num_Entity[i_Entity]), 0);
       // (the Dof can exist without being in the sub-space)
@@ -651,9 +649,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
                                                 abs(Num_Entity[i_Entity]), 0);
       break;
 
-    default:
-      Message::Error("Unknown TreatmentStatus (%d)", TreatmentStatus);
-      return;
+    default: Message::Error("Unknown Run.Status (%d)", Run.Status); return;
     }
 
     /*  2.  O n e   a s s o c i a t e s   a   b a s i s   f u n c t i o n :  */
@@ -670,7 +666,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
       BF->BasisFunction = BasisFunction_P;
 
       // is there a constraint on it?
-      if(TreatmentStatus == STATUS_PRE || TreatmentStatus == STATUS_CST)
+      if(Run.Status == STATUS_PRE || Run.Status == STATUS_CST)
         Treatment_ConstraintForElement(FunctionSpace_P, BF, Num_Entity,
                                        i_Entity, Context.BasisFunctionIndex,
                                        EntityType);
@@ -717,7 +713,7 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
     else
       Num_Entity = Num_Region;
 
-    switch(TreatmentStatus) {
+    switch(Run.Status) {
     case STATUS_CAL:
     case STATUS_POS:
     case STATUS_CST:
@@ -745,8 +741,8 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
       QuantityStorage_P->BasisFunction[0].CodeAssociateBasisFunction =
         Num_AssociateBasisFunction;
 
-      if(TreatmentStatus == STATUS_PRE ||
-         TreatmentStatus == STATUS_CST) // Contrainte associee ?
+      if(Run.Status == STATUS_PRE ||
+         Run.Status == STATUS_CST) // Contrainte associee ?
         Treatment_ConstraintForRegion(GlobalQuantity_P, FunctionSpace_P,
                                       QuantityStorage_P);
       QuantityStorage_P->NbrElementaryBasisFunction = 1;
@@ -769,13 +765,13 @@ static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
 
   for(i = 0; i < Nbr_Global; i++)
     if(List_ISearchSeq(
-         PreResolutionIndex_L,
+         Run.PreResolutionIndex_L,
          &(Element->GlobalBasisFunction[StartingIndex + i]->ResolutionIndex),
          fcmp_int) < 0) {
       PreResolutionInfo_S.Index =
         Element->GlobalBasisFunction[StartingIndex + i]->ResolutionIndex;
       PreResolutionInfo_S.Type = PR_GLOBALBASISFUNCTION;
-      List_Add(PreResolutionIndex_L, &PreResolutionInfo_S);
+      List_Add(Run.PreResolutionIndex_L, &PreResolutionInfo_S);
       Message::Info("  Adding Resolution '%s' for Pre-Resolution (Global BF)",
                     ((struct Resolution *)List_Pointer(
                        Problem_S.Resolution, PreResolutionInfo_S.Index))

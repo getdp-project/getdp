@@ -15,10 +15,6 @@
 
 extern struct CurrentData Current;
 extern char *Name_MshFile;
-extern List_T *GeoData_L;
-
-// the state shared by the operations (see SolvingOperations.h)
-struct OperationState OpState;
 
 bool Operation_MustStop()
 {
@@ -27,8 +23,8 @@ bool Operation_MustStop()
 
 bool Operation_TakeBreak()
 {
-  if(!OpState.Break) return false;
-  OpState.Break = 0;
+  if(!Run.Break) return false;
+  Run.Break = 0;
   return true;
 }
 
@@ -353,7 +349,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       break;
     case OPERATION_ADDMHMOVING:
       // (could be merged with GenerateMHMovingSeparate)
-      OpState.AddMHMoving = 1;
+      Run.AddMHMoving = 1;
       Message::Info("AddMHMoving: contribution of moving band precalculated");
       break;
     case OPERATION_SAVESOLUTIONEXTENDEDMH:
@@ -524,7 +520,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
         Operation_P->Case.DeformMesh.Quantity,
         Operation_P->Case.DeformMesh.Name_MshFile);
       int i;
-      if((i = List_ISearchSeq(GeoData_L,
+      if((i = List_ISearchSeq(Run.GeoData_L,
                               Operation_P->Case.DeformMesh.Name_MshFile,
                               fcmp_GeoData_Name)) < 0) {
         Message::Error("DeformMesh: Wrong NameOfMeshFile %s",
@@ -558,11 +554,11 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       int Save_TypeTime;
       double Save_DTime;
       Message::Info("TimeLoopAdaptive ...");
-      Save_TypeTime = Current.TypeTime;
+      Save_TypeTime = Run.TypeTime;
       Save_DTime = Current.DTime;
       Operation_TimeLoopAdaptive(Resolution_P, Operation_P, DofData_P0,
                                  GeoData_P0);
-      Current.TypeTime = Save_TypeTime;
+      Run.TypeTime = Save_TypeTime;
       Current.DTime = Save_DTime;
     } break;
     case OPERATION_ITERATIVELOOPADVANCED: {
@@ -581,7 +577,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_TimeLoopRungeKutta(Resolution_P, Operation_P, DofData_P0,
                                    GeoData_P0, Resolution2_P, DofData2_P0);
       break;
-    case OPERATION_BREAK: OpState.Break = 1; break;
+    case OPERATION_BREAK: Run.Break = 1; break;
     case OPERATION_EXIT: Message::Exit(0); break;
     case OPERATION_SLEEP:
       Operation_Sleep(Resolution_P, Operation_P, DofData_P0, GeoData_P0,

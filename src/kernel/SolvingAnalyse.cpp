@@ -39,9 +39,6 @@ extern char *Name_Resolution;
 extern char *Name_PostOperation[NBR_MAX_POS];
 extern char *Name_MshFile, *Name_ResFile[NBR_MAX_RES], *Name_AdaptFile;
 
-int TreatmentStatus = 0;
-List_T *GeoData_L = 0, *PreResolutionIndex_L = 0;
-
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ D o f D a t a I n F u n c t i o n S p a c e                   */
 /* ------------------------------------------------------------------------ */
@@ -795,7 +792,7 @@ struct Analysis {
 // any iteration
 static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
 {
-  Current.TypeTime = TIME_STATIC;
+  Run.TypeTime = TIME_STATIC;
   Current.Time = Current.TimeImag = Current.TimeStep = 0.;
   Current.Iteration = 0;
   Current.Residual = 0;
@@ -865,7 +862,8 @@ static bool Init_Resolution(struct Analysis &A)
 
   Treatment_Resolution(A.Num_Resolution, &A.Nbr_DefineSystem,
                        &A.Nbr_OtherSystem, &A.Resolution_P, &A.DefineSystem_P0,
-                       &A.DofData_P0, &A.DofData_L, GeoData_L, &A.GeoData_P0);
+                       &A.DofData_P0, &A.DofData_L, Run.GeoData_L,
+                       &A.GeoData_P0);
   return !Operation_MustStop();
 }
 
@@ -876,14 +874,14 @@ static bool Init_Resolution(struct Analysis &A)
 // functions are added to those of the resolution.
 static void Run_PreResolutions(struct Analysis &A)
 {
-  int Nbr_PreResolution = List_Nbr(PreResolutionIndex_L);
+  int Nbr_PreResolution = List_Nbr(Run.PreResolutionIndex_L);
 
   for(int i = 0; i < Nbr_PreResolution; i++) {
     Message::Direct("P r e - R e s o l u t i o n  (%d/%d) . . .", i + 1,
                     Nbr_PreResolution);
 
     struct PreResolutionInfo PreResolutionInfo_S;
-    List_Read(PreResolutionIndex_L, i, &PreResolutionInfo_S);
+    List_Read(Run.PreResolutionIndex_L, i, &PreResolutionInfo_S);
 
     struct Resolution *Resolution2_P;
     struct DefineSystem *DefineSystem2_P0;
@@ -892,9 +890,10 @@ static void Run_PreResolutions(struct Analysis &A)
     int Nbr_DefineSystem2, Nbr_OtherSystem2 = 0;
     Treatment_Resolution(PreResolutionInfo_S.Index, &Nbr_DefineSystem2,
                          &Nbr_OtherSystem2, &Resolution2_P, &DefineSystem2_P0,
-                         &DofData2_P0, &DofData2_L, GeoData_L, &A.GeoData_P0);
+                         &DofData2_P0, &DofData2_L, Run.GeoData_L,
+                         &A.GeoData_P0);
 
-    TreatmentStatus = STATUS_PRE;
+    Run.Status = STATUS_PRE;
     Dof_SetSolveDofsAreUnknowns(true);
     Treatment_Preprocessing(Nbr_DefineSystem2, DofData2_P0, DefineSystem2_P0,
                             A.GeoData_P0);
@@ -905,7 +904,7 @@ static void Run_PreResolutions(struct Analysis &A)
 
     Init_DofDataInFunctionSpace(Nbr_DefineSystem2, DofData2_P0);
 
-    TreatmentStatus = STATUS_CAL;
+    Run.Status = STATUS_CAL;
     Init_Current(Nbr_DefineSystem2, DofData2_P0);
 
     Treatment_Operation(Resolution2_P, Resolution2_P->Operation, DofData2_P0,
@@ -950,7 +949,7 @@ static void Write_PreFile(struct Analysis &A)
   Dof_WriteFilePRE0(A.Num_Resolution, A.Resolution_P->Name, A.Nbr_DefineSystem);
   for(int i = 0; i < A.Nbr_DefineSystem; i++)
     Dof_WriteFilePRE(A.DofData_P0 + i);
-  for(int i = 0; i < List_Nbr(GeoData_L); i++)
+  for(int i = 0; i < List_Nbr(Run.GeoData_L); i++)
     Geo_WriteFilePRE(A.GeoData_P0 + i, Problem_S.Group);
   Dof_WriteIndexPRE();
   Dof_CloseFile(DOF_PRE);
@@ -973,13 +972,13 @@ static void Read_PreFile(struct Analysis &A)
          ->DefineSystem),
       DofData_P->SystemIndex);
     DofData_P->GeoDataIndex =
-      Geo_AddGeoData(GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
+      Geo_AddGeoData(Run.GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
                      DefineSystem_P->AdaptName, Name_AdaptFile);
     Init_HarInDofData(DefineSystem_P, DofData_P);
   }
   A.Nbr_DefineSystem = List_Nbr(A.DofData_L);
 
-  Geo_ReadFilePRE(A.GeoData_P0, List_Nbr(GeoData_L), Problem_S.Group);
+  Geo_ReadFilePRE(A.GeoData_P0, List_Nbr(Run.GeoData_L), Problem_S.Group);
 
   Dof_CloseFile(DOF_PRE);
 
@@ -993,13 +992,13 @@ static void Read_PreFile(struct Analysis &A)
 
 static bool PreProcessing(struct Analysis &A)
 {
-  TreatmentStatus = STATUS_PRE;
+  Run.Status = STATUS_PRE;
 
   Message::Direct("P r e - P r o c e s s i n g . . .");
   Message::ProgressMeter(0, 0, "Pre-processing");
 
   if(Flag_PRE) {
-    PreResolutionIndex_L =
+    Run.PreResolutionIndex_L =
       List_Create(10, 10, sizeof(struct PreResolutionInfo));
 
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("Pre-Processing");
@@ -1007,7 +1006,7 @@ static bool PreProcessing(struct Analysis &A)
                             A.DefineSystem_P0, A.GeoData_P0);
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("");
 
-    if(Dof_UseLocalDofs()) Dof_SyncPreResolutions(PreResolutionIndex_L);
+    if(Dof_UseLocalDofs()) Dof_SyncPreResolutions(Run.PreResolutionIndex_L);
 
     Run_PreResolutions(A);
 
@@ -1051,7 +1050,7 @@ static void Read_ResFiles(struct Analysis &A, bool Restart)
 
 static bool Processing(struct Analysis &A)
 {
-  TreatmentStatus = STATUS_CAL;
+  Run.Status = STATUS_CAL;
   Message::Direct("P r o c e s s i n g . . .");
   Message::ProgressMeter(0, 0, "Processing");
 
@@ -1127,7 +1126,7 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
 
 static bool PostProcessing(struct Analysis &A)
 {
-  TreatmentStatus = STATUS_POS;
+  Run.Status = STATUS_POS;
 
   Message::Direct("P o s t - P r o c e s s i n g . . .");
   Message::ProgressMeter(0, 0, "Post-processing");
@@ -1164,7 +1163,7 @@ static bool PostProcessing(struct Analysis &A)
 void SolvingAnalyse()
 {
   struct Analysis A;
-  GeoData_L = List_Create(1, 5, sizeof(struct GeoData));
+  Run.GeoData_L = List_Create(1, 5, sizeof(struct GeoData));
 
   Get_PostOperationNames();
   Init_DofsAndMeshOfRanks();
@@ -1177,7 +1176,7 @@ void SolvingAnalyse()
     Dof_FreeDofData((DofData *)List_Pointer(A.DofData_L, i));
   List_Delete(A.DofData_L);
 
-  for(int i = 0; i < List_Nbr(GeoData_L); i++)
-    Geo_FreeGeoData((GeoData *)List_Pointer(GeoData_L, i));
-  List_Delete(GeoData_L);
+  for(int i = 0; i < List_Nbr(Run.GeoData_L); i++)
+    Geo_FreeGeoData((GeoData *)List_Pointer(Run.GeoData_L, i));
+  List_Delete(Run.GeoData_L);
 }

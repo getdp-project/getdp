@@ -14,6 +14,7 @@
 #include <vector>
 #include "GetDPConfig.h"
 #include "ListUtils.h"
+#include "TreeUtils.h"
 
 #define DIM_0D 0
 #define DIM_1D 1
@@ -1781,6 +1782,122 @@ struct PostOpSolutions {
 #define LEGEND_EIGENVALUES 3
 
 /* ------------------------------------------------------------------------ */
+/*  R u n S t a t e                                                         */
+/* ------------------------------------------------------------------------ */
+
+// The state of a run: the stage it has reached, the meshes, and what the
+// operations of a resolution share with each other and with the assembly.
+// These are global variables: they are gathered in this single structure, Run,
+// so that each of them is declared and described in one place, and so that
+// every use of shared state is visible in the code as "Run.". It is reset at
+// the beginning and at the end of each run (Init_ProblemStructure).
+//
+// Run complements the two other shared structures: Opt, what the user asked
+// for on the command line, which does not change during a run; and Current,
+// the context in which expressions are evaluated (the system, the element,
+// the point, and the values of the language like $Time).
+struct RunState {
+  // --- Stages and meshes
+
+  // the stage of the run: the pre-processing (STATUS_PRE), which defines the
+  // Dofs, the processing (STATUS_CAL), the post-processing (STATUS_POS) or the
+  // update of the constraints during the processing (STATUS_CST); 0 before
+  int Status = 0;
+  // the meshes of the run (struct GeoData)
+  List_T *GeoData_L = NULL;
+  // the resolutions that must be pre-processed before the one that is asked
+  // for, because its constraints are computed by them (struct
+  // PreResolutionInfo)
+  List_T *PreResolutionIndex_L = NULL;
+
+  // --- Time stepping
+
+  // the time scheme of the terms that are assembled (TIME_STATIC, TIME_THETA,
+  // TIME_NEWMARK, TIME_GEAR)
+  int TypeTime = 0;
+  // the sub-step of IterativeTimeReduction
+  int SubTimeStep = 0;
+  // the order and the coefficients of the predictor and of the corrector of
+  // TimeLoopAdaptive
+  int PredOrder = 0, CorrOrder = 0;
+  double aPredCoeff[7] = {0.}, aCorrCoeff[6] = {0.}, bCorrCoeff = 0.;
+  double PredErrorConst = 0., CorrErrorConst = 0.;
+  // set while the operations of a TimeLoopAdaptive are performed
+  bool InTimeLoopAdaptive = false;
+  // set by IterativeTimeReduction for the next step of TimeLoopTheta: 1 if
+  // Theta is fixed, 2 if the time step is fixed as well
+  int NextThetaFixed = 0;
+  // the order of the polynomial extrapolation of the previous solutions that
+  // gives the initial guess of a new time step (SetExtrapolationOrder; 0 for
+  // the previous solution)
+  int ExtrapolationOrder = 0;
+
+  // --- Loops
+
+  // set by the operation Break: the innermost loop that is running
+  // (TimeLoopTheta, IterativeLoop, While, ...) stops and resets it
+  int Break = 0;
+  // the Flag given to IterativeLoop (experimental: a non-zero value selects
+  // another way of accepting the iterates in SolveJac)
+  int IterativeLoopFlag = 0;
+  // whether the last IterativeLoop (or IterativeLoopN) has converged; read by
+  // TimeLoopAdaptive to accept or reject a time step
+  int IterativeLoopConverged = 1;
+  // set while the operations of an IterativeLoopN are performed: SolveJac
+  // then leaves the measure of the error to the loop
+  int IterativeLoopAdvanced = 0;
+  // the solutions of the post-operations that measure the error of
+  // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
+  // index of the one that is being computed (-1 if none)
+  List_T *PostOpData_L = NULL;
+  int PostOpDataIndex = 0;
+
+  // --- Generation of the systems
+
+  // whether the terms are assembled in the matrix and the right-hand side of
+  // the system (ASSEMBLY_AGGREGATE) or in separate matrices and vectors, one
+  // per time derivative (ASSEMBLY_SEPARATE)
+  int TypeAssembly = 0;
+  // in parallel, whether all the entries are added to the matrices and the
+  // vectors, whoever owns their row (in the element loop, where each element
+  // is assembled by a single rank), or only those of the rows owned by the rank
+  bool AddAllRows = false;
+  // the group to which the current Generate is restricted (the elements of
+  // the other regions are skipped by the assembly), or NULL
+  struct Group *GenerateGroup = NULL;
+  // whether Update has made the copies of the matrix and of the right-hand
+  // side that it updates (reset by GenerateSeparate)
+  int UpdateInitialized = 0;
+  // set while SolveJacAdaptRelax generates the system again for its
+  // right-hand side only: the MHBilinear terms are then skipped
+  int OnlyRHS = 0;
+
+  // --- Files
+
+  // the time step for which the header of the .res file was last written
+  // (-1 if it was never written)
+  int ResHeaderStep = -1;
+
+  // --- Multi-harmonic moving band
+
+  // how the terms of the moving band are assembled by GenerateMHMoving and
+  // GenerateMHMovingSeparate (0 otherwise): 1 in the system (A, b), 2 in the
+  // system of the moving band (A_MH_moving, b_MH_moving), 3 nowhere (the Dofs
+  // of the moving band are collected in MHMovingDofTree instead)
+  int MHMovingAssemblyType = 0;
+  // the Dofs of the moving band, collected with MHMovingAssemblyType 3
+  Tree_T *MHMovingDofTree = NULL;
+  // the matrix that couples the harmonics for the current position of the
+  // moving band
+  double **MHMovingMatrix = NULL;
+  // whether the matrix of the moving band (A_MH_moving) is added to the
+  // system by Generate and by SolveJacAdaptRelax
+  int AddMHMoving = 0;
+};
+
+extern struct RunState Run;
+
+/* ------------------------------------------------------------------------ */
 /*  C u r r e n t D a t a                                                   */
 /* ------------------------------------------------------------------------ */
 
@@ -1793,10 +1910,6 @@ struct CurrentData {
 
   struct DofData *DofData;
   struct GeoData *GeoData;
-
-  // PostOperation based solutions for TimeLoopAdaptive, IterativeLoopAdvanced
-  List_T *PostOpData_L;
-  int PostOpDataIndex;
 
   int NbrHar;
   int Region, SubRegion;
@@ -1811,13 +1924,6 @@ struct CurrentData {
   struct Element *ElementSource;
 
   int SourceIntegrationSupportIndex;
-
-  int TypeTime, TypeAssembly;
-  // in parallel, whether all the entries are added to the matrices and the
-  // vectors, whoever owns their row (in the element loop, where each element
-  // is assembled by a single rank), or only those of the rows owned by the rank
-  bool AddAllRows;
-  int SubTimeStep;
 
   // Set while a Galerkin term is evaluated by the functions that ask for only
   // a part of its elementary matrix to be assembled: 1 for its diagonal
@@ -1846,9 +1952,6 @@ struct CurrentData {
   double Theta, Beta, Gamma;
 
   // For TimeLoopAdaptive
-  int PredOrder, CorrOrder;
-  double aPredCoeff[7], aCorrCoeff[6], bCorrCoeff, PredErrorConst,
-    CorrErrorConst;
   double Breakpoint;
 
   // For IterativeLoop

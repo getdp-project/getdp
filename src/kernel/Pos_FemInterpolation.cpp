@@ -18,7 +18,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern List_T *GeoData_L;
 
 /* ------------------------------------------------------------------------ */
 /*  P o s _ F e m I n t e r p o l a t i o n                                 */
@@ -155,8 +154,8 @@ static struct Element *Get_ElementOfInterpolation(
   }
   if(UseNewGeo) {
     *PreviousGeoData = Current.GeoData;
-    Geo_SetCurrentGeoData(
-      Current.GeoData = (struct GeoData *)List_Pointer(GeoData_L, GeoDataNum));
+    Geo_SetCurrentGeoData(Current.GeoData = (struct GeoData *)List_Pointer(
+                            Run.GeoData_L, GeoDataNum));
   }
   if(!UseXYZ) {
     x = y = z = 0.;

@@ -22,7 +22,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern List_T *PreResolutionIndex_L;
 
 /* ------------------------------------------------------------------------ */
 /*  T r e a t m e n t _ C o n s t r a i n t F o r E l e m e n t             */
@@ -320,11 +319,11 @@ void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
         "Unknown ResolutionName '%s' in Constraint",
         Constraint_P->ConstraintPerRegion->Case.Solve.ResolutionName);
     }
-  if(List_ISearchSeq(PreResolutionIndex_L,
+  if(List_ISearchSeq(Run.PreResolutionIndex_L,
                      &Constraint_P->Active.ResolutionIndex, fcmp_int) < 0) {
     PreResolutionInfo_S.Index = Constraint_P->Active.ResolutionIndex;
     PreResolutionInfo_S.Type = PR_CONSTRAINT;
-    List_Add(PreResolutionIndex_L, &PreResolutionInfo_S);
+    List_Add(Run.PreResolutionIndex_L, &PreResolutionInfo_S);
     Message::Info("  Adding Resolution '%s' for Pre-Resolution (Constraint)",
                   Constraint_P->ConstraintPerRegion->Case.Solve.ResolutionName);
   }
@@ -357,7 +356,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
     Generate_Link(Constraint_P, 1);
   else if(Constraint_P->Active.Active->TimeStep != (int)Current.TimeStep)
     Generate_Link(Constraint_P, 0);
-  else if(Constraint_P->Active.Active->SubTimeStep != Current.SubTimeStep)
+  else if(Constraint_P->Active.Active->SubTimeStep != Run.SubTimeStep)
     Generate_Link(Constraint_P, 0);
 
   TwoIntOneDouble_P =
@@ -1314,7 +1313,7 @@ void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)
 
   Active = Constraint_P->Active.Active;
   Active->TimeStep = (int)Current.TimeStep;
-  Active->SubTimeStep = Current.SubTimeStep;
+  Active->SubTimeStep = Run.SubTimeStep;
 
   Group_P =
     (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);

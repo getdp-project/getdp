@@ -70,7 +70,7 @@ static void _try(int ierr)
     PetscErrorMessage(ierr, &text, 0);
     // Do not produce an error in case of a PETSc-crash when we are in
     // TimeLoopAdaptive loop
-    if(Message::GetOperatingInTimeLoopAdaptive())
+    if(Run.InTimeLoopAdaptive)
       Message::Warning("PETSc error: %s", text);
     else
       Message::Error("PETSc error: %s", text);
@@ -211,9 +211,7 @@ static bool _isInLocalRange(gMatrix *M, int i)
 // global terms), which every rank computes, only add the entries of the rows
 // the rank owns
 template <class T> static bool _addsRow(T *MV, int i)
-{
-  return Current.AddAllRows || _isInLocalRange(MV, i);
-}
+{ return Run.AddAllRows || _isInLocalRange(MV, i); }
 
 // The matrices are assembled in a storage of our own (see SparseRows.h), and
 // given to PETSc when they are assembled (LinAlg_AssembleMatrix). The element
@@ -3034,7 +3032,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                     "factorization");
       _solve(A, B, Solver, X, precond, kspIndex);
     }
-    else if(Message::GetOperatingInTimeLoopAdaptive()) {
+    else if(Run.InTimeLoopAdaptive) {
       // as for a PETSc error, the iterative loop stops and the time step is
       // rejected (see Operation_TimeLoopAdaptive), instead of going on with
       // what is left of the solution: e.g. NaNs, or no change after an

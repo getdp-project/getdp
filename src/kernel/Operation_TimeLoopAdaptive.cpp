@@ -64,11 +64,11 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   bool RecomputeTimeStep;
 
   // Initialization
-  for(int i = 0; i < 7; i++) Current.aPredCoeff[i] = 0.0;
-  for(int i = 0; i < 6; i++) Current.aCorrCoeff[i] = 0.0;
-  Current.bCorrCoeff = 0.0;
-  Current.PredErrorConst = 0.0;
-  Current.CorrErrorConst = 0.0;
+  for(int i = 0; i < 7; i++) Run.aPredCoeff[i] = 0.0;
+  for(int i = 0; i < 6; i++) Run.aCorrCoeff[i] = 0.0;
+  Run.bCorrCoeff = 0.0;
+  Run.PredErrorConst = 0.0;
+  Run.CorrErrorConst = 0.0;
 
   if(Order < 1 || Order > 6)
     Message::Error("Order has to be in the range 1 .. 6");
@@ -93,8 +93,7 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
       Message::Error("Too few past solutions for system %s", System_P->Name);
   }
   if(List_Nbr(TLAPostOp_L)) {
-    PostOpSolutions_P0 =
-      (PostOpSolutions *)List_Pointer(Current.PostOpData_L, 0);
+    PostOpSolutions_P0 = (PostOpSolutions *)List_Pointer(Run.PostOpData_L, 0);
     Solutions_L = PostOpSolutions_P0->Solutions_L;
     NbrOfSolutions = List_Nbr(Solutions_L);
     if(!NbrOfSolutions) Message::Error("No initial PostOperations");
@@ -111,12 +110,12 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   RecomputeTimeStep = (Solution_P->TimeStep == (int)Current.TimeStep);
 
   if(NbrOfSolutions < (2 + (RecomputeTimeStep ? 1 : 0))) {
-    Current.PredOrder = 0; // For 1st TimeStep just copy the initial solution
-    Current.CorrOrder = 1;
+    Run.PredOrder = 0; // For 1st TimeStep just copy the initial solution
+    Run.CorrOrder = 1;
   }
   else {
-    Current.PredOrder = Order;
-    Current.CorrOrder = Order;
+    Run.PredOrder = Order;
+    Run.CorrOrder = Order;
   }
 
   // Time values
@@ -127,7 +126,7 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   // t_n-k -> t[k+1]    k=Order
 
   t[0] = Current.Time;
-  for(int i = 1; i <= Current.PredOrder + 1; i++) {
+  for(int i = 1; i <= Run.PredOrder + 1; i++) {
     j = RecomputeTimeStep ? i + 1 : i;
     Solution_P =
       (struct Solution *)List_Pointer(Solutions_L, NbrOfSolutions - j);
@@ -150,18 +149,18 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   // | (t_n)^3  (t_n-1)^3  (t_n-2)^3  (t_n-3)^3 |   | a_3 |   | (t_n+1)^3 |
   // |_                                        _|   |_   _|   |_         _|
 
-  if(Current.PredOrder == 0)
-    Current.aPredCoeff[0] = 1.0;
+  if(Run.PredOrder == 0)
+    Run.aPredCoeff[0] = 1.0;
   else {
-    NbrOfRows = Current.PredOrder + 1;
-    for(int c = 0; c <= Current.PredOrder; c++) {
+    NbrOfRows = Run.PredOrder + 1;
+    for(int c = 0; c <= Run.PredOrder; c++) {
       A[0 + c * NbrOfRows] = 1.0;
-      for(int r = 1; r <= Current.PredOrder; r++)
+      for(int r = 1; r <= Run.PredOrder; r++)
         A[r + c * NbrOfRows] = pow(t[c + 1], r);
     }
 
     b[0] = 1.0;
-    for(int r = 1; r <= Current.PredOrder; r++) b[r] = pow(t[0], r);
+    for(int r = 1; r <= Run.PredOrder; r++) b[r] = pow(t[0], r);
 
     F77NAME(dgesv)
     (&NbrOfRows, &NbrOfRightHandSides, A, &NbrOfRows, Pivots, b, &NbrOfRows,
@@ -170,7 +169,7 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
       Message::Error(
         "Can't calculate predictor coefficients for TimeLoopAdaptive");
 
-    for(int i = 0; i <= Current.PredOrder; i++) Current.aPredCoeff[i] = b[i];
+    for(int i = 0; i <= Run.PredOrder; i++) Run.aPredCoeff[i] = b[i];
   }
 
   // Calculation of corrector integration constants
@@ -191,21 +190,21 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   // |_                                                        _|   |_    _| |_
   // _|
 
-  if(Current.TypeTime == TIME_GEAR) {
-    NbrOfRows = Current.CorrOrder + 1;
-    for(int c = 0; c < Current.CorrOrder; c++) {
+  if(Run.TypeTime == TIME_GEAR) {
+    NbrOfRows = Run.CorrOrder + 1;
+    for(int c = 0; c < Run.CorrOrder; c++) {
       A[0 + c * NbrOfRows] = 1.0;
-      for(int r = 1; r <= Current.CorrOrder; r++)
+      for(int r = 1; r <= Run.CorrOrder; r++)
         A[r + c * NbrOfRows] = pow(t[c + 1], r);
     }
-    A[0 + (int)Current.CorrOrder * NbrOfRows] = 0.0;
-    A[1 + (int)Current.CorrOrder * NbrOfRows] = t[0] - t[1];
-    for(int r = 2; r <= Current.CorrOrder; r++)
-      A[r + (int)Current.CorrOrder * NbrOfRows] =
+    A[0 + (int)Run.CorrOrder * NbrOfRows] = 0.0;
+    A[1 + (int)Run.CorrOrder * NbrOfRows] = t[0] - t[1];
+    for(int r = 2; r <= Run.CorrOrder; r++)
+      A[r + (int)Run.CorrOrder * NbrOfRows] =
         r * pow(t[0], r - 1) * (t[0] - t[1]);
 
     b[0] = 1.0;
-    for(int r = 1; r <= Current.CorrOrder; r++) b[r] = pow(t[0], r);
+    for(int r = 1; r <= Run.CorrOrder; r++) b[r] = pow(t[0], r);
 
     F77NAME(dgesv)
     (&NbrOfRows, &NbrOfRightHandSides, A, &NbrOfRows, Pivots, b, &NbrOfRows,
@@ -214,46 +213,43 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
       Message::Error(
         "Can't calculate corrector coefficients for TimeLoopAdaptive");
 
-    for(int i = 0; i < Current.CorrOrder; i++) Current.aCorrCoeff[i] = b[i];
-    Current.bCorrCoeff = b[(int)Current.CorrOrder];
+    for(int i = 0; i < Run.CorrOrder; i++) Run.aCorrCoeff[i] = b[i];
+    Run.bCorrCoeff = b[(int)Run.CorrOrder];
   }
 
   // Calculation of predictor error constant
   // ----------------------------------------------
-  for(int i = 1; i <= Current.PredOrder; i++)
-    Current.PredErrorConst +=
-      Current.aPredCoeff[i] * pow(t[1] - t[1 + i], Current.PredOrder + 1);
-  Current.PredErrorConst *=
-    pow(-1, Current.PredOrder) / pow(t[0] - t[1], Current.PredOrder + 1);
-  Current.PredErrorConst += 1;
-  Current.PredErrorConst /= Factorial(Current.PredOrder + 1);
+  for(int i = 1; i <= Run.PredOrder; i++)
+    Run.PredErrorConst +=
+      Run.aPredCoeff[i] * pow(t[1] - t[1 + i], Run.PredOrder + 1);
+  Run.PredErrorConst *=
+    pow(-1, Run.PredOrder) / pow(t[0] - t[1], Run.PredOrder + 1);
+  Run.PredErrorConst += 1;
+  Run.PredErrorConst /= Factorial(Run.PredOrder + 1);
 
   // Calculation of corrector error constant
   // ----------------------------------------------
-  switch(Current.TypeTime) {
+  switch(Run.TypeTime) {
   case TIME_THETA:
-    if(Current.CorrOrder == 1)
-      Current.CorrErrorConst = -0.5;
-    else if(Current.CorrOrder == 2)
-      Current.CorrErrorConst = -1. / 12.;
+    if(Run.CorrOrder == 1)
+      Run.CorrErrorConst = -0.5;
+    else if(Run.CorrOrder == 2)
+      Run.CorrErrorConst = -1. / 12.;
     else
-      Message::Error("Order %d not allowed for Theta scheme.",
-                     Current.CorrOrder);
+      Message::Error("Order %d not allowed for Theta scheme.", Run.CorrOrder);
     break;
 
   case TIME_GEAR:
-    Current.CorrErrorConst = 1 / Factorial(Current.CorrOrder + 1);
+    Run.CorrErrorConst = 1 / Factorial(Run.CorrOrder + 1);
 
     temp = 0.0;
-    for(int i = 1; i < Current.CorrOrder; i++)
-      temp +=
-        Current.aCorrCoeff[i] * pow(t[1] - t[1 + i], Current.CorrOrder + 1);
-    temp *=
-      pow(-1, Current.CorrOrder) / pow(t[0] - t[1], Current.CorrOrder + 1);
-    temp /= Factorial(Current.CorrOrder + 1);
-    Current.CorrErrorConst += temp;
+    for(int i = 1; i < Run.CorrOrder; i++)
+      temp += Run.aCorrCoeff[i] * pow(t[1] - t[1 + i], Run.CorrOrder + 1);
+    temp *= pow(-1, Run.CorrOrder) / pow(t[0] - t[1], Run.CorrOrder + 1);
+    temp /= Factorial(Run.CorrOrder + 1);
+    Run.CorrErrorConst += temp;
 
-    Current.CorrErrorConst -= Current.bCorrCoeff / Factorial(Current.CorrOrder);
+    Run.CorrErrorConst -= Run.bCorrCoeff / Factorial(Run.CorrOrder);
     break;
 
   default:
@@ -320,11 +316,11 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     }
 
     NbrSolutions = List_Nbr(DofData_P->Solutions);
-    if(NbrSolutions < Current.PredOrder + 2)
+    if(NbrSolutions < Run.PredOrder + 2)
       Message::Error("Too few past solutions for system %s", System_P->Name);
 
     LinAlg_ZeroVector(&Solution_P->x);
-    for(int j = 0; j <= Current.PredOrder; j++) {
+    for(int j = 0; j <= Run.PredOrder; j++) {
       PastSolution_P = (struct Solution *)List_Pointer(DofData_P->Solutions,
                                                        NbrSolutions - 2 - j);
       if(!PastSolution_P->SolutionExist)
@@ -332,7 +328,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
 
       x_NminusJ_P = &PastSolution_P->x;
       LinAlg_AddVectorProdVectorDouble(&Solution_P->x, x_NminusJ_P,
-                                       Current.aPredCoeff[j], &Solution_P->x);
+                                       Run.aPredCoeff[j], &Solution_P->x);
     }
 
     xPredicted_P = (gVector *)List_Pointer(xPredicted_L, i);
@@ -340,11 +336,11 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Loop through all specified PostOperations
-  if(List_Nbr(TLAPostOp_L) != List_Nbr(Current.PostOpData_L))
-    Message::Error("Current.PostOpData_L list is not up to date");
+  if(List_Nbr(TLAPostOp_L) != List_Nbr(Run.PostOpData_L))
+    Message::Error("Run.PostOpData_L list is not up to date");
   for(int i = 0; i < List_Nbr(TLAPostOp_L); i++) {
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
     if(!NbrSolutions)
       Message::Error("No initial result for PostOperation %s",
@@ -376,13 +372,13 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     }
 
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
-    if(NbrSolutions < Current.PredOrder + 2)
+    if(NbrSolutions < Run.PredOrder + 2)
       Message::Error("Too few past results for PostOperation %s",
                      PostOpSolutions_P->PostOperation_P->Name);
 
     PostOpSolPredicted_P = (gVector *)List_Pointer(PostOpSolPredicted_L, i);
     LinAlg_ZeroVector(PostOpSolPredicted_P);
-    for(int j = 0; j <= Current.PredOrder; j++) {
+    for(int j = 0; j <= Run.PredOrder; j++) {
       PastSolution_P = (struct Solution *)List_Pointer(
         PostOpSolutions_P->Solutions_L, NbrSolutions - 2 - j);
       if(!PastSolution_P->SolutionExist)
@@ -390,8 +386,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
                        PostOpSolutions_P->PostOperation_P->Name);
       x_NminusJ_P = &PastSolution_P->x;
       LinAlg_AddVectorProdVectorDouble(PostOpSolPredicted_P, x_NminusJ_P,
-                                       Current.aPredCoeff[j],
-                                       PostOpSolPredicted_P);
+                                       Run.aPredCoeff[j], PostOpSolPredicted_P);
     }
   }
 }
@@ -422,8 +417,8 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
   MaxErrorRatio = 0.;
 
   // Determine error constants
-  pec = Current.PredErrorConst; // Predictor error constant
-  cec = Current.CorrErrorConst; // Corrector error constant
+  pec = Run.PredErrorConst; // Predictor error constant
+  cec = Run.CorrErrorConst; // Corrector error constant
 
   // Loop through all given systems
   for(int i = 0; i < List_Nbr(TLAsystems_L); i++) {
@@ -476,12 +471,12 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Loop through all given PostOperations
-  if(List_Nbr(TLAPostOp_L) != List_Nbr(Current.PostOpData_L))
+  if(List_Nbr(TLAPostOp_L) != List_Nbr(Run.PostOpData_L))
     Message::Error("Current PostOpData_L list is not up to date");
   for(int i = 0; i < List_Nbr(TLAPostOp_L); i++) {
     List_Read(TLAPostOp_L, i, &TLAPostOp);
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
     if(NbrSolutions < Order + 1)
       Message::Error("Too few past solutions for PostOperations %s",
@@ -724,9 +719,9 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   while(Current.Time < TimeMax) {
     if(Message::GetOnelabAction() == "stop") break;
 
-    Message::SetOperatingInTimeLoopAdaptive(true);
+    Run.InTimeLoopAdaptive = true;
 
-    Current.TypeTime = TypeTime;
+    Run.TypeTime = TypeTime;
     Current.Time += Current.DTime;
     Save_DTime = Current.DTime;
     Save_Time = Current.Time;
@@ -756,13 +751,13 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     // Execute corrector
     // -----------------
-    OpState.IterativeLoopConverged = 1;
+    Run.IterativeLoopConverged = 1;
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.TimeLoopAdaptive.Operation,
                         DofData_P0, GeoData_P0, NULL, NULL);
     Current.Time = Save_Time;
-    Current.TypeTime = TypeTime;
+    Run.TypeTime = TypeTime;
     Current.DTime = Save_DTime;
     Current.TimeStep = Save_TimeStep;
     Current.Theta = Save_Theta;
@@ -775,7 +770,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     // Assessing the current time step and eventually
     // execute the 2nd set of operations
     // ----------------------------------------------
-    if(OpState.IterativeLoopConverged != 1) {
+    if(Run.IterativeLoopConverged != 1) {
       TimeStepAccepted = false;
       DTimeScal = DTimeScal_NotConverged;
       Message::Info(
@@ -785,7 +780,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     }
     else if(Message::GetLastPETScError()) {
       TimeStepAccepted = false;
-      OpState.IterativeLoopConverged = 0;
+      Run.IterativeLoopConverged = 0;
       DTimeScal = DTimeScal_PETScError;
       Message::Warning("Time step %d  Try %d  Time = %.8g s  rejected:",
                        (int)Current.TimeStep, Try, Current.Time);
@@ -803,7 +798,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
       if(maxLTEratio !=
          maxLTEratio) { // If maxLTEratio = NaN => There was no valid solution!
         TimeStepAccepted = false;
-        OpState.IterativeLoopConverged = 0;
+        Run.IterativeLoopConverged = 0;
         DTimeScal = DTimeScal_PETScError;
         Message::Info(
           "Time step %d  Try %d  Time = %.8g s  rejected: No valid solution "
@@ -835,7 +830,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                           Operation_P->Case.TimeLoopAdaptive.OperationEnd,
                           DofData_P0, GeoData_P0, NULL, NULL);
       Current.Time = Save_Time;
-      Current.TypeTime = TypeTime;
+      Run.TypeTime = TypeTime;
       Current.DTime = Save_DTime;
       Current.TimeStep = Save_TimeStep;
       Current.Theta = Save_Theta;
@@ -865,7 +860,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(TimeStepAccepted == false && DTimeMinAtLastStep && Order < 2)
       Message::Error("Time step too small! Simulation aborted!");
 
-    if(OpState.IterativeLoopConverged == 1) {
+    if(Run.IterativeLoopConverged == 1) {
       // Milne's estimate
       if(maxLTEratio <= 0)
         DTimeScal = DTimeMaxScal;
@@ -919,7 +914,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     // Adjust order
     // ------------
-    if(OpState.IterativeLoopConverged != 1 ||
+    if(Run.IterativeLoopConverged != 1 ||
        // BreakpointAtThisStep ||
        DTimeMinAtLastStep)
       Order = 1;
@@ -940,7 +935,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
       }
   } // while loop
 
-  Message::SetOperatingInTimeLoopAdaptive(false);
+  Run.InTimeLoopAdaptive = false;
 
   Current.TimeStep -= 1.; // Correct the time step counter
 

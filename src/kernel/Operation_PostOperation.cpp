@@ -47,7 +47,7 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
         (struct PostOperation *)List_Pointer(Problem_S.PostOperation, j);
       PostProcessing_P = (struct PostProcessing *)List_Pointer(
         Problem_S.PostProcessing, PostOperation_P->PostProcessingIndex);
-      Current.PostOpDataIndex = i;
+      Run.PostOpDataIndex = i;
       if(Message::GetInfoCpu()) {
         char key[256];
         sprintf(key, "PostOperation[%s]", str);
@@ -73,7 +73,7 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions, i);
   }
   Current.Element = Save_Element;
-  Current.PostOpDataIndex = -1;
+  Run.PostOpDataIndex = -1;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -93,10 +93,10 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   List_T *PostSubOperation_L;
   gVector PostOpSolution_S;
 
-  Current.PostOpData_L = NULL;
+  Run.PostOpData_L = NULL;
   NbrPostOps = List_Nbr(LEPostOp_L);
   if(NbrPostOps) {
-    Current.PostOpData_L = List_Create(NbrPostOps, 1, sizeof(PostOpSolutions));
+    Run.PostOpData_L = List_Create(NbrPostOps, 1, sizeof(PostOpSolutions));
 
     for(int i = 0; i < NbrPostOps; i++) {
       LEPostOp_P = (struct LoopErrorPostOperation *)List_Pointer(LEPostOp_L, i);
@@ -137,7 +137,7 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
 
       PostOpSolutions_S.Solutions_L = List_Create(2, 2, sizeof(Solution));
 
-      List_Add(Current.PostOpData_L, &PostOpSolutions_S);
+      List_Add(Run.PostOpData_L, &PostOpSolutions_S);
       List_Add(LEPostOpNames_L, &LEPostOp_P->PostOperationName);
     }
 
@@ -148,7 +148,7 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
     // Creating vectors for the PostOperation-solution
     for(int i = 0; i < NbrPostOps; i++) {
       PostOpSolutions_P =
-        (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+        (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
       LinAlg_GetVectorSize(
         &((struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L, 0))
            ->x,
@@ -170,16 +170,16 @@ void Free_UnusedPOresults()
   int index = -1;
   PostOpSolutions *PostOpSolutions_P;
 
-  for(int i = 0; i < List_Nbr(Current.PostOpData_L); i++) {
+  for(int i = 0; i < List_Nbr(Run.PostOpData_L); i++) {
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     // We store 1 solution too much (to allow for an imbricated iterative loop)
-    switch(Current.TypeTime) {
+    switch(Run.TypeTime) {
     case TIME_THETA:
       index = List_Nbr(PostOpSolutions_P->Solutions_L) - 4;
       // Fore TimeLoopAdaptive (Trapezoidal) we need 3 past solutions for the
       // predictor
-      index = Message::GetOperatingInTimeLoopAdaptive() ? index - 1 : index;
+      index = Run.InTimeLoopAdaptive ? index - 1 : index;
       break;
     case TIME_GEAR:
       // With -9 we store 7 past solutions (for Gear_6)
@@ -212,9 +212,9 @@ void Free_AllPOresults()
   PostOpSolutions *PostOpSolutions_P;
   Solution *Solution_P;
 
-  for(int i = 0; i < List_Nbr(Current.PostOpData_L); i++) {
+  for(int i = 0; i < List_Nbr(Run.PostOpData_L); i++) {
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     for(int j = 0; j < List_Nbr(PostOpSolutions_P->Solutions_L); j++) {
       Solution_P =
         (struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L, j);
@@ -223,9 +223,9 @@ void Free_AllPOresults()
     }
     List_Delete(PostOpSolutions_P->Solutions_L);
   }
-  List_Delete(Current.PostOpData_L);
-  Current.PostOpData_L = NULL;
-  Current.PostOpDataIndex = -1;
+  List_Delete(Run.PostOpData_L);
+  Run.PostOpData_L = NULL;
+  Run.PostOpDataIndex = -1;
 }
 
 /* ------------------------------------------------------------------------ */

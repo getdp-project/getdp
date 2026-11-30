@@ -38,12 +38,12 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
   // We store 1 solution too much (to allow for an imbricated iterative loop)
 
   if(!Flag_POS) {
-    switch(Current.TypeTime) {
+    switch(Run.TypeTime) {
     case TIME_THETA:
       index = List_Nbr(DofData_P->Solutions) - 4;
       // For TimeLoopAdaptive (Trapezoidal) we need 3 past solutions for the
       // predictor
-      index = Message::GetOperatingInTimeLoopAdaptive() ? index - 1 : index;
+      index = Run.InTimeLoopAdaptive ? index - 1 : index;
       break;
     case TIME_GEAR:
       // With -9 we store 7 past solutions (for Gear_6)
@@ -53,7 +53,7 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
     default:
       // FIXME: when doing a handmade loop in the pro file - we (@julien.dular
       // :-) should clearly introduce a parameter for this.
-      index = List_Nbr(DofData_P->Solutions) - (OpState.ExtrapolationOrder + 10);
+      index = List_Nbr(DofData_P->Solutions) - (Run.ExtrapolationOrder + 10);
       break;
     }
 
@@ -530,7 +530,7 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       if(i == List_Nbr(DofData_P->Solutions) - 1)
         DofData_P->CurrentSolution = Solution_P;
     }
-    OpState.ResHeaderStep = (int)Current.TimeStep;
+    Run.ResHeaderStep = (int)Current.TimeStep;
   }
   else {
     if(!DofData_P->Solutions)
@@ -594,9 +594,9 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
   strcpy(ResName, Name_Generic);
   if(!Flag_SPLIT) {
     strcat(ResName, ".res");
-    if(OpState.ResHeaderStep < 0) {
+    if(Run.ResHeaderStep < 0) {
       Dof_WriteFileRES0(ResName, Flag_BIN);
-      OpState.ResHeaderStep = 1;
+      Run.ResHeaderStep = 1;
     }
   }
   else {
@@ -605,9 +605,9 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
     for(int i = 0; i < 5 + 4 - (int)strlen(ResNum); i++)
       strcat(ResName, "0");
     strcat(ResName, ResNum);
-    if(OpState.ResHeaderStep != (int)Current.TimeStep) {
+    if(Run.ResHeaderStep != (int)Current.TimeStep) {
       Dof_WriteFileRES0(ResName, Flag_BIN);
-      OpState.ResHeaderStep = (int)Current.TimeStep;
+      Run.ResHeaderStep = (int)Current.TimeStep;
     }
   }
   Dof_WriteFileRES(ResName, DofData_P, Flag_BIN, Current.Time,
@@ -661,9 +661,9 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
                          &DofData_P, Resolution2_P);
   strcpy(ResName, Name_Generic);
   strcat(ResName, ".res");
-  if(OpState.ResHeaderStep < 0) {
+  if(Run.ResHeaderStep < 0) {
     Dof_WriteFileRES0(ResName, Flag_BIN);
-    OpState.ResHeaderStep = 1;
+    Run.ResHeaderStep = 1;
   }
   for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
     DofData_P->CurrentSolution =

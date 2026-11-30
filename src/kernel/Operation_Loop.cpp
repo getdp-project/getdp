@@ -138,10 +138,10 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
 {
   Message::Info("TimeLoop%s ...", Name);
 
-  const int Save_TypeTime = Current.TypeTime;
+  const int Save_TypeTime = Run.TypeTime;
   const double Save_DTime = Current.DTime;
 
-  Current.TypeTime = TypeTime;
+  Run.TypeTime = TypeTime;
   if(Flag_RESTART) {
     if(Current.Time < TimeMax * 0.999999) Flag_RESTART = 0;
   }
@@ -168,7 +168,7 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
     if(Operation_TakeBreak()) break;
   }
 
-  Current.TypeTime = Save_TypeTime;
+  Run.TypeTime = Save_TypeTime;
   Current.DTime = Save_DTime;
 }
 
@@ -195,19 +195,19 @@ void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
 
   // (NextThetaFixed is set by IterativeTimeReduction, experimental)
   auto start = [&]() {
-    OpState.NextThetaFixed = 0;
+    Run.NextThetaFixed = 0;
     Current.Theta = evaluate(Loop.ThetaIndex);
     Current.DTime = evaluate(Loop.DTimeIndex);
   };
   auto nextStep = [&]() {
-    if(!OpState.NextThetaFixed) Current.Theta = evaluate(Loop.ThetaIndex);
+    if(!Run.NextThetaFixed) Current.Theta = evaluate(Loop.ThetaIndex);
     // a constant time step is not evaluated again: it can have been changed
     // by SetDTime
     Expression *DTimeExpr = (struct Expression *)List_Pointer(
       Problem_S.Expression, Loop.DTimeIndex);
-    if(!Is_ExpressionConstant(DTimeExpr) && OpState.NextThetaFixed != 2)
+    if(!Is_ExpressionConstant(DTimeExpr) && Run.NextThetaFixed != 2)
       Current.DTime = evaluate(Loop.DTimeIndex);
-    OpState.NextThetaFixed = 0;
+    Run.NextThetaFixed = 0;
   };
 
   Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "Theta",
@@ -262,7 +262,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
 
   Save_Iteration = Current.Iteration;
   // (the flag of this loop is only seen by its own operations)
-  const int Save_IterativeLoopFlag = OpState.IterativeLoopFlag;
+  const int Save_IterativeLoopFlag = Run.IterativeLoopFlag;
 
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeLoop.NbrMaxIteration;
@@ -282,7 +282,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
                     Current.RelaxationFactor);
     }
 
-    OpState.IterativeLoopFlag =
+    Run.IterativeLoopFlag =
       Operation_P->Case.IterativeLoop.Flag; // (experimental)
 
     // NB: SolveJac OR SolveJacAdapt are called here
@@ -319,7 +319,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
       Current.RelativeDifference)) // NaN or Inf
   {
     // Num_Iteration = Operation_P->Case.IterativeLoop.NbrMaxIteration ;
-    OpState.IterativeLoopConverged = 0;
+    Run.IterativeLoopConverged = 0;
     // Message::Info(3, "IterativeLoop did NOT converge (%d iterations,
     // residual %g)",
     Message::Warning(
@@ -335,7 +335,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
                   Num_Iteration, Num_Iteration > 1 ? "s" : "",
                   Current.RelativeDifference);
   }
-  OpState.IterativeLoopFlag = Save_IterativeLoopFlag;
+  Run.IterativeLoopFlag = Save_IterativeLoopFlag;
   Current.Iteration = Save_Iteration;
 }
 
@@ -401,8 +401,8 @@ void Operation_SetExtrapolationOrder(struct Resolution *Resolution_P,
 {
   Message::Info("SetExtrapolationOrder [%d]...",
                 Operation_P->Case.SetExtrapolationOrder.order);
-  OpState.ExtrapolationOrder = Operation_P->Case.SetExtrapolationOrder.order;
-  if(OpState.ExtrapolationOrder < 0) OpState.ExtrapolationOrder = 0;
+  Run.ExtrapolationOrder = Operation_P->Case.SetExtrapolationOrder.order;
+  if(Run.ExtrapolationOrder < 0) Run.ExtrapolationOrder = 0;
 }
 
 /*  -->  T i m e L o o p R u n g e K u t t a  */
@@ -464,7 +464,7 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
                                          &ki[j], aij,
                                          &DofData_P->CurrentSolution->x);
       }
-      Current.TypeAssembly = ASSEMBLY_SEPARATE;
+      Run.TypeAssembly = ASSEMBLY_SEPARATE;
       Init_SystemData(DofData_P, Flag_Jac);
       Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);
       LinAlg_ProdMatrixVector(&DofData_P->M1,

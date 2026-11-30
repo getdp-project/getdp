@@ -657,8 +657,8 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     }
   } break;
   case FORMAT_LOOP_ERROR:
-    Solutions_L = ((struct PostOpSolutions *)List_Pointer(
-                     Current.PostOpData_L, Current.PostOpDataIndex))
+    Solutions_L = ((struct PostOpSolutions *)List_Pointer(Run.PostOpData_L,
+                                                          Run.PostOpDataIndex))
                     ->Solutions_L;
     PostOpSolutionGenerated = false;
     if(List_Nbr(Solutions_L) > 0) {

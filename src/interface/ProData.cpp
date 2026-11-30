@@ -25,6 +25,7 @@ struct Problem Problem_S;
 // Global run-time current data: this is the only current data
 // structure that is instantiated
 struct CurrentData Current;
+struct RunState Run;
 
 // Sorting functions
 
@@ -146,14 +147,14 @@ void Init_ProblemStructure()
   Problem_S.PostOperation = NULL;
   Problem_S.HasQuantityAtCoordinates = false;
 
+  Run = RunState();
+
   Current.Name = NULL;
   Current.NbrSystem = 0;
   Current.DefineSystem_P = NULL;
   Current.DofData_P0 = NULL;
   Current.DofData = NULL;
   Current.GeoData = NULL;
-  Current.PostOpData_L = NULL;
-  Current.PostOpDataIndex = 0;
   Current.NbrHar = 0;
   Current.Region = 0;
   Current.SubRegion = 0;
@@ -164,9 +165,6 @@ void Init_ProblemStructure()
   Current.IntegrationSupportIndex = 0;
   Current.ElementSource = 0;
   Current.SourceIntegrationSupportIndex = 0;
-  Current.TypeTime = 0;
-  Current.TypeAssembly = 0;
-  Current.SubTimeStep = 0;
   Current.flagAssDiag = 0;
   Current.x = 0.0;
   Current.y = 0.0;
@@ -198,13 +196,6 @@ void Init_ProblemStructure()
   Current.Theta = 0.0;
   Current.Beta = 0.0;
   Current.Gamma = 0.0;
-  Current.PredOrder = 0.0;
-  Current.CorrOrder = 0.0;
-  Current.aPredCoeff[0] = 0.0;
-  Current.aCorrCoeff[0] = 0.0;
-  Current.bCorrCoeff = 0.0;
-  Current.PredErrorConst = 0.0;
-  Current.CorrErrorConst = 0.0;
   Current.Breakpoint = 0.0;
   Current.Iteration = 0.0;
   Current.Residual = 0.0;

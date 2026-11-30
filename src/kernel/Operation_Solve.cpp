@@ -308,7 +308,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
     LinAlg_SolveAgain(&DofData_P->Jac, &DofData_P->res, &DofData_P->Solver,
                       &DofData_P->dx);
 
-  if(!OpState.IterativeLoopAdvanced) {
+  if(!Run.IterativeLoopAdvanced) {
     Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x, 0,
                       &MeanError);
     Current.Residual = MeanError;
@@ -329,11 +329,11 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
   // every iteration; if only one SolveJac is done:
   // Current.RelativeDifference = MeanError = Current.Residual
 
-  if(!OpState.IterativeLoopFlag) {
+  if(!Run.IterativeLoopFlag) {
     LinAlg_ProdVectorDouble(&DofData_P->dx, Current.RelaxationFactor,
                             &DofData_P->dx);
   }
-  else { // (experimental, see OpState.IterativeLoopFlag)
+  else { // (experimental, see Run.IterativeLoopFlag)
     if(Current.Iteration == 1. ||
        MeanError < Current.RelativeDifferenceOld) {
       LinAlg_ProdVectorDouble(&DofData_P->dx, Current.RelaxationFactor,
@@ -372,7 +372,7 @@ static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
   // (the Jacobian matrix does not change)
   ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0);
   // the contribution of the moving band, precalculated
-  if(OpState.AddMHMoving)
+  if(Run.AddMHMoving)
     LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
                            &DofData_P->A);
   LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
@@ -435,7 +435,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
 
   // (the MHBilinear terms do not contribute to the right-hand side and to
   // the residual: they are not assembled)
-  OpState.OnlyRHS = 1;
+  Run.OnlyRHS = 1;
 
   double Error_Prev = 1e99, Frelax = 1., Frelax_Opt = 1., Frelax_Prev = 0.;
   if(Op.CheckAll == 2) {
@@ -499,7 +499,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
     (int)Current.Iteration, MeanError, Frelax_Opt);
   Operation_ReportProgress("Residual", MeanError);
 
-  OpState.OnlyRHS = 0;
+  Run.OnlyRHS = 0;
   LinAlg_DestroyVector(&x_Save);
 }
 

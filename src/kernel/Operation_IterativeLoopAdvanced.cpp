@@ -104,7 +104,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     List_Read(LEPostOp_L, i, &ILPostOp);
 
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
     Solution_P = (struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L,
                                                  NbrSolutions - 1);
@@ -197,10 +197,10 @@ void Operation_IterativeLoopAdvanced
   }
 
   // Initializing stuff for PostOperations
-  SavePostOpData_L = Current.PostOpData_L;
-  Current.PostOpData_L = NULL;
-  SavePostOpDataIndex = Current.PostOpDataIndex;
-  Current.PostOpDataIndex = -1;
+  SavePostOpData_L = Run.PostOpData_L;
+  Run.PostOpData_L = NULL;
+  SavePostOpDataIndex = Run.PostOpDataIndex;
+  Run.PostOpDataIndex = -1;
   NbrPostOps = List_Nbr(LEPostOp_L);
   LEPostOpNames_L = List_Create(NbrPostOps, 1, sizeof(char *));
   InitLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
@@ -211,7 +211,7 @@ void Operation_IterativeLoopAdvanced
   Save_Iteration = Current.Iteration;
 
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
-    OpState.IterativeLoopAdvanced = 1;
+    Run.IterativeLoopAdvanced = 1;
 
     if(Operation_MustStop()) break;
 
@@ -229,11 +229,11 @@ void Operation_IterativeLoopAdvanced
     }
 
     // Store the current PostOperation results in PostOpSolutionPrevious_L
-    if(NbrPostOps != List_Nbr(Current.PostOpData_L))
-      Message::Error("Current.PostOpData_L list is not up to date");
+    if(NbrPostOps != List_Nbr(Run.PostOpData_L))
+      Message::Error("Run.PostOpData_L list is not up to date");
     for(int i = 0; i < NbrPostOps; i++) {
       PostOpSolutions_P =
-        (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+        (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
       NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
       if(!NbrSolutions)
         Message::Error("No initial result for PostOperation %s",
@@ -277,7 +277,7 @@ void Operation_IterativeLoopAdvanced
                         xPrevious_L, PostOpSolutionPrevious_L);
     if(MaxErrorRatio !=
        MaxErrorRatio) { // If ErrorRatio = NaN => There was no valid solution!
-      OpState.IterativeLoopConverged = 0;
+      Run.IterativeLoopConverged = 0;
       break;
     }
 
@@ -299,13 +299,13 @@ void Operation_IterativeLoopAdvanced
 
   if(Num_Iteration > NbrMaxIteration) {
     Num_Iteration = NbrMaxIteration;
-    OpState.IterativeLoopConverged = 0;
+    Run.IterativeLoopConverged = 0;
     Message::Warning(
       "IterativeLoopAdvanced did NOT converge (%d iterations, error ratio %g)",
       (int)Current.Iteration, MaxErrorRatio);
   }
   Current.Iteration = Save_Iteration;
-  OpState.IterativeLoopAdvanced = 0;
+  Run.IterativeLoopAdvanced = 0;
 
   // Finally destroy vectors and delete Lists
   // ----------------------------------------
@@ -317,6 +317,6 @@ void Operation_IterativeLoopAdvanced
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
                        LEPostOpNames_L, PostOpSolutionPrevious_L, false);
 
-  Current.PostOpData_L = SavePostOpData_L;
-  Current.PostOpDataIndex = SavePostOpDataIndex;
+  Run.PostOpData_L = SavePostOpData_L;
+  Run.PostOpDataIndex = SavePostOpDataIndex;
 }

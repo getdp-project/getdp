@@ -136,13 +136,13 @@ bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
   *Vecs = NULL;
   if(type == 4) {
     // the Jacobian matrix, without right-hand side
-    if(Current.TypeAssembly == ASSEMBLY_SEPARATE) return false;
-    if(Current.NbrHar == 1 && Current.TypeTime == TIME_NEWMARK) return false;
+    if(Run.TypeAssembly == ASSEMBLY_SEPARATE) return false;
+    if(Current.NbrHar == 1 && Run.TypeTime == TIME_NEWMARK) return false;
     *Mat = &D->Jac;
     *Vec = NULL;
     return true;
   }
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_InitSeparate(type);
     gMatrix *M[4] = {NULL, &D->M1, &D->M2, &D->M3};
     gVector *m[4] = {NULL, &D->m1, &D->m2, &D->m3};
@@ -156,7 +156,7 @@ bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
   *Vec = &D->b;
   if(Current.NbrHar == 1)
     return type == 1 &&
-           (Current.TypeTime == TIME_STATIC || Current.TypeTime == TIME_GEAR);
+           (Run.TypeTime == TIME_STATIC || Run.TypeTime == TIME_GEAR);
   if(type == 2) {
     Factor[0] = 0.;
     Factor[1] = D->Val_Pulsation[0];
@@ -221,12 +221,12 @@ void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   int k;
   double tmp[2];
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_AssembleInSeparate(1, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, &Val[0],
                           &Current.DofData->A, &Current.DofData->b);
@@ -278,12 +278,12 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
   int k;
   double tmp[2];
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_AssembleInSeparate(2, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
         if(!Warning_DtStatic) {
           Message::Info(3, "Discarded DtDof term in static analysis");
@@ -312,12 +312,12 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
           &(Current.DofData->CurrentSolution - 2)->x, &Current.DofData->b);
         break;
       case TIME_GEAR:
-        tmp[0] = Val[0] / (Current.bCorrCoeff * Current.DTime);
+        tmp[0] = Val[0] / (Run.bCorrCoeff * Current.DTime);
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
                           &Current.DofData->b);
-        for(int i = 0; i < Current.CorrOrder; i++) {
-          tmp[0] = Val[0] * Current.aCorrCoeff[i] /
-                   (Current.bCorrCoeff * Current.DTime);
+        for(int i = 0; i < Run.CorrOrder; i++) {
+          tmp[0] =
+            Val[0] * Run.aCorrCoeff[i] / (Run.bCorrCoeff * Current.DTime);
           Dof_AssembleInVec(Equ, Dof, Current.NbrHar, tmp,
                             Current.DofData->CurrentSolution - 1 - i,
                             &(Current.DofData->CurrentSolution - 1 - i)->x,
@@ -354,12 +354,12 @@ void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   double tmp[2];
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Message::Error("DtNL not implemented for separate assembly");
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
         if(!Warning_DtStatic) {
           Message::Info(3, "Discarded DtDof term in static analysis");
@@ -399,12 +399,12 @@ void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
   int k;
   double tmp[2];
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_AssembleInSeparate(3, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
         if(!Warning_DtDtStatic) {
           Message::Info(3, "Discarded DtDtDof term in static analysis");
@@ -461,7 +461,7 @@ void Cal_AssembleTerm_DtDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 /* ------------------------------------------------- */
 void Cal_AssembleTerm_DtDtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(4, Equ, Dof, Val);
   else
     Message::Error("DtDtDtDof only available with GenerateSeparate");
@@ -470,7 +470,7 @@ void Cal_AssembleTerm_DtDtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 void Cal_AssembleTerm_DtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
                                   double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(5, Equ, Dof, Val);
   else
     Message::Error("DtDtDtDtDof only available with GenerateSeparate");
@@ -479,7 +479,7 @@ void Cal_AssembleTerm_DtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
 void Cal_AssembleTerm_DtDtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
                                     double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(6, Equ, Dof, Val);
   else
     Message::Error("DtDtDtDtDtDof only available with GenerateSeparate");
@@ -488,7 +488,7 @@ void Cal_AssembleTerm_DtDtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
 // nleigchange
 void Cal_AssembleTerm_NLEig1Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(7, Equ, Dof, Val);
   else
     Message::Error("NLEig1Dof only available with GenerateSeparate");
@@ -496,7 +496,7 @@ void Cal_AssembleTerm_NLEig1Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_NLEig2Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(6, Equ, Dof, Val);
   else
     Message::Error("NLEig2Dof only available with GenerateSeparate");
@@ -504,7 +504,7 @@ void Cal_AssembleTerm_NLEig2Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_NLEig3Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(5, Equ, Dof, Val);
   else
     Message::Error("NLEig3Dof only available with GenerateSeparate");
@@ -512,7 +512,7 @@ void Cal_AssembleTerm_NLEig3Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_NLEig4Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(4, Equ, Dof, Val);
   else
     Message::Error("NLEig4Dof only available with GenerateSeparate");
@@ -520,7 +520,7 @@ void Cal_AssembleTerm_NLEig4Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_NLEig5Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(3, Equ, Dof, Val);
   else
     Message::Error("NLEig5Dof only available with GenerateSeparate");
@@ -528,7 +528,7 @@ void Cal_AssembleTerm_NLEig5Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_NLEig6Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Cal_AssembleInSeparate(2, Equ, Dof, Val);
   else
     Message::Error("NLEig6Dof only available with GenerateSeparate");
@@ -544,12 +544,12 @@ void Cal_AssembleTerm_JacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 
   if(!Cal_HasJacobianMatrix()) return;
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Message::Error("JacNL not implemented for separate assembly");
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
       case TIME_THETA:
       case TIME_GEAR:
@@ -577,11 +577,11 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 
   if(!Cal_HasJacobianMatrix()) return;
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE)
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Message::Error("DtDofJacNL not implemented for separate assembly");
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
         if(!Warning_DtStatic) {
           Message::Info(3, "Discarded DtDofJacNL term in static analysis");
@@ -603,7 +603,7 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
         Message::Error("DtDofJacNL not implemented for Newmark scheme");
         return;
       case TIME_GEAR:
-        tmp[0] = Val[0] / (Current.bCorrCoeff * Current.DTime);
+        tmp[0] = Val[0] / (Run.bCorrCoeff * Current.DTime);
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->Jac,
                           NULL);
         break;
@@ -622,12 +622,12 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   int k;
 
-  if(Current.TypeAssembly == ASSEMBLY_SEPARATE) {
+  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_AssembleInSeparate(1, Equ, Dof, Val);
   }
   else {
     if(Current.NbrHar == 1) {
-      switch(Current.TypeTime) {
+      switch(Run.TypeTime) {
       case TIME_STATIC:
       case TIME_THETA:
       case TIME_NEWMARK:
@@ -653,29 +653,30 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  // OpState.MHMovingAssemblyType = 1 => Use current system A,b
-  // OpState.MHMovingAssemblyType = 2 => Use dedicated system A_MH_Moving, b_MH_Moving
-  // OpState.MHMovingAssemblyType = 3 => Look for unknowns and constraints in Moving
-  // Group
+  // Run.MHMovingAssemblyType = 1 => Use current system A,b
+  // Run.MHMovingAssemblyType = 2 => Use dedicated system A_MH_Moving,
+  //   b_MH_Moving
+  // Run.MHMovingAssemblyType = 3 => Look for unknowns and constraints in Moving
+  //   Group
 
   // FIXME: this cannot work in complex arithmetic: AssembleInMat will
   // need to assemble both real and imaginary parts at once -- See
   // Cal_AssembleTerm for an example
 
-  if(OpState.MHMovingAssemblyType == 1) {
+  if(Run.MHMovingAssemblyType == 1) {
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * OpState.MHMovingMatrix[k][l];
+        double tmp = Val[0] * Run.MHMovingMatrix[k][l];
         // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &Current.DofData->A,
                           &Current.DofData->b);
       }
   }
 
-  if(OpState.MHMovingAssemblyType == 2) {
+  if(Run.MHMovingAssemblyType == 2) {
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * OpState.MHMovingMatrix[k][l];
+        double tmp = Val[0] * Run.MHMovingMatrix[k][l];
         // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp,
                           &Current.DofData->A_MH_moving, NULL);
@@ -683,17 +684,17 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
       }
   }
 
-  if(OpState.MHMovingAssemblyType == 3) {
-    if(Dof->Type == DOF_UNKNOWN && !Tree_PQuery(OpState.MHMovingDofTree, Dof))
-      Tree_Add(OpState.MHMovingDofTree, Dof);
+  if(Run.MHMovingAssemblyType == 3) {
+    if(Dof->Type == DOF_UNKNOWN && !Tree_PQuery(Run.MHMovingDofTree, Dof))
+      Tree_Add(Run.MHMovingDofTree, Dof);
     else if(Dof->Type == DOF_LINK &&
-            !Tree_PQuery(OpState.MHMovingDofTree, Dof->Case.Link.Dof))
-      Tree_Add(OpState.MHMovingDofTree, Dof->Case.Link.Dof);
+            !Tree_PQuery(Run.MHMovingDofTree, Dof->Case.Link.Dof))
+      Tree_Add(Run.MHMovingDofTree, Dof->Case.Link.Dof);
 
-    if(Equ->Type == DOF_UNKNOWN && !Tree_PQuery(OpState.MHMovingDofTree, Equ))
-      Tree_Add(OpState.MHMovingDofTree, Equ);
+    if(Equ->Type == DOF_UNKNOWN && !Tree_PQuery(Run.MHMovingDofTree, Equ))
+      Tree_Add(Run.MHMovingDofTree, Equ);
     else if(Equ->Type == DOF_LINK &&
-            !Tree_PQuery(OpState.MHMovingDofTree, Equ->Case.Link.Dof))
-      Tree_Add(OpState.MHMovingDofTree, Equ->Case.Link.Dof);
+            !Tree_PQuery(Run.MHMovingDofTree, Equ->Case.Link.Dof))
+      Tree_Add(Run.MHMovingDofTree, Equ->Case.Link.Dof);
   }
 }

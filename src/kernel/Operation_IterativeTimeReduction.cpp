@@ -415,7 +415,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
   Message::Debug("T I M E   %g (TS #%d, DT %g, Theta %g)", Current.Time,
                  (int)Current.TimeStep, Current.DTime, Current.Theta);
 
-  Current.SubTimeStep = 0;
+  Run.SubTimeStep = 0;
   Treatment_Operation(Resolution_P,
                       Operation_P->Case.IterativeTimeReduction.Operation,
                       DofData_P0, GeoData_P0, NULL, NULL);
@@ -476,7 +476,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                          Time_LimitLo);
           Current.Time = Time_LimitLo;
           Current.DTime = DTime_LimitLo;
-          Current.SubTimeStep++;
+          Run.SubTimeStep++;
 
           Treatment_Operation(
             Resolution_P, Operation_P->Case.IterativeTimeReduction.Operation,
@@ -515,7 +515,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
         // OK because dt is then very small also in this case !
         Current.Time = Time_LimitHi;
         Current.DTime = Time_LimitHi - Time_LimitLo;
-        Current.SubTimeStep++;
+        Run.SubTimeStep++;
 
         Message::Debug("==> iterations for TimeHi ...");
 
@@ -540,12 +540,12 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
         if(Operation_P->Case.IterativeTimeReduction.Flag) { // Attention: Test
           Message::Debug("=====> Theta = %g -> 1.", Current.Theta);
-          OpState.NextThetaFixed = 1;
+          Run.NextThetaFixed = 1;
           Current.Theta = 1.;
           if(Operation_P->Case.IterativeTimeReduction.Flag > 0) {
             Current.DTime *=
               (double)Operation_P->Case.IterativeTimeReduction.Flag;
-            OpState.NextThetaFixed = 2; // Theta is fixed, DTime is also fixed
+            Run.NextThetaFixed = 2; // Theta is fixed, DTime is also fixed
           }
         }
       }
@@ -567,7 +567,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
     Current.DTime = DTime0 + DTime1;
     Current.Time = Time_Previous + Current.DTime;
-    Current.SubTimeStep++;
+    Run.SubTimeStep++;
 
     Solution_P = (struct Solution *)List_Pointer(
       Current.DofData->Solutions, List_Nbr(Current.DofData->Solutions) - 1);

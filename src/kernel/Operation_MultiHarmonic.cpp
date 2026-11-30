@@ -37,23 +37,22 @@ extern char *Name_Generic, *Name_Path;
 // GenerateMHMovingSeparate): its terms couple the harmonics, through a matrix
 // that is integrated over a period of NbrStep time steps. At each step, the
 // operations given (e.g. to move the mesh) are performed, the coupling matrix
-// of the harmonics (OpState.MHMovingMatrix) is computed for the current time,
+// of the harmonics (Run.MHMovingMatrix) is computed for the current time,
 // and the terms of the moving band (the elements of its group) are assembled
 // with it.
 
 static void Alloc_MHMovingMatrix()
 {
-  OpState.MHMovingMatrix = (double **)Malloc(Current.NbrHar * sizeof(double *));
+  Run.MHMovingMatrix = (double **)Malloc(Current.NbrHar * sizeof(double *));
   for(int k = 0; k < Current.NbrHar; k++)
-    OpState.MHMovingMatrix[k] =
-      (double *)Malloc(Current.NbrHar * sizeof(double));
+    Run.MHMovingMatrix[k] = (double *)Malloc(Current.NbrHar * sizeof(double));
 }
 
 static void Free_MHMovingMatrix()
 {
-  for(int k = 0; k < Current.NbrHar; k++) Free(OpState.MHMovingMatrix[k]);
-  Free(OpState.MHMovingMatrix);
-  OpState.MHMovingMatrix = NULL;
+  for(int k = 0; k < Current.NbrHar; k++) Free(Run.MHMovingMatrix[k]);
+  Free(Run.MHMovingMatrix);
+  Run.MHMovingMatrix = NULL;
 }
 
 // The coupling of the harmonics k and l at the current time: the product of
@@ -68,15 +67,15 @@ static void Set_MHMovingMatrix(double *Val_Pulsation, int NbrStep)
   for(int k = 0; k < Current.NbrHar; k++) {
     const double DCfactor = Val_Pulsation[k / 2] ? 2. : 1.;
     for(int l = 0; l < Current.NbrHar; l++)
-      OpState.MHMovingMatrix[k][l] = DCfactor / (double)NbrStep * f(k) * f(l);
+      Run.MHMovingMatrix[k][l] = DCfactor / (double)NbrStep * f(k) * f(l);
   }
   // (the imaginary part of the DC component is kept)
   for(int k = 0; k < Current.NbrHar / 2; k++)
-    if(!Val_Pulsation[k]) OpState.MHMovingMatrix[2 * k + 1][2 * k + 1] = 1.;
+    if(!Val_Pulsation[k]) Run.MHMovingMatrix[2 * k + 1][2 * k + 1] = 1.;
 }
 
 // The treatment of the formulations of the system (in the way given by
-// OpState.MHMovingAssemblyType)
+// Run.MHMovingAssemblyType)
 static void Treatment_FormulationsOfSystem(struct DefineSystem *DefineSystem_P)
 {
   for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
@@ -133,13 +132,13 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
     return;
   }
 
-  OpState.GenerateGroup =
+  Run.GenerateGroup =
     (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
   Alloc_MHMovingMatrix();
 
   const double Save_Time = Current.Time, Save_DTime = Current.DTime;
 
-  OpState.MHMovingAssemblyType = 1; // in the system (A, b)
+  Run.MHMovingAssemblyType = 1; // in the system (A, b)
   for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
     Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMoving");
     Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
@@ -152,18 +151,18 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
   Current.DTime = Save_DTime;
 
   Free_MHMovingMatrix();
-  OpState.GenerateGroup = NULL;
+  Run.GenerateGroup = NULL;
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
   // (the Jacobian matrix only exists after a GenerateJac)
   if(DofData_P->Flag_Init[0] == 2) LinAlg_AssembleMatrix(&DofData_P->Jac);
 
-  OpState.MHMovingAssemblyType = 0;
+  Run.MHMovingAssemblyType = 0;
 }
 
 // The Dofs of the moving band, found by a probing assembly
-// (MHMovingAssemblyType 3, which collects them in OpState.MHMovingDofTree):
+// (MHMovingAssemblyType 3, which collects them in Run.MHMovingDofTree):
 // their Dofs in the system (Dof_MH_moving, for the first harmonic, the others
 // following), and their numbers (NumDof_MH_moving). While the moving band is
 // assembled in its own matrix, its Dofs are numbered from 1.
@@ -171,16 +170,16 @@ static void Get_MHMovingDofs(struct DefineSystem *DefineSystem_P,
                              std::vector<struct Dof *> &Dof_MH_moving,
                              std::vector<int> &NumDof_MH_moving)
 {
-  OpState.MHMovingDofTree = Tree_Create(sizeof(struct Dof), fcmp_Dof);
-  OpState.MHMovingAssemblyType = 3;
+  Run.MHMovingDofTree = Tree_Create(sizeof(struct Dof), fcmp_Dof);
+  Run.MHMovingAssemblyType = 3;
   Treatment_FormulationsOfSystem(DefineSystem_P);
 
   if(Dof_UseLocalDofs())
     Message::Error("Rank-local Dofs (use -all-dofs) do not handle "
                    "multi-harmonic moving problems");
-  List_T *DofList_MH_moving = Tree2List(OpState.MHMovingDofTree);
-  Tree_Delete(OpState.MHMovingDofTree);
-  OpState.MHMovingDofTree = NULL;
+  List_T *DofList_MH_moving = Tree2List(Run.MHMovingDofTree);
+  Tree_Delete(Run.MHMovingDofTree);
+  Run.MHMovingDofTree = NULL;
 
   const int NbrDof = List_Nbr(DofList_MH_moving);
   Message::Info("GenerateMHMovingSeparate: NbrDof_MHMoving = %d", NbrDof);
@@ -291,7 +290,7 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
     return;
   }
 
-  OpState.GenerateGroup =
+  Run.GenerateGroup =
     (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
   Alloc_MHMovingMatrix();
 
@@ -317,14 +316,14 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
                         NULL, NULL);
     Set_MHMovingMatrix(Val_Pulsation, Op.NbrStep);
 
-    OpState.MHMovingAssemblyType = 2; // in A_MH_moving
+    Run.MHMovingAssemblyType = 2; // in A_MH_moving
     Treatment_FormulationsOfSystem(DefineSystem_P);
   }
 
   LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
 
   Free_MHMovingMatrix();
-  OpState.GenerateGroup = NULL;
+  Run.GenerateGroup = NULL;
 
   Renumber_MHMovingMatrix(DofData_P, DummyDof, Dof_MH_moving,
                           NumDof_MH_moving);
@@ -336,11 +335,11 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
 
   DofData_P->DummyDof = DummyDof;
 
-  OpState.MHMovingAssemblyType = 0;
-  OpState.AddMHMoving = 1;
+  Run.MHMovingAssemblyType = 0;
+  Run.AddMHMoving = 1;
   Message::Info("GenerateMHMovingSeparate, contrib. precalculated & "
                 "assembled: AddMHMoving = %d",
-                OpState.AddMHMoving);
+                Run.AddMHMoving);
 }
 
 /*  -->  S a v e S o l u t i o n E x t e n d e d M H             */

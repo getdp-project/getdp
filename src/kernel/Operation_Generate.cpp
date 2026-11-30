@@ -23,7 +23,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern int TreatmentStatus;
 
 // The operations that generate (assemble) the systems.
 
@@ -190,7 +189,7 @@ static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
     struct Solution Solution_S;
     Init_Solution(&Solution_S, DofData_P);
     if(List_Nbr(DofData_P->Solutions)) {
-      if(OpState.ExtrapolationOrder <= 0) {
+      if(Run.ExtrapolationOrder <= 0) {
         LinAlg_CopyVector(
           &((struct Solution *)List_Pointer(DofData_P->Solutions,
                                             List_Nbr(DofData_P->Solutions) - 1))
@@ -198,8 +197,7 @@ static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
           &Solution_S.x);
       }
       else {
-        ExtrapolatingPolynomial(OpState.ExtrapolationOrder, DofData_P,
-                                &Solution_S);
+        ExtrapolatingPolynomial(Run.ExtrapolationOrder, DofData_P, &Solution_S);
       }
     }
     else {
@@ -486,11 +484,11 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
   int Nbr_Formulation, Index_Formulation, Save_TreatmentStatus;
   struct Formulation *Formulation_P;
 
-  // Incrementing Current.SubTimeStep, so that Generate_Link is re-triggered
-  Current.SubTimeStep++;
+  // Incrementing Run.SubTimeStep, so that Generate_Link is re-triggered
+  Run.SubTimeStep++;
 
-  Save_TreatmentStatus = TreatmentStatus;
-  TreatmentStatus = STATUS_CST;
+  Save_TreatmentStatus = Run.Status;
+  Run.Status = STATUS_CST;
 
   Nbr_Formulation = List_Nbr(DefineSystem_P->FormulationIndex);
 
@@ -507,7 +505,7 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
 
   Dof_InitDofType(DofData_P); // (for this DofData only)
 
-  TreatmentStatus = Save_TreatmentStatus;
+  Run.Status = Save_TreatmentStatus;
 }
 
 /*  -->  G e n e r a t e L i s t O f R H S      */
@@ -527,7 +525,7 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
     Get_StringForDefine(Operation_Type, Operation_P->Type), Resolution_P,
     Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
     Resolution2_P);
-  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+  Run.TypeAssembly = ASSEMBLY_AGGREGATE;
   DofData_P->TotalNumberOfRHS = Operation_P->Case.Generate.NumListOfRHS;
   Init_SystemData(DofData_P, 0);
   DofData_P->Flag_ListOfRHS = 1;
@@ -560,18 +558,18 @@ void Operation_Generate(struct Resolution *Resolution_P,
 
   if(Operation_P->Type == OPERATION_GENERATERHS) DofData_P->Flag_RHS = 1;
 
-  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+  Run.TypeAssembly = ASSEMBLY_AGGREGATE;
 
   Init_SystemData(DofData_P, Flag_Jac);
   if(Operation_P->Case.Generate.GroupIndex >= 0) {
-    OpState.GenerateGroup = (struct Group *)List_Pointer(
+    Run.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
   }
 
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0,
                   cumulative);
 
-  if(OpState.AddMHMoving) {
+  if(Run.AddMHMoving) {
     LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
                            &DofData_P->A);
   }
@@ -587,7 +585,7 @@ void Operation_Generate(struct Resolution *Resolution_P,
     LinAlg_DummyVector(&DofData_P->res);
   }
 
-  if(Operation_P->Case.Generate.GroupIndex >= 0) OpState.GenerateGroup = NULL;
+  if(Operation_P->Case.Generate.GroupIndex >= 0) Run.GenerateGroup = NULL;
 
   DofData_P->Flag_RHS = 0;
 }
@@ -610,15 +608,15 @@ void Operation_GenerateSeparate(struct Resolution *Resolution_P,
                          &DofData_P, Resolution2_P);
 
   if(Operation_P->Case.Generate.GroupIndex >= 0)
-    OpState.GenerateGroup = (struct Group *)List_Pointer(
+    Run.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
-  Current.TypeAssembly = ASSEMBLY_SEPARATE;
-  OpState.UpdateInitialized = 0; // modif... !
+  Run.TypeAssembly = ASSEMBLY_SEPARATE;
+  Run.UpdateInitialized = 0; // modif... !
 
   Init_SystemData(DofData_P, Flag_Jac);
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);
 
-  if(Operation_P->Case.Generate.GroupIndex >= 0) OpState.GenerateGroup = NULL;
+  if(Operation_P->Case.Generate.GroupIndex >= 0) Run.GenerateGroup = NULL;
 }
 
 /*  -->  G e n e r a t e O n l y                */
@@ -652,7 +650,7 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
       DofData_P->Flag_InitOnly[iMat - 1] = 1;
   }
 
-  Current.TypeAssembly = ASSEMBLY_AGGREGATE;
+  Run.TypeAssembly = ASSEMBLY_AGGREGATE;
 
   Init_SystemData(DofData_P, Flag_Jac);
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0);

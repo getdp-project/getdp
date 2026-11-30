@@ -32,12 +32,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-#if defined(HAVE_KERNEL)
-extern int TreatmentStatus;
-#else
-const int TreatmentStatus = 0; // FIXME
-#endif
-
 /* ------------------------------------------------------------------------ */
 /*  G e t _ V a l u e O f E x p r e s s i o n                               */
 /* ------------------------------------------------------------------------ */
@@ -400,7 +394,7 @@ static void Cal_TimeDerivative(WQ_ARGS)
   int k;
   evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
                         NbrArguments, ExpressionName, &S[0], &M[0]);
-  if(Current.TypeTime == TIME_GEAR) {
+  if(Run.TypeTime == TIME_GEAR) {
     // the backward differentiation formula, with the CorrOrder previous
     // solutions
     for(k = 0; k < Current.NbrSystem; k++)
@@ -408,7 +402,7 @@ static void Cal_TimeDerivative(WQ_ARGS)
         (Current.DofData_P0 + k)->CurrentSolution;
     SavedTime Saved;
 
-    for(int n = 0; n < Current.CorrOrder; n++) {
+    for(int n = 0; n < Run.CorrOrder; n++) {
       for(k = 0; k < Current.NbrSystem; k++) {
         Solution_P0 = (struct Solution *)List_Pointer(
           (Current.DofData_P0 + k)->Solutions, 0);
@@ -426,10 +420,10 @@ static void Cal_TimeDerivative(WQ_ARGS)
 
       evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
                             NbrArguments, ExpressionName, &S[1], &M[1]);
-      Cal_AddMultValue(&S[0], &S[1], -Current.aCorrCoeff[n], &S[0]);
+      Cal_AddMultValue(&S[0], &S[1], -Run.aCorrCoeff[n], &S[0]);
     }
 
-    Cal_MultValue(&S[0], 1. / (Current.bCorrCoeff * Current.DTime), &S[0]);
+    Cal_MultValue(&S[0], 1. / (Run.bCorrCoeff * Current.DTime), &S[0]);
 
     for(k = 0; k < Current.NbrSystem; k++)
       (Current.DofData_P0 + k)->CurrentSolution =
@@ -767,7 +761,7 @@ void Cal_WholeQuantity(struct Element *Element,
       // {op qty}[x,y,z], {op qty}[x,y,z,dimension]
       // or {op qty}[Vector[x,y,x],dimension]
       // or {op qty}[ntime]
-      if(i_WQ != DofIndexInWholeQuantity || TreatmentStatus == STATUS_POS) {
+      if(i_WQ != DofIndexInWholeQuantity || Run.Status == STATUS_POS) {
         j = WholeQuantity_P->Case.OperatorAndQuantity.NbrArguments;
         if(j == 2 || j == 3 || j == 4) {
           if(j == 3 || j == 4) {
@@ -1198,7 +1192,7 @@ void Cal_WholeQuantity(struct Element *Element,
         Cal_CopyValue(&ValueSaved[WholeQuantity_P->Case.ValueSaved.Index],
                       &Stack[0][Index]);
       else {
-        if(TreatmentStatus != STATUS_PRE)
+        if(Run.Status != STATUS_PRE)
           Message::Warning("Empty register %d: assuming zero value",
                            WholeQuantity_P->Case.ValueSaved.Index + 1);
         Cal_ZeroValue(&Stack[0][Index]);
@@ -1218,7 +1212,7 @@ void Cal_WholeQuantity(struct Element *Element,
         Cal_CopyValue(&NamedValueSaved[WholeQuantity_P->Case.NamedValue.Name],
                       &Stack[0][Index]);
       else {
-        if(TreatmentStatus != STATUS_PRE)
+        if(Run.Status != STATUS_PRE)
           Message::Warning("Unknown current value '$%s': assuming zero value",
                            WholeQuantity_P->Case.NamedValue.Name);
         Cal_ZeroValue(&Stack[0][Index]);
