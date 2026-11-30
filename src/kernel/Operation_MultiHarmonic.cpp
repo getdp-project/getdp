@@ -22,9 +22,7 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
 #define TWO_PI 6.2831853071795865
-
 
 // The operations of the multi-harmonic analysis: moving band, solutions in
 // the time domain, Fourier transforms.
@@ -95,8 +93,6 @@ static void Set_MHMovingTime(int iTime, int NbrStep, double Period,
                   Current.DTime);
 }
 
-/*  -->  G e n e r a t e M H M o v i n g        */
-/*  ------------------------------------------  */
 // The terms of the moving band are assembled in the system (A, b)
 void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
@@ -250,8 +246,6 @@ static void Renumber_MHMovingMatrix(struct DofData *DofData_P, int *DummyDof,
   LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
 }
 
-/*  -->  G e n e r a t e M H M o v i n g S e p a r a t e   */
-/*  -----------------------------------------------------  */
 // The terms of the moving band are assembled in a matrix of their own
 // (A_MH_moving), which is added to the system at each generation
 // (AddMHMoving)
@@ -337,8 +331,6 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
                 Run.AddMHMoving);
 }
 
-/*  -->  S a v e S o l u t i o n E x t e n d e d M H             */
-/*  -----------------------------------------------------------  */
 void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,
                                       struct DofData *DofData_P0,
@@ -384,8 +376,6 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
     DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
 }
 
-/*  -->  S a v e S o l u t i o n M H T o T i m e                 */
-/*  -----------------------------------------------------------  */
 void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
                                     struct Operation *Operation_P,
                                     struct DofData *DofData_P0,
@@ -428,8 +418,8 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
     DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
 }
 
-/*  -->  F o u r i e r T r a n s f o r m        */
-/*  ------------------------------------------  */
+// FourierTransform
+
 void Operation_FourierTransform2(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,

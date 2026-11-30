@@ -8,7 +8,6 @@
 #include "F.h"
 #include "Message.h"
 
-
 // This file defines a simple interface to Octave.
 //
 // * To configure GetDP with Octave support, point cmake to Octave's library and

@@ -253,9 +253,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
 
   std::map<std::string, struct Value> &values = Get_AllValueSaved();
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Identify Valid Variable names to gather ...
-  /////////////////////////////////////////////////////////////////////////////////////
   std::vector<std::string> names;
   for(int i = 0; i < List_Nbr(Operation_P->Case.GatherVariables.Names); i++) {
     char *s;
@@ -270,7 +268,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
       for(int j = 0; j < List_Nbr(Operation_P->Case.GatherVariables.id); j++) {
         char sidj[STRING_SIZE];
         strncpy(sidj, s, STRING_SIZE - 1);
-	sidj[STRING_SIZE - 1] = '\0';	
+	sidj[STRING_SIZE - 1] = '\0';
         double idj;
         List_Read(Operation_P->Case.GatherVariables.id, j, &idj);
         char cidj[STRING_SIZE];
@@ -290,9 +288,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
   int numVar = names.size();
   // Message::Warning("GatherVariables: number of variables= %d", numVar);
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Build vectors: vnames, vtypes, vvals ...
-  /////////////////////////////////////////////////////////////////////////////////////
   int vnamessize = numVar * STRING_SIZE;
   char *vnames;
   vnames = new char[vnamessize];
@@ -309,9 +305,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
       vvals[i * NBR_MAX_HARMONIC * MAX_DIM + k] = v.Val[k];
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Prepare Gather ...
-  /////////////////////////////////////////////////////////////////////////////////////
   int numVartot, *vnumVar_gathered = nullptr;
   // int *vnamessizes; //(v1) //vnamessizes could be gathered (v1) or deduced
   // from vnumVar_gathered and STRING_SIZE (v2)
@@ -337,9 +331,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
     // // (v1)
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Gather all vectors vnames in vector vnames_gathered ...
-  /////////////////////////////////////////////////////////////////////////////////////
   char *vnames_gathered = nullptr;
   int *vnamessizes = nullptr, *vnamesdispls = nullptr;
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
@@ -371,9 +363,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
     delete[] vnamesdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Gather all vectors vvals in vector vvals_gathered ...
-  /////////////////////////////////////////////////////////////////////////////////////
   double *vvals_gathered = nullptr;
   int *vvalssizes = nullptr, *vvalsdispls = nullptr;
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
@@ -404,9 +394,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
     delete[] vvalsdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Gather all vectors vtypes in vector vtypes_gathered ...
-  /////////////////////////////////////////////////////////////////////////////////////
   int *vtypes_gathered = nullptr, *vtypesdispls = nullptr;
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
     vtypes_gathered = new int[numVartot];
@@ -432,9 +420,7 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
     delete[] vtypesdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Update Variables from gathered vectors
-  /////////////////////////////////////////////////////////////////////////////////////
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
     for(int i = 0; i < numVartot; i++) {
       struct Value v;
@@ -471,17 +457,16 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
   }
 
   int numid = List_Nbr(Operation_P->Case.ScatterVariables.id);
-  std::vector<int> vid(numid); // vector of id numbers of variable associated to a rank (vid)
+  // vector of id numbers of variable associated to a rank (vid)
+  std::vector<int> vid(numid);
   for(int j = 0; j < numid; j++) {
     double idj;
     List_Read(Operation_P->Case.ScatterVariables.id, j, &idj);
     vid[j] = (int)idj;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // (Before Scatter): Gather all numid in the vector vnumid_gathered in the
   // root rank and get numidtot
-  /////////////////////////////////////////////////////////////////////////////////////
   int numidtot, *vnumid_gathered = nullptr;
   if(commrank == Operation_P->Case.ScatterVariables.from)
     vnumid_gathered = new int[commsize];
@@ -495,9 +480,7 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
   //                    "=> ScatterVariables cannot be applied", commrank);
   // }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // (Before Scatter): Gather all vid vectors in vid_gathered in the root rank
-  /////////////////////////////////////////////////////////////////////////////////////
   int *vid_gathered = nullptr, *viddispls = nullptr;
   if(commrank == Operation_P->Case.ScatterVariables.from) {
     vid_gathered = new int[numidtot];
@@ -509,10 +492,8 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
   MPI_Gatherv(&vid[0], numid, MPI_INT, vid_gathered, vnumid_gathered, viddispls,
               MPI_INT, Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // (Before Scatter): Identify Valid Variable names to Scatter from the root
   // rank ...
-  /////////////////////////////////////////////////////////////////////////////////////
   std::map<std::string, struct Value> &values = Get_AllValueSaved();
   std::vector<std::string> names;
   int numVartot, *vnumVar_toscatter = nullptr;
@@ -552,10 +533,8 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
     delete[] viddispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Build vectors: vnames_toscatter, vtypes_toscatter, vvals_toscatter in the
   // root rank
-  /////////////////////////////////////////////////////////////////////////////////////
   char *vnames_toscatter = nullptr;
   int *vtypes_toscatter = nullptr;
   double *vvals_toscatter = nullptr;
@@ -575,17 +554,13 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
     }
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Prepare Scatter: Get numVar that each rank will receive ...
-  /////////////////////////////////////////////////////////////////////////////////////
   int numVar = 0;
   MPI_Scatter(vnumVar_toscatter, 1, MPI_INT, &numVar, 1, MPI_INT,
               Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Scatter vector vnames_toscatter from root to vectors vnames in each rank
   // ...
-  /////////////////////////////////////////////////////////////////////////////////////
   char *vnames = nullptr;
   int *vnamessizes = nullptr, *vnamesdispls = nullptr;
   vnames = new char[numVar * STRING_SIZE];
@@ -607,9 +582,7 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
     delete[] vnamesdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Scatter vector vvals_toscatter from root to vectors vvals in each rank ...
-  /////////////////////////////////////////////////////////////////////////////////////
   double *vvals = nullptr;
   int *vvalssizes = nullptr, *vvalsdispls = nullptr;
   vvals = new double[numVar * NBR_MAX_HARMONIC * MAX_DIM];
@@ -632,10 +605,8 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
     delete[] vvalsdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // Scatter vector vtypes_toscatter from root to vectors vtypes in each rank
   // ...
-  /////////////////////////////////////////////////////////////////////////////////////
   int *vtypes = nullptr, *vtypesdispls = nullptr;
   // int *vtypessizes, = vnumVar_toscatter which is already known at this stage
   vtypes = new int[numVar];
@@ -658,10 +629,8 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
     delete[] vtypesdispls;
   }
 
-  /////////////////////////////////////////////////////////////////////////////////////
   // In each rank, Update Variables from vectors vnames, vvals, vtypes obtained
   // after scattering
-  /////////////////////////////////////////////////////////////////////////////////////
   for(int i = 0; i < numVar; i++) {
     struct Value v;
     v.Type = vtypes[i];

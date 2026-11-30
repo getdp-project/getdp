@@ -8,7 +8,6 @@
 #include "F.h"
 #include "Message.h"
 
-
 // This file defines a simple interface to Python.
 //
 // * The Python interpreter is started the first time a Python function is

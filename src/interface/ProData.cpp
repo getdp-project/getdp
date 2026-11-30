@@ -1906,10 +1906,10 @@ void Print_PostOperation()
             PSO->Case.OnGrid.x[2], PSO->Case.OnGrid.y[2], PSO->Case.OnGrid.z[2],
             PSO->Case.OnGrid.n[0], PSO->Case.OnGrid.n[1]);
           break;
-        default: /* parametric grid, ... */ break;
+        default: break; // parametric grid, ...
         }
         break;
-      default: /* POP_EXPRESSION, POP_GROUP, etc. */ break;
+      default: break; // POP_EXPRESSION, POP_GROUP, etc.
       }
 
       if(PSO->Depth != 1) Message::Check(", Depth %d", PSO->Depth);

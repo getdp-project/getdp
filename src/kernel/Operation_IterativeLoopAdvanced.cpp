@@ -12,11 +12,6 @@
 #include "Message.h"
 #include "Cal_Quantity.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  C a l M a x E r r o r R a t i o                                         */
-/* ------------------------------------------------------------------------ */
-
 double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
                          List_T *ILsystems_L, List_T *LEPostOp_L,
                          List_T *xPrevious_L, List_T *PostOpSolutionPrevious_L)
@@ -140,10 +135,6 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
   return MaxErrorRatio;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ I t e r a t i v e L o o p N                         */
-/* ------------------------------------------------------------------------ */
-
 void Operation_IterativeLoopAdvanced
   (Resolution *Resolution_P, Operation *Operation_P, DofData *DofData_P0,
    GeoData *GeoData_P0, Resolution *Resolution2_P, DofData *DofData2_P0)
@@ -175,7 +166,6 @@ void Operation_IterativeLoopAdvanced
   PostOpSolutionPrevious_L = List_Create(4, 4, sizeof(gVector));
 
   // Just some checks and initialization
-  // -----------------------------------
 
   // Check if initial solutions for all specified systems are available
   for(int i = 0; i < List_Nbr(ILsystems_L); i++) {
@@ -206,7 +196,6 @@ void Operation_IterativeLoopAdvanced
                       LEPostOpNames_L, PostOpSolutionPrevious_L);
 
   // Iterative loop
-  // ----------------
   Save_Iteration = Current.Iteration;
 
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
@@ -307,7 +296,6 @@ void Operation_IterativeLoopAdvanced
   Run.IterativeLoopAdvanced = 0;
 
   // Finally destroy vectors and delete Lists
-  // ----------------------------------------
 
   for(int i = 0; i < List_Nbr(ILsystems_L); i++)
     LinAlg_DestroyVector((gVector *)List_Pointer(xPrevious_L, i));

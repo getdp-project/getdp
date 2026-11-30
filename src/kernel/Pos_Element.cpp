@@ -27,10 +27,7 @@
 #include <gmsh/ElementType.h>
 #endif
 
-
-/* ------------------------------------------------------------------------ */
 // Create/Destroy/Compare
-/* ------------------------------------------------------------------------ */
 
 void Alloc_PostElement(struct PostElement *PostElement)
 {
@@ -190,9 +187,7 @@ int fcmp_PostElement_absu0(const void *a, const void *b)
                fabs((*(struct PostElement **)a)->u[0]));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C u t _ P o s t E l e m e n t                                           */
-/* ------------------------------------------------------------------------ */
+// Cut_PostElement
 
 // The division of an element into smaller ones (the subdivisions of a Print,
 // Depth): the points of the division, each one the mean of some vertices of the
@@ -455,9 +450,7 @@ void Cut_PostElement(struct PostElement *PE, struct Geo_Element *GE,
   List_Add(PE_L, &PE);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F i l l _ P o s t E l e m e n t                                         */
-/* ------------------------------------------------------------------------ */
+// Fill_PostElement
 
 // The post element of a high order (curved) element, with all its nodes
 static struct PostElement *Create_CurvedPostElement(struct Geo_Element *GE,
@@ -837,9 +830,7 @@ void Fill_PostElement(struct Geo_Element *GE, List_T *PE_L, int Index,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  S o r t B y C o n n e c t i v i t y                                     */
-/* ------------------------------------------------------------------------ */
+// SortByConnectivity
 
 int Compare_PostElement_Node(struct PostElement *PE1, int n1,
                              struct PostElement *PE2, int n2)

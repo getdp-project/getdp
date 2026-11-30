@@ -29,16 +29,9 @@
 
 #define TWO_PI 6.2831853071795865
 
-
-
-
-/* ------------------------------------------------------------------------ */
-/*  I n i t _ D o f D a t a I n F u n c t i o n S p a c e                   */
-/* ------------------------------------------------------------------------ */
 // Links the function spaces of the systems to their DofData: the Dofs of a
 // function space are those of the system that uses it (the last one given, if
 // several systems use it)
-
 void Init_DofDataInFunctionSpace(int Nbr_DefineSystem,
                                  struct DofData *DofData_P0)
 {
@@ -57,13 +50,9 @@ void Init_DofDataInFunctionSpace(int Nbr_DefineSystem,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  I n i t _ D o f D a t a I n D e f i n e Q u a n t i t y                 */
-/* ------------------------------------------------------------------------ */
 // The DofData of the quantities of a formulation that are given in another
 // system (a quantity with the index of one of the systems of OriginSystem),
 // NULL for the others
-
 void Init_DofDataInDefineQuantity(struct DefineSystem *DefineSystem_P,
                                   struct DofData *DofData_P0,
                                   struct Formulation *Formulation_P)
@@ -91,12 +80,8 @@ void Init_DofDataInDefineQuantity(struct DefineSystem *DefineSystem_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ P r e p r o c e s s i n g                           */
-/* ------------------------------------------------------------------------ */
 // The pre-processing: for each system, the Dofs of its formulations are
 // defined in its DofData
-
 void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
                              struct DefineSystem *DefineSystem_P0,
                              struct GeoData *GeoData_P0)
@@ -202,12 +187,8 @@ static void Broadcast_StoredValues(struct PostSubOperation *PostSubOperation_P,
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ P o s t O p e r a t i o n                           */
-/* ------------------------------------------------------------------------ */
 // A post-operation: its systems, then its sub-operations (each one done by
 // all the ranks, or by one of them with SingleProcess)
-
 void Treatment_PostOperation(struct Resolution *Resolution_P,
                              struct DofData *DofData_P0,
                              struct DefineSystem *DefineSystem_P0,
@@ -361,13 +342,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  I n i t _ H a r I n D o f D a t a                                       */
-/* ------------------------------------------------------------------------ */
 // The harmonics of a system: its pulsations (2 Pi times its frequencies) and
 // its number of harmonics (1 for a real system, 2 per frequency for a complex
 // one: see DofData.h)
-
 void Init_HarInDofData(struct DefineSystem *DefineSystem_P,
                        struct DofData *DofData_P)
 {
@@ -405,13 +382,9 @@ void Init_HarInDofData(struct DefineSystem *DefineSystem_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ R e s o l u t i o n                                 */
-/* ------------------------------------------------------------------------ */
 // The resolution of index ResolutionIndex: a DofData for each of its systems
 // (with the mesh and the harmonics of the system), and for each of the
 // Nbr_OtherSystem other systems
-
 void Treatment_Resolution(int ResolutionIndex, int *Nbr_DefineSystem,
                           int *Nbr_OtherSystem,
                           struct Resolution **Resolution_P,
@@ -464,13 +437,9 @@ void Treatment_Resolution(int ResolutionIndex, int *Nbr_DefineSystem,
   *GeoData_P0 = (struct GeoData *)List_Pointer(GeoData_L, 0);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ T i m e F u n c t i o n V a l u e s                             */
-/* ------------------------------------------------------------------------ */
 // The values of the time functions of the constraints of a system, at the
 // current time, indexed by the index of their expression + 1: 1 for the index
 // 0 (no time function), and for all of them in a harmonic system
-
 double *Get_TimeFunctionValues(struct DofData *DofData_P)
 {
   int Nbr_Expression, Nbr_TimeFunction, i, Index;
@@ -496,9 +465,8 @@ double *Get_TimeFunctionValues(struct DofData *DofData_P)
   return (Values);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  S o l v i n g A n a l y s e                                             */
-/* ------------------------------------------------------------------------ */
+// SolvingAnalyse
+
 // The analysis of a problem: see the overview above
 
 // Whether an operation of a list, or of the lists inside it, passes the test
@@ -709,7 +677,6 @@ static const char *WhatNeedsAllDofs()
 // which it keeps the Dofs of all the ranks (see Run.AllDofsOnFirstRank): a
 // Print that is not evaluated by all the ranks, in the post-operations that can
 // be run.
-
 static const char *WhatNeedsAllDofsOnFirstRank()
 {
   for(int i = 0; i < List_Nbr(Problem_S.PostOperation); i++) {

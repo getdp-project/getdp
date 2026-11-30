@@ -13,11 +13,6 @@
 #include "BF.h"
 #include "Message.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ C h a n g e O f C o o r d i n a t e s               */
-/* ------------------------------------------------------------------------ */
-
 void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
                                    struct Operation *Operation_P,
                                    struct DofData *DofData_P0,
@@ -88,10 +83,6 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
 
   Free_ElementSearch(Current.GeoData);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ D e f o r m e M e s h                               */
-/* ------------------------------------------------------------------------ */
 
 void Operation_DeformMesh(struct Resolution *Resolution_P,
                           struct Operation *Operation_P,

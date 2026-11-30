@@ -10,7 +10,6 @@
 #include "MallocUtils.h"
 
 // Classic Gauss Integration over a quadrangle
-
 void Gauss_Quadrangle(int Nbr_Points, int Num, double *u, double *v, double *w,
                       double *wght)
 {
@@ -94,7 +93,6 @@ void GaussLegendre_Quadrangle(int Nbr_Points, int Num, double *u, double *v,
 
 // Gauss Integration over a quadrangle with a 1/R singularity over node
 // (-1,-1,0)
-
 void GaussSingularR_Quadrangle(int Nbr_Points, int Num, double *u, double *v,
                                double *w, double *wght)
 {

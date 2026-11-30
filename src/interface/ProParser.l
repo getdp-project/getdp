@@ -14,7 +14,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
 // Redefinition of YY_INPUT to allow input character count (this is
 // slower than fread(), but the .pro files are never that big) and
 // direct parsing from a string

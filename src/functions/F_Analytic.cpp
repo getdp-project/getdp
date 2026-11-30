@@ -124,13 +124,10 @@ static cplx Cprodr(double a, cplx b)
   return (s);
 }
 
-/* ------------------------------------------------------------------------ */
 // Exact solutions for spheres
-/* ------------------------------------------------------------------------ */
 
 // Scattering by solid PEC sphere. Returns theta-component of surface
 // current
-
 void F_JFIE_SphTheta(F_ARG)
 {
   double k0, r, kr, e0, eta, theta, phi, a1, b1, c1, d1, den1, P, P0, dP;
@@ -194,7 +191,6 @@ void F_JFIE_SphTheta(F_ARG)
 }
 
 // Scattering by solid PEC sphere. Returns theta-component of RCS
-
 void F_RCS_SphTheta(F_ARG)
 {
   double k0, r, kr, e0, rinf, krinf, theta, phi, a1 = 0., b1 = 0., d1, den1, P,
@@ -257,7 +253,6 @@ void F_RCS_SphTheta(F_ARG)
 }
 
 // Scattering by solid PEC sphere. Returns phi-component of surface current
-
 void F_JFIE_SphPhi(F_ARG)
 {
   double k0, r, kr, e0, eta, theta, phi, a1, b1, c1, d1, den1, P, P0, dP;
@@ -322,7 +317,6 @@ void F_JFIE_SphPhi(F_ARG)
 }
 
 // Scattering by solid PEC sphere. Returns phi-component of RCS
-
 void F_RCS_SphPhi(F_ARG)
 {
   double k0, r, kr, e0, rinf, krinf, theta, phi, a1 = 0., b1 = 0., d1, den1, P,
@@ -1208,7 +1202,6 @@ void F_CurrentPerfectlyConductingSphere(F_ARG)
 // Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
 // radius R, under plane wave incidence e^{ikx}. Returns scattered field
 // outside. (Colton and Kress, Inverse Acoustic..., p 51, eq. 3.29)
-
 void F_AcousticFieldSoftSphere(F_ARG)
 {
   double x = A->Val[0];
@@ -1270,7 +1263,6 @@ cplx Dhn_Spherical(cplx *hntab, int n, double x)
 // under plane wave incidence e^{ikx}, with artificial boundary
 // condition at R1. Returns exact solution of the (interior!) problem
 // between R0 and R1.
-
 void F_AcousticFieldSoftSphereABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda;
@@ -1362,7 +1354,6 @@ void F_AcousticFieldSoftSphereABC(F_ARG)
 // Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
 // radius R, under plane wave incidence e^{ikx}. Returns radial derivative of
 // scattered field outside
-
 void F_DrAcousticFieldSoftSphere(F_ARG)
 {
   cplx I = {0., 1.}, hnkR, tmp, *hnkrtab;
@@ -1415,7 +1406,6 @@ void F_DrAcousticFieldSoftSphere(F_ARG)
 // Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
 // radius R, under plane wave incidence e^{ikx}. Returns RCS.  (Colton and
 // Kress, Inverse Acoustic..., p 52, eq. 3.30)
-
 void F_RCSSoftSphere(F_ARG)
 {
   cplx I = {0., 1.}, hnkR, tmp, res;
@@ -1461,7 +1451,6 @@ void F_RCSSoftSphere(F_ARG)
 // Scattering by an acoustically hard sphere (exterior Neumann problem) of
 // radius R, under plane wave incidence e^{ikx}. Returns scattered field
 // outside
-
 void F_AcousticFieldHardSphere(F_ARG)
 {
   double x = A->Val[0];
@@ -1527,7 +1516,6 @@ void F_AcousticFieldHardSphere(F_ARG)
 
 // Scattering by an acoustically hard sphere (exterior Dirichlet problem) of
 // radius R, under plane wave incidence e^{ikx}. Returns RCS
-
 void F_RCSHardSphere(F_ARG)
 {
   cplx I = {0., 1.}, DhnkR, tmp, res, *hnkRtab;
@@ -1578,13 +1566,10 @@ void F_RCSHardSphere(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Exact solutions for cylinders
-/* ------------------------------------------------------------------------ */
 
 // Scattering by solid PEC cylinder, incident wave z-polarized.
 // Returns current on cylinder surface
-
 void F_JFIE_ZPolCyl(F_ARG)
 {
   double k0, r, kr, e0, eta, phi, a, b, c, d, den;
@@ -1623,7 +1608,6 @@ void F_JFIE_ZPolCyl(F_ARG)
 
 // Scattering by solid PEC cylinder, incident wave z-polarized.
 // Returns RCS
-
 void F_RCS_ZPolCyl(F_ARG)
 {
   double k0, r, kr, rinf, krinf, phi, a, b, d, den;
@@ -1663,7 +1647,6 @@ void F_RCS_ZPolCyl(F_ARG)
 
 // Scattering by solid PEC cylinder, incident wave polarized
 // transversely to z.  Returns current on cylinder surface
-
 void F_JFIE_TransZPolCyl(F_ARG)
 {
   double k0, r, kr, h0, phi, a, b, c, d, den;
@@ -1702,7 +1685,6 @@ void F_JFIE_TransZPolCyl(F_ARG)
 // Scattering by acoustically soft circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns scatterered field
 // outside
-
 void F_AcousticFieldSoftCylinder(F_ARG)
 {
   double theta = atan2(A->Val[1], A->Val[0]);
@@ -1757,7 +1739,6 @@ cplx DHn(cplx *Hnkrtab, int n, double x)
 // under plane wave incidence e^{ikx}, with artificial boundary
 // condition at R1. Returns exact solution of the (interior!) problem
 // between R0 and R1.
-
 void F_AcousticFieldSoftCylinderABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda, coef;
@@ -1871,7 +1852,6 @@ void F_AcousticFieldSoftCylinderABC(F_ARG)
 // Scattering by acoustically soft circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns radial derivative of
 // the solution of the Helmholtz equation outside
-
 void F_DrAcousticFieldSoftCylinder(F_ARG)
 {
   cplx I = {0., 1.}, HnkR, tmp, *Hnkrtab;
@@ -1920,7 +1900,6 @@ void F_DrAcousticFieldSoftCylinder(F_ARG)
 
 // Scattering by acoustically soft circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns RCS
-
 void F_RCSSoftCylinder(F_ARG)
 {
   cplx I = {0., 1.}, HnkR, Hnkr, res, tmp;
@@ -1975,7 +1954,6 @@ void F_RCSSoftCylinder(F_ARG)
 // Scattering by acoustically hard circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns scatterered field
 // outside
-
 void F_AcousticFieldHardCylinder(F_ARG)
 {
   double theta = atan2(A->Val[1], A->Val[0]);
@@ -2033,7 +2011,6 @@ void F_AcousticFieldHardCylinder(F_ARG)
 // Scattering by acoustically hard circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns the angular derivative
 // of the solution outside
-
 void F_DthetaAcousticFieldHardCylinder(F_ARG)
 {
   cplx I = {0., 1.}, Hnkr, dHnkR, tmp, *HnkRtab;
@@ -2086,7 +2063,6 @@ void F_DthetaAcousticFieldHardCylinder(F_ARG)
 // under plane wave incidence e^{ikx}, with artificial boundary
 // condition at R1. Returns exact solution of the (interior!) problem
 // between R0 and R1.
-
 void F_AcousticFieldHardCylinderABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda, coef;
@@ -2198,7 +2174,6 @@ void F_AcousticFieldHardCylinderABC(F_ARG)
 
 // Scattering by acoustically hard circular cylinder of radius R,
 // under plane wave incidence e^{ikx}. Returns RCS.
-
 void F_RCSHardCylinder(F_ARG)
 {
   cplx I = {0., 1.}, Hnkr, dHnkR, res, tmp, *HnkRtab;
@@ -2258,9 +2233,7 @@ void F_RCSHardCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // On Surface Radiation Conditions (OSRC)
-/* ------------------------------------------------------------------------ */
 
 // Coefficients C0, Aj and Bj: see papers
 // 1) Kechroud, Antoine & Soulaimani, Nuemrical accuracy of a
@@ -2392,7 +2365,6 @@ void F_OSRC_Bj(F_ARG)
   V->Type = SCALAR;
 }
 
-/* --------------------------------------------------------------------- */
 // Vector spherical harmonics (aka Vector Partial Waves)
 // time sign : beware!
 // Implemented following notations and conventions in :
@@ -2403,7 +2375,6 @@ void F_OSRC_Bj(F_ARG)
 // Ed. E. Popov (Institut Fresnel, CNRS, AMU, 2012)
 // See also Jackson, 3rd Ed., Chap. 9, p. 431...
 // See also Chew, p. 185...
-/* --------------------------------------------------------------------- */
 
 double sph_pnm(int n, int m, double u)
 {
@@ -2970,12 +2941,10 @@ void F_Nnm(F_ARG)
   V->Val[MAX_DIM + 2] = Nnm_z_im;
 }
 
-/* ------------------------------------------------------------ */
 // Dyadic Green's Function for homogeneous lossless media)
 // See e.g. Chew, Chap. 7,  p. 375
 // Basic usage :
 // Dyad_Green[] = DyadGreenHom[x_p,y_p,z_p,XYZ[],kb,siwt];
-/* ------------------------------------------------------------ */
 void F_DyadGreenHom(F_ARG)
 {
   double x, y, z;

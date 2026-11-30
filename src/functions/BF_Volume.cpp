@@ -6,10 +6,6 @@
 #include "ProData.h"
 #include "Message.h"
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ V o l u m e                                                       */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumVolume Message::Error("Wrong Volume number in 'BF_Volume'")
 
 void BF_Volume(struct Element *Element, int NumVolume, double u, double v,

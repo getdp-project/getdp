@@ -10,7 +10,6 @@
 #include "MallocUtils.h"
 
 // Gauss integration over a hexahedron
-
 void Gauss_Hexahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
                       double *wght)
 {

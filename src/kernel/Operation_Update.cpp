@@ -10,7 +10,6 @@
 #include "Cal_Quantity.h"
 #include "Message.h"
 
-
 #define SQU(a) ((a) * (a))
 
 void Cal_ThetaCoefficients(double *coef)

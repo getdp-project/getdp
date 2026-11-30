@@ -15,7 +15,6 @@
 #include "Message.h"
 #include "OS.h"
 
-
 // for performance tests
 //#define TIMER
 

@@ -36,7 +36,6 @@
 #include <mpi.h>
 #endif
 
-
 #define TWO_PI 6.2831853071795865
 
 FILE *File_PRE = 0;
@@ -164,10 +163,6 @@ int fcmp_Dof(const void *a, const void *b)
   return ((struct Dof *)a)->Harmonic - ((struct Dof *)b)->Harmonic;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ I n i t D o f D a t a                                           */
-/* ------------------------------------------------------------------------ */
-
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile)
 {
@@ -221,12 +216,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->CorrectionSolutions.AllSolutions = NULL;
 
   DofData_P->DummyDof = NULL;
-
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ F r e e D o f D a t a                                           */
-/* ------------------------------------------------------------------------ */
 
 void Dof_FreeDofData(struct DofData *DofData_P)
 {
@@ -333,13 +323,10 @@ void Dof_FreeDofData(struct DofData *DofData_P)
     LinAlg_DestroyVector(b);
   }
 
-
   // TODO: handle MH data and CorrectionSolutions
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F i l e s   . . .                                                       */
-/* ------------------------------------------------------------------------ */
+// Files ...
 
 // In parallel, when each rank only has the Dofs and the elements of its part of
 // the mesh, the .pre file is made of sections written by the ranks, one after
@@ -446,10 +433,6 @@ void Dof_SkipOtherSectionsPRE()
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ O p e n F i l e                                                 */
-/* ------------------------------------------------------------------------ */
-
 void Dof_OpenFile(int Type, const char *Name, const char *Mode)
 {
   if(Type == DOF_PRE) {
@@ -497,10 +480,6 @@ void Dof_OpenFile(int Type, const char *Name, const char *Mode)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ C l o s e F i l e                                               */
-/* ------------------------------------------------------------------------ */
-
 void Dof_CloseFile(int Type)
 {
   switch(Type) {
@@ -517,10 +496,6 @@ void Dof_CloseFile(int Type)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e P R E 0                                       */
-/* ------------------------------------------------------------------------ */
-
 void Dof_WriteFilePRE0(int Num_Resolution, char *Name_Resolution,
                        int Nbr_DofData)
 {
@@ -531,10 +506,6 @@ void Dof_WriteFilePRE0(int Num_Resolution, char *Name_Resolution,
           Dof_SectionsByRankPRE() ? Message::GetCommSize() : 1);
   fprintf(File_PRE, "$EndResolution\n");
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ R e a d F i l e P R E 0                                         */
-/* ------------------------------------------------------------------------ */
 
 void Dof_ReadFilePRE0(int *Num_Resolution, int *Nbr_DofData)
 {
@@ -692,9 +663,7 @@ static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
   return true;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e P R E                                         */
-/* ------------------------------------------------------------------------ */
+// Dof_WriteFilePRE
 
 static void Dof_WriteDofPRE(void *a, void *b);
 
@@ -757,9 +726,7 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
   Dof_WriteSectionPRE(byRank);
 }
 
-/* ------------------------------- */
-/*  D o f _ W r i t e D o f P R E  */
-/* ------------------------------- */
+// Dof_WriteDofPRE
 
 static void Dof_PrintScalarPRE(gScalar *S)
 {
@@ -820,9 +787,7 @@ static void Dof_WriteDofPRE(void *a, void *b)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ R e a d F i l e P R E                                           */
-/* ------------------------------------------------------------------------ */
+// Dof_ReadFilePRE
 
 // Reads a Dof written in text by Dof_WriteDofPRE
 static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
@@ -1072,10 +1037,6 @@ void Dof_ReadFilePRE(struct DofData *DofData_P)
   Dof_InitDofType(DofData_P);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e R E S 0                                       */
-/* ------------------------------------------------------------------------ */
-
 void Dof_WriteFileRES0(char *Name_File, int Format)
 {
   if(Message::GetIsCommWorld() && Message::GetCommRank()) return;
@@ -1087,10 +1048,6 @@ void Dof_WriteFileRES0(char *Name_File, int Format)
   fprintf(File_RES, "$EndResFormat\n");
   Dof_CloseFile(DOF_RES);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e R E S _ E x t e n d M H                       */
-/* ------------------------------------------------------------------------ */
 
 void Dof_WriteFileRES_ExtendMH(char *Name_File, struct DofData *DofData_P,
                                int Format, int NbrH)
@@ -1187,10 +1144,6 @@ void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
   LinAlg_DestroyVector(&x);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e R E S                                         */
-/* ------------------------------------------------------------------------ */
-
 void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,
                       double Val_Time, double Val_TimeImag, int Val_TimeStep)
 {
@@ -1222,10 +1175,6 @@ void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,
     Dof_CloseFile(DOF_RES);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ W r i t e F i l e R E S _ W i t h E n t i t y N u m             */
-/* ------------------------------------------------------------------------ */
 
 void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
                                     struct GeoData *GeoData_P0,
@@ -1376,10 +1325,6 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
   List_Delete(l);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ R e a d F i l e R E S                                           */
-/* ------------------------------------------------------------------------ */
-
 void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
                      int Read_DofData, double *Time, double *TimeImag,
                      double *TimeStep)
@@ -1400,7 +1345,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
 
     if(feof(File_RES)) break;
 
-    /*  F o r m a t  */
+    // Format
 
     if(!strncmp(&String[1], "ResFormat", 9)) {
       if(fscanf(File_RES, "%lf %d\n", &Version, &Format) != 2) {
@@ -1409,7 +1354,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
       }
     }
 
-    /*  S o l u t i o n  */
+    // Solution
 
     if(!strncmp(&String[1], "Solution", 8)) {
       // don't use fscanf directly on the stream here: the data that
@@ -1439,7 +1384,8 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
       }
 
       if(Read) {
-        Current.DofData = DofData_P; // required otherwise seg fault in LinAlg_CreateVector -> getLocalSize
+        // required otherwise seg fault in LinAlg_CreateVector -> getLocalSize
+        Current.DofData = DofData_P;
 
         Solution_S.Time = Val_Time;
         Solution_S.TimeImag = Val_TimeImag;
@@ -1463,7 +1409,6 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         break;
       }
     } while(String[0] != '$');
-
   } // while 1 ...
 
   *Time = Val_Time;
@@ -1471,9 +1416,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
   *TimeStep = (double)Val_TimeStep;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ T r a n s f e r D o f T r e e T o L i s t                       */
-/* ------------------------------------------------------------------------ */
+// Dof_TransferDofTreeToList
 
 // With rank-local Dofs, what the first rank does alone on the whole mesh needs
 // the Dofs of all the ranks: the Prints that are not evaluated by all the ranks
@@ -1549,10 +1492,6 @@ void Dof_TransferDofTreeToList(struct DofData *DofData_P)
   Dof_InitDofType(DofData_P);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ I n i t D o f T y p e                                           */
-/* ------------------------------------------------------------------------ */
-
 void Dof_InitDofType(struct DofData *DofData_P)
 {
   struct Dof *Dof_P, *Dof_P0;
@@ -1594,13 +1533,7 @@ void Dof_InitDofType(struct DofData *DofData_P)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P R E P R O C E S S I N G   ( C o d e s   i n   T r e e )               */
-/* ------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A d d F u n c t i o n S p a c e I n d e x                       */
-/* ------------------------------------------------------------------------ */
+// PREPROCESSING (Codes in Tree)
 
 void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace)
 {
@@ -1614,10 +1547,6 @@ void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A d d T i m e F u n c t i o n I n d e x                         */
-/* ------------------------------------------------------------------------ */
-
 void Dof_AddTimeFunctionIndex(int Index_TimeFunction)
 {
   if(List_PQuery(Current.DofData->TimeFunctionIndex, &Index_TimeFunction,
@@ -1626,10 +1555,6 @@ void Dof_AddTimeFunctionIndex(int Index_TimeFunction)
     List_Sort(Current.DofData->TimeFunctionIndex, fcmp_int);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A d d P u l s a t i o n                                         */
-/* ------------------------------------------------------------------------ */
 
 void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
 {
@@ -1643,9 +1568,7 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
   // }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e X X X                                               */
-/* ------------------------------------------------------------------------ */
+// Dof_DefineXXX
 
 // The Dofs of the pre-processing: there is one Dof for each harmonic
 // (Harmonic = 0, 2, 4... with complex values, gSCALAR_SIZE being 2) of the
@@ -1834,9 +1757,8 @@ void Dof_TransferSolution(struct DofData *DofData1_P, gVector *x1,
   LinAlg_AssembleVector(x2);
 }
 
-
-// A pre-resolution is requested by the first element that needs it, which a rank
-// may not have: make all the ranks run the same ones, in the same order
+// A pre-resolution is requested by the first element that needs it, which a
+// rank may not have: make all the ranks run the same ones, in the same order
 void Dof_SyncPreResolutions(List_T *PreResolutionInfo_L)
 {
   std::vector<struct PreResolutionInfo> all;
@@ -2156,11 +2078,6 @@ void Dof_NumberUnknownDof(void)
   Dof_InfoPartitionSplit(Current.DofData);
 }
 
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ D e f i n e A s s o c i a t e D o f                             */
-/* ------------------------------------------------------------------------ */
-
 // The Dof associated with a fixed Dof of a global quantity (e.g. the current
 // of a region whose voltage is imposed): the fixed Dof (E1, E2), whose
 // equation would otherwise be dropped, gets an equation of its own, for the
@@ -2224,13 +2141,7 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P R O C E S S I N G   ( C o d e s   i n   L i s t )                     */
-/* ------------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ G e t D o f S t r u c t                                         */
-/* ------------------------------------------------------------------------ */
+// PROCESSING (Codes in List)
 
 struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
 {
@@ -2242,10 +2153,6 @@ struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
 
   return Dof_Find(DofData_P, &Dof, false);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ U p d a t e A s s i g n F i x e d D o f                         */
-/* ------------------------------------------------------------------------ */
 
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2)
@@ -2263,10 +2170,6 @@ void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
     LinAlg_SetScalar(&Dof_P->Val2, &Val2[Dof_P->Harmonic]);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ U p d a t e L i n k D o f                                       */
-/* ------------------------------------------------------------------------ */
 
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
 {
@@ -2318,10 +2221,6 @@ bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n)
   }
   return equ.count(n) > 0;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A s s e m b l e I n M a t                                       */
-/* ------------------------------------------------------------------------ */
 
 void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
                        double *Val, gMatrix *Mat, gVector *Vec, List_T *Vecs)
@@ -2467,9 +2366,7 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A s s e m b l e E l e m e n t a r y M a t r i x                 */
-/* ------------------------------------------------------------------------ */
+// Dof_AssembleElementaryMatrix
 
 // Assembles an elementary matrix times Factor in Mat, as Dof_AssembleInMat
 // does for each of its entries: Val gives the NbrHar values of the entry of
@@ -2604,10 +2501,6 @@ void Dof_FlushElementaryMatrix()
   Pending.Mat = nullptr;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ A s s e m b l e I n V e c                                       */
-/* ------------------------------------------------------------------------ */
-
 void Dof_AssembleInVec(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
                        double *Val, struct Solution *OtherSolution,
                        gVector *Vec0, gVector *Vec)
@@ -2739,10 +2632,6 @@ void Dof_AssembleInVec(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ T r a n s f e r S o l u t i o n T o C o n s t r a i n t         */
-/* ------------------------------------------------------------------------ */
-
 void Dof_TransferSolutionToConstraint(struct DofData *DofData_P)
 {
   struct Dof *Dof_P, *Dof_P0;
@@ -2784,10 +2673,6 @@ void Dof_TransferSolutionToConstraint(struct DofData *DofData_P)
 
   DofData_P->NbrDof = 0;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ G e t D o f V a l u e                                           */
-/* ------------------------------------------------------------------------ */
 
 gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P)
 {
@@ -2892,10 +2777,6 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
   }
 }
 
-/* ------------------------------------------------------------------------- */
-// D o f _ D e f i n e Unknown D o f F r o m Solve o r Init D o f
-/* ------------------------------------------------------------------------- */
-
 void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P)
 {
   int i, Nbr_AnyDof;
@@ -2917,9 +2798,7 @@ void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ T r a n s f e r D o f                                           */
-/* ------------------------------------------------------------------------ */
+// Dof_TransferDof
 
 // Gives the value of a Dof of a system to a Dof of another one that waits for
 // it (a constraint or an initial value from a resolution)
@@ -3060,10 +2939,6 @@ void Dof_TransferDof(struct DofData *DofData_P1, struct DofData **DofData_P2)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  D o f _ I n i t D o f F o r N o D o f                                   */
-/* ------------------------------------------------------------------------ */
-
 void Dof_InitDofForNoDof(struct Dof *DofForNoDof, int NbrHar)
 {
   int k;
@@ -3078,9 +2953,7 @@ void Dof_InitDofForNoDof(struct Dof *DofForNoDof, int NbrHar)
   }
 }
 
-/* ------------------------------------------------------- */
-/*  P r i n t _  D o f N u m b e r                         */
-/* ------------------------------------------------------- */
+// Print_ DofNumber
 
 void Print_DofNumber(struct Dof *Dof_P)
 {
@@ -3104,9 +2977,7 @@ void Print_DofNumber(struct Dof *Dof_P)
   }
 }
 
-/* ------------------------------------------------------- */
-/*  D u m m y  D o f s                                     */
-/* ------------------------------------------------------- */
+// Dummy Dofs
 
 void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
                     struct DofData *DofData_P)
@@ -3203,7 +3074,6 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
                 Formulation_P->Name, GlobalQuantity_P->Name,
                 ((struct GlobalQuantity *)GlobalQuantity_P)->Num, ii, iit);
           }
-
         } // end FrequencySpectrum in DofData
       } // end FrequencySpectrum in Quantity
     } // end Quantity
@@ -3222,10 +3092,6 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
 
   Message::Info("N: %d - N with FrequencySpectrum: %d", DofData_P->NbrDof, i);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  D o f _ G e t O n l y M a t r i x                                       */
-/* ------------------------------------------------------------------------ */
 
 void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,
                        gVector **b)

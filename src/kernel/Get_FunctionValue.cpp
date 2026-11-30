@@ -15,11 +15,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e F r o m F o r m                                       */
-/* ------------------------------------------------------------------------ */
-
 int Get_ValueFromForm(int Form)
 {
   switch(Form) {
@@ -42,10 +37,6 @@ int Get_ValueFromForm(int Form)
     return (-1);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n t e g r a t i o n C a s e                                   */
-/* ------------------------------------------------------------------------ */
 
 // Il faudrait reorganiser les 'Current.XXX'
 // Ca devient un peu le bordel.
@@ -74,10 +65,6 @@ struct IntegrationCase *Get_IntegrationCase(struct Element *Element,
   return ((struct IntegrationCase *)List_Pointer(IntegrationCase_L,
                                                  (int)Criterion.Val[0]));
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ Q u a d r a t u r e O f E l e m e n t                           */
-/* ------------------------------------------------------------------------ */
 
 // The quadrature of an integration case for an element: the one given for
 // the type of the element or, with Integration Auto, the smallest rule that
@@ -177,10 +164,6 @@ int Get_GeometricIntegrationDegree(struct Element *Element)
   const int geometric = Get_GeometricOrder(Element->Type, &simplex);
   return (simplex ? 0 : 1) + 2 * (geometric - 1);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ F u n c t i o n V a l u e                                       */
-/* ------------------------------------------------------------------------ */
 
 void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
                        int Type_Operator,
@@ -358,10 +341,6 @@ void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n i t F u n c t i o n V a l u e                               */
-/* ------------------------------------------------------------------------ */
-
 void Get_InitFunctionValue(int Type_Operator,
                            struct QuantityStorage *QuantityStorage_P,
                            int *Type_Form)
@@ -427,10 +406,6 @@ void Get_InitFunctionValue(int Type_Operator,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ I n t e r p o l a t i o n O r d e r                             */
-/* ------------------------------------------------------------------------ */
-
 double Cal_InterpolationOrder(struct Element *Element,
                               struct QuantityStorage *QuantityStorage)
 {
@@ -444,10 +419,6 @@ double Cal_InterpolationOrder(struct Element *Element,
 
   return (Order);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ M a x E d g e L e n g t h                                       */
-/* ------------------------------------------------------------------------ */
 
 double Cal_MaxEdgeLength(struct Element *Element)
 {

@@ -16,8 +16,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
-
 #if defined(HAVE_SPARSKIT)
 
 static const char *Name_SolverFile = NULL,

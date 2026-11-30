@@ -27,9 +27,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
-
-
 // The number of components of a value of a type (0 for an unknown type)
 int Size_OfValue(int Type)
 {
@@ -46,10 +43,6 @@ int Size_OfValue(int Type)
 // The state of the Print and of the view that is being written (see
 // Pos_Format.h)
 struct ViewState View;
-
-/* ------------------------------------------------------------------------ */
-/*  F o r m a t _ P o s t F o r m a t                                       */
-/* ------------------------------------------------------------------------ */
 
 void Format_PostFormat(struct PostSubOperation *PSO_P)
 {
@@ -68,10 +61,6 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
     break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  F o r m a t _ P o s t H e a d e r                                       */
-/* ------------------------------------------------------------------------ */
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
                        const char *Name)
@@ -212,10 +201,6 @@ static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F o r m a t _ P o s t F o o t e r                                       */
-/* ------------------------------------------------------------------------ */
-
 void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
                        bool SendToServer)
 {
@@ -235,10 +220,6 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
   default: Table_PostFooter(PSO_P, SendToServer); break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  F o r m a t _ P o s t E l e m e n t                                     */
-/* ------------------------------------------------------------------------ */
 
 void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                         double Time, int TimeStep, int NbTimeStep,
@@ -280,7 +261,8 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   }
 
   struct Element *old = Current.Element;
-  Current.Element = nullptr; // to force expression evaluator to use Current.{x,y,z}
+  // to force expression evaluator to use Current.{x,y,z}
+  Current.Element = nullptr;
 
   if(PSO_P->ChangeOfCoordinates[0] >= 0) {
     for(i = 0; i < PE->NbrNodes; i++) {
@@ -404,9 +386,7 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F o r m a t _ P o s t V a l u e                                         */
-/* ------------------------------------------------------------------------ */
+// Format_PostValue
 
 static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
                                    double *Times, struct Value *Values,
@@ -608,10 +588,6 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F o u r i e r S e r i e s                                       */
-/* ------------------------------------------------------------------------ */
 
 void Pos_FourierSeries(int NbrTimeStep, int NbrRegion, double *Times,
                        struct Value *Values, int Size, int NbrFreq,

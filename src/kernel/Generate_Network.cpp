@@ -9,13 +9,7 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ N e t w o r k                                         */
-/* ------------------------------------------------------------------------ */
-
 // Determination of the matrix 'Loop - Branch' from the matrix 'Node - Branch'
-
 struct ConstraintActive *Generate_Network(char *Name,
                                           List_T *ConstraintPerRegion_L)
 {

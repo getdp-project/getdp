@@ -46,7 +46,6 @@
 #endif
 
 namespace onelab {
-
   // The base parameter class.
   class parameter {
   private:
@@ -1847,7 +1846,6 @@ namespace onelab {
       waitOnSubClients();
     }
   };
-
 } // namespace onelab
 
 #endif

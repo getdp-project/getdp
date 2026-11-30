@@ -9,7 +9,6 @@
 #include "Message.h"
 
 // Gauss integration over a prism
-
 void Gauss_Prism(int Nbr_Points, int Num, double *u, double *v, double *w,
                  double *wght)
 {
@@ -53,7 +52,6 @@ void Gauss_Prism(int Nbr_Points, int Num, double *u, double *v, double *w,
 // the degenerate scheme with n^2 points on the triangle and of the scheme with
 // n points on the line; the other numbers of points are those of Gauss_Prism,
 // which the prisms used to get with the GaussLegendre type
-
 void GaussLegendre_Prism(int Nbr_Points, int Num, double *u, double *v,
                          double *w, double *wght)
 {

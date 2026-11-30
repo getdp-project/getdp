@@ -9,7 +9,6 @@
 #include "ProData.h"
 
 // Get_Geometry & co
-/* ----------------- */
 
 void Get_NodesCoordinatesOfElement(struct Element *Element);
 
@@ -26,7 +25,6 @@ void *Get_JacobianFunctionAuto(int Type_Element, int Dimension);
 void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints);
 
 // Jacobian
-/* -------- */
 
 #define JACOBIAN_ARG struct Element *Element, MATRIX3x3 *Jac
 
@@ -72,14 +70,11 @@ double JacobianLin3D(JACOBIAN_ARG);
 
 #undef JACOBIAN_ARG
 
-/* -------- */
-
 void Get_InverseMatrix(int Type_Dimension, int Type_Element, double DetMat,
                        MATRIX3x3 *Mat, MATRIX3x3 *InvMat);
 void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
                        MATRIX3x3 *AB);
 
-/* -------- */
 // The change of coordinates of the values of the functions of a form, from
 // the reference element to the element (with Flag_ChangeCoord, otherwise the
 // values are kept): as a CHANGEOFCOORD_ value, and as a function
@@ -116,8 +111,6 @@ void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[],
                           double vBFx[]);
 void ChangeOfCoord_Form1S(struct Element *Element, double vBFu[],
                           double vBFx[]);
-
-/* -------- */
 
 double Cal_Product123(double v1[], double v2[]);
 double Cal_Product3(double v1[], double v2[]);

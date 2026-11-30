@@ -40,12 +40,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F e m F o r m u l a t i o n                                     */
-/* ------------------------------------------------------------------------ */
-
 void Pos_FemFormulation(struct Formulation *Formulation_P,
                         struct PostQuantity *PQ_P,
                         struct PostSubOperation *PostSubOperation_P)
@@ -132,10 +126,6 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   List_Delete(QuantityStorage_L);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ I n i t T i m e S t e p s                                       */
-/* ------------------------------------------------------------------------ */
-
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
 {
   int iTime, NbTimeStep;
@@ -199,10 +189,6 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
   return NbTimeStep;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ I n i t A l l S o l u t i o n s                                 */
-/* ------------------------------------------------------------------------ */
-
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 {
   int TimeStepIndex, k, Num_Solution;
@@ -233,10 +219,6 @@ void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ R e s a m p l e T i m e                                         */
-/* ------------------------------------------------------------------------ */
 
 #if !defined(HAVE_GSL)
 
@@ -362,7 +344,7 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     NewSolutions_L, List_Nbr(NewSolutions_L) - 1);
   for(int j = 0; j < NewNbrOfSolutions; j++) {
     Solution_P = (struct Solution *)List_Pointer(Current.DofData->Solutions, j);
-    // gathering appropriate DofData and Time values for each solution, 
+    // gathering appropriate DofData and Time values for each solution,
     // before calling Get_TimeFunctionValues which requires
     // these quantities to be set correctly, see e.g. SolvingAnalyse.cpp
     Current.DofData->CurrentSolution = Solution_P;
@@ -381,9 +363,7 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 }
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F o r m u l a t i o n                                           */
-/* ------------------------------------------------------------------------ */
+// Pos_Formulation
 
 // The order of the elements on which a Print with Order exports its field
 // (ExportOrder): the one that is given or, with Auto, the highest order of the

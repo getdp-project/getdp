@@ -8,10 +8,6 @@
 
 #define NoFace Message::Error("Missing Face Entity in Element %d", Element->Num)
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ F a c e t                                                         */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumFacet Message::Error("Wrong Facet number in 'BF_Facet'")
 
 void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
@@ -244,10 +240,6 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
 }
 
 #undef WrongNumFacet
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ D i v F a c e t                                                   */
-/* ------------------------------------------------------------------------ */
 
 #define WrongNumFacet Message::Error("Wrong Facet number in 'BF_DivFacet'")
 

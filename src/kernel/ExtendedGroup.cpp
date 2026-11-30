@@ -24,7 +24,6 @@
 #include <mpi.h>
 #endif
 
-
 int fcmp_int2(const void *a, const void *b)
 {
   static int result;
@@ -96,10 +95,6 @@ static bool IsIntInList(List_T *List, int Entity)
   return Entity >= b.min && (size_t)(Entity - b.min) < b.bits.size() &&
          b.bits[Entity - b.min];
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C h e c k _ I s E n t i t y I n E x t e n d e d G r o u p               */
-/* ------------------------------------------------------------------------ */
 
 int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
 {
@@ -201,13 +196,10 @@ void Generate_TreesOverRanks()
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E x t e n d e d G r o u p                             */
-/* ------------------------------------------------------------------------ */
-
 void Generate_ExtendedGroup(struct Group *Group_P)
 {
-  // with rank-local Dofs only the ranks having an element that needs it get here
+  // with rank-local Dofs only the ranks having an element that needs it get
+  // here
   MessageLocalCpu localCpu(Dof_UseLocalDofs());
 
   ClearEntityBitmaps();
@@ -326,10 +318,6 @@ void Generate_ExtendedGroup(struct Group *Group_P)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E l e m e n t a r y E n t i t i e s                   */
-/* ------------------------------------------------------------------------ */
-
 void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
                                  int Type_Entity)
 {
@@ -383,10 +371,6 @@ void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f N o d e s                             */
-/* ------------------------------------------------------------------------ */
-
 void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
 {
   Tree_T *Entity_Tr;
@@ -419,10 +403,6 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
   *ExtendedList = Tree2List(Entity_Tr);
   Tree_Delete(Entity_Tr);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f E d g e s                             */
-/* ------------------------------------------------------------------------ */
 
 void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
                             List_T *InitialSuppList, List_T **ExtendedList)
@@ -576,10 +556,6 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
   // }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f F a c e s                             */
-/* ------------------------------------------------------------------------ */
-
 void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
 {
   Tree_T *Entity_Tr;
@@ -652,10 +628,6 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
   // }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E d g e s C o n n e c t e d T o N o d e s O f         */
-/* ------------------------------------------------------------------------ */
-
 void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
                                       List_T **ExtendedList)
 {
@@ -681,9 +653,7 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
   Tree_Delete(Entity_Tr);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E l e m e n t s                                       */
-/* ------------------------------------------------------------------------ */
+// Generate_Elements
 
 // Classes for ElementsOf[., OnPositiveSideOf]
 
@@ -1285,7 +1255,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
 List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 {
   int num_bubble, nbrElementsInBubbleNum[2];
-  //int nb_elements = 0;
+  // int nb_elements = 0;
   int num_bubble_selected = 1; // bubble #1 selected
   int num_bubble_other = 2; // bubble #2 not selected
 
@@ -1300,7 +1270,7 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
     if(!is_Kept(it->second.geoElement)) continue;
-    //nb_elements++;
+    // nb_elements++;
     num_bubble = it->second.bubble_P->get_numBubble();
     if(num_bubble == num_bubble_selected)
       nbrElementsInBubbleNum[0]++;

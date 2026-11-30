@@ -11,10 +11,7 @@
 
 #define PSCA3(a, b) ((a)[0] * (b)[0] + (a)[1] * (b)[1] + (a)[2] * (b)[2])
 
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ I s o                                                           */
-/* ------------------------------------------------------------------------ */
+// Cal_Iso
 
 void Interpolate(double *X, double *Y, double *Z, struct Value *Val, double V,
                  int I1, int I2, double *XI, double *YI, double *ZI)
@@ -110,7 +107,6 @@ void Fill_Iso(struct PostElement *PE, int nb, int *index, double *x, double *y,
     for(k = 1; k < Current.NbrHar; k++) PE->Value[i].Val[MAX_DIM * k] = 0.;
   }
 }
-
 
 void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
              double vmax, int DecomposeInSimplex)

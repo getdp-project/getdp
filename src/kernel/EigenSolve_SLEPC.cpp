@@ -49,7 +49,6 @@
 #include <slepcpep.h>
 #include <slepcnep.h> //nleigchange
 
-
 static void _try(int ierr)
 {
   CHKERRCONTINUE(ierr);
@@ -87,14 +86,12 @@ static PetscErrorCode _myEpsMonitor(EPS eps, PetscInt its,  PetscInt nconv,
   return _myMonitor("EPS", its, nconv, eigr, eigi, errest);
 }
 
-
 static PetscErrorCode _myPepMonitor(PEP pep, PetscInt its, PetscInt nconv,
                                     PetscScalar *eigr, PetscScalar *eigi,
                                     PetscReal *errest, PetscInt nest, void *mctx)
 {
   return _myMonitor("PEP", its, nconv, eigr, eigi, errest);
 }
-
 
 // Copies a vector computed by SLEPc (its real and imaginary parts xr and xi in
 // real arithmetic) in a solution vector: each rank sets the entries that it
@@ -272,7 +269,6 @@ static void _storeExpansion(struct DofData *DofData_P,
   Vec x;
   _try(MatCreateVecs(DofData_P->M7.M, NULL, &x));
 
-
   bool newsol = true;
   // char fname[100];
   // static PetscViewer myviewer;
@@ -414,7 +410,6 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
 
   _try(EPSDestroy(&eps));
 }
-
 
 static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
                           double shift_r, double shift_i,
@@ -670,7 +665,6 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
 
   _try(PEPDestroy(&pep));
 }
-
 
 #if defined(PETSC_USE_COMPLEX)
 

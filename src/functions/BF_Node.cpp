@@ -23,10 +23,6 @@
 
 #define SQU(a) ((a) * (a))
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ N o d e                                                           */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumNode Message::Error("Wrong Node number in 'BF_Node'")
 
 void BF_Node(struct Element *Element, int NumNode, double u, double v, double w,
@@ -206,10 +202,6 @@ void BF_Node(struct Element *Element, int NumNode, double u, double v, double w,
 }
 
 #undef WrongNumNode
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ G r a d N o d e                                                   */
-/* ------------------------------------------------------------------------ */
 
 #define WrongNumNode Message::Error("Wrong Node number in 'BF_GradNode'")
 
@@ -695,10 +687,6 @@ void BF_GradNode(struct Element *Element, int NumNode, double u, double v,
 }
 
 #undef WrongNumNode
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ N o d e _ 1 N                                                     */
-/* ------------------------------------------------------------------------ */
 
 // The first order nodal functions, whatever the order of the element (BF_Node
 // gives the functions of the order of the element): the functions of its

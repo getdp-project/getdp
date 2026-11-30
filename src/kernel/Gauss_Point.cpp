@@ -4,7 +4,6 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 // Gauss integration over a point (!)
-
 void Gauss_Point(int Nbr_Points, int Num, double *u, double *v, double *w,
                  double *wght)
 {

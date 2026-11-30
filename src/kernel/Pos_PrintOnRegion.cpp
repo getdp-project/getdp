@@ -16,8 +16,6 @@
 #include "Pos_Format.h"
 #include "Message.h"
 
-
-
 // Print OnRegion and OnGlobal: global quantities (or quantities integrated
 // over a support), region by region; Print with an argument (the quantity as a
 // function of an expression)
@@ -244,10 +242,6 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   // prevent SendToServer here, as we have alredy done it
   Format_PostFooter(PSO_P, 0, false);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ P r i n t W i t h A r g u m e n t                               */
-/* ------------------------------------------------------------------------ */
 
 void Pos_PrintWithArgument(struct PostQuantity *PQ_P,
                            struct DefineQuantity *DefineQuantity_P0,

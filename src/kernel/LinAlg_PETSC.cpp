@@ -207,10 +207,10 @@ static bool _isInLocalRange(gMatrix *M, int i)
   return (i >= imin && i < imax);
 }
 
-// In parallel the element loop adds all the entries of the elements of the rank,
-// whoever owns their row (see Dof_IsPartitionOfThisRank); the other terms (e.g.
-// global terms), which every rank computes, only add the entries of the rows
-// the rank owns
+// In parallel the element loop adds all the entries of the elements of the
+// rank, whoever owns their row (see Dof_IsPartitionOfThisRank); the other terms
+// (e.g. global terms), which every rank computes, only add the entries of the
+// rows the rank owns
 template <class T> static bool _addsRow(T *MV, int i)
 { return Run.AddAllRows || _isInLocalRange(MV, i); }
 
@@ -638,7 +638,8 @@ struct gGhosts {
   bool all; // all the other entries are ghosts, in increasing order
   std::vector<PetscInt> num; // otherwise their sorted numbers
   VecScatter scatter; // copies the ghosts from V to Vseq
-  int users; // number of vectors that use it (plus one if it is the current one)
+  // number of vectors that use it (plus one if it is the current one)
+  int users;
   std::vector<PetscInt> key; // what it was built for (see _getGhosts)
 };
 

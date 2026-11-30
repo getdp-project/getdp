@@ -8,11 +8,6 @@
 #include "Get_DofOfElement.h"
 #include "Message.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  P r e _ I n i t T e r m O f F e m F o r m u l a t i o n                 */
-/* ------------------------------------------------------------------------ */
-
 void Pre_InitTermOfFemEquation(struct EquationTerm *EquationTerm_P,
                                struct QuantityStorage *QuantityStorage_P0)
 {
@@ -35,9 +30,7 @@ void Pre_InitTermOfFemEquation(struct EquationTerm *EquationTerm_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P r e _ T e r m O f F e m F o r m u l a t i o n                         */
-/* ------------------------------------------------------------------------ */
+// Pre_TermOfFemFormulation
 
 // Defines the Dof of a basis function of a quantity, according to the
 // constraint found for it (see Treatment_ConstraintForElement): an unknown, a
@@ -158,10 +151,6 @@ void Pre_TermOfFemEquation(struct Element *Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P r e _ I n i t G l o b a l T e r m O f F e m F o r m u l a t i o n     */
-/* ------------------------------------------------------------------------ */
-
 void Pre_InitGlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P,
                                      struct QuantityStorage *QuantityStorage_P0)
 {
@@ -183,10 +172,6 @@ void Pre_InitGlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P,
     Dof_AddFunctionSpaceIndex(DefineQuantity_P->FunctionSpaceIndex);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P r e _ G l o b a l T e r m O f F e m F o r m u l a t i o n             */
-/* ------------------------------------------------------------------------ */
 
 void Pre_GlobalTermOfFemEquation(int Num_Region,
                                  struct EquationTerm *EquationTerm_P,
@@ -219,10 +204,6 @@ void Pre_GlobalTermOfFemEquation(int Num_Region,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C s t _ G l o b a l T e r m O f F e m F o r m u l a t i o n             */
-/* ------------------------------------------------------------------------ */
-
 void Cst_GlobalTermOfFemEquation(int Num_Region,
                                  struct EquationTerm *EquationTerm_P,
                                  struct QuantityStorage *QuantityStorage_P0)
@@ -243,9 +224,7 @@ void Cst_GlobalTermOfFemEquation(int Num_Region,
     Cst_UpdateDof(&QuantityStorageDof_P->BasisFunction[0], false);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P r e _ F e m G l o b a l E q u a t i o n                               */
-/* ------------------------------------------------------------------------ */
+// Pre_FemGlobalEquation
 
 void Pre_FemGlobalEquation2(int Index_DefineQuantity, int Num_Region,
                             struct DefineQuantity *DefineQuantity_P0,
@@ -366,10 +345,6 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 
   List_Delete(RegionIndex_L);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C s t _ T e r m O f F e m F o r m u l a t i o n                         */
-/* ------------------------------------------------------------------------ */
 
 void Cst_TermOfFemEquation(struct Element *Element,
                            struct EquationTerm *EquationTerm_P,

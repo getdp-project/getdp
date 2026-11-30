@@ -20,9 +20,7 @@
 #include <mpi.h>
 #endif
 
-
 // How the Prints are done in parallel
-// ------------------------------------
 //
 // A Print that each rank can evaluate on its own mesh partition is a local
 // Print: a Print of a local quantity (not integrated over a support), which

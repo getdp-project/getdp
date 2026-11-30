@@ -9,7 +9,6 @@
 #include "F.h"
 #include "Message.h"
 
-
 #if defined(HAVE_GMSH)
 
 #include <gmsh/PView.h>

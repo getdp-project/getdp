@@ -12,7 +12,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
 int fcmp_NXE(const void *a, const void *b)
 {
   return ((struct Entity2XEntity1 *)a)->Num -

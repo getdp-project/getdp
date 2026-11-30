@@ -20,11 +20,10 @@
 #include <gmsh/PView.h>
 #endif
 
-
 // The operations on the meshes and on the Gmsh data.
 
-/*  -->  M o v i n g   B a n d                  */
-/*  ------------------------------------------  */
+// Moving Band
+
 void Operation_InitMovingBand2D(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -50,8 +49,6 @@ void Operation_MeshMovingBand2D(struct Resolution *Resolution_P,
     Problem_S.Group, Operation_P->Case.Mesh_MovingBand2D.GroupIndex));
 }
 
-/*  -->  G m s h R e a d                        */
-/*  ------------------------------------------  */
 void Operation_GmshRead(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -192,8 +189,6 @@ void Operation_GmshWrite(struct Resolution *Resolution_P,
 #endif
 }
 
-/*  -->  S a v e M e s h                        */
-/*  ------------------------------------------  */
 void Operation_SaveMesh(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,

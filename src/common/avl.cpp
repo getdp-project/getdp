@@ -61,7 +61,6 @@ static avl_node *new_node(void *key, void *value);
 static int do_check_tree(avl_node *node, int (*compar)(const void *key1, const void *key2),
                          int *error);
 
-
 avl_tree *avl_init_table(int (*compar)(const void *key1, const void *key2))
 {
     avl_tree *tree;
@@ -302,7 +301,6 @@ static void rotate_right(avl_node **node_p)
     compute_height(old_root);
     compute_height(new_root);
 }
-
 
 int avl_extremum(avl_tree *tree, int side, void **value_p)
 {

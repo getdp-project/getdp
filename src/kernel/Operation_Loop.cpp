@@ -15,12 +15,9 @@
 #include "OS.h"
 #include "Message.h"
 
+// The loops and the tests on the operations, and the operations that set the
+// time, the time step and the frequency.
 
-
-// The loops and the tests on the operations, and the operations that set the time, the time step and the frequency.
-
-/*  -->  E v a l u a t e                        */
-/*  ------------------------------------------  */
 void Operation_Evaluate(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -38,8 +35,6 @@ void Operation_Evaluate(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  S e t T i m e                          */
-/*  ------------------------------------------  */
 void Operation_SetTime(struct Resolution *Resolution_P,
                        struct Operation *Operation_P,
                        struct DofData *DofData_P0,
@@ -54,8 +49,6 @@ void Operation_SetTime(struct Resolution *Resolution_P,
   Current.Time = Value.Val[0];
 }
 
-/*  -->  S e t D T i m e                        */
-/*  ------------------------------------------  */
 void Operation_SetDTime(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -70,8 +63,6 @@ void Operation_SetDTime(struct Resolution *Resolution_P,
   Current.DTime = Value.Val[0];
 }
 
-/*  -->  S e t T i m e S t e p                  */
-/*  ------------------------------------------  */
 void Operation_SetTimeStep(struct Resolution *Resolution_P,
                            struct Operation *Operation_P,
                            struct DofData *DofData_P0,
@@ -86,8 +77,6 @@ void Operation_SetTimeStep(struct Resolution *Resolution_P,
   Current.TimeStep = Value.Val[0];
 }
 
-/*  -->  S e t F r e q u e n c y                */
-/*  ------------------------------------------  */
 void Operation_SetFrequency(struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -169,8 +158,6 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
   Current.DTime = Save_DTime;
 }
 
-/*  -->  T i m e L o o p T h e t a              */
-/*  ------------------------------------------  */
 void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,
@@ -211,8 +198,6 @@ void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
                TIME_THETA, Loop.Time0, Loop.TimeMax, start, nextStep);
 }
 
-/*  -->  T i m e L o o p N e w m a r k          */
-/*  ------------------------------------------  */
 void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
                                struct Operation *Operation_P,
                                struct DofData *DofData_P0,
@@ -242,8 +227,6 @@ void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
                nextStep);
 }
 
-/*  -->  I t e r a t i v e L o o p              */
-/*  ------------------------------------------  */
 void Operation_IterativeLoop(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,
@@ -336,8 +319,6 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
   Current.Iteration = Save_Iteration;
 }
 
-/*  -->  T e s t                                */
-/*  ------------------------------------------  */
 void Operation_Test(struct Resolution *Resolution_P,
                     struct Operation *Operation_P,
                     struct DofData *DofData_P0,
@@ -362,8 +343,6 @@ void Operation_Test(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  W h i l e                              */
-/*  ------------------------------------------  */
 void Operation_While(struct Resolution *Resolution_P,
                      struct Operation *Operation_P,
                      struct DofData *DofData_P0,
@@ -387,8 +366,6 @@ void Operation_While(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  S e t E x t r a p o l a t i o n O r d e r */
-/*  ---------------------------------------------  */
 void Operation_SetExtrapolationOrder(struct Resolution *Resolution_P,
                                      struct Operation *Operation_P,
                                      struct DofData *DofData_P0,
@@ -402,8 +379,6 @@ void Operation_SetExtrapolationOrder(struct Resolution *Resolution_P,
   if(Run.ExtrapolationOrder < 0) Run.ExtrapolationOrder = 0;
 }
 
-/*  -->  T i m e L o o p R u n g e K u t t a  */
-/*  ----------------------------------------- */
 void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
                                   struct Operation *Operation_P,
                                   struct DofData *DofData_P0,

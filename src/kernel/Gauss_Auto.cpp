@@ -27,7 +27,6 @@
 #endif
 
 namespace {
-
   enum Shape { PNT, LIN, TRI, QUA, TET, HEX, PRI, PYR, NUM_SHAPES };
 
   int getShape(int ElementType)
@@ -230,7 +229,6 @@ namespace {
   }
 
 #endif
-
 } // namespace
 
 struct Quadrature *Get_AutomaticQuadrature(int ElementType, int Degree)

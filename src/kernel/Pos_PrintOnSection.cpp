@@ -19,7 +19,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
 // Print OnSection: the quantity is evaluated on the intersection of the
 // elements of the mesh with a plane (a "real" cut of the mesh)
 

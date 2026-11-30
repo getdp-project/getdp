@@ -122,10 +122,6 @@ static void Info(int level, char *arg0)
   Message::Exit(0);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ O p t i o n s                                                   */
-/* ------------------------------------------------------------------------ */
-
 static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
                         char *pro, int *lres, int *lpos, int *check)
 {

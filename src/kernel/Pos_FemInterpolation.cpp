@@ -15,11 +15,7 @@
 #include "Pos_Search.h"
 #include "Message.h"
 
-
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F e m I n t e r p o l a t i o n                                 */
-/* ------------------------------------------------------------------------ */
+// Pos_FemInterpolation
 
 // Pos_FemInterpolation, at the end of this file, computes the value of a
 // quantity at a point of an element: the sum, over its basis functions, of
@@ -109,9 +105,7 @@ static inline void Add_FunctionTimesDof(const double *BF, int NbrComp,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // The element of the interpolation
-/* ------------------------------------------------------------------------ */
 
 // Returns the element in which the quantity is interpolated, or NULL after an
 // error. It is the element that is given, unless the quantity is asked for at
@@ -172,10 +166,7 @@ static struct Element *Get_ElementOfInterpolation(
   return TheElement;
 }
 
-/* ------------------------------------------------------------------------ */
 // Global quantity
-/* ------------------------------------------------------------------------ */
-
 static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
                                     int Type_Quantity, double Val[],
                                     int *Type_Value)
@@ -188,9 +179,7 @@ static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
   *Type_Value = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Local quantity
-/* ------------------------------------------------------------------------ */
 
 // At the points of a set given for the element (the nodes of the element on
 // which a field is exported, the points of a quadrature) the values of the
@@ -331,9 +320,7 @@ static void Pos_LocalInterpolation(struct Element *Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // Integral quantity
-/* ------------------------------------------------------------------------ */
 
 // FIXME: the local quantity of an integral quantity should not be
 // interpolated here: Cal_Quantity, called by Cal_IntegralQuantity, should
@@ -438,10 +425,7 @@ Pos_IntegralInterpolation(struct Element *Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // The interpolation of a quantity
-/* ------------------------------------------------------------------------ */
-
 void Pos_FemInterpolation(struct Element *Element,
                           struct QuantityStorage *QuantityStorage_P0,
                           struct QuantityStorage *QuantityStorage_P,

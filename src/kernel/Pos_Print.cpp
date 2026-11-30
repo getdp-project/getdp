@@ -16,8 +16,6 @@
 #include "Pos_Format.h"
 #include "Message.h"
 
-
-
 // The Prints of a post-operation (see Pos_Formulation, which prepares each one
 // and calls the function of its kind):
 //
@@ -50,10 +48,6 @@ bool Pos_StoresMinMax(struct PostSubOperation *PSO_P)
          p->StoreMinYinRegister >= 0 || p->StoreMaxYinRegister >= 0 ||
          p->StoreMinZinRegister >= 0 || p->StoreMaxZinRegister >= 0;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ P r i n t E x p r e s s i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 void Pos_PrintExpression(struct PostSubOperation *PSO_P)
 {
@@ -112,10 +106,6 @@ void Pos_PrintExpression(struct PostSubOperation *PSO_P)
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ P r i n t G r o u p                                             */
-/* ------------------------------------------------------------------------ */
 
 void Pos_PrintGroup(struct PostSubOperation *PSO_P)
 {

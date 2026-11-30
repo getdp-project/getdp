@@ -29,11 +29,6 @@
 #endif
 #endif
 
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e O f E x p r e s s i o n                               */
-/* ------------------------------------------------------------------------ */
-
 void Get_ValueOfExpression(struct Expression *Expression_P,
                            struct QuantityStorage *QuantityStorage_P0, double u,
                            double v, double w, struct Value *Value,
@@ -166,10 +161,6 @@ void Get_ValueOfExpression(struct Expression *Expression_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e O f E x p r e s s i o n B y I n d e x                 */
-/* ------------------------------------------------------------------------ */
-
 void Get_ValueOfExpressionByIndex(int Index_Expression,
                                   struct QuantityStorage *QuantityStorage_P0,
                                   double u, double v, double w,
@@ -194,10 +185,6 @@ bool Is_ExpressionConstant(struct Expression *Expression_P)
   }
   return false;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S o l i d A n g l e                                             */
-/* ------------------------------------------------------------------------ */
 
 void Cal_SolidAngle(int Source, struct Element *Element,
                     struct QuantityStorage *QuantityStorage, int Nbr_Dof,
@@ -310,9 +297,7 @@ void Cal_SolidAngle(int Source, struct Element *Element,
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ W h o l e Q u a n t i t y                                       */
-/* ------------------------------------------------------------------------ */
+// Cal_WholeQuantity
 
 #define CAST3V void (*)(struct Value *, struct Value *, struct Value *)
 #define CAST1V void (*)(struct Value *)
@@ -1238,10 +1223,6 @@ void Cal_WholeQuantity(struct Element *Element,
   if(DofIndexInWholeQuantity < 0) Cal_CopyValue(&Stack[0][0], &DofValue[0]);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S t o r e I n R e g i s t e r                                   */
-/* ------------------------------------------------------------------------ */
-
 void Cal_StoreInRegister(struct Value *Value, int RegisterIndex)
 {
   Cal_CopyValue(Value, &ValueSaved[RegisterIndex]);
@@ -1257,10 +1238,6 @@ void Cal_GetValueSavedInRegister(struct Value *Value, int RegisterIndex)
     Value->Type = SCALAR;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S t o r e I n V a r i a b l e                                   */
-/* ------------------------------------------------------------------------ */
 
 void Cal_StoreInVariable(struct Value *Value, const char *name)
 {
@@ -1295,14 +1272,16 @@ void Cal_BroadcastValueInVariable(const char *name, int rootRank)
 
   if(commrank == rootRank) {
     value = values[name];
-    //Message::Warning("Rank %d: Broadcasting variable '%s' with value (type: %d): ", commrank, name, value.Type);
+    // Message::Warning("Rank %d: Broadcasting variable '%s' with value (type:
+    // %d): ", commrank, name, value.Type);
   }
   MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
   MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank,
             MPI_COMM_WORLD);
 
   if(commrank != rootRank) {
-    //Message::Warning("Rank %d: Receiving variable '%s' with value (type: %d): ", commrank, name, value.Type);
+    // Message::Warning("Rank %d: Receiving variable '%s' with value (type: %d):
+    // ", commrank, name, value.Type);
     if(value.Type) {
       Cal_StoreInVariable(&value, name);
     }
@@ -1318,13 +1297,15 @@ void Cal_BroadcastValueInRegister(int registerIndex, int rootRank)
 
   if(commrank == rootRank) {
     Cal_GetValueSavedInRegister(&value, registerIndex);
-    //Message::Warning("Rank %d: Broadcasting register %d with value (type: %d): ", commrank, registerIndex, value.Type);
+    // Message::Warning("Rank %d: Broadcasting register %d with value (type:
+    // %d): ", commrank, registerIndex, value.Type);
   }
   MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
   MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank, MPI_COMM_WORLD);
 
   if(commrank != rootRank) {
-    //Message::Warning("Rank %d: Receiving register %d with value (type: %d): ", commrank, registerIndex, value.Type);
+    // Message::Warning("Rank %d: Receiving register %d with value (type: %d):
+    // ", commrank, registerIndex, value.Type);
     if(value.Type) {
       Cal_StoreInRegister(&value, registerIndex);
     }

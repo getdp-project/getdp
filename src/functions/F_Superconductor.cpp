@@ -18,9 +18,6 @@
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
-
-/* ------------------------------------------------------------------------ */
-
 // power law
 // rho = Ecrit/Jc * (J/Jc)^(n - 1)
 void F_ResistivityPowerLaw(F_ARG)
@@ -127,12 +124,9 @@ void F_drhodj_times_j_PowerLaw_TS_2D(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Current-sharing Homogenization factor
 // paper: L. Bortot et al. https://doi.org/10.1109/TASC.2020.2969476
 // Function credits: CernGetDP - https://gitlab.cern.ch/steam/cerngetdp
-/* ------------------------------------------------------------------------ */
-
 void F_LambdaCurrentSharingHom(F_ARG)
 {
   // Global index

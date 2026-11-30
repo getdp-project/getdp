@@ -12,10 +12,6 @@
 #include "ExtendedGroup.h"
 #include "Message.h"
 
-
-
-
-
 // What the functions of this file share while they associate, with an
 // element, the basis functions of one BasisFunction of a function space
 struct DofOfElementContext {
@@ -55,10 +51,6 @@ static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
                                                     int StartingIndex,
                                                     struct Element *Element);
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n i t D o f O f E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
-
 void Get_InitDofOfElement(struct Element *Element)
 {
   Element->ElementTrace = NULL;
@@ -67,10 +59,6 @@ void Get_InitDofOfElement(struct Element *Element)
   Element->SolidAngleFor = -1;
   Element->SortedNodesByFacetFor = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ D o f O f E l e m e n t                                         */
-/* ------------------------------------------------------------------------ */
 
 void Get_DofOfElement(struct Element *Element,
                       struct FunctionSpace *FunctionSpace_P,
@@ -242,16 +230,11 @@ void Get_DofOfElement(struct Element *Element,
                            NULL);
         break;
       }
-
     } // if Region ...
-
   } // for i ...
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p s O f E l e m e n t a r y E n t i t i e s             */
-/*                                                       O f E l e m e n t  */
-/* ------------------------------------------------------------------------ */
+// Get_GroupsOfElementaryEntitiesOfElement
 
 // Accumulate one occurrence of the element's local entity 'i' (0-based), with
 // orientation 'sign', into group 'j'.
@@ -370,10 +353,6 @@ static void Get_GroupsOfElementaryEntitiesOfElement(
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p s O f E d g e s O n N o d e s O f E l e m e n t       */
-/* ------------------------------------------------------------------------ */
-
 static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
                                               int *StartingIndex,
                                               struct Group *GroupEntity_P)
@@ -431,10 +410,6 @@ static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ R e g i o n F o r E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
-
 static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
                                  struct BasisFunction *BasisFunction_P)
 {
@@ -474,10 +449,6 @@ static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p O f R e g i o n s F o r E l e m e n t                 */
-/* ------------------------------------------------------------------------ */
 
 static void Get_GroupOfRegionsForElement(struct Element *Element,
                                          int *StartingIndex,
@@ -520,10 +491,6 @@ static void Get_GroupOfRegionsForElement(struct Element *Element,
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G l o b a l F o r E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
 
 static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
                                  struct BasisFunction *BasisFunction_P,
@@ -568,10 +535,6 @@ static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ C o d e s O f E l e m e n t                                     */
-/* ------------------------------------------------------------------------ */
-
 static void Get_CodesOfElement(const struct DofOfElementContext &Context,
                                int Nbr_Entity, int Num_Entity[],
                                int StartingIndex, int EntityType,
@@ -584,8 +547,8 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
   int i_Entity, CodeExist = 0, Code_BasisFunction;
   struct Dof *Dof_P = NULL;
 
-  // 1.  F o r   e a c h   e n t i t y   t o   w h i c h   a   b a s i s
-  // f u n c t i o n   c o u l d   b e   a s s o c i a t e d :
+  // 1. For each entity to which a basis
+  // function could be associated:
   // (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)
 
   for(i_Entity = StartingIndex; i_Entity < Nbr_Entity; i_Entity++) {
@@ -650,7 +613,7 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
     default: Message::Error("Unknown Run.Status (%d)", Run.Status); return;
     }
 
-    /*  2.  O n e   a s s o c i a t e s   a   b a s i s   f u n c t i o n :  */
+    // 2. One associates a basis function:
 
     if(CodeExist) {
       const int n = QuantityStorage_P->NbrElementaryBasisFunction;
@@ -670,15 +633,9 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
                                        EntityType);
 
       QuantityStorage_P->NbrElementaryBasisFunction = n + 1;
-
     } // if CodeExist ...
-
   } // for i_Entity ...
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ D o f O f R e g i o n                                           */
-/* ------------------------------------------------------------------------ */
 
 void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
                      struct FunctionSpace *FunctionSpace_P,
@@ -744,15 +701,9 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
         Treatment_ConstraintForRegion(GlobalQuantity_P, FunctionSpace_P,
                                       QuantityStorage_P);
       QuantityStorage_P->NbrElementaryBasisFunction = 1;
-
     } // if CodeExist ...
-
   } // if REGIONLIST ...
 }
-
-/* ------------------------------------------------------------------------ */
-// G e t _ P r e R e s o l u t i o n F o r GlobalBasisFunction
-/* ------------------------------------------------------------------------ */
 
 static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
                                                     int StartingIndex,

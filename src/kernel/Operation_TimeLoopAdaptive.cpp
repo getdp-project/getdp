@@ -29,11 +29,6 @@ void F77NAME(dgesv)(int *N, int *nrhs, double *A, int *lda, int *ipiv,
 }
 #endif
 
-
-/* ------------------------------------------------------------------------ */
-/*  C a l c I n t e g r a t i o n C o e f f i c i e n t s                   */
-/* ------------------------------------------------------------------------ */
-
 #if !defined(HAVE_LAPACK)
 
 void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
@@ -72,7 +67,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
     Message::Error("Order has to be in the range 1 .. 6");
 
   // First get the past time points
-  // ------------------------------
 
   if(List_Nbr(TLAsystems_L) == 0 && List_Nbr(TLAPostOp_L) == 0) {
     Message::Error("Neither systems nor PostOperations are specified "
@@ -100,7 +94,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Set the predictor's and corrector's order
-  // -----------------------------------------
 
   Solution_P = (struct Solution *)List_Pointer(Solutions_L, NbrOfSolutions - 1);
 
@@ -132,7 +125,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Calculation of predictor integration constants
-  // ----------------------------------------------
 
   // The new solution is predicted by extrapolating the past solutions
   // by a polynom of order "PredOrder". The polynom coefficients
@@ -171,7 +163,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Calculation of corrector integration constants
-  // ----------------------------------------------
 
   // The coefficients for the Gear method (BDF) are also
   // calculated by solving a matrix equation A*coeff=b for the
@@ -216,7 +207,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   }
 
   // Calculation of predictor error constant
-  // ----------------------------------------------
   for(int i = 1; i <= Run.PredOrder; i++)
     Run.PredErrorConst +=
       Run.aPredCoeff[i] * pow(t[1] - t[1 + i], Run.PredOrder + 1);
@@ -226,7 +216,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   Run.PredErrorConst /= Factorial(Run.PredOrder + 1);
 
   // Calculation of corrector error constant
-  // ----------------------------------------------
   switch(Run.TypeTime) {
   case TIME_THETA:
     if(Run.CorrOrder == 1)
@@ -256,10 +245,6 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   }
 }
 #endif
-
-/* ------------------------------------------------------------------------ */
-/*  P r e d i c t o r                                                       */
-/* ------------------------------------------------------------------------ */
 
 void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
                List_T *TLAsystems_L, List_T *TLAPostOp_L, int Order,
@@ -389,10 +374,6 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l M a x L T E r a t i o                                             */
-/* ------------------------------------------------------------------------ */
-
 double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
                        List_T *TLAsystems_L, List_T *TLAPostOp_L, int Order,
                        List_T *xPredicted_L, List_T *PostOpSolPredicted_L)
@@ -518,10 +499,6 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
   return MaxErrorRatio;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t I n t e g r a t i o n S c h e m e                                 */
-/* ------------------------------------------------------------------------ */
-
 void GetIntegrationScheme(Operation *Operation_P, int *TypeTime, int *MaxOrder)
 {
   if(!strcmp(Operation_P->Case.TimeLoopAdaptive.Scheme, "Euler")) {
@@ -561,10 +538,6 @@ void GetIntegrationScheme(Operation *Operation_P, int *TypeTime, int *MaxOrder)
     Message::Error("Unknown integration scheme: %s",
                    Operation_P->Case.TimeLoopAdaptive.Scheme);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ T i m e L o o p A d a p t i v e                     */
-/* ------------------------------------------------------------------------ */
 
 void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                                 Operation *Operation_P, DofData *DofData_P0,
@@ -624,7 +597,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   PostOpSolPredicted_L = List_Create(4, 4, sizeof(gVector));
 
   // Just some checks
-  // ----------------
 
   if(TLAsystems_L == NULL)
     TLAsystems_L = List_Create(1, 1, sizeof(TimeLoopAdaptiveSystem));
@@ -639,7 +611,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     Message::Error("DTimeInit > (TimeMax - Time0");
 
   // Initialization before starting the time loop
-  // --------------------------------------------
 
   // Check if initial solutions for all specified systems are available
   // and create vectors for the predicted solutions
@@ -712,7 +683,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   Try = 0;
 
   // Start the time loop
-  // -------------------
 
   while(Current.Time < TimeMax) {
     if(Message::GetOnelabAction() == "stop") break;
@@ -748,7 +718,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(NbrPostOps && TimeStepAccepted) Free_UnusedPOresults();
 
     // Execute corrector
-    // -----------------
     Run.IterativeLoopConverged = 1;
 
     Treatment_Operation(Resolution_P,
@@ -767,7 +736,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     // Assessing the current time step and eventually
     // execute the 2nd set of operations
-    // ----------------------------------------------
     if(Run.IterativeLoopConverged != 1) {
       TimeStepAccepted = false;
       DTimeScal = DTimeScal_NotConverged;
@@ -853,7 +821,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     }
 
     // Calculate new time step
-    // -----------------------
     DTimeMinAtLastStep = Current.DTime <= DTimeMin;
     if(TimeStepAccepted == false && DTimeMinAtLastStep && Order < 2)
       Message::Error("Time step too small! Simulation aborted!");
@@ -911,7 +878,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(Current.DTime < DTimeMin) Current.DTime = DTimeMin;
 
     // Adjust order
-    // ------------
     if(Run.IterativeLoopConverged != 1 ||
        // BreakpointAtThisStep ||
        DTimeMinAtLastStep)
@@ -938,7 +904,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   Current.TimeStep -= 1.; // Correct the time step counter
 
   // Finally clean up, destroy vectors and delete lists
-  // --------------------------------------------------
 
   for(int i = 0; i < List_Nbr(TLAsystems_L); i++)
     LinAlg_DestroyVector((gVector *)List_Pointer(xPredicted_L, i));

@@ -12,10 +12,8 @@
 #include "GeoData.h"
 #endif
 
-
 // The non-symmetric facet functions are selected according to the NumIndex^th
 // smallest global node number
-
 int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 {
 #if !defined(HAVE_KERNEL)
@@ -55,13 +53,9 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ E d g e _ 3                                                       */
-/* ------------------------------------------------------------------------ */
+// BF_Edge_3
 
-/* ------- */
 // Edges
-/* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Edge_3E'")
 
@@ -73,9 +67,7 @@ void BF_Edge_3E(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-/* -------- */
 // Facets
-/* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_3F'")
 
@@ -286,23 +278,16 @@ void BF_Edge_3F_c(struct Element *Element, int NumEntity, double u, double v,
   BF_Edge_3F(Element, NumEntity, 3, u, v, w, s);
 }
 
-/* -------- */
 // Volume
-/* -------- */
-
 void BF_Edge_3V(struct Element *Element, int NumEntity, double u, double v,
                 double w, double s[])
 {
   Message::Error("You should never end up here!");
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ C u r l E d g e _ 3                                               */
-/* ------------------------------------------------------------------------ */
+// BF_CurlEdge_3
 
-/* ------- */
 // Edges
-/* ------- */
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_CurlEdge_3E'")
 
@@ -314,9 +299,7 @@ void BF_CurlEdge_3E(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-/* -------- */
 // Facets
-/* -------- */
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_CurlEdge_3F'")
 
@@ -527,10 +510,7 @@ void BF_CurlEdge_3F_c(struct Element *Element, int NumEntity, double u,
   BF_CurlEdge_3F(Element, NumEntity, 3, u, v, w, s);
 }
 
-/* -------- */
 // Volume
-/* -------- */
-
 void BF_CurlEdge_3V(struct Element *Element, int NumEntity, double u, double v,
                     double w, double s[])
 {

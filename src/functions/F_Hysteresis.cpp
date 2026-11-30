@@ -27,8 +27,6 @@
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
-
-/* ------------------------------------------------------------------------ */
 // Vectorized Jiles-Atherton hysteresis model
 // J. Gyselinck, P. Dular, N. Sadowski, J. Leite and J.P.A. Bastos,
 // "Incorporation of a Jiles-Atherton vector hysteresis model in
@@ -391,7 +389,6 @@ void Vector_B2(double Bone[3], double Hone[3], double Htwo[3], int n,
   for(int k = 0; k < 3; k++) Btwo[k] = B[k];
 }
 
-/* ------------------------------------------------------------------------ */
 // Ducharne's model of static hysteresis
 //
 // Raulet, M.A.; Ducharne, B.; Masson, J.P.; Bayada, G.;
@@ -419,7 +416,6 @@ void Vector_B2(double Bone[3], double Hone[3], double Htwo[3], int n,
 // b0  Initial flux density (T)
 // h0  Initial magnetic field (A/m)
 // b   Final flux density (T)
-/* ------------------------------------------------------------------------ */
 
 double Fi_h_Ducharne(double *hi, double *bi, double *M, int NL, int NC,
                      double h0, double b0, double b)
@@ -547,13 +543,9 @@ double norm(const double a[3])
   return sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
 }
 
-//==============================================================
 // K. Jacques functions for the Energy-Based Hysteresis Model
-//==============================================================
 
-//---------------------------------------------------------
 // SENSITIVE PARAMETERS SET AS GLOBAL VALUES
-//---------------------------------------------------------
 
 static int FLAG_DIM;
 static int FLAG_SYM;
@@ -673,11 +665,8 @@ struct params_Cells_EB {
   int compout;
   double Jp[3];
 };
-//----------------------------------------------------------
 
-//************************************************
 // Usefull Mathematical functions :
-//************************************************
 
 bool limiter(const double Js, double v[3])
 {
@@ -725,9 +714,7 @@ void Mul_TensorVec(const double *M, const double *v, double *Mv,
 
 void Mul_TensorSymTensorSym(double *A, double *B, double *C)
 {
-  //----------------------
   // What is done actually: C[9] = A[6] . B[6]
-  //----------------------
   C[0] = A[0] * B[0] + A[1] * B[1] + A[2] * B[2];
   C[1] = A[0] * B[1] + A[1] * B[3] + A[2] * B[4];
   C[2] = A[0] * B[2] + A[1] * B[4] + A[2] * B[5];
@@ -741,9 +728,7 @@ void Mul_TensorSymTensorSym(double *A, double *B, double *C)
 
 void Mul_TensorNonSymTensorNonSym(double *A, double *B, double *C) // NOT USED
 {
-  //----------------------
   // What is done actually: C[9] = A[9] . B[9]
-  //----------------------
   C[0] = A[0] * B[0] + A[1] * B[3] + A[2] * B[6];
   C[1] = A[0] * B[1] + A[1] * B[4] + A[2] * B[7];
   C[2] = A[0] * B[2] + A[1] * B[5] + A[2] * B[8];
@@ -1026,9 +1011,7 @@ void Inv_TensorSym3x3(double *T, double *invT)
 #include <gsl/gsl_roots.h>
 #endif
 
-//************************************************
 // Anhysteretic curve Characteristics :
-//************************************************
 
 // 1. Hyperbolic tangent ( used parameters : Js, alpha)
 double Janhy(double nhr, double Js, double alpha)
@@ -1174,7 +1157,6 @@ double InvJanhy(double nJ, double Ja, double ha, double Jb, double hb)
   ///* Fictitious slope above 1e6 (09/06/2016)-------------
   double tmp = y - Janhy(1100, Ja, ha, Jb, hb);
   if(tmp > 0) return 1100 + 1e16 * tmp;
-  //*///---------------------------------------------------------------------------
   int i = 0;
   double x = 0.0;
   double dJan = dJanhy(x, Ja, ha, Jb, hb);
@@ -1325,9 +1307,7 @@ void Tensor_dJkdhrk(const double hr[3], void *params, double mutg[6])
   }
 }
 
-//************************************************
 // Pseudo-Potential Functional Characteristics :
-//************************************************
 
 #if defined(HAVE_GSL) // due to the use of gsl_vector
 double omega_f(const gsl_vector *v, void *params) // not in F.h
@@ -1571,9 +1551,7 @@ void fct_dd_omega_VAR(const double h[3], const double Jk[3], void *params,
   }
 }
 
-//************************************************
 // Usefull Functions for the Full Differential Approach
-//************************************************
 
 void fct_ehirr_DIFF_3d(const double x[2], double ehi[3])
 {
@@ -1727,9 +1705,7 @@ void print_state_2d(int iterb, const char *s_name, int status, double al,
 }
 #endif
 
-//************************************************
 // Energy-Based Model - Vector Update
-//************************************************
 
 void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
                           void *params)
@@ -1779,9 +1755,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
   for(int n = 0; n < 3; n++) J0[n] = Jk_VPM[n];
   switch(::FLAG_MINMETHOD) {
   case 1: {
-    //-------------------------------------------------------------------
     // Updating Jk with a steepest descent algorithm
-    //-------------------------------------------------------------------
 
     double min_Jk[3];
     for(int n = 0; n < 3; n++) min_Jk[n] = J0[n];
@@ -1817,7 +1791,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         omega = min_omega;
         // if(Jk[0]==Jkp[0] && Jk[1]==Jkp[1] && Jk[2]==Jkp[2])
         if(fabs(Jk[0] - Jkp[0]) <= TOL && fabs(Jk[1] - Jkp[1]) <= TOL &&
-           fabs(Jk[2] - Jkp[2]) <= TOL) //(diff zero)
+           fabs(Jk[2] - Jkp[2]) <= TOL) // (diff zero)
           sdfactor = 0.1; // re-initialize rfactor which may have become very
                           // small due to an angulous starting point
 
@@ -1844,9 +1818,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
   case 2005: // 161 Hager Zhang 2005
   case 77: // newton
   {
-    //-------------------------------------------------------------------
     // NEW Updating Jk with a steepest descent algorithm
-    //-------------------------------------------------------------------
 
     int FLAG_TAYLORCRIT = 1;
     double GTOL = 1e-7; //::TOLERANCE_OM;
@@ -1896,7 +1868,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
       a2 = (pk2 != 0) ? (-xkpk + sqrdelta) / pk2 : 0.;
       alpha_max = (a1 > a2) ? a1 : a2;
       gfkpk = gfk[0] * pk[0] + gfk[1] * pk[1] + gfk[2] * pk[2];
-      //int k_ls = 1;
+      // int k_ls = 1;
       // while( gnorm > GTOL )
       // while(alpha*pknorm>TOL_DX)
       while(alpha * pknorm > TOL_DX && gnorm > GTOL) {
@@ -1973,7 +1945,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         else {
           alpha = alpha / 2;
         }
-        //k_ls += 1;
+        // k_ls += 1;
       } // end first while
 
       if((gfkpk < 0) && ((alpha * pknorm < TOL_LOOSECRIT) || (gnorm <= GTOL)))
@@ -2030,7 +2002,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
           pk[n] = -gfkp1[n] + beta * pk[n];
           gfk[n] = gfkp1[n];
         }
-
       } break;
       case 77: // newton
       {
@@ -2087,9 +2058,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
   case 4:
   case 5:
   case 6: {
-    //-------------------------------------------------------------------
     // Updating Jk with gnu gsl
-    //-------------------------------------------------------------------
 
 #if !defined(HAVE_GSL)
     Message::Error(
@@ -2117,7 +2086,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     double step_size = 0.01; // 0.01 at basic
     double TOL = ::TOLERANCE_OM;
     double tol =
-      TOL; //(0.1 recommended for bfgs and steepest descent else tol=TOL)
+      TOL; // (0.1 recommended for bfgs and steepest descent else tol=TOL)
     double omegap;
 
     double J[3] = {J0[0], J0[1], J0[2]};
@@ -2481,7 +2450,6 @@ void Vector_b_EB(const double h[3], double b[3], double *Xk_all, void *params)
                        "for function 'Vector_b_EB'.");
         break;
       }
-
     } break;
     case 2: // VPM Approach
     case 3: // Full Differential Approach
@@ -2584,9 +2552,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
     ::DELTA_0 = norm(dh) / 10; // DELTA_00 +++
 
     switch(::FLAG_INVMETHOD) {
-    //---------------------------------------------
     // CASE 1 : NR
-    //---------------------------------------------
     case 1: // NR
     {
       Tensor_dbdh_ana(h, Xk_all, params, dbdh); // eval dbdh
@@ -2599,9 +2565,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
         break;
       }
     } break;
-    //---------------------------------------------
     // CASE 2 : NR_num
-    //---------------------------------------------
     case 2: // NR_num
     {
       Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all, params, dbdh);
@@ -2614,9 +2578,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
         break;
       }
     } break;
-    //---------------------------------------------
     // CASE 3 : Good_BFGS
-    //---------------------------------------------
     case 3: // Good_BFGS
     {
       if(iter > 0)
@@ -2713,9 +2675,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
   delete[] dhdb;
 }
 
-//************************************************
 // Energy-Based Model - Tensor Construction
-//************************************************
 
 void Tensor_dJkdh_VAR(const double h[3], const double Jk[3], void *params,
                       double *dJkdh)
@@ -2763,13 +2723,13 @@ void Tensor_dJkdh_VPMorDIFF(const double h[3], const double hrk[3],
                             void *params, double *dJkdh)
 {
   // dJkdhrk
-  // -----------------------------------------------------------------------------------
+  //
   // -> dJkdhrk is always symmetric
   double dJkdhrk[6];
   Tensor_dJkdhrk(hrk, params, dJkdhrk);
 
   // dhrkdh
-  // -----------------------------------------------------------------------------------
+  //
   // -> dhrkdh is symmetric in that case but still stored with non-syn (9 comp)
   double dhrkdh[9];
   switch(::FLAG_APPROACH) {
@@ -2788,7 +2748,6 @@ void Tensor_dJkdh_VPMorDIFF(const double h[3], const double hrk[3],
   }
 
   // Product dJkdh = dJkdhrk * dhrkdh
-  // ------------------------------------------------------------
   Mul_TensorSymTensorNonSym(dJkdhrk, dhrkdh, dJkdh);
 }
 
@@ -3127,7 +3086,6 @@ void Tensor_num(void (*f)(const double *, double *, double *, void *),
   // originally
   dfdx[1] = (fyr[0] - fyl[0]) /
             (xyr[1] - xyl[1]); // xy // other possibility (more natural)
-  // ------
   switch(::FLAG_SYM) {
   case 1: // Symmetric tensor
     dfdx[3] = (fyr[1] - fyl[1]) / (xyr[1] - xyl[1]); // yy
@@ -3283,20 +3241,15 @@ void Tensor_dhdb_GoodBFGS(const double dx[3], const double df[3], double *dhdb)
                    "for function 'Tensor_dhdb_GoodBFGS'.");
     break;
   }
-  //*///-------------------------------------------------------------------------------------------
 }
 
-//*///-------------------------------------------------------------------------------------------
-
-//************************************************
 // Functions usable in a .pro file
-//************************************************
 
 void F_Cell_EB(F_ARG)
 {
   // Updating the Cell variable : Jk (for variationnal approach) or hrk (for
   // differential approach)
-  // ---------------------------------------------
+  //
   // input:
   // (A+0)->Val = number corresponding to the cell studied -- k
   // (A+1)->Val = magnetic field -- h
@@ -3304,7 +3257,7 @@ void F_Cell_EB(F_ARG)
   // (diff) at previous time step -- xkp Material parameters: e.g.
   // param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==>
   // struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: updated Jk
 
   struct FunctionActive *D;
@@ -3372,7 +3325,7 @@ void F_h_EB(F_ARG)
   // induction -- b (A+2+1*k)->Val = material magnetization at previous time
   // step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha,
   // w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: magnetic field -- h
 
   struct FunctionActive *D;
@@ -3431,7 +3384,7 @@ void F_b_EB(F_ARG)
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
   // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
   // ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: magnetic induction -- b
 
   struct FunctionActive *D;
@@ -3488,7 +3441,7 @@ void F_hrev_EB(F_ARG)
   // approach or hr if Diff approach) Material parameters: e.g. param_EnergHyst
   // = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct
   // FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: reversible magnetic field -- hr
 
   struct FunctionActive *D;
@@ -3543,7 +3496,7 @@ void F_Jrev_EB(F_ARG)
   // approach or hr if Diff approach) Material parameters: e.g. param_EnergHyst
   // = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct
   // FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: magnetic magnetization -- J
 
   struct FunctionActive *D;
@@ -3595,7 +3548,7 @@ void F_dbdh_EB(F_ARG)
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
   // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
   // ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: differential reluctivity -- dbdh
 
   struct FunctionActive *D;
@@ -3682,7 +3635,7 @@ void F_dhdb_EB(F_ARG)
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
   // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
   // ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: differential reluctivity -- dhdb
 
   struct FunctionActive *D;
@@ -3779,15 +3732,13 @@ void F_dhdb_EB(F_ARG)
   delete[] params.Xp;
 }
 
-//************************************************
 // Energy-Based Model - GetDP Functions (DEPRECIATED):
-//************************************************
 
 void F_Update_Cell_K(F_ARG)
 {
   // Updating the Cell variable : Jk (for variationnal approach) or hrk (for
   // differential approach)
-  // ---------------------------------------------
+  //
   // input:
   // (A+0)->Val = number corresponding to the cell studied -- k
   // (A+1)->Val = magnetic field -- h
@@ -3796,7 +3747,7 @@ void F_Update_Cell_K(F_ARG)
   // magnetization (var) or reversible magnetic field (diff) at previous time
   // step -- xkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha,
   // w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: updated Jk
 
   // Message::Warning("Function 'Update_Cell_K[k, {h}, {xk}, {xk}[1] ]' will be
@@ -3818,7 +3769,7 @@ void F_h_Vinch_K(F_ARG)
   // previous time step -- Jkp Material parameters: e.g. param_EnergHyst = {
   // dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive
   // *D
-  // ---------------------------------------------
+  //
   // output: magnetic field -- h
 
   // Message::Warning("Function 'h_Vinch_K[{h},{b},{b}[1], {xk}, {xk}[1], ...]'
@@ -3844,7 +3795,7 @@ void F_b_Vinch_K(F_ARG)
   // recomputed (A+2+2*k)->Val = material magnetization at previous time step --
   // Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1,
   // kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: magnetic induction -- b
   // Message::Warning("Function 'b_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be
   // depecriated, please replace by 'b_EB[{h}, {xk}[1]]'");
@@ -3882,7 +3833,7 @@ void F_dbdh_Vinch_K(F_ARG)
   // Vector_b_EB here after (A+2+2*k)->Val = material magnetization at previous
   // time step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja,
   // ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: differential reluctivity -- dbdh
 
   // Message::Warning("Function 'dbdh_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be
@@ -3907,7 +3858,7 @@ void F_dhdb_Vinch_K(F_ARG)
   // Vector_b_EB here after (A+2+2*k)->Val = material magnetization at previous
   // time step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja,
   // ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  // ---------------------------------------------
+  //
   // output: differential reluctivity -- dhdb
 
   // Message::Warning("Function 'dhdb_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be

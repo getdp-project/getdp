@@ -18,14 +18,10 @@
 #include "SolvingOperations.h"
 #include "Message.h"
 
-
 #define GOLDENRATIO 1.6180339887498948482
-
 
 // The operations that solve the systems.
 
-/*  -->  G e t N o r m                          */
-/*  ------------------------------------------  */
 void Operation_GetNorm(struct Resolution *Resolution_P,
                        struct Operation *Operation_P,
                        struct DofData *DofData_P0,
@@ -82,8 +78,6 @@ void Operation_GetNorm(struct Resolution *Resolution_P,
   Cal_StoreInVariable(&Value, Operation_P->Case.GetNorm.VariableName);
 }
 
-/*  -->  G e t R e s i d u a l                  */
-/*  ------------------------------------------  */
 void Operation_GetResidual(struct Resolution *Resolution_P,
                            struct Operation *Operation_P,
                            struct DofData *DofData_P0,
@@ -115,8 +109,6 @@ void Operation_GetResidual(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  A p p l y                              */
-/*  ------------------------------------------  */
 void Operation_Apply(struct Resolution *Resolution_P,
                      struct Operation *Operation_P,
                      struct DofData *DofData_P0,
@@ -140,8 +132,6 @@ void Operation_Apply(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  S e t S o l v e r O p t i o n s        */
-/*  ------------------------------------------  */
 void Operation_SetGlobalSolverOptions(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,
                                       struct DofData *DofData_P0,
@@ -172,8 +162,6 @@ static void Add_OnlyMatrices(struct DofData *DofData_P)
   LinAlg_AssembleVector(&DofData_P->b);
 }
 
-/*  -->  S o l v e                              */
-/*  ------------------------------------------  */
 void Operation_Solve(struct Resolution *Resolution_P,
                      struct Operation *Operation_P,
                      struct DofData *DofData_P0,
@@ -227,8 +215,6 @@ void Operation_Solve(struct Resolution *Resolution_P,
                          &DofData_P->dx);
 }
 
-/*  -->  S o l v e N L                          */
-/*  ------------------------------------------  */
 void Operation_SolveNL(struct Resolution *Resolution_P,
                        struct Operation *Operation_P,
                        struct DofData *DofData_P0,
@@ -255,8 +241,6 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
   LinAlg_CopyVector(&DofData_P->dx, &DofData_P->CurrentSolution->x);
 }
 
-/*  -->  S o l v e J a c                        */
-/*  ------------------------------------------  */
 void Operation_SolveJac(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -355,8 +339,8 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
                          &DofData_P->CurrentSolution->x);
 }
 
-/*  -->  S o l v e J a c _ A d a p t R e l a x  */
-/*  ------------------------------------------  */
+// SolveJac_AdaptRelax
+
 // The norm of the residual b(x) - A(x) x (divided by the number of Dofs) at
 // the trial solution x = x_Save + Frelax dx, which becomes the current one
 static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
@@ -503,7 +487,6 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
 }
 
 // -->  EigenSolve
-/*  ------------------------------------------  */
 void Operation_EigenSolve(struct Resolution *Resolution_P,
                           struct Operation *Operation_P,
                           struct DofData *DofData_P0,
@@ -530,7 +513,6 @@ void Operation_EigenSolve(struct Resolution *Resolution_P,
 }
 
 // -->  EigenSolveJac
-/*  ------------------------------------------  */
 void Operation_EigenSolveJac(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,

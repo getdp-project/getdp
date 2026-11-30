@@ -20,17 +20,12 @@
 
 #define SQU(a) ((a) * (a))
 
-
 static struct Geo_Element *LastGeoElement;
 
 // when all the ranks look for the same point, each one in the elements of its
 // mesh partition
 static bool InPartitionOfThisRank = false;
 void Pos_SearchInPartitionOfThisRank(bool own) { InPartitionOfThisRank = own; }
-
-/* ------------------------------------------------------------------------ */
-/*  C o m p u t e E l e m e n t B o x                                       */
-/* ------------------------------------------------------------------------ */
 
 // Returns by how much the box of the nodes was made bigger in each direction.
 static double ComputeElementBox(struct Element *Element,
@@ -64,10 +59,7 @@ static double ComputeElementBox(struct Element *Element,
   return c;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o i n t I n X X X                                                     */
-/* ------------------------------------------------------------------------ */
-
+// PointInXXX
 static int PointInElementBox(struct ElementBox ElementBox, double x, double y,
                              double z)
 {
@@ -196,9 +188,7 @@ int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
   return (1);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  E l e m e n t S e a r c h                                               */
-/* ------------------------------------------------------------------------ */
+// ElementSearch
 
 // The elements of a mesh and the tree of their bounding boxes. The boxes are
 // numbered in the order the elements must be tested: the volumes, then the
@@ -295,16 +285,11 @@ void Free_ElementSearch(struct GeoData *GeoData)
   GeoData->ElementSearch = NULL;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  I n W h i c h E l e m e n t                                             */
-/* ------------------------------------------------------------------------ */
-
 // Find the element of the mesh that contains the point (x, y, z), among the
 // elements of dimension Dim (DIM_1D, DIM_2D, DIM_3D, or DIM_ALL: a volume if
 // there is one, otherwise a surface, otherwise a curve) that are not in
 // ExcludeRegion_L. On return the element and the coordinates (u, v, w) of the
 // point in it are set, or Element->Num is NO_ELEMENT if there is none.
-
 void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
                     struct Element *Element, int Dim, double x, double y,
                     double z, double *u, double *v, double *w)
@@ -367,10 +352,6 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   Element->Region = NO_REGION;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  x y z 2 u v w I n A n E l e m e n t                                     */
-/* ------------------------------------------------------------------------ */
-
 #define NR_PRECISION 1.e-6 // a comparer a l'intervalle de variation de uvw
 #define NR_MAX_ITER 50
 
@@ -390,7 +371,7 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
      (TETRAHEDRON | TETRAHEDRON_2 | TETRAHEDRON_3 | TETRAHEDRON_4 | HEXAHEDRON |
       HEXAHEDRON_2 | HEXAHEDRON_2_20N | HEXAHEDRON_3 | HEXAHEDRON_4 | PRISM |
       PRISM_2 | PRISM_2_15N | PRISM_3 | PRISM_4 | PYRAMID | PYRAMID_2 |
-      PYRAMID_2_13N | PYRAMID_3 /*|PYRAMID_4*/))
+      PYRAMID_2_13N | PYRAMID_3 )) // |PYRAMID_4
     ChainDim = DIM_3D;
   else if(Element->Type &
           (TRIANGLE | TRIANGLE_2 | TRIANGLE_3 | TRIANGLE_4 | QUADRANGLE |
@@ -466,5 +447,4 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
   if(iter == NR_MAX_ITER)
     Message::Warning(
       "Maximum number of iterations exceeded in xyz2uvwInAnElement");
-
 }

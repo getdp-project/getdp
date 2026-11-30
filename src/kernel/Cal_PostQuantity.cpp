@@ -22,10 +22,7 @@
 #include "Message.h"
 #include "DofData.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ L o c a l O r I n t e g r a l Q u a n t i t y                   */
-/* ------------------------------------------------------------------------ */
+// Pos_LocalOrIntegralQuantity
 
 static MessageOnce Warning_NoJacobian;
 
@@ -273,10 +270,6 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
   Cal_AddValue(Value, &TermValue, Value);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ G l o b a l Q u a n t i t y                                     */
-/* ------------------------------------------------------------------------ */
-
 void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                         struct DefineQuantity *DefineQuantity_P0,
                         struct QuantityStorage *QuantityStorage_P0,
@@ -332,7 +325,6 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
 
     Value->Type = TermValue.Type;
     Cal_AddValue(Value, &TermValue, Value);
-
   } // if LOCAL && ...
 
   else if(PostQuantityTerm_P->EvaluationType == INTEGRAL) {
@@ -430,13 +422,8 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
       Value->Type = Integral.Type;
       Cal_AddValue(Value, &Integral, Value);
     }
-
   } // if INTEGRAL ...
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ P o s t Q u a n t i t y                                         */
-/* ------------------------------------------------------------------------ */
 
 void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                       struct DefineQuantity *DefineQuantity_P0,
@@ -460,7 +447,9 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
   Cal_ZeroValue(Value);
   Value->Type = SCALAR;
 
-  // checking if the mesh is partitioned. If so, we are parallelising globalQuantity post-processing (see Pos_GlobalQuantity). TO DO: parallelise other quantities as well?
+  // checking if the mesh is partitioned. If so, we are parallelising
+  // globalQuantity post-processing (see Pos_GlobalQuantity). TO DO: parallelise
+  // other quantities as well?
   // (only if the Dofs are numbered by mesh partition, with one partition for
   // each rank)
   bool partitioned = Dof_HasRankPartitions();
@@ -541,9 +530,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     }
     // else if !InRegion_L -> No filter, i.e. globally defined quantity
 
-    /* ---------------------------- */
     // Local or Integral quantities
-    /* ---------------------------- */
 
     if(Type_Quantity == LOCALQUANTITY || Type_Quantity == INTEGRALQUANTITY) {
       Pos_LocalOrIntegralQuantity(PostQuantity_P, DefineQuantity_P0,
@@ -551,22 +538,15 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                                   Element, Type_Quantity, u, v, w, Value);
     }
 
-    /* ----------------- */
     // Global quantities
-    /* ----------------- */
 
     else if(Type_Quantity == GLOBALQUANTITY) {
       Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                          &PostQuantityTerm, Element, InRegion_L, Support_L,
                          Value, Type_InRegion, partitioned);
     }
-
   } // for i_PQT ...
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ P o s t I n t e g r a t e d Q u a n t i t y                     */
-/* ------------------------------------------------------------------------ */
 
 void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 List_T *TimeStep_L,
@@ -594,4 +574,3 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                      Support_L, &Element, 0, 0, 0, &(*Values)[i]);
   }
 }
-

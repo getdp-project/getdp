@@ -20,9 +20,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
-
-
 // Print OnPoint, OnLine, OnPlane, OnBox and OnGrid (parametric): the quantity
 // is interpolated at the points of a grid
 

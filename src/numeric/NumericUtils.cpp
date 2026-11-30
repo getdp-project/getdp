@@ -43,7 +43,6 @@ double fn1(double x, void *params)
 
 // Returns the minimum betwen ax and cx to a given tolerance tol using
 // brent's method.
-
 double brent(double ax, double bx, double cx, double (*f)(double), double tol,
              double *xmin)
 {

@@ -22,11 +22,7 @@
 #include "ExtendedGroup.h"
 #include "Message.h"
 
-
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ F e m G l o b a l E q u a t i o n                               */
-/* ------------------------------------------------------------------------ */
+// Cal_FemGlobalEquation
 
 struct Dof *Cal_FemGlobalEquation2(int Index_DefineQuantity, int Num_Region,
                                    struct DefineQuantity *DefineQuantity_P0,
@@ -258,7 +254,6 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 
       Num_Equ++;
     } // for i_Loop ...
-
   } // for i_MCPR ...
 
   List_Delete(DofGlobal_Equ_L);
@@ -267,9 +262,7 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
   List_Delete(RegionIndex_L);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ F e m F o r m u l a t i o n                         */
-/* ------------------------------------------------------------------------ */
+// Treatment_FemFormulation
 
 // A formulation is treated in the same way in the three passes of GetDP
 // (Run.Status): the pre-processing (STATUS_PRE), which defines the Dofs,
@@ -285,9 +278,7 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
 //  3. the global terms are treated, in a loop on their regions;
 //  4. the global equations (circuit networks) are treated.
 
-/* ------------------------------------------------------------------------ */
 // 0. Storage of the quantities
-/* ------------------------------------------------------------------------ */
 
 // Returns the list of the QuantityStorage of the quantities of a formulation.
 // The structure that is given is used to fill the list; it is then the
@@ -335,9 +326,7 @@ static void Free_QuantityStorage(List_T *QuantityStorage_L)
   List_Delete(QuantityStorage_L);
 }
 
-/* ------------------------------------------------------------------------ */
 // 1. Initialization of the equation terms
-/* ------------------------------------------------------------------------ */
 
 // Each local term gets its working data (an item of FemLocalTermActive_L)
 static void Init_EquationTerms(struct Formulation *Formulation_P,
@@ -387,9 +376,7 @@ static void Init_EquationTerms(struct Formulation *Formulation_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // 2. Local terms
-/* ------------------------------------------------------------------------ */
 
 // Gets the basis functions, in the element, of the quantities of a local
 // term. The quantities that are evaluated in another element (with Trace) are
@@ -674,7 +661,6 @@ static void Init_SeparateMatricesOfAllRanks(struct Formulation *Formulation_P)
 // This is particularly efficient for degenerate cases, such as when there are
 // more equation terms than elements (which happens e.g. with thin shell
 // formulations).
-
 static void Init_TermsOfElements(struct Formulation *Formulation_P)
 {
   // the topology of the mesh of a moving band changes: start again at each
@@ -828,9 +814,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   Run.AddAllRows = false;
 }
 
-/* ------------------------------------------------------------------------ */
 // 3. Global terms
-/* ------------------------------------------------------------------------ */
 
 // Treats a global term for a region (Num_Region, of the equation) and the
 // region of its Dof (Num_Region_Dof: the same one, or another one for a
@@ -963,9 +947,7 @@ static void Treatment_GlobalTerms(
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // 4. Global equations
-/* ------------------------------------------------------------------------ */
 
 static void
 Treatment_GlobalEquations(struct Formulation *Formulation_P,
@@ -994,9 +976,7 @@ Treatment_GlobalEquations(struct Formulation *Formulation_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // The phases, one after the other
-/* ------------------------------------------------------------------------ */
 
 void Treatment_FemFormulation(struct Formulation *Formulation_P)
 {
@@ -1045,16 +1025,8 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
   if(!Run.MHMovingMatrix) Cal_EndGalerkinTermOfFemEquation();
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ G l o b a l F o r m u l a t i o n                   */
-/* ------------------------------------------------------------------------ */
-
 void Treatment_GlobalFormulation(struct Formulation *Formulation_P)
 { Message::Error("You should not be here!"); }
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ F o r m u l a t i o n                               */
-/* ------------------------------------------------------------------------ */
 
 void Treatment_Formulation(struct Formulation *Formulation_P)
 {

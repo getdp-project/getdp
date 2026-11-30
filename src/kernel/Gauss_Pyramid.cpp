@@ -7,7 +7,6 @@
 #include "Message.h"
 
 // Gauss integration over a pyramid
-
 void Gauss_Pyramid(int Nbr_Points, int Num, double *u, double *v, double *w,
                    double *wght)
 {

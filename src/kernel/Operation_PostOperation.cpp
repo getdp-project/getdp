@@ -14,11 +14,6 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ P o s t O p e r a t i o n                           */
-/* ------------------------------------------------------------------------ */
-
 void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                              GeoData *GeoData_P0, List_T *PostOperationNames)
 {
@@ -73,10 +68,6 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   Current.Element = Save_Element;
   Run.PostOpDataIndex = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  I n i t L E P o s t O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                          GeoData *GeoData_P0, List_T *LEPostOp_L,
@@ -158,10 +149,6 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F r e e _ U n u s e d P o s t O p e r a t i o n R e s u l t s           */
-/* ------------------------------------------------------------------------ */
-
 void Free_UnusedPOresults()
 {
   struct Solution *Solution_P;
@@ -201,10 +188,6 @@ void Free_UnusedPOresults()
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F r e e _ A l l P o s t O p e r a t i o n R e s u l t s           */
-/* ------------------------------------------------------------------------ */
-
 void Free_AllPOresults()
 {
   PostOpSolutions *PostOpSolutions_P;
@@ -225,10 +208,6 @@ void Free_AllPOresults()
   Run.PostOpData_L = NULL;
   Run.PostOpDataIndex = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C l e a r L E P o s t O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                           GeoData *GeoData_P0, List_T *LEPostOp_L,

@@ -116,8 +116,8 @@ public:
                                     std::vector<long long> *positions = NULL);
   static int GetIsCommWorld() { return _isCommWorld; }
   static void SetIsCommWorld(int val) { _isCommWorld = val; }
-  // when true, Cpu() (hence Info() with _infoCpu) doesn't reduce its values over
-  // the ranks, for messages that not all the ranks reach
+  // when true, Cpu() (hence Info() with _infoCpu) doesn't reduce its values
+  // over the ranks, for messages that not all the ranks reach
   static bool GetLocalCpu() { return _localCpu; }
   static void SetLocalCpu(bool val) { _localCpu = val; }
   static int GetNumThreads();

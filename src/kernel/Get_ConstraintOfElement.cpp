@@ -19,12 +19,6 @@
 #include "Message.h"
 #include "rtree.h"
 
-
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ C o n s t r a i n t F o r E l e m e n t             */
-/* ------------------------------------------------------------------------ */
-
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
@@ -140,10 +134,6 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e F o r C o n s t r a i n t                             */
-/* ------------------------------------------------------------------------ */
-
 void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
                             double Value2[], int *Index_TimeFunction,
                             bool KeepCurrentElement)
@@ -207,10 +197,6 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
 
   Current.Element = old;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ C o n s t r a i n t F o r R e g i o n               */
-/* ------------------------------------------------------------------------ */
 
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                                    struct FunctionSpace *FunctionSpace_P,
@@ -291,13 +277,8 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
       default: Message::Error("Unknown type of Constraint"); break;
       }
     } // if (GLOBALQUANTITY) ...
-
   } // for i_Constraint ...
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ P r e R e s o l u t i o n F o r C o n s t r a i n t             */
-/* ------------------------------------------------------------------------ */
 
 void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
                                     int *Index_TimeFunction)
@@ -327,9 +308,7 @@ void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ L i n k F o r C o n s t r a i n t   &   C o                     */
-/* ------------------------------------------------------------------------ */
+// Get_LinkForConstraint & Co
 
 struct TwoIntOneDouble {
   int Int1, Int2;
@@ -696,8 +675,6 @@ public:
   }
 };
 
-/*  G e n e r a t e _ L i n k N o d e s  */
-
 void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
                         struct Group *RegionRef_P, struct Group *SubRegionRef_P,
                         int Index_Filter, int Index_Function,
@@ -873,8 +850,6 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
   List_Delete(NodeXYZRef_L);
 }
 
-/*  G e n e r a t e _ L i n k E d g e s  */
-
 void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
                         struct Group *Group_P, struct Group *RegionRef_P,
                         struct Group *SubRegionRef_P, List_T *Couples_L)
@@ -1040,8 +1015,6 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
   Message::Info("====> End Link Edge");
 }
 
-/*  G e n e r a t e _ L i n k F a c e t s  */
-
 void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
                          struct Group *Group_P, struct Group *RegionRef_P,
                          struct Group *SubRegionRef_P, List_T *Couples_L)
@@ -1196,8 +1169,6 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
   Message::Info("====> End Link Facet");
 }
 
-/*  G e n e r a t e _ L i n k R e g i o n s  */
-
 void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
                           List_T *RegionRef_L, int Index_Coef,
                           List_T *Couples_L)
@@ -1223,7 +1194,7 @@ void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
   List_Add(Couples_L, &TwoIntOneDouble);
 }
 
-/*  G e n e r a t e _ L i n k */
+// Generate_Link
 
 // Keep track of the slave -> master nodes of the groups with a link of nodes,
 // edges or facets: the basis functions of the edges and facets that depend on

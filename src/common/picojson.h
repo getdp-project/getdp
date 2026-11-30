@@ -99,7 +99,6 @@ extern "C" {
 #endif
 
 namespace picojson {
-
 enum {
   null_type,
   boolean_type,

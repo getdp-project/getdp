@@ -34,7 +34,6 @@ struct avl_node_struct {
   int height;
 };
 
-
 typedef struct avl_tree_struct avl_tree;
 struct avl_tree_struct {
   avl_node *root;
@@ -43,14 +42,12 @@ struct avl_tree_struct {
   int modified;
 };
 
-
 typedef struct avl_generator_struct avl_generator;
 struct avl_generator_struct {
   avl_tree *tree;
   avl_node **nodelist;
   int count;
 };
-
 
 #define AVL_FORWARD     0
 #define AVL_BACKWARD    1
@@ -64,7 +61,6 @@ struct avl_generator_struct {
 #define avl_foreach_item(table, gen, dir, key_p, value_p)               \
     for(gen = avl_init_gen(table, dir);                                 \
             avl_gen(gen, key_p, value_p) || (avl_free_gen(gen),0);)
-
 
 inline void avl_walk_forward(avl_node *node, void (*func)(void *key, void *value))
 {

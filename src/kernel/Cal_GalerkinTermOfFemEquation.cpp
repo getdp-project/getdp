@@ -34,9 +34,7 @@
 
 static std::map<int, bool> assDiag_done;
 
-/* ------------------------------------------------------------------------ */
-/*  R e f e r e n c e   v a l u e s                                         */
-/* ------------------------------------------------------------------------ */
+// Reference values
 
 // The values of the basis functions in the reference element, at the
 // integration points, are the same for all the elements of one type that bear
@@ -52,7 +50,6 @@ typedef void (*BF_Pointer)(struct Element *Element, int NumEntity, double u,
                             double v, double w, double Value[]);
 
 namespace {
-
   class ReferenceValues {
   private:
     struct Key {
@@ -170,7 +167,6 @@ namespace {
     double x = 0., y = 0., z = 0.;
   } integrationPoint;
   unsigned long long referencePointPass = 0;
-
 } // namespace
 
 const double *Cal_GetReferenceValuesAtIntegrationPoint(
@@ -228,9 +224,7 @@ unsigned long long Cal_GetReferencePointPass(struct Element *Element)
   return (integrationPoint.Element == Element) ? integrationPoint.pass : 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  E l e m e n t a r y   m a t r i x                                       */
-/* ------------------------------------------------------------------------ */
+// Elementary matrix
 
 // The elementary matrix is the sum over the integration points of the products
 // of the test functions by the shape functions (with the rest of the term).
@@ -279,10 +273,6 @@ static void Cal_AddTransposeProduct(int numRows, int numA, int numB, double *A,
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ I n i t G a l e r k i n T e r m O f F e m E q u a t i o n       */
-/* ------------------------------------------------------------------------ */
 
 void Cal_InitGalerkinTermOfFemEquation(
   struct EquationTerm *EquationTerm_P,
@@ -361,8 +351,7 @@ void Cal_InitGalerkinTermOfFemEquation(
 
   FI->Type_ValueDof = Get_ValueFromForm(FI->Type_FormDof);
 
-  /*  G e t   I n t e g r a t i o n   M e t h o d   */
-  /*  --------------------------------------------  */
+  // Get Integration Method
 
   if(EquationTerm_P->Case.LocalTerm.IntegrationMethodIndex < 0) {
     Message::Error("Integration method missing in equation term");
@@ -382,8 +371,7 @@ void Cal_InitGalerkinTermOfFemEquation(
         ->CriterionIndex;
   }
 
-  /*  G e t   J a c o b i a n   M e t h o d   */
-  /*  --------------------------------------  */
+  // Get Jacobian Method
 
   if(EquationTerm_P->Case.LocalTerm.JacobianMethodIndex < 0) {
     Message::Error("Jacobian method missing in equation term");
@@ -423,8 +411,7 @@ void Cal_InitGalerkinTermOfFemEquation(
        (EquationTerm_P->Case.LocalTerm.Term.QuantityIndexPost == 1));
   }
 
-  /*  G e t   C h a n g e O f C o o r d i n a t e s   */
-  /*  ----------------------------------------------  */
+  // Get ChangeOfCoordinates
 
   FI->xChangeOfCoordinatesEqu =
     (void (*)(struct Element *, double *, double *))Get_ChangeOfCoordinates(
@@ -439,8 +426,7 @@ void Cal_InitGalerkinTermOfFemEquation(
   FI->Type_ChangeOfCoordinatesDof =
     Get_ChangeOfCoordinatesType(FI->Flag_ChangeCoord, FI->Type_FormDof);
 
-  /*  G e t   C a l _ P r o d u c t x  */
-  /*  -------------------------------- */
+  // Get Cal_Productx
 
   switch(FI->Type_FormEqu) {
   case FORM1:
@@ -475,8 +461,7 @@ void Cal_InitGalerkinTermOfFemEquation(
     break;
   }
 
-  /*  G e t   F u n c t i o n _ A s s e m b l e T e r m  */
-  /*  -------------------------------------------------  */
+  // Get Function_AssembleTerm
 
   FI->Function_AssembleTerm = Cal_GetAssembleTermFunction(
     EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative);
@@ -496,15 +481,7 @@ void Cal_InitGalerkinTermOfFemEquation(
   Cal_InitGalerkinTermOfFemEquation_MHBilinear(EquationTerm_P);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ E n d G a l e r k i n T e r m O f F e m E q u a t i o n         */
-/* ------------------------------------------------------------------------ */
-
 void Cal_EndGalerkinTermOfFemEquation() { assDiag_done.clear(); }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ a p p l y M e t r i c T e n s o r                               */
-/* ------------------------------------------------------------------------ */
 
 void Cal_applyMetricTensor(struct EquationTerm *EquationTerm_P,
                            struct FemLocalTermActive *FI,
@@ -599,10 +576,6 @@ static void Get_ReferenceValues(const double *Ref, int n,
                    QuantityStorage_P->BasisFunction[i].NumEntityInElement + 1,
                    u, v, w, vBFu[i]);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ v B F x D o f                                                   */
-/* ------------------------------------------------------------------------ */
 
 static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
                 struct FemLocalTermActive *FI,
@@ -721,14 +694,11 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
   return 1;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ G a l e r k i n T e r m O f F e m E q u a t i o n               */
-/* ------------------------------------------------------------------------ */
+// Cal_GalerkinTermOfFemEquation
 
 typedef double (*Jacobian_Pointer)(struct Element *, MATRIX3x3 *);
 
 namespace {
-
   // Whether the Jacobian matrix is the same at all the points of the element:
   // the straight simplices, without transformation of the coordinates
   bool isJacobianConstant(int ElementType, Jacobian_Pointer Jacobian)
@@ -918,9 +888,7 @@ namespace {
       return true;
     }
 
-    /*  -------------------------------------  */
-    /*  Q U A D R A T U R E                    */
-    /*  -------------------------------------  */
+    // Quadrature
 
     void quadrature()
     {
@@ -1161,9 +1129,7 @@ namespace {
       if(!nested) busy = false;
     }
 
-    /*  -------------------------------------  */
-    /*  A N A L Y T I C                        */
-    /*  -------------------------------------  */
+    // Analytic
 
     void analytic()
     {
@@ -1368,7 +1334,6 @@ namespace {
       }
     }
   };
-
 } // namespace
 
 void Cal_GalerkinTermOfFemEquation(struct Element *Element,

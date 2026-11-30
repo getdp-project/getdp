@@ -51,13 +51,11 @@ static void swapBytes(char *array, int size, int n)
   Free(x);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ A d d G e o D a t a                                             */
-/* ------------------------------------------------------------------------ */
+// Geo_AddGeoData
 
 // Recursive coordinate bisection: assigns the elements e[begin, end) to the
-// partitions first, ..., first + n - 1, by splitting them along the direction in
-// which their barycenters (x[d][element]) are the most spread out
+// partitions first, ..., first + n - 1, by splitting them along the direction
+// in which their barycenters (x[d][element]) are the most spread out
 static void Geo_Bisect(struct GeoData *GeoData_P, const std::vector<double> x[3],
                        std::vector<int> &e, int begin, int end, int first, int n)
 {
@@ -250,9 +248,9 @@ static void Geo_SetPartitions(struct GeoData *GeoData_P)
     // The elements that are in no element of higher dimension are split on
     // their barycenters, those of each dimension together: the elements of the
     // highest dimension, but also e.g. the surfaces of a mesh that has volumes
-    // elsewhere, which would otherwise all go to the same rank. From the highest
-    // dimension down, so that the partition of the element that contains
-    // another one is known.
+    // elsewhere, which would otherwise all go to the same rank. From the
+    // highest dimension down, so that the partition of the element that
+    // contains another one is known.
     for(int d = dim; d >= 0; d--) {
       std::vector<int> e;
       for(int i = 0; i < n; i++)
@@ -809,10 +807,6 @@ int fcmp_GeoData_Name(const void *a, const void *b)
   return (strcmp((char *)a, ((struct GeoData *)b)->Name));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ I n i t G e o D a t a                                           */
-/* ------------------------------------------------------------------------ */
-
 void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
 {
   GeoData_P->Num = Num;
@@ -848,10 +842,6 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->EntitiesLevel = 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ F r e e G e o D a t a                                           */
-/* ------------------------------------------------------------------------ */
-
 void Geo_FreeGeoData(struct GeoData *GeoData_P)
 {
   Message::Debug("Freeing GeoData %d", GeoData_P->Num);
@@ -883,10 +873,6 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   Free(GeoData_P->P);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ O p e n F i l e                                                 */
-/* ------------------------------------------------------------------------ */
-
 void Geo_OpenFile(const char *Name, const char *Mode)
 {
   File_GEO = FOpen(Name, Mode);
@@ -895,15 +881,9 @@ void Geo_OpenFile(const char *Name, const char *Mode)
   if(!File_GEO) Message::Error("Unable to open file '%s'", Name);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C l o s e F i l e                                               */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CloseFile(void) { fclose(File_GEO); }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ R e a d F i l e                                                 */
-/* ------------------------------------------------------------------------ */
+// Geo_ReadFile
 
 int Geo_GetNbNodesPerElement(int Type)
 {
@@ -1159,7 +1139,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
   else
     gmsh::open(name);
 
-  /* N O D E S */
+  // Nodes
 
   struct Geo_Node Geo_Node;
 
@@ -1229,7 +1209,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
   coord.clear();
   parametricCoord.clear();
 
-  /*  E L E M E N T S  */
+  // Elements
 
   struct Geo_Element Geo_Element;
 
@@ -1341,7 +1321,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
 
     if(feof(File_GEO)) break;
 
-    /*  F O R M A T  */
+    // Format
 
     if(!strncmp(&String[1], "MeshFormat", 10)) {
       if(!fgets(String, sizeof(String), File_GEO)) return;
@@ -1368,7 +1348,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /* P H Y S I C A L   N A M E S */
+    // Physical names
 
     else if(!strncmp(&String[1], "PhysicalNames", 13)) {
       // GetDP does not currently use the name information
@@ -1389,7 +1369,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /* E N T I T I E S */
+    // Entities
 
     else if(!strncmp(&String[1], "Entities", 8)) {
       if(!fgets(String, sizeof(String), File_GEO)) return;
@@ -1426,7 +1406,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /*  N O D E S  */
+    // Nodes
 
     else if(!strncmp(&String[1], "NOE", 3) || !strncmp(&String[1], "NOD", 3) ||
             !strncmp(&String[1], "Nodes", 5) ||
@@ -1604,7 +1584,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       if(!GeoData_P->CharacteristicLength) GeoData_P->CharacteristicLength = 1.;
     }
 
-    /*  E L E M E N T S  */
+    // Elements
 
     else if(!strncmp(&String[1], "ELM", 3) ||
             !strncmp(&String[1], "Elements", 8)) {
@@ -1776,7 +1756,6 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
     do {
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
-
   } // while 1 ...
 
   GeoData_P->NbrPartitions = 1;
@@ -1835,7 +1814,6 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
     do {
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
-
   } // while 1 ...
 
   if(Run.MaxOrder < 0) Run.MaxOrder = Max_Order;
@@ -1843,15 +1821,9 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
   Message::Info("Maximum interpolation order = %g", Run.MaxOrder);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r P a r t i t i o n s                                 */
-/* ------------------------------------------------------------------------ */
-
 int Geo_GetNbrPartitions(void) { return Current.GeoData->NbrPartitions; }
 
-/* ------------------------------------------------------------------------ */
-/*  f c m p _ E l m   &   f c m p _ N o d                                   */
-/* ------------------------------------------------------------------------ */
+// fcmp_Elm & fcmp_Nod
 
 int fcmp_Elm(const void *a, const void *b)
 {
@@ -1863,26 +1835,14 @@ int fcmp_Nod(const void *a, const void *b)
   return ((struct Geo_Node *)a)->Num - ((struct Geo_Node *)b)->Num;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r G e o E l e m e n t s                               */
-/* ------------------------------------------------------------------------ */
-
 int Geo_GetNbrGeoElements(void)
 { return (List_Nbr(Current.GeoData->Elements)); }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t                                       */
-/* ------------------------------------------------------------------------ */
 
 struct Geo_Element *Geo_GetGeoElement(int Index_Element)
 {
   return ((struct Geo_Element *)List_Pointer(Current.GeoData->Elements,
                                              Index_Element));
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t E l e m e n t O r d e r                                   */
-/* ------------------------------------------------------------------------ */
 
 // The positions of the elements, sorted by the smallest of their node
 // numbers: the order in which the systems are assembled (see
@@ -1914,19 +1874,11 @@ const std::vector<int> &Geo_GetElementOrder()
   return order;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t I n d e x                             */
-/* ------------------------------------------------------------------------ */
-
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement)
 {
   return (GeoElement -
           (struct Geo_Element *)List_Pointer(Current.GeoData->Elements, 0));
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t O f N u m                             */
-/* ------------------------------------------------------------------------ */
 
 // The element of a given number: as for the nodes (see Geo_FindNode), the
 // positions of the elements are tabulated, instead of a binary search (which
@@ -1946,31 +1898,15 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element)
                    (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r G e o N o d e s                                     */
-/* ------------------------------------------------------------------------ */
-
 int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o N o d e                                             */
-/* ------------------------------------------------------------------------ */
 
 struct Geo_Node *Geo_GetGeoNode(int Index_Node)
 {
   return ((struct Geo_Node *)List_Pointer(Current.GeoData->Nodes, Index_Node));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o N o d e O f N u m                                   */
-/* ------------------------------------------------------------------------ */
-
 struct Geo_Node *Geo_GetGeoNodeOfNum(int Num_Node)
 { return Geo_FindNode(Current.GeoData, Num_Node); }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s C o o r d i n a t e s                           */
-/* ------------------------------------------------------------------------ */
 
 void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)
@@ -1989,10 +1925,6 @@ void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
     z[i] = Geo_Node_P->z;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ S e t N o d e s C o o r d i n a t e s                           */
-/* ------------------------------------------------------------------------ */
 
 void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)

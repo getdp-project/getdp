@@ -23,7 +23,6 @@
 #define DIM_ALL 4
 #define DIM_AXI 5
 
-
 #define STATUS_PRE 1 // pre-processing
 #define STATUS_CAL 2 // processing
 #define STATUS_POS 3 // post-processing
@@ -37,9 +36,7 @@
 #define ASSEMBLY_AGGREGATE 1
 #define ASSEMBLY_SEPARATE 2
 
-/* ------------------------------------------------------------------------ */
-/*  V a l u e                                                               */
-/* ------------------------------------------------------------------------ */
+// Value
 
 #define MAX_DIM 9 // second-rank tensor of order 3 : 3^2 = 9
 
@@ -83,9 +80,7 @@ struct TwoInt {
   int Int1, Int2;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  P r o b l e m                                                           */
-/* ------------------------------------------------------------------------ */
+// Problem
 
 struct Problem {
   List_T *Group, *Expression;
@@ -103,9 +98,7 @@ struct Problem {
 // The problem that is read from the .pro file
 extern struct Problem Problem_S;
 
-/* ------------------------------------------------------------------------ */
-/*  G r o u p                                                               */
-/* ------------------------------------------------------------------------ */
+// Group
 
 class GeoElementRTree;
 
@@ -177,9 +170,7 @@ struct MovingBand2D {
 #define SUPPLIST_CONNECTEDTO 7
 #define SUPPLIST_DISJOINTOF 8
 
-/* ------------------------------------------------------------------------ */
-/*  E x p r e s s i o n                                                     */
-/* ------------------------------------------------------------------------ */
+// Expression
 
 struct Expression {
   char *Name;
@@ -217,9 +208,7 @@ struct ExpressionPerRegion2 {
 #define PIECEWISEFUNCTION 3
 #define PIECEWISEFUNCTION2 4
 
-/* ------------------------------------------------------------------------ */
-/*  C o n s t r a i n t                                                     */
-/* ------------------------------------------------------------------------ */
+// Constraint
 
 struct Constraint {
   char *Name;
@@ -278,9 +267,7 @@ struct ConstraintActive {
 #define CST_LINK 6
 #define CST_LINKCPLX 7
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n M e t h o d                                             */
-/* ------------------------------------------------------------------------ */
+// JacobianMethod
 
 struct JacobianMethod {
   char *Name;
@@ -340,9 +327,7 @@ struct JacobianCase {
 #define JACOBIAN_SPH 0
 #define JACOBIAN_RECT 1
 
-/* ------------------------------------------------------------------------ */
-/*  I n t e g r a t i o n   M e t h o d                                     */
-/* ------------------------------------------------------------------------ */
+// Integration Method
 
 struct IntegrationMethod {
   char *Name;
@@ -377,9 +362,7 @@ struct Quadrature {
   void (*Function)();
 };
 
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n   S p a c e                                             */
-/* ------------------------------------------------------------------------ */
+// Function Space
 
 struct FunctionSpace {
   char *Name;
@@ -498,9 +481,7 @@ struct ConstraintInFS {
 #define INTEGRALQUANTITY 3
 #define NODOF 4
 
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n                                                         */
-/* ------------------------------------------------------------------------ */
+// Function
 
 struct Function {
   void (*Fct)(); // ANSI C++ forbids data member `Function' with
@@ -545,9 +526,7 @@ struct FunctionActive {
   } Case;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  F o r m u l a t i o n                                                   */
-/* ------------------------------------------------------------------------ */
+// Formulation
 
 struct Formulation {
   char *Name;
@@ -792,7 +771,6 @@ struct EquationTerm {
       int Type, ConstraintIndex;
       List_T *GlobalEquationTerm;
     } GlobalEquation;
-
   } Case;
 };
 
@@ -827,7 +805,6 @@ struct FemLocalTermActive {
   int MHBilinear_JacNL;
   List_T *MHBilinear_WholeQuantity_L;
   double **MHBilinear_H, ***MHBilinear_HH, *MHBilinear_t, *MHBilinear_w;
-
 };
 
 struct FemGlobalTermActive {
@@ -944,9 +921,7 @@ struct GlobalEquationTerm {
 #define CWQ_FCT_PVEC_GF_PSCA_DOF 18
 #define CWQ_FCT_PVEC_GF_PVEC_DOF 19
 
-/* ------------------------------------------------------------------------ */
-/*  W h o l e Q u a n t i t y                                               */
-/* ------------------------------------------------------------------------ */
+// WholeQuantity
 
 struct WholeQuantity {
   int Type;
@@ -1091,9 +1066,7 @@ struct WholeQuantity {
 #define QUANTITY_NODOF 3
 #define QUANTITY_BF 4
 
-/* ------------------------------------------------------------------------ */
-/*  R e s o l u t i o n                                                     */
-/* ------------------------------------------------------------------------ */
+// Resolution
 
 struct Resolution {
   char *Name;
@@ -1562,9 +1535,7 @@ struct IterativeLoopSystem {
 #define RESIDUAL 2
 #define RECALCRESIDUAL 3
 
-/* ------------------------------------------------------------------------ */
-/*  P r e R e s o l u t i o n I n f o                                       */
-/* ------------------------------------------------------------------------ */
+// PreResolutionInfo
 
 struct PreResolutionInfo {
   int Index, Type;
@@ -1575,9 +1546,7 @@ struct PreResolutionInfo {
 #define PR_CONSTRAINT 1
 #define PR_GLOBALBASISFUNCTION 2
 
-/* ------------------------------------------------------------------------ */
-/*  P o s t P r o c e s s i n g                                             */
-/* ------------------------------------------------------------------------ */
+// PostProcessing
 
 struct PostProcessing {
   char *Name;
@@ -1612,9 +1581,7 @@ struct PostQuantityTerm {
 #define LOCAL 1
 #define INTEGRAL 2
 
-/* ------------------------------------------------------------------------ */
-/*  P o s t O p e r a t i o n                                               */
-/* ------------------------------------------------------------------------ */
+// PostOperation
 
 struct PostOperation {
   char *Name, *AppendString, *Comma;
@@ -1782,9 +1749,7 @@ struct PostOpSolutions {
 #define LEGEND_FREQUENCY 2
 #define LEGEND_EIGENVALUES 3
 
-/* ------------------------------------------------------------------------ */
-/*  O p t i o n s                                                           */
-/* ------------------------------------------------------------------------ */
+// Options
 
 // What the user asked for on the command line. These are global variables,
 // gathered in this single structure, Opt: they are set when the command line
@@ -1862,9 +1827,7 @@ struct Options {
 
 extern struct Options Opt;
 
-/* ------------------------------------------------------------------------ */
-/*  R u n S t a t e                                                         */
-/* ------------------------------------------------------------------------ */
+// RunState
 
 // The state of a run: the stage it has reached, the meshes, and what the
 // operations of a resolution share with each other and with the assembly.
@@ -1997,9 +1960,7 @@ struct RunState {
 
 extern struct RunState Run;
 
-/* ------------------------------------------------------------------------ */
-/*  C u r r e n t D a t a                                                   */
-/* ------------------------------------------------------------------------ */
+// CurrentData
 
 // The context in which the expressions are evaluated: the system, the element
 // and the point, and the values that the language gives access to ($Time, $X,
@@ -2093,9 +2054,7 @@ struct CurrentData {
 
 extern struct CurrentData Current;
 
-/* ------------------------------------------------------------------------ */
-/*  E l e m e n t                                                           */
-/* ------------------------------------------------------------------------ */
+// Element
 
 // (the number of nodes of a hexahedron of order 4)
 #define NBR_MAX_NODES_IN_ELEMENT 125
@@ -2237,9 +2196,7 @@ struct EntityInTree {
   int Num, Index;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  I n t e r f a c e   F u n c t i o n s                                   */
-/* ------------------------------------------------------------------------ */
+// Interface Functions
 
 int fcmp_Integer(const void *a, const void *b);
 int fcmp_Integer2(const void *a, const void *b);

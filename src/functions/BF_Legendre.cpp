@@ -60,9 +60,10 @@
 //   edge               p - 1                 p + 1                -
 //   triangle           (p-2)(p-1)/2          (p-1)(p+1)           (p+1)(p+2)/2
 //   quadrangle         (p-1)^2               2p(p+1)              (p+1)^2
-//   tetrahedron        (p-3)(p-2)(p-1)/6     (p-2)(p-1)(p+1)/2    (p-1)(p+1)(p+2)/2
+// tetrahedron        (p-3)(p-2)(p-1)/6     (p-2)(p-1)(p+1)/2
+// (p-1)(p+1)(p+2)/2
 //   hexahedron         (p-1)^3               3p^2(p+1)            3p(p+1)^2
-//   prism              (p-2)(p-1)^2/2        3(p-1)p(p+1)/2       p(p+1)(3p+4)/2
+// prism              (p-2)(p-1)^2/2        3(p-1)p(p+1)/2       p(p+1)(3p+4)/2
 //
 // with one function per node in H1, and for
 // L2 p+1, (p+1)(p+2)/2, (p+1)^2, (p+1)(p+2)(p+3)/6, (p+1)^3 and (p+1)^2(p+2)/2
@@ -121,7 +122,6 @@
 #define MAX_CACHE 2048
 
 namespace {
-
   enum Space { H1 = 0, HCURL = 1, HDIV = 2, L2 = 3 };
 
   // the names of a space and of the part of the space in the kernel of the
@@ -755,7 +755,6 @@ namespace {
     usedFunctions.insert(f);
     return f;
   }
-
 } // namespace
 
 #endif
@@ -763,7 +762,6 @@ namespace {
 #if defined(HAVE_GMSH_HIERARCHICAL) && defined(HAVE_KERNEL)
 
 namespace {
-
   // the first type of entity bearing functions: the nodes for H1, the edges
   // for H(curl), the facets for H(div) and the elements for L2
   int firstType(Space space) { return (space == L2) ? 3 : (int)space; }
@@ -824,7 +822,6 @@ namespace {
     bf->HigherOrder = (type != firstType(space) || position > 0);
     return true;
   }
-
 } // namespace
 
 #endif

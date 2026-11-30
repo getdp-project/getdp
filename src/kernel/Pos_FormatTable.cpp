@@ -21,15 +21,11 @@
 
 #define NBR_MAX_ISO 200
 
-
-
 // The tables (Table, SimpleTable, TimeTable, ValueOnly, NodeTable,
 // ElementTable) and the other formats (Gnuplot, UNV, VTU, and the values of a
 // loop, Loop)
 
-/* ------------------------------------------------------------------------ */
 // Gnuplot format
-/* ------------------------------------------------------------------------ */
 
 void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
                           int NbrTimeSteps, int NbrHarmonics,
@@ -115,10 +111,8 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
           }
         }
         fprintf(View.Stream, " ");
-
       } // for t
       fprintf(View.Stream, "\n");
-
     } // for i
     if(NbrNodes > 1) fprintf(View.Stream, "\n");
 
@@ -126,9 +120,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // Tabular format
-/* ------------------------------------------------------------------------ */
 
 // the values of a table, kept in GetDPNumbers (see Format_PostFooter)
 
@@ -248,9 +240,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
     fprintf(View.Stream, "\n");
 }
 
-/* ------------------------------------------------------------------------ */
 // View.NodeTable format
-/* ------------------------------------------------------------------------ */
 
 // global static map for node table output (cannot be saved incrementally for
 // each element)
@@ -288,9 +278,7 @@ void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // View.ElementTable format
-/* ------------------------------------------------------------------------ */
 
 // global static map for element table output (cannot be saved incrementally for
 // each element)
@@ -325,10 +313,6 @@ void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  S t o r e P o s t O p R e s u l t                                       */
-/* ------------------------------------------------------------------------ */
 
 void StorePostOpResult(int NbrHarmonics, struct PostElement *PE)
 {
@@ -372,9 +356,7 @@ void StorePostOpResult(int NbrHarmonics, struct Value *Value)
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // UNV format
-/* ------------------------------------------------------------------------ */
 
 // (the UNV export is provided by the NX module)
 #if !defined(HAVE_NX)
@@ -397,9 +379,7 @@ void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
 { Message::Error("UNV export not available in this version"); }
 #endif
 
-/* ------------------------------------------------------------------------ */
 // VTU (Unstructured VTK) format
-/* ------------------------------------------------------------------------ */
 
 void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep)
 {

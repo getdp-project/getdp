@@ -15,11 +15,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S o l u t i o n E r r o r X                                     */
-/* ------------------------------------------------------------------------ */
-
 void Cal_SolutionErrorX(int Nbr, double *xNew, double *x, double *MeanError)
 {
   int i;
@@ -50,10 +45,6 @@ void Cal_SolutionErrorX(int Nbr, double *xNew, double *x, double *MeanError)
   else
     *MeanError = 0.;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ C o m p a r e G l o b a l Q u a n t i t y                       */
-/* ------------------------------------------------------------------------ */
 
 #define COMPARE_CHANGE 1
 #define COMPARE_CONVERGENCE 2
@@ -181,9 +172,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       }
       // else if (Type_Analyse == 999 && i_COS > 0) break ;
 
-      /* ----- */
-
-      /*  C a l c u l   v a l e u r s   . . .  */
+      // Calcul valeurs ...
 
       for(i = 0; i < Nbr_Region; i++) {
         List_Read(Region_L, i, &Num_Region);
@@ -270,7 +259,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
         val1[i] = Val1_Dof;
       } // for i -> Nbr_Region ...
 
-      /*  A n a l y s e   v a l e u r s   . . .  */
+      // Analyse valeurs ...
 
       switch(Type_Analyse) {
       case COMPARE_CHANGE:
@@ -351,7 +340,6 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       }
 
       if(*Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE) break;
-
     } // if Nbr_Region > 0 ...
   } // for i_COS ...
 
@@ -381,10 +369,6 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       Message::Debug(" *Ref2 (%g)", val0[0]);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ I t e r a t i v e T i m e R e d u c t i o n         */
-/* ------------------------------------------------------------------------ */
 
 void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,

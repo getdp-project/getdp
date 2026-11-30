@@ -15,13 +15,8 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
-
-// The operations on the solutions of the systems: creation, initial values, files, corrections, and exchanges with the right-hand side and the residual.
-
-/* ------------------------------------------------------------------------ */
-/*  F r e e _ U n u s e d S o l u t i o n s                                 */
-/* ------------------------------------------------------------------------ */
+// The operations on the solutions of the systems: creation, initial values,
+// files, corrections, and exchanges with the right-hand side and the residual.
 
 void Free_UnusedSolutions(struct DofData *DofData_P)
 {
@@ -75,8 +70,6 @@ void Init_Solution(struct Solution *Solution_P,
   LinAlg_CreateVector(&Solution_P->x, DofData_P, DofData_P->NbrDof);
 }
 
-/*  -->  S e l e c t C o r r e c t i o n        */
-/*  ------------------------------------------  */
 void Operation_SelectCorrection(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -148,8 +141,6 @@ void Operation_SelectCorrection(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  A d d C o r r e c t i o n              */
-/*  ------------------------------------------  */
 void Operation_AddCorrection(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,
@@ -204,8 +195,6 @@ void Operation_AddCorrection(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  I n i t C o r r e c t i o n            */
-/*  ------------------------------------------  */
 void Operation_InitCorrection(struct Resolution *Resolution_P,
                               struct Operation *Operation_P,
                               struct DofData *DofData_P0,
@@ -249,8 +238,6 @@ void Operation_InitCorrection(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  M u l t i p l y S o l u t i o n        */
-/*  ------------------------------------------  */
 void Operation_MultiplySolution(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -270,8 +257,6 @@ void Operation_MultiplySolution(struct Resolution *Resolution_P,
                           &DofData_P->CurrentSolution->x);
 }
 
-/*  -->  A d d O p p o s i t e F u l l S o l u t i o n  */
-/*  --------------------------------------------------  */
 void Operation_AddOppositeFullSolution(struct Resolution *Resolution_P,
                                        struct Operation *Operation_P,
                                        struct DofData *DofData_P0,
@@ -291,8 +276,6 @@ void Operation_AddOppositeFullSolution(struct Resolution *Resolution_P,
     &DofData_P->CurrentSolution->x);
 }
 
-/*  -->  S e t R H S A s S o l u t i o n      */
-/*  ----------------------------------------  */
 void Operation_SetRHSAsSolution(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -313,8 +296,6 @@ void Operation_SetRHSAsSolution(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  S e t S o l u t i o n A s R H S      */
-/*  ----------------------------------------  */
 void Operation_SetSolutionAsRHS(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -335,8 +316,6 @@ void Operation_SetSolutionAsRHS(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  S e t I n c r e m e n t A s S o l u t i o n      */
-/*  ----------------------------------------------------  */
 void Operation_SetIncrementAsSolution(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,
                                       struct DofData *DofData_P0,
@@ -357,8 +336,6 @@ void Operation_SetIncrementAsSolution(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  S w a p S o l u t i o n              */
-/*  ----------------------------------------  */
 void Operation_SwapSolutionAndRHS(struct Resolution *Resolution_P,
                                   struct Operation *Operation_P,
                                   struct DofData *DofData_P0,
@@ -397,8 +374,6 @@ void Operation_SwapSolutionAndResidual(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-/*  -->  C o p y D o f s                      */
-/*  ----------------------------------------  */
 void Operation_CopyDofs(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -443,8 +418,6 @@ void Operation_CopyDofs(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  C r e a t e S o l u t i o n            */
-/*  ------------------------------------------  */
 void Operation_CreateSolution(struct Resolution *Resolution_P,
                               struct Operation *Operation_P,
                               struct DofData *DofData_P0,
@@ -485,8 +458,6 @@ void Operation_CreateSolution(struct Resolution *Resolution_P,
     DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
 }
 
-/*  -->  I n i t S o l u t i o n                */
-/*  ------------------------------------------  */
 void Operation_InitSolution(struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -567,8 +538,6 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  S a v e S o l u t i o n                */
-/*  ------------------------------------------  */
 void Operation_SaveSolution(struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -607,8 +576,6 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
                    Current.TimeImag, (int)Current.TimeStep);
 }
 
-/*  -->  S a v e S o l u t i o n W i t h E n t i t y N u m  */
-/*  ------------------------------------------------  */
 void
 Operation_SaveSolutionWithEntityNum(struct Resolution *Resolution_P,
                                     struct Operation *Operation_P,
@@ -636,8 +603,6 @@ Operation_SaveSolutionWithEntityNum(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  S a v e S o l u t i o n s              */
-/*  ------------------------------------------  */
 void Operation_SaveSolutions(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,
@@ -670,8 +635,6 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  R e a d S o l u t i o n                */
-/*  ------------------------------------------  */
 void Operation_ReadSolution(struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -705,8 +668,6 @@ void Operation_ReadSolution(struct Resolution *Resolution_P,
     Get_TimeFunctionValues(DofData_P);
 }
 
-/*  -->  T r a n s f e r S o l u t i o n        */
-/*  ------------------------------------------  */
 void Operation_TransferSolution(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,

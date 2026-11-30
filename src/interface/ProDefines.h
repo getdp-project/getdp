@@ -137,7 +137,7 @@ const struct StringXDefine Element_Type[] = {
   {"Pyramid2", PYRAMID_2},
   {"Pyramid2_13N", PYRAMID_2_13N},
   {"Pyramid3", PYRAMID_3},
-  //{"Pyramid4", PYRAMID_4},
+  // {"Pyramid4", PYRAMID_4},
   {NULL, TRIANGLE}};
 
 const struct StringXDefine GlobalQuantity_Type[] = {
@@ -387,9 +387,7 @@ const struct StringXDefine PostSubOperation_SortType[] = {
   {"Connection", SORT_BY_CONNECTIVITY},
   {NULL, 0}};
 
-/* ------------------------------------------------------------------------ */
 // Types (int) and their assigned functions
-/* ------------------------------------------------------------------------ */
 
 #define CAST void (*)()
 
@@ -427,7 +425,7 @@ const struct DefineXFunction FunctionForGauss[] = {
   {PYRAMID_2, (CAST)Gauss_Pyramid},
   {PYRAMID_2_13N, (CAST)Gauss_Pyramid},
   {PYRAMID_3, (CAST)Gauss_Pyramid},
-//{PYRAMID_4, (CAST)Gauss_Pyramid},
+// {PYRAMID_4, (CAST)Gauss_Pyramid},
 #else
   {POINT_ELEMENT, NULL},
   {LINE, NULL},
@@ -461,7 +459,7 @@ const struct DefineXFunction FunctionForGauss[] = {
   {PYRAMID_2, NULL},
   {PYRAMID_2_13N, NULL},
   {PYRAMID_3, NULL},
-//{PYRAMID_4, NULL},
+// {PYRAMID_4, NULL},
 #endif
   {0, 0}};
 
@@ -509,7 +507,7 @@ const struct DefineXFunction FunctionForGaussLegendre[] = {
   {PYRAMID_2, (CAST)Gauss_Pyramid},
   {PYRAMID_2_13N, (CAST)Gauss_Pyramid},
   {PYRAMID_3, (CAST)Gauss_Pyramid},
-//{PYRAMID_4, (CAST)Gauss_Pyramid},
+// {PYRAMID_4, (CAST)Gauss_Pyramid},
 #else
   {POINT_ELEMENT, NULL},
   {LINE, NULL},
@@ -543,7 +541,7 @@ const struct DefineXFunction FunctionForGaussLegendre[] = {
   {PYRAMID_2, NULL},
   {PYRAMID_2_13N, NULL},
   {PYRAMID_3, NULL},
-//{PYRAMID_4, NULL},
+// {PYRAMID_4, NULL},
 #endif
   {0, 0}};
 
@@ -581,7 +579,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_Node_2E", (CAST)BF_Node_2E, (CAST)BF_GradNode_2E, (CAST)BF_Zero, 2.,
    LIN | TRI | TET | QUA | HEX | PRI, 0},
   {"BF_Node_2F", (CAST)BF_Node_2F, (CAST)BF_GradNode_2F, (CAST)BF_Zero, 2.,
-   QUA | HEX /*|PRI|PYR*/, 0},
+   QUA | HEX, 0}, // |PRI|PYR
   {"BF_Node_2V", (CAST)BF_Node_2V, (CAST)BF_GradNode_2V, (CAST)BF_Zero, 2., HEX,
    0},
   {"BF_Node_3E", (CAST)BF_Node_3E, (CAST)BF_GradNode_3E, (CAST)BF_Zero, 3., ALL,
@@ -601,7 +599,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GradNode_2E", (CAST)BF_GradNode_2E, (CAST)BF_Zero, (CAST)BF_Node_2E, 1.,
    LIN | TRI | TET | QUA | HEX | PRI, 0},
   {"BF_GradNode_2F", (CAST)BF_GradNode_2F, (CAST)BF_Zero, (CAST)BF_Node_2F, 1.,
-   QUA | HEX /*|PRI|PYR*/, 0},
+   QUA | HEX, 0}, // |PRI|PYR
   {"BF_GradNode_2V", (CAST)BF_GradNode_2V, (CAST)BF_Zero, (CAST)BF_Node_2V, 1.,
    HEX, 0},
   {"BF_GradNode_3E", (CAST)BF_GradNode_3E, (CAST)BF_Zero, (CAST)BF_Node_3E, 2.,
@@ -618,7 +616,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GroupOfNodes_2E", (CAST)BF_GroupOfNodes_2E, (CAST)BF_GradGroupOfNodes_2E,
    (CAST)BF_Zero, 2., ALL, 0},
   {"BF_GroupOfNodes_2F", (CAST)BF_GroupOfNodes_2F, (CAST)BF_GradGroupOfNodes_2F,
-   (CAST)BF_Zero, 2., QUA | HEX /*|PRI|PYR*/, 0},
+   (CAST)BF_Zero, 2., QUA | HEX, 0}, // |PRI|PYR
   {"BF_GroupOfNodes_2V", (CAST)BF_GroupOfNodes_2V, (CAST)BF_GradGroupOfNodes_2V,
    (CAST)BF_Zero, 2., HEX, 0},
   {"BF_GroupOfNodes_3E", (CAST)BF_GroupOfNodes_3E, (CAST)BF_GradGroupOfNodes_3E,
@@ -635,7 +633,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GradGroupOfNodes_2E", (CAST)BF_GradGroupOfNodes_2E, (CAST)BF_Zero,
    (CAST)BF_GroupOfNodes_2E, 1., ALL, 0},
   {"BF_GradGroupOfNodes_2F", (CAST)BF_GradGroupOfNodes_2F, (CAST)BF_Zero,
-   (CAST)BF_GroupOfNodes_2F, 1., QUA | HEX /*|PRI|PYR*/, 0},
+   (CAST)BF_GroupOfNodes_2F, 1., QUA | HEX, 0}, // |PRI|PYR
   {"BF_GradGroupOfNodes_2V", (CAST)BF_GradGroupOfNodes_2V, (CAST)BF_Zero,
    (CAST)BF_GroupOfNodes_2V, 1., HEX, 0},
   {"BF_GradGroupOfNodes_3E", (CAST)BF_GradGroupOfNodes_3E, (CAST)BF_Zero,
@@ -929,11 +927,11 @@ const struct StringX3Function3Nbr BF_Function[] = {
    2., LIN | TRI | TET | HEX, 0},
 
   {"BF_NodeX_2F", (CAST)BF_NodeX_2F, (CAST)BF_NodeX_D1_2F, (CAST)BF_NodeX_D2_2F,
-   2., QUA | HEX /*|PRI*/, 0},
+   2., QUA | HEX, 0}, // |PRI
   {"BF_NodeY_2F", (CAST)BF_NodeY_2F, (CAST)BF_NodeY_D1_2F, (CAST)BF_NodeY_D2_2F,
-   2., QUA | HEX /*|PRI*/, 0},
+   2., QUA | HEX, 0}, // |PRI
   {"BF_NodeZ_2F", (CAST)BF_NodeZ_2F, (CAST)BF_NodeZ_D1_2F, (CAST)BF_NodeZ_D2_2F,
-   2., QUA | HEX /*|PRI*/, 0},
+   2., QUA | HEX, 0}, // |PRI
 
   {"BF_NodeX_2V", (CAST)BF_NodeX_2V, (CAST)BF_NodeX_D1_2V, (CAST)BF_NodeX_D2_2V,
    2., HEX, 0},
@@ -975,11 +973,11 @@ const struct StringX3Function3Nbr BF_Function[] = {
    ALL, 0},
 
   {"BF_NodeX_D1_2F", (CAST)BF_NodeX_D1_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
   {"BF_NodeY_D1_2F", (CAST)BF_NodeY_D1_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
   {"BF_NodeZ_D1_2F", (CAST)BF_NodeZ_D1_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
 
   {"BF_NodeX_D1_2V", (CAST)BF_NodeX_D1_2V, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
    HEX, 0},
@@ -1021,11 +1019,11 @@ const struct StringX3Function3Nbr BF_Function[] = {
    ALL, 0},
 
   {"BF_NodeX_D2_2F", (CAST)BF_NodeX_D2_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
   {"BF_NodeY_D2_2F", (CAST)BF_NodeY_D2_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
   {"BF_NodeZ_D2_2F", (CAST)BF_NodeZ_D2_2F, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
-   QUA | HEX /*|PRI*/, 0},
+   QUA | HEX, 0}, // |PRI
 
   {"BF_NodeX_D2_2V", (CAST)BF_NodeX_D2_2V, (CAST)BF_Zero, (CAST)BF_Zero, 1.,
    HEX, 0},
@@ -1472,7 +1470,6 @@ const struct StringXFunction2Nbr F_Function[] = {
   {"NSxGradHelmholtz", (CAST)GF_NSxGradHelmholtz, 2, 0},
 
   {NULL, NULL, 0, 0}
-
 };
 
 const struct FunctionXFunction GF_Function[] = {

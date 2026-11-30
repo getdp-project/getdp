@@ -24,7 +24,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
 // Print OnElementsOf: the quantity is evaluated on the elements of the mesh
 // (or of a group of elements), possibly divided (Depth), at their Gauss points,
 // on their skin (Skin), smoothed (Smoothing), sorted (Sort) or as iso-values
@@ -448,7 +447,6 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     // Compute the skin
 
     if(PSO_P->Skin) PostElement_L = Pos_Skin(PSO_P, PostElement_L);
-
   } // if Store
 
   // with the values of an evaluated element at a time step: the minimum and

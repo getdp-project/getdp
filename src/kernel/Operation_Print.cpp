@@ -18,8 +18,6 @@
 #include "OS.h"
 #include "Message.h"
 
-
-
 // The operations that print values and read tables.
 
 void Operation_ReadTable(struct Resolution *Resolution_P,
@@ -56,7 +54,6 @@ void Operation_ClearVariables(struct Resolution *Resolution_P,
                               struct Resolution *Resolution2_P,
                               struct DofData *DofData2_P0)
 {
-
   Message::Info("ClearVariables ...");
 
   if(List_Nbr(Operation_P->Case.ClearVariables.Names) == 0) {
@@ -79,8 +76,8 @@ void Operation_ClearVariables(struct Resolution *Resolution_P,
   }
 }
 
-/*  -->  P r i n t / W r i t e                  */
-/*  ------------------------------------------  */
+// Print/Write
+
 // The values of the expressions, with the format string if any (by the
 // first rank)
 static void Print_Expressions(struct Operation *Operation_P, FILE *fp)

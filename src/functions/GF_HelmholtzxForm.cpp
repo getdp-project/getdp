@@ -26,10 +26,6 @@
 #define MAX_NODES 6
 #define EPSILON 1.e-10
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ H e l m h o l t z x F o r m                                       */
-/* ------------------------------------------------------------------------ */
-
 void GF_HelmholtzxForm(GF_ARGX)
 {
 #if !defined(HAVE_KERNEL)

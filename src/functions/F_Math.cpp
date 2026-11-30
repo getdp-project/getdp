@@ -17,10 +17,7 @@
 #include "Message.h"
 #include "Bessel.h"
 
-
-/* ------------------------------------------------------------------------ */
 // C math functions (scalar, 1 argument, imaginary part set to zero)
-/* ------------------------------------------------------------------------ */
 
 #define scalar_real_1_arg(func, string)                                        \
   int k;                                                                       \
@@ -48,9 +45,7 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
 
 #undef scalar_real_1_arg
 
-/* ------------------------------------------------------------------------ */
 // C math functions (complex scalar, 1 argument)
-/* ------------------------------------------------------------------------ */
 
 #define scalar_cmplx_1_arg(func, string)                                       \
   int k;                                                                       \
@@ -96,9 +91,7 @@ void F_Abs(F_ARG) { scalar_cmplx_1_arg(std::abs, "Abs") }
 
 #undef scalar_cmplx_1_arg
 
-/* ------------------------------------------------------------------------ */
 // C math functions (scalar, 2 arguments, imaginary part set to zero)
-/* ------------------------------------------------------------------------ */
 
 #define scalar_real_2_arg(func, string)                                        \
   int k;                                                                       \
@@ -124,9 +117,7 @@ void F_Fmod(F_ARG) { scalar_real_2_arg(fmod, "Fmod") }
 
 #undef scalar_real_2_arg
 
-/* ------------------------------------------------------------------------ */
 // Sign function
-/* ------------------------------------------------------------------------ */
 
 void F_Sign(F_ARG)
 {
@@ -152,9 +143,7 @@ void F_Sign(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Min, Max
-/* ------------------------------------------------------------------------ */
 
 void F_Min(F_ARG)
 {
@@ -188,9 +177,7 @@ void F_Max(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Bessel functions jn, yn and their derivatives
-/* ------------------------------------------------------------------------ */
 
 void F_Jn(F_ARG)
 {
@@ -334,9 +321,7 @@ void F_dYn(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
 // Spherical Bessel functions jn, yn and their derivatives
-/* ------------------------------------------------------------------------ */
 
 void F_JnSph(F_ARG)
 {

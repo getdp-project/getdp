@@ -11,14 +11,9 @@
 #include "MallocUtils.h"
 #include "GeoElementRTree.h"
 
-
 static int Nbr_ElementSource, i_ElementSource;
 static List_T *RegionSource_L;
 static struct Element ElementSource;
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n i t E l e m e n t S o u r c e                               */
-/* ------------------------------------------------------------------------ */
 
 void Get_InitElementSource(struct Element *Element, int InIndex)
 {
@@ -37,10 +32,6 @@ void Get_InitElementSource(struct Element *Element, int InIndex)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ N e x t E l e m e n t S o u r c e                               */
-/* ------------------------------------------------------------------------ */
-
 int Get_NextElementSource(struct Element *ElementSource)
 {
   while(++i_ElementSource < Nbr_ElementSource) {
@@ -56,9 +47,7 @@ int Get_NextElementSource(struct Element *ElementSource)
   return (0);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ E l e m e n t T r a c e                                         */
-/* ------------------------------------------------------------------------ */
+// Get_ElementTrace
 
 static int i_ElementTrace = -1;
 

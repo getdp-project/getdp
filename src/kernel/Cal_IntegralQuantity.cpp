@@ -12,11 +12,6 @@
 #include "Get_FunctionValue.h"
 #include "Message.h"
 
-
-// -----------------------------------------------------------------------------
-/*  C a l _ I n i t I n t e g r a l Q u a n t i t y */
-// -----------------------------------------------------------------------------
-
 void Cal_InitIntegralQuantity(struct Element *Element,
                               struct IntegralQuantityActive *IQA,
                               struct QuantityStorage *QuantityStorage_P)
@@ -122,10 +117,6 @@ void Cal_InitIntegralQuantity(struct Element *Element,
   IQA->Type_ValueDof = Get_ValueFromForm(IQA->Type_FormDof);
 }
 
-// -----------------------------------------------------------------------------
-/*  A p p l y _ C o n s t a n t F a c t o r */
-// -----------------------------------------------------------------------------
-
 void Apply_ConstantFactor(struct QuantityStorage *QuantityStorage_P,
                           struct Value *vBFxDof, struct Value *Val)
 {
@@ -153,10 +144,6 @@ void Apply_ConstantFactor(struct QuantityStorage *QuantityStorage_P,
     return;
   }
 }
-
-// -------------------------------------------------------------------------------
-/*  C a l _ N u m e r i c a l I n t e g r a l Q u a n t i t y */
-// -------------------------------------------------------------------------------
 
 void Cal_NumericalIntegralQuantity(struct Element *Element,
                                    struct IntegralQuantityActive *IQA,
@@ -256,10 +243,6 @@ void Cal_NumericalIntegralQuantity(struct Element *Element,
   }
 }
 
-// -------------------------------------------------------------------------------
-/*  C a l _ A n a l y t i c I n t e g r a l Q u a n t i t y */
-// -------------------------------------------------------------------------------
-
 void Cal_AnalyticIntegralQuantity(struct Element *Element,
                                   struct QuantityStorage *QuantityStorage_P,
                                   int Nbr_Dof, void (*xFunctionBF[])(),
@@ -320,7 +303,7 @@ void Cal_AnalyticIntegralQuantity(struct Element *Element,
   }
 
   switch(QuantityStorage_P->DefineQuantity->IntegralQuantity.Symmetry) {
-  case 0: /* No Symmetry */ break;
+  case 0: break; // No Symmetry
 
   case 1: // y -> -y
     for(i = 0; i < Element->ElementSource->GeoElement->NbrNodes; i++)

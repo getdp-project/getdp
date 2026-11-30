@@ -29,10 +29,6 @@
 #define EPSILON2 1.e-20
 #define RADIUS 0.154797 // this is a hack...
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ L a p l a c e x F o r m                                           */
-/* ------------------------------------------------------------------------ */
-
 void GF_LaplacexForm(GF_ARGX)
 {
 #if !defined(HAVE_KERNEL)
@@ -374,10 +370,6 @@ void GF_LaplacexForm(GF_ARGX)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ G r a d L a p l a c e x F o r m                                   */
-/* ------------------------------------------------------------------------ */
-
 void GF_GradLaplacexForm(GF_ARGX)
 {
 #if !defined(HAVE_KERNEL)
@@ -693,10 +685,6 @@ void GF_GradLaplacexForm(GF_ARGX)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ N P x G r a d L a p l a c e x F o r m                             */
-/* ------------------------------------------------------------------------ */
-
 void GF_NPxGradLaplacexForm(GF_ARGX)
 {
 #if !defined(HAVE_KERNEL)
@@ -814,18 +802,10 @@ void GF_NPxGradLaplacexForm(GF_ARGX)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ N S x G r a d L a p l a c e x F o r m                             */
-/* ------------------------------------------------------------------------ */
-
 void GF_NSxGradLaplacexForm(GF_ARGX)
 {
   Message::Error("Not done: 'GF_NSxGradLaplacexForm'");
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G F _ A p p r o x i m a t e L a p l a c e x F o r m                     */
-/* ------------------------------------------------------------------------ */
 
 void GF_ApproximateLaplacexForm(GF_ARGX)
 {

@@ -10,7 +10,6 @@
 #include "MallocUtils.h"
 
 // Gauss integration over a tetrahedron
-
 void Gauss_Tetrahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
                        double *wght)
 {

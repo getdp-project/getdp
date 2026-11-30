@@ -14,10 +14,6 @@
 
 #define NoEdge Message::Error("Missing Edge Entity in Element %d", Element->Num)
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ E d g e                                                           */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumEdge Message::Error("Wrong Edge number in 'BF_Edge'")
 
 void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
@@ -370,10 +366,6 @@ void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
 }
 
 #undef WrongNumEdge
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ C u r l E d g e                                                   */
-/* ------------------------------------------------------------------------ */
 
 #define WrongNumEdge Message::Error("Wrong Edge number in 'BF_CurlEdge'")
 

@@ -8,9 +8,7 @@
 #include "ProDefine.h"
 #include "Message.h"
 
-// ---------------------------------------------------------------------------
-/*  G e t   S t r i n g ,   D e f i n e ,   F u n c t i o n ,   P o i n t e r */
-// ---------------------------------------------------------------------------
+// Get String, Define, Function, Pointer
 
 int Get_DefineForString(const struct StringXDefine SXD[], const char *string,
                         int *FlagError)
@@ -173,9 +171,7 @@ const char *Get_StringForFunction2Nbr(const struct StringXFunction2Nbr SXF[],
   return (string);
 }
 
-// ------------------------------------------------------------------------
-//  Get_Valid_XXX
-// ------------------------------------------------------------------------
+// Get_Valid_XXX
 
 static char Valid[5000];
 
@@ -217,9 +213,7 @@ void Get_Valid_SXF2N(const char *value, const struct StringXFunction2Nbr V[])
 
 #undef GV
 
-// ------------------------------------------------------------------------
-//  Gmsh/GetDP element types
-// ------------------------------------------------------------------------
+// Gmsh/GetDP element types
 
 int Gmsh2GetDP(int Type)
 {

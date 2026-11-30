@@ -24,7 +24,6 @@
 #define SQU(a) ((a) * (a))
 #define TWO_PI 6.2831853071795865
 
-
 struct EigenPar {
   double prec;
   int size;
@@ -288,7 +287,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   // responsibility to carry out the requested operation and call
   // znaupd with the result.  The operand is given in
   // WORKD(IPNTR(1)), the result must be put in WORKD(IPNTR(2)).
-  // -------------------------------------------------------------
+  //
   // IDO =  0: first call to the reverse communication interface
   // IDO = -1: compute  Y = OP * X  where
   //           IPNTR(1) is the pointer into WORKD for X,
@@ -307,7 +306,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   // IDO =  3: compute and return the shifts in the first
   //           NP locations of WORKL.
   // IDO = 99: done
-  // -------------------------------------------------------------
+  //
   // After the initialization phase, when the routine is used in
   // the "shift-and-invert" mode, the vector M * X is already
   // available and does not need to be recomputed in forming OP*X.
@@ -397,7 +396,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   // IPARAM(1) = ISHIFT: method for selecting the implicit shifts.
   // The shifts selected at each iteration are used to filter out
   // the components of the unwanted eigenvector.
-  // -------------------------------------------------------------
+  //
   // ISHIFT = 0: the shifts are to be provided by the user via
   //             reverse communication.  The NCV eigenvalues of
   //             the Hessenberg matrix H are returned in the part
@@ -409,7 +408,6 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   //             combination of Ritz vectors associated with the
   //             "wanted" eigenvalues.
   // ISHIFT = 2: other choice of internal shift to be defined.
-  // -------------------------------------------------------------
   //
   // IPARAM(2) = No longer referenced
   //
@@ -445,7 +443,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   ipntr[0] = 0;
   // Pointer to mark the starting locations in the WORKD and WORKL
   // arrays for matrices/vectors used by the Arnoldi iteration.
-  // -------------------------------------------------------------
+  //
   // IPNTR(1): pointer to the current operand vector X in WORKD.
   // IPNTR(2): pointer to the current result vector Y in WORKD.
   // IPNTR(3): pointer to the vector B * X in WORKD when used in

@@ -11,7 +11,6 @@
 #include "SolvingOperations.h"
 #include "Message.h"
 
-
 void Operation_Debug(struct Operation *Operation_P, struct DofData *DofData_P)
 {
   Message::Info(0, "Current step %g, time %g", Current.TimeStep, Current.Time);

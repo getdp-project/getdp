@@ -20,13 +20,7 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-
-
 // The operations that generate (assemble) the systems.
-
-/* ------------------------------------------------------------------------ */
-/*  I n i t _ S y s t e m D a t a                                           */
-/* ------------------------------------------------------------------------ */
 
 void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
 {
@@ -60,9 +54,7 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ S y s t e m                                           */
-/* ------------------------------------------------------------------------ */
+// Generate_System
 
 static void ZeroMatrix(gMatrix *M, int N)
 {
@@ -465,10 +457,6 @@ void Generate_FullJacobian(gVector *x, gMatrix *Jac)
   LinAlg_AssembleMatrix(Jac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  U p d a t e _ C o n s t r a i n t S y s t e m                           */
-/* ------------------------------------------------------------------------ */
-
 void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
                              struct DofData *DofData_P,
                              struct DofData *DofData_P0, int GroupIndex,
@@ -502,8 +490,6 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
   Run.Status = Save_TreatmentStatus;
 }
 
-/*  -->  G e n e r a t e L i s t O f R H S      */
-/*  ------------------------------------------  */
 void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,
@@ -527,8 +513,6 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
   DofData_P->CounterOfRHS += 1;
 }
 
-/*  -->  G e n e r a t e                        */
-/*  ------------------------------------------  */
 void Operation_Generate(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -584,8 +568,6 @@ void Operation_Generate(struct Resolution *Resolution_P,
   DofData_P->Flag_RHS = 0;
 }
 
-/*  -->  G e n e r a t e S e p a r a t e        */
-/*  ------------------------------------------  */
 void Operation_GenerateSeparate(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -613,8 +595,6 @@ void Operation_GenerateSeparate(struct Resolution *Resolution_P,
   if(Operation_P->Case.Generate.GroupIndex >= 0) Run.GenerateGroup = NULL;
 }
 
-/*  -->  G e n e r a t e O n l y                */
-/*  ------------------------------------------  */
 void Operation_GenerateOnly(struct Resolution *Resolution_P,
                             struct Operation *Operation_P,
                             struct DofData *DofData_P0,
@@ -650,8 +630,6 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0);
 }
 
-/*  -->  U p d a t e C o n s t r a i n t        */
-/*  ------------------------------------------  */
 void Operation_UpdateConstraint(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,

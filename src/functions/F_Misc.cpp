@@ -15,7 +15,6 @@
 #include "Cal_Value.h"
 #include "Cal_Quantity.h"
 
-
 void F_Printf(F_ARG)
 {
   Print_Value(A);

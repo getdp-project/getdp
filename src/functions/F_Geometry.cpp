@@ -23,7 +23,6 @@
 
 #define SQU(a) ((a) * (a))
 
-
 void F_Normal(F_ARG)
 {
 #if !defined(HAVE_KERNEL)

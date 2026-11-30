@@ -25,7 +25,6 @@
 
 #define TWO_PI 6.2831853071795865
 
-
 #if defined(HAVE_KERNEL)
 
 struct MH_InitData {
@@ -122,10 +121,6 @@ void *Get_RealProductFunction_Type1xType2xType1(int Type1, int Type2)
     return 0;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-// MH_Get_InitData
-/* ------------------------------------------------------------------------ */
 
 // Case = 1 : MHTransform       NbrPoints (samples per smallest period) is
 // given,
@@ -267,9 +262,7 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-// F_MHToTime0    (HarmonicToTime in PostOperation)
-/* ------------------------------------------------------------------------ */
+// F_MHToTime0 (HarmonicToTime in PostOperation)
 
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
                  int NbrPointsX, double *TimeMH)
@@ -291,10 +284,6 @@ void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
       V->Val[iVal] += H[iTime][iHar] * A->Val[iHar * MAX_DIM + iVal];
   }
 }
-
-/* ---------------------------------------------------------------------- */
-// F_MHToTime
-/* ---------------------------------------------------------------------- */
 
 void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
 {
@@ -338,10 +327,6 @@ void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
       V->Val[iHar * MAX_DIM + iVal] = Vtemp.Val[iHar * MAX_DIM + iVal];
 #endif
 }
-
-/* ------------------------------------------------------------------------ */
-// MHTransform
-/* ------------------------------------------------------------------------ */
 
 void MHTransform(struct Element *Element,
                  struct QuantityStorage *QuantityStorage_P0, double u, double v,
@@ -394,11 +379,6 @@ void MHTransform(struct Element *Element,
 }
 
 #if defined(HAVE_KERNEL)
-
-// -----------------------------------------------------------------------------------
-// C a l _ I n i t G a l e r k i n T e r m O f F e m E q u a t i o n _ M H J a
-// c N L
-// -----------------------------------------------------------------------------------
 
 void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   struct EquationTerm *EquationTerm_P)
@@ -470,10 +450,6 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 #define OFFSET                                                                 \
   (iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2
 
-// ---------------------------------------------------------------------------
-/*  C a l _ G a l e r k i n T e r m O f F e m E q u a t i o n _ M H J a c N L */
-// ---------------------------------------------------------------------------
-
 void Cal_GalerkinTermOfFemEquation_MHBilinear(
   struct Element *Element, struct EquationTerm *EquationTerm_P,
   struct QuantityStorage *QuantityStorage_P0)
@@ -509,9 +485,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
   FI = EquationTerm_P->Case.LocalTerm.Active;
   QuantityStorage_P = FI->QuantityStorageDof_P;
 
-  /*  ----------------------------------------------------------------------  */
-  /*  G e t   F u n c t i o n V a l u e  f o r  t e s t  f u n c t i o n s    */
-  /*  ----------------------------------------------------------------------  */
+  // Get FunctionValue for test functions
 
   if(!(Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction)) { return; }
 
@@ -545,9 +519,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
 
   nVal1 = NbrValues_Type(Type1 = Get_ValueFromForm(FI->Type_FormDof));
 
-  /*  -------------------------------------------------------------------  */
-  /*  G e t   J a c o b i a n   M e t h o d                                */
-  /*  -------------------------------------------------------------------  */
+  // Get Jacobian Method
 
   i = 0;
   while((i < FI->NbrJacobianCase) &&
@@ -606,11 +578,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
                                                    FI->MHBilinear_Index);
   OffSet = FI->MHBilinear_HarOffSet;
 
-  // ------------------------------------------------------------------------
-  // ------------------------------------------------------------------------
-  /*  C o m p u t a t i o n   o f   E l e m e n t a r y   m a t r i x */
-  // ------------------------------------------------------------------------
-  // ------------------------------------------------------------------------
+  // Computation of Elementary matrix
 
   NbrHar = Current.NbrHar;
 
@@ -729,7 +697,6 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
             E_D[iHar][jHar][iVal2] +=
               HH[iTime][iHar][jHar] * t_Values[0].Val[iVal2];
         }
-
     } // for iTime ...
 
     Current.TimeStep = saveTimeStep;
@@ -747,7 +714,6 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
           }
 
     Current.NbrHar = NbrHar;
-
   } // for i_IntPoint ...
 
   // set imaginary part = to real part for 0th harmonic; this replaces the dummy
@@ -761,9 +727,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
     }
   }
 
-  /*  --------------------------------------------------------------------  */
-  /*  A d d   c o n t r i b u t i o n   t o  J a c o b i a n   M a t r i x  */
-  /*  --------------------------------------------------------------------  */
+  // Add contribution to Jacobian Matrix
 
   gMatrix *matrix;
   gVector *rhs = NULL;

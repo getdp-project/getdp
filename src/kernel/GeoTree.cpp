@@ -20,7 +20,6 @@
 #include <mpi.h>
 #endif
 
-
 static int Tree_IndexToChange, Tree_NewIndex;
 
 static void Geo_ChangeTreeIndex(void *a, void *b)
@@ -29,9 +28,7 @@ static void Geo_ChangeTreeIndex(void *a, void *b)
     ((struct EntityInTree *)a)->Index = Tree_NewIndex;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e n e r a t e E d g e s O f T r e e                           */
-/* ------------------------------------------------------------------------ */
+// Geo_GenerateEdgesOfTree
 
 static bool testEdgeAlignedWith(double *x, double *y, double *z,
                                 const int *Entity_P, int SuppListType2)
@@ -637,9 +634,7 @@ void Geo_GenerateEdgesOfTreeOverRanks(List_T *InitialList,
 }
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e n e r a t e F a c e t s O f T r e e                         */
-/* ------------------------------------------------------------------------ */
+// Geo_GenerateFacetsOfTree
 
 static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
                                         List_T *ExtendedList,
@@ -702,10 +697,8 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
           Num_Entity2 = abs(Geo_Element->NumFacets[i_Entity2]);
           List_Add(ExtendedList, &Num_Entity2);
         }
-
       } // for i_Entity2 ...
     } // if Region ...
-
   } // for i_Element ...
 }
 

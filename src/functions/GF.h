@@ -8,9 +8,7 @@
 
 #include "ProData.h"
 
-/* ------------------------------------------------------------------------ */
-/*   G r e e n   F u n c t i o n s                                          */
-/* ------------------------------------------------------------------------ */
+// Green Functions
 
 #define GF_ARG struct Function *Fct, struct Value *A, struct Value *V
 

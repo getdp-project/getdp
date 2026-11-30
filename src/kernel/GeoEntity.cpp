@@ -21,11 +21,6 @@
 #include <mpi.h>
 #endif
 
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s _ u v w                                         */
-/* ------------------------------------------------------------------------ */
-
 const double *Geo_GetNodes_uvw(int Type, int *nbn)
 {
   switch(Type) {
@@ -54,10 +49,6 @@ const double *Geo_GetNodes_uvw(int Type, int *nbn)
     return (NULL);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e K e y                                             */
-/* ------------------------------------------------------------------------ */
 
 void Geo_GetNodeKey(int Num_Node, struct Geo_NodeKey &Key)
 {
@@ -90,10 +81,6 @@ bool Geo_IsNodeKeyBefore(const struct Geo_NodeKey &a,
   if(a.links != b.links) return a.links < b.links;
   return a.orig < b.orig;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t F i r s t O r d e r E l e m e n t T y p e                 */
-/* ------------------------------------------------------------------------ */
 
 int Geo_GetFirstOrderElementType(int Type)
 {
@@ -141,10 +128,6 @@ int Geo_GetNbrVerticesOfElementType(int Type)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e E d g e s O f E l e m e n t                         */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element)
 {
   int Nbr_Entities2;
@@ -159,10 +142,6 @@ void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element)
     Current.GeoData->EdgesXNodes);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s O f E d g e I n E l e m e n t                   */
-/* ------------------------------------------------------------------------ */
-
 const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
                                        int Num_Edge)
 {
@@ -172,10 +151,6 @@ const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
           Num_Edge * NBR_MAX_SUBENTITIES_IN_ELEMENT);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s O f F a c e t I n E l e m e n t                 */
-/* ------------------------------------------------------------------------ */
-
 const int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
                                         int Num_Facet)
 {
@@ -184,10 +159,6 @@ const int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
   return (Geo_GetIM_Dfn(Geo_Element->Type, &Nbr_Entities2) +
           Num_Facet * NBR_MAX_SUBENTITIES_IN_ELEMENT);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e F a c e t s O f E l e m e n t                       */
-/* ------------------------------------------------------------------------ */
 
 void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element)
 {
@@ -202,10 +173,6 @@ void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element)
     &Current.GeoData->NbrElementsWithFacets, &Current.GeoData->NumCurrentFacet,
     Current.GeoData->FacetsXEdges);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D e n                                               */
-/* ------------------------------------------------------------------------ */
 
 const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
 {
@@ -259,10 +226,6 @@ const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f e                                               */
-/* ------------------------------------------------------------------------ */
-
 const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
@@ -315,10 +278,6 @@ const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f n                                               */
-/* ------------------------------------------------------------------------ */
-
 const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
@@ -370,10 +329,6 @@ const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
     return (NULL);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D e n _ X p                                         */
-/* ------------------------------------------------------------------------ */
 
 const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
 {
@@ -449,10 +404,6 @@ const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f e _ X p                                         */
-/* ------------------------------------------------------------------------ */
-
 const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
 {
   switch(Type_Element) {
@@ -527,10 +478,6 @@ const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e E n t i t i e s O f E l e m e n t                   */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CreateEntitiesOfElement(
   int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
   int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
@@ -586,9 +533,7 @@ void Geo_CreateEntitiesOfElement(
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e E d g e s A n d F a c e t s                         */
-/* ------------------------------------------------------------------------ */
+// Geo_CreateEdgesAndFacets
 
 #if defined(HAVE_MPI)
 // Gives the same numbers on all the ranks to the edges (or to the facets) that
@@ -768,10 +713,6 @@ void Geo_CreateEdgesAndFacets(bool facets)
   geo->EntitiesLevel = level;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  f c m p _ E 2 X E 1                                                     */
-/* ------------------------------------------------------------------------ */
-
 int fcmp_E2XE1(const void *a, const void *b)
 {
   int i;
@@ -793,18 +734,12 @@ int fcmp_E2XE1(const void *a, const void *b)
   return 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  f r e e _ E 2 X E 1                                                     */
-/* ------------------------------------------------------------------------ */
-
 void free_E2XE1(void *a, void *b)
 {
   Free(((struct Entity2XEntity1 *)a)->NumEntities);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ W r i t e F i l e P R E                                         */
-/* ------------------------------------------------------------------------ */
+// Geo_WriteFilePRE
 
 // The number of elements of the partition of this rank and the sum of their
 // numbers, to check that a mesh is partitioned as another one.
@@ -905,7 +840,7 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
     fprintf(File_PRE, "$EndFacetsXEdges\n");
   }
 
-  /*  E x t e n d e d G r o u p  */
+  // ExtendedGroup
 
   if(GeoData_P->GroupForPRE != NULL) {
     for(i = 0; i < List_Nbr(GeoData_P->GroupForPRE); i++) {
@@ -928,10 +863,6 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
   }
 }
 
-/* --------------------------------------------------------- */
-/*  G e o _ W r i t e E n t i t i e s 2 X E n t i t i e s 1  */
-/* --------------------------------------------------------- */
-
 void Geo_WriteEntities2XEntities1(void *a, void *b)
 {
   int i;
@@ -942,10 +873,6 @@ void Geo_WriteEntities2XEntities1(void *a, void *b)
     fprintf(File_PRE, " %d", ((struct Entity2XEntity1 *)a)->NumEntities[i]);
   fprintf(File_PRE, "\n");
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ R e a d F i l e P R E                                           */
-/* ------------------------------------------------------------------------ */
 
 void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
                      List_T *Group_L)
@@ -977,7 +904,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
 
     if(feof(File_PRE)) break;
 
-    /*  E l e m e n t s O f P a r t i t i o n  */
+    // ElementsOfPartition
 
     if(!strncmp(&String[1], "ElementsOfPartition", 19)) {
       long long count, sum, c, s;
@@ -998,7 +925,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    /*  E l e m e n t E d g e s ,   E l e m e n t F a c e t s  */
+    // ElementEdges, ElementFacets
 
     // the edges or the facets of elements given by their number (there can be
     // several such sections, see Geo_WriteFilePRE)
@@ -1078,7 +1005,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    /*  E l e m e n t s X F a c e t s  */
+    // ElementsXFacets
 
     else if(!strncmp(&String[1], "ElementsXFacets", 15)) {
       if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
@@ -1115,7 +1042,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    /*  E x t e  n d e d G r o u p  */
+    // Exte ndedGroup
 
     else if(!strncmp(&String[1], "ExtendedGroup", 13)) {
       if(fscanf(File_PRE, "%d %d", &Index_Group, &Nbr_Entities) != 2) {
@@ -1149,14 +1076,10 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
     do {
       if(!fgets(String, sizeof(String), File_PRE) || feof(File_PRE)) break;
     } while(String[0] != '$');
-
   } // while 1 ...
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o  _ A d d G r o u p F o r P R E                                    */
-/* ------------------------------------------------------------------------ */
-
+// Geo _AddGroupForPRE
 void Geo_AddGroupForPRE(int Num, bool byRank)
 {
   List_T *&list =

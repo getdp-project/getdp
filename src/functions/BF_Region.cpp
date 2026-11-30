@@ -16,11 +16,6 @@
 #include "Pos_FemInterpolation.h"
 #endif
 
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ S u b F u n c t i o n                                             */
-/* ------------------------------------------------------------------------ */
-
 void BF_SubFunction(struct Element *Element, int NumExpression, int Dim,
                     double s[])
 {
@@ -37,10 +32,6 @@ void BF_SubFunction(struct Element *Element, int NumExpression, int Dim,
     break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ R e g i o n                                                       */
-/* ------------------------------------------------------------------------ */
 
 void BF_Region(struct Element *Element, int NumRegion, double u, double v,
                double w, double *s)
@@ -62,9 +53,7 @@ void BF_dRegion(struct Element *Element, int NumRegion, double u, double v,
     *s = 0.;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ R e g i o n X ,  Y ,  Z                                           */
-/* ------------------------------------------------------------------------ */
+// BF_RegionX, Y, Z
 
 void BF_RegionX(struct Element *Element, int NumRegion, double u, double v,
                 double w, double s[])
@@ -134,10 +123,6 @@ void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
     s[1] = 0.;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ Z e r o                                                           */
-/* ------------------------------------------------------------------------ */
-
 void BF_Zero(struct Element *Element, int Num, double u, double v, double w,
              double *s)
 {
@@ -157,10 +142,6 @@ void BF_OneZ(struct Element *Element, int Num, double u, double v, double w,
   s[0] = s[1] = 0.;
   s[2] = 1.;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ I n i t G l o b a l                                               */
-/* ------------------------------------------------------------------------ */
 
 void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
 {
@@ -184,9 +165,7 @@ void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
   QuantityStorage_P->TypeQuantity = QuantityStorage_P->FunctionSpace->Type;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ G l o b a l ,  B F _ d G l o b a l ,  B F _ d I n v G l o b a l   */
-/* ------------------------------------------------------------------------ */
+// BF_Global, BF_dGlobal, BF_dInvGlobal
 
 void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
                   double w, double *s, int type_OP)
@@ -233,8 +212,6 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-
 void BF_Global(struct Element *Element, int NumGlobal, double u, double v,
                double w, double *s)
 {
@@ -252,10 +229,6 @@ void BF_dInvGlobal(struct Element *Element, int NumGlobal, double u, double v,
 {
   BF_Global_OP(Element, NumGlobal, u, v, w, s, EXTDERINV);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ H a s E x t e n d e d S u p p o r t                               */
-/* ------------------------------------------------------------------------ */
 
 bool BF_HasExtendedSupport(const char *Name)
 {

@@ -24,10 +24,6 @@
 #define SQU(a) ((a) * (a))
 #define HYPOT(a, b) (sqrt((a) * (a) + (b) * (b)))
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ N o d e s C o o r d i n a t e s O f E l e m e n t               */
-/* ------------------------------------------------------------------------ */
-
 void Get_NodesCoordinatesOfElement(struct Element *Element)
 {
   if(Element->NodesCoordinatesFor != Element->Num) {
@@ -37,10 +33,6 @@ void Get_NodesCoordinatesOfElement(struct Element *Element)
                             Element->y, Element->z);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ B F G e o E l e m e n t */
-/* ------------------------------------------------------------------------ */
 
 void Get_BFGeoElement(struct Element *Element, double u, double v, double w)
 {
@@ -95,10 +87,6 @@ void Get_BFGeoElementAtPoint(struct Element *Element,
     for(int j = 0; j < 3; j++) Element->dndu[i][j] = t[4 * i + 1 + j];
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ J a c o b i a n F u n c t i o n                                 */
-/* ------------------------------------------------------------------------ */
 
 void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
                            int *Type_Dimension)
@@ -606,10 +594,6 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ J a c o b i a n F u n c t i o n A u t o                         */
-/* ------------------------------------------------------------------------ */
-
 void *Get_JacobianFunctionAuto(int Type_Element, int Dimension)
 {
   switch(Type_Element) {
@@ -658,10 +642,6 @@ void *Get_JacobianFunctionAuto(int Type_Element, int Dimension)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n t e g r a t i o n F u n c t i o n A u t o                   */
-/* ------------------------------------------------------------------------ */
-
 void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints)
 {
   // TODO : compute correct number of points
@@ -692,9 +672,7 @@ void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o m e t r i c a l   T r a n s f o r m a t i o n s                   */
-/* ------------------------------------------------------------------------ */
+// Geometrical Transformations
 
 double power(double x, double y)
 {
@@ -1137,9 +1115,7 @@ double PlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n V o l                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianVol
 
 // 0D
 
@@ -1606,9 +1582,7 @@ double JacobianVolUniDirShell3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n S u r                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianSur
 
 static void prodve(double a[3], double b[3], double c[3])
 {
@@ -1767,9 +1741,7 @@ double JacobianSur3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n L i n                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianLin
 
 double JacobianLin3D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1834,10 +1806,6 @@ double JacobianLin3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n v e r s e M a t r i x                                       */
-/* ------------------------------------------------------------------------ */
-
 void Get_InverseMatrix(int Type_Dimension, int Type_Element, double DetMat,
                        MATRIX3x3 *Mat, MATRIX3x3 *InvMat)
 {
@@ -1889,10 +1857,6 @@ void Get_InverseMatrix(int Type_Dimension, int Type_Element, double DetMat,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ P r o d u c t M a t r i x                                       */
-/* ------------------------------------------------------------------------ */
-
 void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
                        MATRIX3x3 *AB)
 {
@@ -1918,9 +1882,7 @@ void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*   G e t _ C h a n g e O f C o o r d i n a t e s                          */
-/* ------------------------------------------------------------------------ */
+// Get_ChangeOfCoordinates
 
 int Get_ChangeOfCoordinatesType(int Flag_ChangeCoord, int Type_Form)
 {
@@ -2006,9 +1968,7 @@ void ChangeOfCoordinates(int Type,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*   C h a n g e O f C o o r d _ X X X                                      */
-/* ------------------------------------------------------------------------ */
+// ChangeOfCoord_XXX
 
 void ChangeOfCoord_No1(struct Element *Element, double vBFu[], double vBFx[])
 {
@@ -2088,9 +2048,7 @@ void ChangeOfCoord_Form1S(struct Element *Element, double vBFu[], double vBFx[])
   vBFx[2] = vBFu[0] / Element->DetJac;
 }
 
-/* ------------------------------------------------------------------------ */
-/*   C a l _ P r o d u c t X X X                                            */
-/* ------------------------------------------------------------------------ */
+// Cal_ProductXXX
 
 double Cal_Product123(double v1[], double v2[])
 {

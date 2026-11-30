@@ -13,7 +13,6 @@
 #include "OS.h"
 #include "Message.h"
 
-
 bool Operation_MustStop()
 {
   return Message::GetOnelabAction() == "stop" || Message::GetErrorCount();
@@ -34,10 +33,6 @@ void Operation_ReportProgress(const char *Name, double Value)
     Message::AddOnelabNumberChoice(Message::GetOnelabClientName() + "/" + Name,
                                    std::vector<double>(1, Value));
 }
-
-/* ------------------------------------------------------------------------ */
-/*  I n i t _ O p e r a t i o n O n S y s t e m                             */
-/* ------------------------------------------------------------------------ */
 
 // Makes the system of an operation the current one (with its DofData and its
 // GeoData), and prints the name of the operation
@@ -98,10 +93,6 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ S e t C u r r e n t S y s t e m                     */
-/* ------------------------------------------------------------------------ */
-
 void Operation_SetCurrentSystem(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
                                 struct DofData *DofData_P0,
@@ -116,10 +107,6 @@ void Operation_SetCurrentSystem(struct Resolution *Resolution_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
                          Resolution2_P);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 // Performs the operations of a list, one after the other: the operations of a
 // resolution, or those of the body of a loop or of a test, for which the

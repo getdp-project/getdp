@@ -19,9 +19,7 @@
 static MessageOnce Warning_Dt, Warning_DtStatic;
 static MessageOnce Warning_DtDt, Warning_DtDtStatic, Warning_DtDtFirstOrder;
 
-/* ------------------------------------------------------------------------ */
 // Matrices and vectors of GenerateSeparate
-/* ------------------------------------------------------------------------ */
 
 // Creates the k-th matrix of GenerateSeparate (M1 to M7) and its vectors, if
 // they do not exist yet. They are created the first time a term is assembled
@@ -84,9 +82,7 @@ int Cal_GetSeparateIndex(int TypeTimeDerivative)
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // Jacobian matrix
-/* ------------------------------------------------------------------------ */
 
 // The Jacobian matrix only exists once it has been generated (GenerateJac):
 // the JacNL terms of a formulation are discarded as long as it does not,
@@ -102,9 +98,7 @@ bool Cal_HasJacobianMatrix()
   return false;
 }
 
-/* ------------------------------------------------------------------------ */
 // Terms assembled in a single matrix
-/* ------------------------------------------------------------------------ */
 
 // In the most common cases all that the assembly function of a term
 // (Cal_AssembleTerm_NoDt, _DtDof, _DtDtDof or _JacNL, for the types of time
@@ -208,9 +202,7 @@ AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative)
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // No Time Derivative
-/* ------------------------------------------------------------------------ */
 
 void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -265,9 +257,7 @@ void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // First order Time Derivative
-/* ------------------------------------------------------------------------ */
 
 void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -380,9 +370,7 @@ void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // Second order Time Derivative
-/* ------------------------------------------------------------------------ */
 
 void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -440,9 +428,8 @@ void Cal_AssembleTerm_DtDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   Cal_AssembleTerm_DtDtDof(Equ, Dof, Val);
 }
 
-/* ------------------------------------------------- */
 // higher order Time Derivative for Polynomial EVP
-/* ------------------------------------------------- */
+
 void Cal_AssembleTerm_DtDtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
@@ -518,9 +505,7 @@ void Cal_AssembleTerm_NLEig6Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
     Message::Error("NLEig6Dof only available with GenerateSeparate");
 }
 
-/* ------------------------------------------------------------------------ */
 // Jacobian NonLinear
-/* ------------------------------------------------------------------------ */
 
 void Cal_AssembleTerm_JacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -596,9 +581,7 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
-/* ------------------------------------------------------------------------ */
-// Never Time Derivative  (provisoire mais tres important ... Patrick)
-/* ------------------------------------------------------------------------ */
+// Never Time Derivative (provisoire mais tres important ... Patrick)
 
 void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -629,9 +612,7 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
-/* ------------------------------------------------------------------------ */
 // Multi-Harmonic with movement
-/* ------------------------------------------------------------------------ */
 
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {

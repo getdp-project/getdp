@@ -10,9 +10,8 @@
   struct Element *Element, int NumEntity, double u, double v, double w,        \
     double *s
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ W i r e                                                           */
-/* ------------------------------------------------------------------------ */
+// BF_Wire
+
 #define BF(BF_Wire_X, BF_Node_X)                                               \
   s[1] = s[2] = 0.;                                                            \
   (BF_Node_X)(Element, NumEntity, u, v, w, &s[0]);
@@ -20,18 +19,15 @@
 void BF_Wire(ARGS) { BF("BF_Wire", BF_Node); }
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ D i v W i r e */
-/* ------------------------------------------------------------------------ */
+// BF_DivWire
+
 #define BF(BF_DivWire_X, BF_GradNode_X)                                        \
   (BF_GradNode_X)(Element, NumEntity, u, v, w, &s[0]);
 
 void BF_DivWire(ARGS) { BF("BF_DivWire", BF_GradNode); }
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ P e r p e n d i c u l a r E d g e                                 */
-/* ------------------------------------------------------------------------ */
+// BF_PerpendicularEdge
 
 #define BF(BF_PerpendicularEdge_X, BF_Node_X)                                  \
   s[0] = s[1] = 0.;                                                            \
@@ -65,9 +61,7 @@ void BF_PerpendicularEdge_3V(ARGS)
 
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ C u r l P e r p e n d i c u l a r E d g e                         */
-/* ------------------------------------------------------------------------ */
+// BF_CurlPerpendicularEdge
 
 #define BF(BF_CurlPerpendicularEdge_X, BF_GradNode_X)                          \
   double ss;                                                                   \
@@ -107,9 +101,7 @@ void BF_CurlPerpendicularEdge_3V(ARGS)
 
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ P e r p e n d i c u l a r F a c e t                               */
-/* ------------------------------------------------------------------------ */
+// BF_PerpendicularFacet
 
 #define BF(BF_PerpendicularFacet_X, BF_Edge_X)                                 \
   double ss;                                                                   \
@@ -166,9 +158,7 @@ void BF_PerpendicularFacet_4V(ARGS)
 
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ D i v P e r p e n d i c u l a r F a c e t                         */
-/* ------------------------------------------------------------------------ */
+// BF_DivPerpendicularFacet
 
 #define BF(BF_DivPerpendicularFacet_X, BF_CurlEdge_X)                          \
   (BF_CurlEdge_X)(Element, NumEntity, u, v, w, s);                             \

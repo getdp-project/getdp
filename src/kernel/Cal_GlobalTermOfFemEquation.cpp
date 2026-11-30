@@ -10,10 +10,7 @@
 #include "Cal_AssembleTerm.h"
 #include "Message.h"
 
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ G l o b a l T e r m O f F e m F o r m u l a t i o n             */
-/* ------------------------------------------------------------------------ */
+// Cal_GlobalTermOfFemFormulation
 
 #define OFFSET                                                                 \
   (iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2
@@ -170,7 +167,6 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
       for(iHar = 0; iHar < NbrHar; iHar++)
         for(jHar = OFFSET; jHar <= iHar; jHar++)
           E_D[iHar][jHar] += HH[iTime][iHar][jHar] * t_Value.Val[0];
-
     } // for i_IntPoint...
 
     Current.NbrHar = NbrHar;

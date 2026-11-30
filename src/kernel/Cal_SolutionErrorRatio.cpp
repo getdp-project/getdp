@@ -105,9 +105,7 @@ void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S o l u t i o n E r r o r                                       */
-/* ------------------------------------------------------------------------ */
+// Cal_SolutionError
 
 static void Get_ComplexInVector(gVector *x, int i, double *re, double *im)
 {
