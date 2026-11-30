@@ -271,7 +271,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     }
 
     Solution_S.SolutionExist = 1;
-    LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
     LinAlg_ZeroVector(&Solution_S.x);
     List_Add(DofData_P->Solutions, &Solution_S);
     DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
@@ -303,7 +303,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
 
-      LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;
@@ -356,7 +356,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
 
-      LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;

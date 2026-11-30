@@ -298,7 +298,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
       Solution_S.TimeImag = Current.TimeImag;
       Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
       Solution_S.SolutionExist = 1;
-      LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
 
       List_Add(DofData_P->Solutions, &Solution_S);
       DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
@@ -355,7 +355,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
       Solution_S.SolutionExist = 1;
       Solution_S.TimeFunctionValues = NULL;
       LinAlg_GetVectorSize(&Solution_P->x, &PostOpSolLength);
-      LinAlg_CreateVector(&Solution_S.x, &DofData_P0->Solver, PostOpSolLength,
+      LinAlg_CreateVector(&Solution_S.x, DofData_P0, PostOpSolLength,
                           true); // sequential!
 
       List_Add(PostOpSolutions_P->Solutions_L, &Solution_S);
@@ -443,7 +443,7 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
 
     // Vector of all local truncation errors
     // xLTE = cec / (pec - cec) * (xCorrector - xPredictor)
-    LinAlg_CreateVector(&xLTE, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xLTE, DofData_P, DofData_P->NbrDof);
     LinAlg_CopyVector(xCorrector_P, &xLTE);
     LinAlg_SubVectorVector(&xLTE, xPredictor_P, &xLTE);
     LinAlg_ProdVectorDouble(&xLTE, cec / (pec - cec), &xLTE);
@@ -488,7 +488,7 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
     // Vector of all local truncation errors
     // xLTE = cec / (pec - cec) * (xCorrector - xPredictor)
     LinAlg_GetVectorSize(PostOpSolCorr_P, &PostOpSolLength);
-    LinAlg_CreateVector(&PostOpSolLTE, &DofData_P0->Solver, PostOpSolLength,
+    LinAlg_CreateVector(&PostOpSolLTE, DofData_P0, PostOpSolLength,
                         true); // sequential!
     LinAlg_CopyVector(PostOpSolCorr_P, &PostOpSolLTE);
     LinAlg_SubVectorVector(&PostOpSolLTE, PostOpSolPred_P, &PostOpSolLTE);
@@ -656,7 +656,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(!NbrSolutions)
       Message::Error("No initial solution for system %s", System_P->Name);
 
-    LinAlg_CreateVector(&xPredicted_S, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xPredicted_S, DofData_P, DofData_P->NbrDof);
     List_Add(xPredicted_L, &xPredicted_S);
   }
 

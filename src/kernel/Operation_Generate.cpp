@@ -33,11 +33,11 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
   if(DofData_P->Flag_Init[0] < 1) {
     DofData_P->Flag_Init[0] = 1;
     LinAlg_CreateSolver(&DofData_P->Solver, DofData_P->SolverDataFileName);
-    LinAlg_CreateMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof,
+    LinAlg_CreateMatrix(&DofData_P->A, DofData_P, DofData_P->NbrDof,
                         DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->b, &DofData_P->Solver, DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->res, &DofData_P->Solver, DofData_P->NbrDof);
-    LinAlg_CreateVector(&DofData_P->dx, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->b, DofData_P, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->res, DofData_P, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->dx, DofData_P, DofData_P->NbrDof);
   }
 
   // the matrices of GenerateOnly, which hold the parts of the system that do
@@ -49,14 +49,13 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
     gMatrix *A;
     gVector *b;
     Dof_GetOnlyMatrix(DofData_P, k, &A, &b);
-    LinAlg_CreateMatrix(A, &DofData_P->Solver, DofData_P->NbrDof,
-                        DofData_P->NbrDof);
-    LinAlg_CreateVector(b, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateMatrix(A, DofData_P, DofData_P->NbrDof, DofData_P->NbrDof);
+    LinAlg_CreateVector(b, DofData_P, DofData_P->NbrDof);
   }
 
   if(DofData_P->Flag_Init[0] < 2 && Flag_Jac) {
     DofData_P->Flag_Init[0] = 2;
-    LinAlg_CreateMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof,
+    LinAlg_CreateMatrix(&DofData_P->Jac, DofData_P, DofData_P->NbrDof,
                         DofData_P->NbrDof);
   }
 }
@@ -65,7 +64,7 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
 /*  G e n e r a t e _ S y s t e m                                           */
 /* ------------------------------------------------------------------------ */
 
-static void ZeroMatrix(gMatrix *M, gSolver *S, int N)
+static void ZeroMatrix(gMatrix *M, int N)
 {
   // We recreate the matrix instead of using LinAlg_ZeroMatrix: the nonzero
   // pattern changes when the topology of the mesh does (remeshing, moving
@@ -73,7 +72,7 @@ static void ZeroMatrix(gMatrix *M, gSolver *S, int N)
   // otherwise fill up with the entries of all the past assemblies. (The
   // pattern is kept as long as the next assemblies fit in it, see
   // LinAlg_RecreateMatrix.)
-  LinAlg_RecreateMatrix(M, S, N, N);
+  LinAlg_RecreateMatrix(M, N, N);
 }
 
 void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
@@ -252,20 +251,19 @@ static void Zero_System(struct DofData *DofData_P, int Flag_Jac,
       gVector *m;
       List_T **ms;
       Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
-      ZeroMatrix(M, &DofData_P->Solver, DofData_P->NbrDof);
+      ZeroMatrix(M, DofData_P->NbrDof);
       LinAlg_ZeroVector(m);
       for(int i = 0; i < List_Nbr(*ms); i++)
         LinAlg_ZeroVector((gVector *)List_Pointer(*ms, i));
     }
   }
   else {
-    if(!DofData_P->Flag_RHS)
-      ZeroMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof);
+    if(!DofData_P->Flag_RHS) ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
     LinAlg_ZeroVector(&DofData_P->b);
     if(DofData_P->Flag_ListOfRHS) {
       for(int i = 0; i < DofData_P->TotalNumberOfRHS; i++) {
         gVector m;
-        LinAlg_CreateVector(&m, &DofData_P->Solver, DofData_P->NbrDof);
+        LinAlg_CreateVector(&m, DofData_P, DofData_P->NbrDof);
         LinAlg_ZeroVector(&m);
         DofData_P->ListOfRHS.push_back(m);
       }
@@ -278,14 +276,13 @@ static void Zero_System(struct DofData *DofData_P, int Flag_Jac,
         gMatrix *A;
         gVector *b;
         Dof_GetOnlyMatrix(DofData_P, iMat, &A, &b);
-        ZeroMatrix(A, &DofData_P->Solver, DofData_P->NbrDof);
+        ZeroMatrix(A, DofData_P->NbrDof);
         LinAlg_ZeroVector(b);
       }
     }
   }
 
-  if(Flag_Jac)
-    ZeroMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof);
+  if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
 }
 
 // The treatment of the formulations of the system, which assembles their
@@ -393,10 +390,9 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // (see Generate_System)
   LinAlg_UpdateGhosts();
 
-  ZeroMatrix(&DofData_P->A, &DofData_P->Solver, DofData_P->NbrDof);
+  ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
   LinAlg_ZeroVector(&DofData_P->b);
-  if(Flag_Jac)
-    ZeroMatrix(&DofData_P->Jac, &DofData_P->Solver, DofData_P->NbrDof);
+  if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
 
   Assemble_System(DefineSystem_P, DofData_P0);
 

@@ -143,44 +143,46 @@ static bool _isSequential()
   return Message::GetCommSize() == 1 || MyComm == PETSC_COMM_SELF;
 }
 
-static bool _usePartitions()
+// whether the unknowns of the system D are numbered by partition, with one
+// partition per rank
+static bool _usePartitions(const struct DofData *D)
 {
   if(_isSequential()) return false;
 
-  if((int)Current.DofData->PartitionSplit.size() == Message::GetCommSize() + 1)
+  if((int)D->PartitionSplit.size() == Message::GetCommSize() + 1)
     return true; // local equations only
 
-  if((int)Current.DofData->PartitionSplit.size() == Message::GetCommSize() + 2)
+  if((int)D->PartitionSplit.size() == Message::GetCommSize() + 2)
     return true; // local equations + non-partitioned/global equations
 
   return false; // partitioning does not match the number of ranks
 }
 
-static int _getLocalSize(int n)
+// the number of entries owned by this rank in a vector of n entries (or the
+// number of its rows in a matrix of n rows) of the system D
+static int _getLocalSize(const struct DofData *D, int n)
 {
   int s = PETSC_DECIDE;
 
-  if(_usePartitions()) {
-    if(*Current.DofData->PartitionSplit.rbegin() != n) {
-      // the partition split of Current.DofData describes a system with a
-      // different number of DoFs than the object being created; using its
-      // local sizes would silently produce an inconsistent parallel layout
-      // (PETSc only checks that the local sizes sum to the global size in
-      // debug builds)
-      Message::Warning("Partition split total %d of current system does not "
+  if(_usePartitions(D)) {
+    const std::vector<int> &split = D->PartitionSplit;
+    if(split.back() != n) {
+      // the partition split of the system describes a different number of
+      // DoFs than the object being created; using its local sizes would
+      // silently produce an inconsistent parallel layout (PETSc only checks
+      // that the local sizes sum to the global size in debug builds)
+      Message::Warning("Partition split total %d of the system does not "
                        "match requested global size %d - using default layout",
-                       (int)*Current.DofData->PartitionSplit.rbegin(), n);
+                       split.back(), n);
       return s;
     }
     int r = Message::GetCommRank();
     if(r == Message::GetCommSize() - 1) {
       // add any non-partitioned/global equations in the last partition
-      s = *Current.DofData->PartitionSplit.rbegin() -
-        Current.DofData->PartitionSplit[r];
+      s = split.back() - split[r];
     }
     else {
-      s = Current.DofData->PartitionSplit[r + 1] -
-        Current.DofData->PartitionSplit[r];
+      s = split[r + 1] - split[r];
     }
     Message::Debug("localsize = %d", s);
   }
@@ -351,7 +353,7 @@ static void _dropAssembly(Mat M)
 
 static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
 {
-  if(!Current.DofData->NonLocalEquations.empty() && Dof_IsNonLocalEquation(i))
+  if(!M->D->NonLocalEquations.empty() && Dof_IsNonLocalEquation(M->D, i))
     _getAssembly(M->M).nonLocalRows[i][j] += v;
   else
     _getAssembly(M->M).rows.add(i, j, v);
@@ -655,12 +657,11 @@ static void _clearGhosts()
   _ghosts.clear();
 }
 
-// Returns the ghosts of a vector V of the current system (Current.DofData).
-// They are computed again when the Dofs of a rank have changed, by all the
-// ranks, as they share the scatter.
-static gGhosts *_getGhosts(Vec V)
+// Returns the ghosts of a vector V of the system D. They are computed again
+// when the Dofs of a rank have changed, by all the ranks, as they share the
+// scatter.
+static gGhosts *_getGhosts(struct DofData *D, Vec V)
 {
-  struct DofData *D = Current.DofData;
   PetscInt n, lo, hi;
   _try(VecGetSize(V, &n));
   _try(VecGetOwnershipRange(V, &lo, &hi));
@@ -716,10 +717,11 @@ static long _seqCount = 0;
 static std::map<Vec, long> _seqNum; // Vseq -> creation number
 static std::map<long, gVector> _seqStale; // number -> vector
 
-void LinAlg_CreateVector(gVector *V, gSolver *Solver, int n, bool sequential)
+void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
 {
   V->Vseq = NULL;
   V->G = NULL;
+  V->D = D;
 
   if(sequential) {
     _try(VecCreateSeq(PETSC_COMM_SELF, n, &V->V));
@@ -727,14 +729,14 @@ void LinAlg_CreateVector(gVector *V, gSolver *Solver, int n, bool sequential)
   }
 
   _try(VecCreate(MyComm, &V->V));
-  _try(VecSetSizes(V->V, _getLocalSize(n), n));
+  _try(VecSetSizes(V->V, _getLocalSize(D, n), n));
 
   // override the default options with the ones from the option
   // database (if any)
   _try(VecSetFromOptions(V->V));
 
   if(!_isSequential()) {
-    V->G = _getGhosts(V->V);
+    V->G = _getGhosts(D, V->V);
     _try(VecCreateSeq(PETSC_COMM_SELF, _getNumGhosts(V->V, V->G), &V->Vseq));
     _seqNum[V->Vseq] = _seqCount++;
   }
@@ -879,15 +881,17 @@ void LinAlg_GetVectorOnFirstRank(gVector *V, std::vector<gScalar> &values)
   for(std::size_t i = 0; i < all.size(); i++) values[i].s = all[i];
 }
 
-void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
 {
+  M->D = D;
+
   Message::Debug("Creating matrix with MPI_CommSize=%d and MPI_IsCommWorld=%d",
                  Message::GetCommSize(), Message::GetIsCommWorld());
 
   // the matrix is preallocated when it is assembled for the first time, once
   // its nonzero pattern is known (see _handOver)
   bool seq = _isSequential();
-  PetscInt nloc = seq ? n : _getLocalSize(n);
+  PetscInt nloc = seq ? n : _getLocalSize(D, n);
   PetscInt mloc = seq ? m : nloc;
   _try(MatCreate(seq ? PETSC_COMM_SELF : MyComm, &M->M));
   _try(MatSetSizes(M->M, nloc, mloc, n, m));
@@ -909,7 +913,7 @@ void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
 // _openPrevious). The nonzero pattern of the matrix is then the previous one
 // as long as the new assemblies fit in it, and that of the new assembly
 // otherwise: it does not grow with each assembly.
-void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
+void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
 {
   _Storage rows = std::move(_getAssembly(M->M).rows);
   rows.clear();
@@ -926,7 +930,7 @@ void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
   }
   else
     LinAlg_DestroyMatrix(M);
-  LinAlg_CreateMatrix(M, Solver, n, m);
+  LinAlg_CreateMatrix(M, M->D, n, m);
   _Assembly &A = _getAssembly(M->M);
   if(previous) {
     A.previous = previous;
@@ -1420,11 +1424,11 @@ void LinAlg_DummyVector(gVector *V)
   PetscInt n;
   PetscScalar zero = 0.0;
 
-  if(Current.DofData->DummyDof == NULL) return;
+  if(V->D->DummyDof == NULL) return;
 
   _try(VecGetSize(V->V, &n));
   for(PetscInt i = 0; i < n; i++)
-    if(Current.DofData->DummyDof[i] == 1)
+    if(V->D->DummyDof[i] == 1)
       _try(VecSetValues(V->V, 1, &i, &zero, INSERT_VALUES));
 }
 
@@ -1432,8 +1436,8 @@ void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
 {
   if(!_addsRow(V, i)) return;
 
-  if(Current.DofData->DummyDof)
-    if(Current.DofData->DummyDof[i] == 1) return;
+  if(V->D->DummyDof)
+    if(V->D->DummyDof[i] == 1) return;
 
   PetscInt ti = i;
   _addInVector(V->V, ti, S->s);
@@ -1443,8 +1447,8 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
 {
   if(!_addsRow(V, i)) return;
 
-  if(Current.DofData->DummyDof)
-    if(Current.DofData->DummyDof[i] == 1) return;
+  if(V->D->DummyDof)
+    if(V->D->DummyDof[i] == 1) return;
 
   PetscScalar tmp = d;
   PetscInt ti = i;
@@ -1456,10 +1460,10 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
   PetscScalar tmp;
   int iok = 1, jok = 1;
 
-  if(Current.DofData->DummyDof) {
-    if(Current.DofData->DummyDof[i] == 1) iok = 0;
+  if(V->D->DummyDof) {
+    if(V->D->DummyDof[i] == 1) iok = 0;
     // (j is -1 with complex scalars)
-    if(j >= 0 && Current.DofData->DummyDof[j] == 1) jok = 0;
+    if(j >= 0 && V->D->DummyDof[j] == 1) jok = 0;
   }
 
 #if defined(PETSC_USE_COMPLEX)
@@ -1485,11 +1489,8 @@ void LinAlg_AddScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
 {
   if(!_addsRow(M, i)) return;
 
-  if(Current.DofData->DummyDof)
-    if((Current.DofData->DummyDof[i] == 1 ||
-        Current.DofData->DummyDof[j] == 1) &&
-       (i != j))
-      return;
+  if(M->D->DummyDof)
+    if((M->D->DummyDof[i] == 1 || M->D->DummyDof[j] == 1) && (i != j)) return;
 
   _addInMatrix(M, i, j, S->s);
 }
@@ -1498,11 +1499,8 @@ void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
 {
   if(!_addsRow(M, i)) return;
 
-  if(Current.DofData->DummyDof)
-    if((Current.DofData->DummyDof[i] == 1 ||
-        Current.DofData->DummyDof[j] == 1) &&
-       (i != j))
-      return;
+  if(M->D->DummyDof)
+    if((M->D->DummyDof[i] == 1 || M->D->DummyDof[j] == 1) && (i != j)) return;
 
   _addInMatrix(M, i, j, d);
 }
@@ -1523,11 +1521,10 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
     v[k] = re[k];
 #endif
   }
-  if(Current.DofData->DummyDof ||
-     (!Current.DofData->NonLocalEquations.empty() &&
-      Dof_IsNonLocalEquation(i))) {
+  int *DummyDof = M->D->DummyDof;
+  if(DummyDof ||
+     (!M->D->NonLocalEquations.empty() && Dof_IsNonLocalEquation(M->D, i))) {
     // one entry at a time
-    int *DummyDof = Current.DofData->DummyDof;
     for(int k = 0; k < n; k++) {
       if(DummyDof && (DummyDof[i] == 1 || DummyDof[cols[k]] == 1) &&
          i != cols[k])
@@ -2084,9 +2081,9 @@ static void _rowsInField(const AMSField &field, std::vector<int> &rows)
 }
 
 // The edges of the unknowns of the field, or of the system if there is none
-static bool _getAMSEdges(AMSEdges &a, const AMSField *field = nullptr)
+static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
+                         const AMSField *field = nullptr)
 {
-  struct DofData *DofData_P = Current.DofData;
   int NumType = field ? field->numType : 0;
   for(int i = 0; i < List_Nbr(DofData_P->DofList) && !field; i++) {
     struct Dof *Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, i);
@@ -2298,10 +2295,11 @@ static void _checkAMS(Mat A, Mat G)
 // Options read here: -getdp_ams_zero_beta for a matrix without mass term,
 // -getdp_ams_check (see _checkAMS). With a field, pc and A are those of the
 // field (see _setupAMSOfFields).
-static void _setupAMS(PC pc, Mat A, const AMSField *field = nullptr)
+static void _setupAMS(struct DofData *D, PC pc, Mat A,
+                      const AMSField *field = nullptr)
 {
   AMSEdges a;
-  if(!_getAMSEdges(a, field)) return;
+  if(!_getAMSEdges(D, a, field)) return;
   std::vector<int> col, myNodes;
   PetscInt ncols = _numberAMSNodes(A, a, col, myNodes);
   if(!ncols) { // (the number of nodes is the same on all the ranks)
@@ -2511,7 +2509,7 @@ static void _gaugeOnTreeForAMS(PC pc, gVector *X)
   if(!_getTreeEdges(name, tree)) return;
 
   AMSEdges a;
-  if(!_getAMSEdges(a)) return;
+  if(!_getAMSEdges(X->D, a)) return;
   auto value = [&](const AMSEdges::Edge &ed) {
     return (ed.row >= 0) ? PetscRealPart(_getValue(X, ed.row)) : 0.;
   };
@@ -2744,11 +2742,11 @@ static std::vector<std::string> _namesOfDofTypes(const std::vector<int> &types)
 // the unknowns of each type that this rank owns, i.e. their rows in the matrix
 // A (all the ranks call it)
 static std::vector<int>
-_typesOfUnknowns(Mat A, std::map<int, std::vector<PetscInt> > &rows)
+_typesOfUnknowns(struct DofData *D, Mat A,
+                 std::map<int, std::vector<PetscInt> > &rows)
 {
   PetscInt first, last;
   _try(MatGetOwnershipRange(A, &first, &last));
-  struct DofData *D = Current.DofData;
   for(int i = 0; i < List_Nbr(D->DofList); i++) {
     struct Dof *d = (struct Dof *)List_Pointer(D->DofList, i);
     if(d->Type != DOF_UNKNOWN && d->Type != DOF_UNKNOWN_INIT) continue;
@@ -2813,7 +2811,7 @@ static std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
 // With -pc_type fieldsplit, sets the fields of the preconditioner pc of the
 // matrix A (see _fieldsOfTypes): e.g. -fieldsplit_phi_pc_type gamg sets the
 // preconditioner of the unknowns of the coefficients phi
-static void _setFields(PC pc, Mat A)
+static void _setFields(struct DofData *D, PC pc, Mat A)
 {
   PetscBool split;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCFIELDSPLIT, &split));
@@ -2822,7 +2820,7 @@ static void _setFields(PC pc, Mat A)
   // all the ranks set the same fields, in the same order: those of the types of
   // Dofs of all the ranks
   std::map<int, std::vector<PetscInt> > rows;
-  std::vector<int> types = _typesOfUnknowns(A, rows);
+  std::vector<int> types = _typesOfUnknowns(D, A, rows);
   if(types.empty()) return;
   std::vector<DofField> fields = _fieldsOfTypes(types);
   MPI_Comm comm = PetscObjectComm((PetscObject)A);
@@ -2852,7 +2850,7 @@ static void _setFields(PC pc, Mat A)
 // of each field that is hypre's AMS, e.g. with -fieldsplit_he_pc_type hypre
 // -fieldsplit_he_pc_hypre_type ams for the edge unknowns of the coefficients he
 // (the fields are set up here, their preconditioners in the solve)
-static void _setupAMSOfFields(KSP ksp, PC pc, Mat A)
+static void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A)
 {
   PetscBool split;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCFIELDSPLIT, &split));
@@ -2868,7 +2866,7 @@ static void _setupAMSOfFields(KSP ksp, PC pc, Mat A)
     if(!_needsAMSSetup(subpc)) continue;
     if(fields.empty()) { // the fields set by _setFields
       std::map<int, std::vector<PetscInt> > rows;
-      fields = _fieldsOfTypes(_typesOfUnknowns(A, rows));
+      fields = _fieldsOfTypes(_typesOfUnknowns(D, A, rows));
     }
     if(fields[i].types.size() != 1) {
       Message::Error("AMS needs a field of a single type of edge unknowns "
@@ -2879,7 +2877,7 @@ static void _setupAMSOfFields(KSP ksp, PC pc, Mat A)
     _try(PCFieldSplitGetISByIndex(pc, i, &field.is));
     Mat subA;
     _try(KSPGetOperators(sub[i], &subA, NULL));
-    _setupAMS(subpc, subA, &field);
+    _setupAMS(D, subpc, subA, &field);
   }
   _try(PetscFree(sub));
 }
@@ -2981,13 +2979,13 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   // override the default options with the ones from the option database (if
   // any)
   _try(KSPSetFromOptions(ksp));
-  _setFields(pc, A->M);
+  _setFields(A->D, pc, A->M);
 
 #if defined(PETSC_HAVE_HYPRE)
   if(_needsAMSSetup(pc))
-    _setupAMS(pc, A->M);
+    _setupAMS(A->D, pc, A->M);
   else
-    _setupAMSOfFields(ksp, pc, A->M);
+    _setupAMSOfFields(A->D, ksp, pc, A->M);
 #endif
 
   const char *ksptype = "";
@@ -3070,11 +3068,8 @@ extern void Generate_FullJacobian(gVector *x, gMatrix *Jac);
 
 static PetscErrorCode _NLFormFunction(SNES snes, Vec x, Vec f, void *mctx)
 {
-  gVector gx, gf;
-  gx.V = x;
-  gx.G = NULL;
-  gf.V = f;
-  gf.G = NULL;
+  gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
+  gVector gf = {f, NULL, NULL, (struct DofData *)mctx};
   Generate_Residual(&gx, &gf);
   return 0;
 }
@@ -3133,9 +3128,7 @@ static void _copyJacobian(SNES snes, Mat X, Mat Y)
 static PetscErrorCode _NLFormJacobian(SNES snes, Vec x, Mat J, Mat P,
                                       void *mctx)
 {
-  gVector gx;
-  gx.V = x;
-  gx.G = NULL;
+  gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
   gMatrix gJ;
   Generate_FullJacobian(&gx, &gJ);
   _copyJacobian(snes, gJ.M, J);
@@ -3202,10 +3195,10 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
     else {
       Message::Info("Jacobian computed by GetDP");
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
-                           _NLFormJacobian, NULL));
+                           _NLFormJacobian, J->D));
     }
     _try(SNESSetFunction(Solver->snes[solverIndex], R->V, _NLFormFunction,
-                         NULL)); // R(x) = A(x)*x-b
+                         R->D)); // R(x) = A(x)*x-b
   }
 
   _try(SNESSolve(Solver->snes[solverIndex], NULL, X->V));

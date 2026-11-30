@@ -230,7 +230,7 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     if(newsol) {
       struct Solution Solution_S;
       Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
       List_Add(DofData_P->Solutions, &Solution_S);
       DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
         DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
@@ -291,7 +291,7 @@ static void _storeExpansion(struct DofData *DofData_P,
     if(newsol) {
       struct Solution Solution_S;
       Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
       List_Add(DofData_P->Solutions, &Solution_S);
       DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
         DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);

@@ -1111,7 +1111,7 @@ void Dof_WriteFileRES_ExtendMH(char *Name_File, struct DofData *DofData_P,
   fprintf(File_RES, "$Solution  /* DofData #%d */\n", DofData_P->Num);
   fprintf(File_RES, "%d 0 0 0 \n", DofData_P->Num);
 
-  LinAlg_CreateVector(&x, &DofData_P->Solver,
+  LinAlg_CreateVector(&x, DofData_P,
                       (DofData_P->NbrDof / Current.NbrHar) * NbrH,
                       true); // sequential!
 
@@ -1158,8 +1158,7 @@ void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
 
     Pulsation = DofData_P->Val_Pulsation;
 
-    LinAlg_CreateVector(&x, &DofData_P->Solver,
-                        DofData_P->NbrDof / Current.NbrHar,
+    LinAlg_CreateVector(&x, DofData_P, DofData_P->NbrDof / Current.NbrHar,
                         true); // sequential!
 
     LinAlg_ZeroVector(&x);
@@ -1448,8 +1447,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         Solution_S.SolutionExist = 1;
         Solution_S.TimeFunctionValues = NULL;
 
-        LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver,
-                            DofData_P->NbrDof);
+        LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
         Format ? LinAlg_ReadVector(File_RES, &Solution_S.x) :
                  LinAlg_ScanVector(File_RES, &Solution_S.x);
 
@@ -2303,18 +2301,17 @@ bool Dof_HasRankPartitions()
   return ns == np + 1 || ns == np + 2;
 }
 
-// Whether equation n (starting at 0) is non-local, i.e. a global quantity
-// coupled to many entities, whose equation belongs to the last rank
-bool Dof_IsNonLocalEquation(int n)
+// Whether equation n (starting at 0) of the system is non-local, i.e. a global
+// quantity coupled to many entities, whose equation belongs to the last rank
+bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n)
 {
   static const DofData *dd = NULL;
   static std::size_t nb = 0;
   static std::unordered_set<int> equ;
-  if(!Current.DofData) return false;
-  const std::vector<int> &nl = Current.DofData->NonLocalEquations;
+  const std::vector<int> &nl = DofData_P->NonLocalEquations;
   if(nl.empty()) return false;
-  if(dd != Current.DofData || nb != nl.size()) {
-    dd = Current.DofData;
+  if(dd != DofData_P || nb != nl.size()) {
+    dd = DofData_P;
     nb = nl.size();
     equ.clear();
     for(int e : nl) equ.insert(e - 1); // equation numbers start at 1

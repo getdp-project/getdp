@@ -217,8 +217,7 @@ static void Renumber_MHMovingMatrix(struct DofData *DofData_P, int *DummyDof,
       (Dof_MH_moving[i] + k)->Case.Unknown.NumDof = NumDof_MH_moving[i] + k;
 
   gMatrix A;
-  LinAlg_CreateMatrix(&A, &DofData_P->Solver, DofData_P->NbrDof,
-                      DofData_P->NbrDof);
+  LinAlg_CreateMatrix(&A, DofData_P, DofData_P->NbrDof, DofData_P->NbrDof);
   LinAlg_ZeroMatrix(&A);
 
   for(int i = 0; i < NbrDof; i++) {
@@ -304,7 +303,7 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
     if(!iTime) {
       Get_MHMovingDofs(DefineSystem_P, Dof_MH_moving, NumDof_MH_moving);
       const int n = (int)Dof_MH_moving.size() * Current.NbrHar;
-      LinAlg_CreateMatrix(&DofData_P->A_MH_moving, &DofData_P->Solver, n, n);
+      LinAlg_CreateMatrix(&DofData_P->A_MH_moving, DofData_P, n, n);
       LinAlg_ZeroMatrix(&DofData_P->A_MH_moving);
     }
 
@@ -525,8 +524,7 @@ void Operation_FourierTransform2(struct Resolution *Resolution_P,
     Solution_S.Time = Nbr_Sol;
     Solution_S.TimeFunctionValues = NULL;
     Solution_S.SolutionExist = 1;
-    LinAlg_CreateVector(&Solution_S.x, &DofData2_P->Solver,
-                        DofData2_P->NbrDof);
+    LinAlg_CreateVector(&Solution_S.x, DofData2_P, DofData2_P->NbrDof);
     LinAlg_ZeroVector(&Solution_S.x);
     List_Add(DofData2_P->Solutions, &Solution_S);
     Nbr_Sol++;
@@ -603,8 +601,7 @@ void Operation_FourierTransform(struct Resolution *Resolution_P,
       Solution_S.TimeImag = 0.;
       Solution_S.TimeFunctionValues = NULL;
       Solution_S.SolutionExist = 1;
-      LinAlg_CreateVector(&Solution_S.x, &DofData2_P->Solver,
-                          DofData2_P->NbrDof);
+      LinAlg_CreateVector(&Solution_S.x, DofData2_P, DofData2_P->NbrDof);
       LinAlg_ZeroVector(&Solution_S.x);
       List_Add(DofData2_P->Solutions, &Solution_S);
     }

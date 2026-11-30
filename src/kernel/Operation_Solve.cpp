@@ -429,7 +429,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
                &DofData_P->dx);
 
   gVector x_Save;
-  LinAlg_CreateVector(&x_Save, &DofData_P->Solver, DofData_P->NbrDof);
+  LinAlg_CreateVector(&x_Save, DofData_P, DofData_P->NbrDof);
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &x_Save);
 
   // (the MHBilinear terms do not contribute to the right-hand side and to

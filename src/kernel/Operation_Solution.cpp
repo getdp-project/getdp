@@ -72,7 +72,7 @@ void Init_Solution(struct Solution *Solution_P,
   Solution_P->TimeImag = Current.TimeImag;
   Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
   Solution_P->SolutionExist = 1;
-  LinAlg_CreateVector(&Solution_P->x, &DofData_P->Solver, DofData_P->NbrDof);
+  LinAlg_CreateVector(&Solution_P->x, DofData_P, DofData_P->NbrDof);
 }
 
 /*  -->  S e l e c t C o r r e c t i o n        */

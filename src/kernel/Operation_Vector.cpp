@@ -56,7 +56,7 @@ int manageVectorMap(int action, char *name, gVector **vector,
     if(it != vectorMap.end()) { *vector = &it->second; }
     else {
       gVector n;
-      LinAlg_CreateVector(&n, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&n, DofData_P, DofData_P->NbrDof);
       vectorMap[name] = n;
       *vector = &vectorMap[name];
     }
@@ -92,7 +92,7 @@ void Operation_CopyVector(struct Operation *Operation_P,
   gVector *from = 0, *to = 0, tmp;
 
   if(Operation_P->Case.Copy.useList)
-    LinAlg_CreateVector(&tmp, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&tmp, DofData_P, DofData_P->NbrDof);
 
   if(Operation_P->Type == OPERATION_COPYSOLUTION) {
     if(DofData_P->CurrentSolution) {

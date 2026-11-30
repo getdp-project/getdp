@@ -666,7 +666,7 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       Solution_S.TimeStep = Current.TimeStep;
       Solution_S.SolutionExist = 1;
       Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, &Current.DofData->Solver,
+      LinAlg_CreateVector(&Solution_S.x, Current.DofData,
                           List_Nbr(View.PostOpResults), true); // sequential!
       for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
         List_Read(View.PostOpResults, i, &valr);

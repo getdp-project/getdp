@@ -428,12 +428,11 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
   }
   Current.Time = Operation_P->Case.TimeLoopRungeKutta.Time0;
   gVector xn, rhs;
-  LinAlg_CreateVector(&xn, &DofData_P->Solver, Current.DofData->NbrDof);
-  LinAlg_CreateVector(&rhs, &DofData_P->Solver, Current.DofData->NbrDof);
+  LinAlg_CreateVector(&xn, DofData_P, Current.DofData->NbrDof);
+  LinAlg_CreateVector(&rhs, DofData_P, Current.DofData->NbrDof);
   std::vector<gVector> ki(numStepRK);
   for(int i = 0; i < numStepRK; i++)
-    LinAlg_CreateVector(&ki[i], &DofData_P->Solver,
-                        Current.DofData->NbrDof);
+    LinAlg_CreateVector(&ki[i], DofData_P, Current.DofData->NbrDof);
 
   while(Current.Time <
         Operation_P->Case.TimeLoopRungeKutta.TimeMax * 0.9999999) {

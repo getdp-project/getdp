@@ -49,14 +49,14 @@ void Cal_InitSeparate(int k)
   gVector *m;
   List_T **ms;
   Cal_GetSeparate(D, k, &M, &m, &ms);
-  LinAlg_CreateMatrix(M, &D->Solver, D->NbrDof, D->NbrDof);
-  LinAlg_CreateVector(m, &D->Solver, D->NbrDof);
+  LinAlg_CreateMatrix(M, D, D->NbrDof, D->NbrDof);
+  LinAlg_CreateVector(m, D, D->NbrDof);
   LinAlg_ZeroMatrix(M);
   LinAlg_ZeroVector(m);
   *ms = List_Create(10, 10, sizeof(gVector));
   for(int i = 0; i < List_Nbr(D->TimeFunctionIndex); i++) {
     gVector v;
-    LinAlg_CreateVector(&v, &D->Solver, D->NbrDof);
+    LinAlg_CreateVector(&v, D, D->NbrDof);
     LinAlg_ZeroVector(&v);
     List_Add(*ms, &v);
   }

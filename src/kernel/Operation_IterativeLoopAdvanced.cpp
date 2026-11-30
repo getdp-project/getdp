@@ -46,7 +46,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     // LinAlg_CreateVector derives the local (partition) layout from
     // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
-    LinAlg_CreateVector(&xError, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xError, DofData_P, DofData_P->NbrDof);
 
     switch(ILsystem.NormOf) {
     case SOLUTION:
@@ -111,7 +111,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     xCurrent_P = &Solution_P->x;
 
     LinAlg_GetVectorSize(xCurrent_P, &PostOpSolLength);
-    LinAlg_CreateVector(&xError, &DofData_P0->Solver, PostOpSolLength,
+    LinAlg_CreateVector(&xError, DofData_P0, PostOpSolLength,
                         true); // sequential!
 
     // Vector of errors: xError = xCurrent - xPrevious
@@ -191,7 +191,7 @@ void Operation_IterativeLoopAdvanced
     // LinAlg_CreateVector derives the local (partition) layout from
     // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
-    LinAlg_CreateVector(&xPrevious_S, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xPrevious_S, DofData_P, DofData_P->NbrDof);
     List_Add(xPrevious_L, &xPrevious_S);
   }
 

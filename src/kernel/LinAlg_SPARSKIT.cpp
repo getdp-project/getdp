@@ -109,15 +109,17 @@ void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
 
 void LinAlg_SetGlobalSolverOptions(const std::string &opt) {}
 
-void LinAlg_CreateVector(gVector *V, gSolver *Solver, int n, bool sequential)
+void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
 {
   init_vector(n, &V->V);
   V->N = n;
+  V->D = D;
 }
 
-void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
 {
-  init_matrix(n, &M->M, &Solver->Params);
+  init_matrix(n, &M->M, &D->Solver.Params);
+  M->D = D;
 }
 
 void LinAlg_DestroySolver(gSolver *Solver)
@@ -128,10 +130,10 @@ void LinAlg_DestroySolver(gSolver *Solver)
 void LinAlg_DestroyVector(gVector *V) { Free(V->V); }
 
 void LinAlg_DestroyMatrix(gMatrix *M) { free_matrix(&M->M); }
-void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m)
+void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
 {
   LinAlg_DestroyMatrix(M);
-  LinAlg_CreateMatrix(M, Solver, n, m);
+  LinAlg_CreateMatrix(M, M->D, n, m);
 }
 
 void LinAlg_CopyScalar(gScalar *S1, gScalar *S2) { S2->s = S1->s; }
@@ -338,7 +340,7 @@ void LinAlg_DummyVector(gVector *V)
 {
   int *DummyDof, i;
 
-  DummyDof = Current.DofData->DummyDof;
+  DummyDof = V->D->DummyDof;
   if(DummyDof == NULL) return;
 
   for(i = 0; i < V->N; i++)
@@ -349,7 +351,7 @@ void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
 {
   int *DummyDof;
 
-  if((DummyDof = Current.DofData->DummyDof))
+  if((DummyDof = V->D->DummyDof))
     if(DummyDof[i] == 1) return;
 
   V->V[i] += S->s;
@@ -359,7 +361,7 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
 {
   int *DummyDof;
 
-  if((DummyDof = Current.DofData->DummyDof))
+  if((DummyDof = V->D->DummyDof))
     if(DummyDof[i] == 1) return;
 
   V->V[i] += d;
@@ -371,7 +373,7 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
 
   iok = jok = 1;
 
-  if((DummyDof = Current.DofData->DummyDof)) {
+  if((DummyDof = V->D->DummyDof)) {
     if(DummyDof[i] == 1) iok = 0;
     if(DummyDof[j] == 1) jok = 0;
   }
@@ -385,7 +387,7 @@ void LinAlg_AddScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
 {
   int *DummyDof;
 
-  if((DummyDof = Current.DofData->DummyDof))
+  if((DummyDof = M->D->DummyDof))
     if((DummyDof[i] == 1 || DummyDof[j] == 1) && (i != j)) return;
 
   add_matrix_double(&M->M, i + 1, j + 1, S->s);
@@ -395,7 +397,7 @@ void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
 {
   int *DummyDof;
 
-  if((DummyDof = Current.DofData->DummyDof))
+  if((DummyDof = M->D->DummyDof))
     if((DummyDof[i] == 1 || DummyDof[j] == 1) && (i != j)) return;
 
   add_matrix_double(&M->M, i + 1, j + 1, d);

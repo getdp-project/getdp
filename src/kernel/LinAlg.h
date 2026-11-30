@@ -19,6 +19,12 @@
 // scalar is complex (gSCALAR_SIZE == 2) only with a PETSc built with complex
 // arithmetic; see DofData.h for how the real and imaginary parts of the
 // unknowns are stored in either case.
+//
+// A matrix or a vector is created for a system (struct DofData), which it
+// keeps (D): the system gives its distribution over the ranks, the dummy Dofs
+// whose entries are not added, and the equations whose rows are added apart.
+
+struct DofData;
 
 #if defined(HAVE_SPARSKIT)
 
@@ -30,10 +36,12 @@ typedef struct {
 } gScalar;
 typedef struct {
   Matrix M;
+  struct DofData *D;
 } gMatrix;
 typedef struct {
   int N;
   double *V;
+  struct DofData *D;
 } gVector;
 typedef struct {
   Solver_Params Params;
@@ -60,6 +68,7 @@ typedef struct {
 } gScalar;
 typedef struct {
   Mat M;
+  struct DofData *D;
 } gMatrix;
 // a vector: the entries owned by the rank (V) and, if it is distributed, the
 // entries of the other ranks that the rank reads (Vseq, described by G)
@@ -67,6 +76,7 @@ struct gGhosts;
 typedef struct {
   Vec V, Vseq;
   struct gGhosts *G;
+  struct DofData *D;
 } gVector;
 typedef struct {
   KSP ksp[10];
@@ -100,13 +110,16 @@ void LinAlg_SetCommWorld();
 
 void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName);
 void LinAlg_SetGlobalSolverOptions(const std::string &opt);
-void LinAlg_CreateVector(gVector *V, gSolver *Solver, int n, bool sequential=false);
-void LinAlg_CreateMatrix(gMatrix *M, gSolver *Solver, int n, int m);
+// a vector of n entries and a matrix of n rows and m columns of the system D;
+// a sequential vector is not distributed over the ranks
+void LinAlg_CreateVector(gVector *V, struct DofData *D, int n,
+                         bool sequential = false);
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m);
 
 void LinAlg_DestroySolver(gSolver *Solver);
 void LinAlg_DestroyVector(gVector *V);
 void LinAlg_DestroyMatrix(gMatrix *M);
-void LinAlg_RecreateMatrix(gMatrix *M, gSolver *Solver, int n, int m);
+void LinAlg_RecreateMatrix(gMatrix *M, int n, int m);
 
 void LinAlg_CopyScalar(gScalar *S1, gScalar *S2);
 void LinAlg_CopyVector(gVector *V1, gVector *V2);
