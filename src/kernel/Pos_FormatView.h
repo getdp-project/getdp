@@ -11,56 +11,10 @@
 // Pos_FormatTable.cpp)
 
 #include <map>
-#include <string>
 #include <vector>
 #include <stdio.h>
 #include "ProData.h"
-#include "ListUtils.h"
-
-// The shapes of the elements of a Gmsh view (point, line, triangle,
-// quadrangle, tetrahedron, hexahedron, prism, pyramid) and the kinds of values
-// (scalar, vector, tensor, with 1, 3 and 9 components)
-static const int GmshNumShapes = 8, GmshNumKinds = 3;
-static const int GmshNumComp[GmshNumKinds] = {1, 3, 9};
-
-// The state of the view that is being written, from Format_PostHeader to
-// Format_PostFooter: what the formats keep from one element to the next,
-// until the view is complete
-struct ViewState {
-  // the name of the view, and the number of its part (a large mesh-based view
-  // is written in parts)
-  char Name[256] = "";
-  int PartitionNumber = 0;
-  // with Iso: the elements of the view, cut at the iso-values at the end
-  List_T *IsoElements = NULL;
-  // the time values of the steps of a list-based Gmsh view
-  List_T *TimeValues = NULL;
-  // Gmsh: whether the lists below are reset at the next element; the values
-  // of the elements of each shape and kind, with the number of elements in
-  // each list; the strings (e.g. the legend) of a binary list-based view
-  int GmshStartNew = 0;
-  int GmshNb[GmshNumShapes][GmshNumKinds];
-  std::vector<double> GmshList[GmshNumShapes][GmshNumKinds];
-  int NbT2 = 0;
-  std::vector<double> T2D;
-  std::vector<char> T2C;
-  // in parallel, the sections of a mesh-based view formatted by this rank
-  std::string GmshBuffer;
-  // the tables (Format Table, NodeTable, ElementTable), reset at the next
-  // element if TableStartNew...
-  int TableStartNew = 0;
-  std::vector<double> Table;
-  int NodeTableStartNew = 0;
-  std::map<int, std::vector<double> > NodeTable;
-  std::map<int, std::vector<int> > ElementNodeTable;
-  int ElementTableStartNew = 0;
-  std::map<int, std::vector<double> > ElementTable;
-  // the values of Format Loop (the errors of an iterative loop)
-  List_T *PostOpResults = NULL;
-  // the name of the field of a VTU file
-  std::string VTU_FieldName;
-};
-extern struct ViewState View;
+#include "Pos_Format.h"
 
 // The number of components of a value of a type (0 for an unknown type)
 int Size_OfValue(int Type);
@@ -103,8 +57,6 @@ void StorePostOpResult(int NbrHarmonics, struct PostElement *PE);
 void StorePostOpResult(int NbrHarmonics, struct Value *Value);
 // the UNV format (NX: data at the nodes 1, on the elements 2, at the nodes of
 // the elements 3) and the VTU format
-extern double NXUnv_UnitFactor;
-extern int NXUnv_DatasetLocation;
 void Unv_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep,
                      double &NXUnv_UnitFactor, int &NXUnv_DatasetLocation);
 void Unv_PrintFooter(FILE *PostStream);

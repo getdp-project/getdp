@@ -23,7 +23,6 @@
 
 extern struct CurrentData Current;
 
-extern FILE *PostStream;
 
 // The tables (Table, SimpleTable, TimeTable, ValueOnly, NodeTable,
 // ElementTable) and the other formats (Gnuplot, UNV, VTU, and the values of a
@@ -45,7 +44,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
   double TimeMH;
   struct Value TmpValue;
 
-  if(!PostStream) return;
+  if(!View.Stream) return;
 
   if(TimeStep == 0) {
     Size = Size_OfValue(Value->Type);
@@ -72,33 +71,33 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
           i2 = 0;
       }
 
-      fprintf(PostStream, "%d %d ", GetDP2Gmsh(ElementType), NumElement);
-      fprintf(PostStream, " %.16g %.16g %.16g ", x[i2], y[i2], z[i2]);
+      fprintf(View.Stream, "%d %d ", GetDP2Gmsh(ElementType), NumElement);
+      fprintf(View.Stream, " %.16g %.16g %.16g ", x[i2], y[i2], z[i2]);
       if(ExtraColumns) {
         if(ExtraColumns[3] < 0) {
           if(!i)
-            fprintf(PostStream, " %.16g %.16g 0 ", ExtraColumns[0],
+            fprintf(View.Stream, " %.16g %.16g 0 ", ExtraColumns[0],
                     ExtraColumns[2]);
           else
-            fprintf(PostStream, " %.16g %.16g 0 ", ExtraColumns[1],
+            fprintf(View.Stream, " %.16g %.16g 0 ", ExtraColumns[1],
                     ExtraColumns[2]);
         }
         else
-          fprintf(PostStream, " %.16g %.16g %.16g ", ExtraColumns[0],
+          fprintf(View.Stream, " %.16g %.16g %.16g ", ExtraColumns[0],
                   ExtraColumns[1], ExtraColumns[2]);
       }
       else
-        fprintf(PostStream, " 0 0 0 ");
+        fprintf(View.Stream, " 0 0 0 ");
 
       for(t = 0; t < NbrTimeSteps; t++) {
         if(HarmonicToTime == 1) {
           for(k = 0; k < NbrHarmonics; k++) {
             for(j = 0; j < Size; j++) {
-              fprintf(PostStream, " %.16g",
+              fprintf(View.Stream, " %.16g",
                       TmpValues[t * NbrNodes * NbrHarmonics * Size +
                                 i2 * NbrHarmonics * Size + k * Size + j]);
             }
-            fprintf(PostStream, " ");
+            fprintf(View.Stream, " ");
           }
         }
         else {
@@ -112,17 +111,17 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 
             F_MHToTime0(k, &TmpValue, &TmpValue, k, HarmonicToTime, &TimeMH);
             for(j = 0; j < Size; j++)
-              fprintf(PostStream, " %.16g", TmpValue.Val[j]);
-            fprintf(PostStream, " ");
+              fprintf(View.Stream, " %.16g", TmpValue.Val[j]);
+            fprintf(View.Stream, " ");
           }
         }
-        fprintf(PostStream, " ");
+        fprintf(View.Stream, " ");
 
       } // for t
-      fprintf(PostStream, "\n");
+      fprintf(View.Stream, "\n");
 
     } // for i
-    if(NbrNodes > 1) fprintf(PostStream, "\n");
+    if(NbrNodes > 1) fprintf(View.Stream, "\n");
 
     Free(TmpValues);
   }
@@ -150,7 +149,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
     View.Table.clear();
   }
 
-  if(!PostStream) return;
+  if(!View.Stream) return;
 
   if(TimeStep == 0) { Size = Size_OfValue(Value->Type); }
 
@@ -158,27 +157,27 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
      Format == FORMAT_VALUE_ONLY) {
     if(TimeStep == 0) {
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
-        fprintf(PostStream, "%d %d  ", GetDP2Gmsh(ElementType), NumElement);
+        fprintf(View.Stream, "%d %d  ", GetDP2Gmsh(ElementType), NumElement);
         View.Table.push_back(GetDP2Gmsh(ElementType));
         View.Table.push_back(NumElement);
       }
       if(Format != FORMAT_VALUE_ONLY)
         for(i = 0; i < NbrNodes; i++) {
-          fprintf(PostStream, "%.16g %.16g %.16g  ", x[i], y[i], z[i]);
+          fprintf(View.Stream, "%.16g %.16g %.16g  ", x[i], y[i], z[i]);
           View.Table.push_back(x[i]);
           View.Table.push_back(y[i]);
           View.Table.push_back(z[i]);
         }
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
         if(ExtraColumns) {
-          fprintf(PostStream, "%.16g %.16g %.16g  ", ExtraColumns[0],
+          fprintf(View.Stream, "%.16g %.16g %.16g  ", ExtraColumns[0],
                   ExtraColumns[1], ExtraColumns[2]);
           View.Table.push_back(ExtraColumns[0]);
           View.Table.push_back(ExtraColumns[1]);
           View.Table.push_back(ExtraColumns[2]);
         }
         else {
-          fprintf(PostStream, "0 0 0  ");
+          fprintf(View.Stream, "0 0 0  ");
           View.Table.push_back(0);
           View.Table.push_back(0);
           View.Table.push_back(0);
@@ -189,11 +188,11 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
 
   if(HarmonicToTime == 1) {
     if(Format == FORMAT_TIME_TABLE) {
-      fprintf(PostStream, "%d %.16g ", TimeStep, Time);
+      fprintf(View.Stream, "%d %.16g ", TimeStep, Time);
       View.Table.push_back(TimeStep);
       View.Table.push_back(Time);
       for(i = 0; i < NbrNodes; i++) {
-        fprintf(PostStream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
+        fprintf(View.Stream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
         View.Table.push_back(x[i]);
         View.Table.push_back(y[i]);
         View.Table.push_back(z[i]);
@@ -203,22 +202,22 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
       for(i = 0; i < NbrNodes; i++) {
         for(j = 0; j < Size; j++) {
           if(Format != FORMAT_VALUE_ONLY) {
-            fprintf(PostStream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
+            fprintf(View.Stream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
             View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);
           }
           else {
             if(PSO_P->ValueName)
-              fprintf(PostStream, " %s_%d_%d = %.16g", PSO_P->ValueName, j,
+              fprintf(View.Stream, " %s_%d_%d = %.16g", PSO_P->ValueName, j,
                       PSO_P->ValueIndex, Value[i].Val[MAX_DIM * k + j]);
             else
-              fprintf(PostStream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
+              fprintf(View.Stream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
             View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);
-            if(j < Size - 1) fprintf(PostStream, "\n");
+            if(j < Size - 1) fprintf(View.Stream, "\n");
           }
         }
-        fprintf(PostStream, " ");
+        fprintf(View.Stream, " ");
       }
-      fprintf(PostStream, " ");
+      fprintf(View.Stream, " ");
     }
   }
   else {
@@ -226,28 +225,28 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
       for(i = 0; i < NbrNodes; i++) {
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
         if(!i && Format == FORMAT_TIME_TABLE) {
-          fprintf(PostStream, "%d %.16g ", TimeStep, TimeMH);
+          fprintf(View.Stream, "%d %.16g ", TimeStep, TimeMH);
           View.Table.push_back(TimeStep);
           View.Table.push_back(TimeMH);
           for(i = 0; i < NbrNodes; i++) {
-            fprintf(PostStream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
+            fprintf(View.Stream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
             View.Table.push_back(x[i]);
             View.Table.push_back(y[i]);
             View.Table.push_back(z[i]);
           }
         }
         for(j = 0; j < Size; j++) {
-          fprintf(PostStream, " %.16g", TmpValue.Val[j]);
+          fprintf(View.Stream, " %.16g", TmpValue.Val[j]);
           View.Table.push_back(TmpValue.Val[j]);
         }
-        fprintf(PostStream, " ");
+        fprintf(View.Stream, " ");
       }
-      if(Format == FORMAT_TIME_TABLE) fprintf(PostStream, "\n");
+      if(Format == FORMAT_TIME_TABLE) fprintf(View.Stream, "\n");
     }
   }
 
   if(TimeStep == NbrTimeSteps - 1 || Format == FORMAT_TIME_TABLE)
-    fprintf(PostStream, "\n");
+    fprintf(View.Stream, "\n");
 }
 
 /* ------------------------------------------------------------------------ */
@@ -377,10 +376,6 @@ void StorePostOpResult(int NbrHarmonics, struct Value *Value)
 /* ------------------------------------------------------------------------ */
 // UNV format
 /* ------------------------------------------------------------------------ */
-
-double NXUnv_UnitFactor = 1;
-int NXUnv_DatasetLocation =
-  3; // 1: Data at nodes, 2: Data on elements, 3: Data at nodes on elements
 
 // (the UNV export is provided by the NX module)
 #if !defined(HAVE_NX)
@@ -561,29 +556,29 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
 
   switch(PSO_P->Format) {
   case FORMAT_NXUNV:
-    if(PostStream) {
-      if(NXUnv_DatasetLocation == 1) // Data at nodes
-        Unv_PrintNodeTable(PostStream, View.NodeTable, NXUnv_UnitFactor);
-      Unv_PrintFooter(PostStream);
+    if(View.Stream) {
+      if(View.UnvDatasetLocation == 1) // Data at nodes
+        Unv_PrintNodeTable(View.Stream, View.NodeTable, View.UnvUnitFactor);
+      Unv_PrintFooter(View.Stream);
     }
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(PostStream) {
-      VTU_PrintNodeTable(PostStream, PSO_P->Format == FORMAT_NODE_VTU);
-      VTU_PrintFooter(PostStream);
+    if(View.Stream) {
+      VTU_PrintNodeTable(View.Stream, PSO_P->Format == FORMAT_NODE_VTU);
+      VTU_PrintFooter(View.Stream);
     }
     break;
   case FORMAT_NODE_TABLE:
-    if(PostStream && View.NodeTable.size()) {
-      fprintf(PostStream, "%d\n", (int)View.NodeTable.size());
+    if(View.Stream && View.NodeTable.size()) {
+      fprintf(View.Stream, "%d\n", (int)View.NodeTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
             View.NodeTable.begin();
           it != View.NodeTable.end(); it++) {
-        fprintf(PostStream, "%d", it->first);
+        fprintf(View.Stream, "%d", it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
-          fprintf(PostStream, " %.16g", it->second[i]);
-        fprintf(PostStream, "\n");
+          fprintf(View.Stream, " %.16g", it->second[i]);
+        fprintf(View.Stream, "\n");
       }
     }
     {
@@ -606,15 +601,15 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     }
     break;
   case FORMAT_ELEMENT_TABLE:
-    if(PostStream) {
-      fprintf(PostStream, "%d\n", (int)View.ElementTable.size());
+    if(View.Stream) {
+      fprintf(View.Stream, "%d\n", (int)View.ElementTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
             View.ElementTable.begin();
           it != View.ElementTable.end(); it++) {
-        fprintf(PostStream, "%d", it->first);
+        fprintf(View.Stream, "%d", it->first);
         for(unsigned int i = 0; i < it->second.size(); i++)
-          fprintf(PostStream, " %.16g", it->second[i]);
-        fprintf(PostStream, "\n");
+          fprintf(View.Stream, " %.16g", it->second[i]);
+        fprintf(View.Stream, "\n");
       }
     }
     {

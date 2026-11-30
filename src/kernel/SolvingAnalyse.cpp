@@ -22,6 +22,7 @@
 #include "Pos_Formulation.h"
 #include "Pos_Print.h"
 #include "Pos_Parallel.h"
+#include "Pos_Format.h"
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
 #include "Message.h"
@@ -308,9 +309,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
   // Pos_MustWriteBefore)
   std::vector<struct PostSubOperation *> later;
   auto writeLater = [&]() {
-    Pos_SetGatherPhase(POS_WRITE);
+    View.GatherPhase = POS_WRITE;
     for(auto p : later) Pos_Formulation(Formulation_P, PostProcessing_P, p);
-    Pos_SetGatherPhase(POS_EVALUATE_AND_WRITE);
+    View.GatherPhase = POS_EVALUATE_AND_WRITE;
     later.clear();
   };
 
@@ -336,9 +337,9 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
                   i_POP + 1, Nbr_PostSubOperation);
     if(Pos_MustWriteBefore(PostSubOperation_P, later)) writeLater();
     if(Pos_IsWrittenLater(Formulation_P, PostSubOperation_P)) {
-      Pos_SetGatherPhase(POS_EVALUATE);
+      View.GatherPhase = POS_EVALUATE;
       Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
-      Pos_SetGatherPhase(POS_EVALUATE_AND_WRITE);
+      View.GatherPhase = POS_EVALUATE_AND_WRITE;
       later.push_back(PostSubOperation_P);
     }
     else

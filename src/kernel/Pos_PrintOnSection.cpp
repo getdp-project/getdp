@@ -211,8 +211,8 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 
   // (see Pos_Parallel.cpp)
-  const bool gather = (Pos_GetCurrentPrintMode() == POS_MODE_GATHERED);
-  const int phase = gather ? Pos_GetGatherPhase() : POS_EVALUATE_AND_WRITE;
+  const bool gather = (View.PrintMode == POS_MODE_GATHERED);
+  const int phase = gather ? View.GatherPhase : POS_EVALUATE_AND_WRITE;
   const bool evaluate = (phase != POS_WRITE), write = (phase != POS_EVALUATE);
   const bool printHere = write && (!gather || !Message::GetCommRank());
   EvaluatedPostElements evaluated;

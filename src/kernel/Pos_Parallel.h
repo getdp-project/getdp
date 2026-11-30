@@ -33,21 +33,10 @@ enum {
 int Pos_GetPrintMode(struct Formulation *Formulation_P,
                      struct PostSubOperation *PostSubOperation_P);
 
-// The mode of the Print that is being done (set by Pos_Formulation)
-void Pos_SetCurrentPrintMode(int mode);
-int Pos_GetCurrentPrintMode();
-
-// While the file of a Print that stores a field by partition is written, the
-// fields are not stored (see Pos_Formulation)
-void Pos_SetStoreFields(bool store);
-bool Pos_GetStoreFields();
-
 // The phases of a gathered Print: evaluated and written at once, or evaluated
 // by all the ranks and written later, when the post-operation reaches a point
 // where the files must be complete (see Treatment_PostOperation)
 enum { POS_EVALUATE_AND_WRITE, POS_EVALUATE, POS_WRITE };
-void Pos_SetGatherPhase(int phase);
-int Pos_GetGatherPhase();
 bool Pos_IsWrittenLater(struct Formulation *Formulation_P,
                         struct PostSubOperation *PostSubOperation_P);
 bool Pos_MustWriteBefore(struct PostSubOperation *PostSubOperation_P,

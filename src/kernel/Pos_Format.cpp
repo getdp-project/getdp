@@ -30,7 +30,6 @@
 extern struct CurrentData Current;
 
 
-extern FILE *PostStream;
 
 // The number of components of a value of a type (0 for an unknown type)
 int Size_OfValue(int Type)
@@ -45,7 +44,8 @@ int Size_OfValue(int Type)
   }
 }
 
-// The state of the view that is being written (see Pos_FormatView.h)
+// The state of the Print and of the view that is being written (see
+// Pos_Format.h)
 struct ViewState View;
 
 /* ------------------------------------------------------------------------ */
@@ -55,7 +55,7 @@ struct ViewState View;
 void Format_PostFormat(struct PostSubOperation *PSO_P)
 {
   // in parallel the mesh of a mesh-based view is written by all the ranks
-  if((!PostStream && !Format_GetGmshParallel()) ||
+  if((!View.Stream && View.PrintMode != POS_MODE_ALL_RANKS_WRITE) ||
      PSO_P->Type == POP_EXPRESSION)
     return;
 
@@ -64,7 +64,7 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
   switch(Format) {
   case FORMAT_GMSH: Gmsh_PostFormat(PSO_P); break;
   case FORMAT_GNUPLOT:
-    fprintf(PostStream, "# GetDP %s, %s\n", GETDP_VERSION,
+    fprintf(View.Stream, "# GetDP %s, %s\n", GETDP_VERSION,
             Opt.Binary ? "binary" : "ascii");
     break;
   }
@@ -99,7 +99,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
 
   switch(Format) {
   case FORMAT_GMSH_PARSED:
-    if(PostStream) fprintf(PostStream, "View \"%s\" {\n", name);
+    if(View.Stream) fprintf(View.Stream, "View \"%s\" {\n", name);
     View.GmshStartNew = 1;
     break;
   case FORMAT_GMSH:
@@ -107,38 +107,39 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
     if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
        !PSO_P->FileOut)
       break;
-    if(PostStream && !Format_GmshMeshBased(PSO_P)) {
+    if(View.Stream && !Format_GmshMeshBased(PSO_P)) {
       if(Opt.Binary) { // bricolage
-        fprintf(PostStream, "$View /* %s */\n", name);
+        fprintf(View.Stream, "$View /* %s */\n", name);
         // old binary format does not support names with whitespace:
         for(int i = 0; i < strlen(name); i++) {
           if(name[i] == ' ') name[i] = '^';
         }
-        fprintf(PostStream, "%s ", name);
+        fprintf(View.Stream, "%s ", name);
       }
       else {
-        fprintf(PostStream, "View \"%s\" {\n", name);
+        fprintf(View.Stream, "View \"%s\" {\n", name);
       }
     }
     break;
   case FORMAT_NXUNV:
-    if(PostStream) {
+    if(View.Stream) {
       View.NodeTableStartNew = 1;
-      Unv_PrintHeader(PostStream, name, Time, TimeStep, NXUnv_UnitFactor,
-                      NXUnv_DatasetLocation);
+      Unv_PrintHeader(View.Stream, name, Time, TimeStep, View.UnvUnitFactor,
+                      View.UnvDatasetLocation);
     }
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(PostStream) {
+    if(View.Stream) {
       View.NodeTableStartNew = 1;
-      VTU_PrintHeader(PostStream, name, Time, TimeStep);
+      VTU_PrintHeader(View.Stream, name, Time, TimeStep);
     }
     break;
   case FORMAT_GNUPLOT:
-    if(PostStream) {
-      fprintf(PostStream, "# PostData '%s'\n", name);
-      fprintf(PostStream, "# Type Num  X Y Z  N1 N2 N3  Values  <Values>...\n");
+    if(View.Stream) {
+      fprintf(View.Stream, "# PostData '%s'\n", name);
+      fprintf(View.Stream,
+              "# Type Num  X Y Z  N1 N2 N3  Values  <Values>...\n");
     }
     break;
   case FORMAT_NODE_TABLE: View.NodeTableStartNew = 1; break;
@@ -175,8 +176,8 @@ static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
     NbrIso = NBR_MAX_ISO;
   }
 
-  if(PostStream && PSO_P->Format == FORMAT_GNUPLOT)
-    fprintf(PostStream, "# NbIso = %d, Min = %g, Max = %g\n", NbrIso, IsoMin,
+  if(View.Stream && PSO_P->Format == FORMAT_GNUPLOT)
+    fprintf(View.Stream, "# NbIso = %d, Min = %g, Max = %g\n", NbrIso, IsoMin,
             IsoMax);
 
   for(iIso = 0; iIso < NbrIso; iIso++)
@@ -207,7 +208,8 @@ static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
       Destroy_PostElement(PE);
     }
     List_Delete(Iso_L[iIso]);
-    if(PostStream && PSO_P->Format == FORMAT_GNUPLOT) fprintf(PostStream, "\n");
+    if(View.Stream && PSO_P->Format == FORMAT_GNUPLOT)
+      fprintf(View.Stream, "\n");
   }
 }
 
@@ -328,19 +330,20 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                             PE->y, PE->z, PE->Value);
     break;
   case FORMAT_NXUNV:
-    if(PostStream) {
-      if(NXUnv_DatasetLocation == 1) // Data at nodes
+    if(View.Stream) {
+      if(View.UnvDatasetLocation == 1) // Data at nodes
         NodeTable_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, PE);
-      else if(NXUnv_DatasetLocation == 2 ||
-              NXUnv_DatasetLocation ==
+      else if(View.UnvDatasetLocation == 2 ||
+              View.UnvDatasetLocation ==
                 3) // Data at elements or nodes on elements
-        Unv_PrintElement(PostStream, Num_Element, PE->NbrNodes, PE->Value,
-                         NbrHarmonics, NXUnv_DatasetLocation, NXUnv_UnitFactor);
+        Unv_PrintElement(View.Stream, Num_Element, PE->NbrNodes, PE->Value,
+                         NbrHarmonics, View.UnvDatasetLocation,
+                         View.UnvUnitFactor);
     }
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(PostStream) {
+    if(View.Stream) {
       NodeTable_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, PE, true);
     }
     break;
@@ -434,11 +437,11 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
 
   if(Format == FORMAT_REGION_TABLE) {
     if(iRegion == 0) {
-      if(PostStream == stdout || PostStream == stderr) {
+      if(View.Stream == stdout || View.Stream == stderr) {
         Message::Direct("%d%s", NbrRegion, Comma ? Comma : "");
       }
-      else if(PostStream) {
-        fprintf(PostStream, "%d%s\n", NbrRegion, Comma ? Comma : "");
+      else if(View.Stream) {
+        fprintf(View.Stream, "%d%s\n", NbrRegion, Comma ? Comma : "");
       }
     }
     std::ostringstream sstream;
@@ -450,10 +453,10 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
         if(Comma) sstream << Comma;
       }
     }
-    if(PostStream == stdout || PostStream == stderr)
+    if(View.Stream == stdout || View.Stream == stderr)
       Message::Direct(sstream.str().c_str());
-    else if(PostStream)
-      fprintf(PostStream, "%s\n", sstream.str().c_str());
+    else if(View.Stream)
+      fprintf(View.Stream, "%s\n", sstream.str().c_str());
   }
   else if(Format == FORMAT_GETDP) {
     std::ostringstream sstream;
@@ -475,10 +478,10 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
 
     if(NbrHarmonics >= 2 || Size > 1) sstream << " };";
 
-    if(PostStream == stdout || PostStream == stderr)
+    if(View.Stream == stdout || View.Stream == stderr)
       Message::Direct(sstream.str().c_str());
-    else if(PostStream)
-      fprintf(PostStream, "%s\n", sstream.str().c_str());
+    else if(View.Stream)
+      fprintf(View.Stream, "%s\n", sstream.str().c_str());
   }
   else if(Format == FORMAT_GMSH && !Format_GmshMeshBased(PSO_P)) {
     if(Group_FunctionType == NODESOF)
@@ -493,9 +496,9 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                             POINT_ELEMENT, 1, &x, &y, &z, Value);
   }
   else if(Format == FORMAT_NXUNV) {
-    if(PostStream)
-      Unv_PrintRegion(PostStream, Comma ? 1 : 0, numRegion, NbrHarmonics, Size,
-                      Value, NXUnv_UnitFactor);
+    if(View.Stream)
+      Unv_PrintRegion(View.Stream, Comma ? 1 : 0, numRegion, NbrHarmonics, Size,
+                      Value, View.UnvUnitFactor);
   }
   else if(Format == FORMAT_LOOP_ERROR) {
     StorePostOpResult(NbrHarmonics, Value);
@@ -504,16 +507,16 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     // FIXME: this leads to output files without the total number of nodes at
     // the beginning (i.e. not compatible with View.NodeTable obtained e.g. for
     // OnElementsOf)
-    if(!PostStream) return;
-    fprintf(PostStream, "%d", numRegion);
+    if(!View.Stream) return;
+    fprintf(View.Stream, "%d", numRegion);
     Geo_GetNodesCoordinates(1, &numRegion, &x, &y, &z);
-    fprintf(PostStream, " %.16g %.16g %.16g", x, y, z);
+    fprintf(View.Stream, " %.16g %.16g %.16g", x, y, z);
     for(k = 0; k < NbrHarmonics; k++) {
       for(j = 0; j < Size; j++) {
-        fprintf(PostStream, " %.16g", Value->Val[MAX_DIM * k + j]);
+        fprintf(View.Stream, " %.16g", Value->Val[MAX_DIM * k + j]);
       }
     }
-    fprintf(PostStream, "\n");
+    fprintf(View.Stream, "\n");
   }
   // else, for other FORMATs, e.g., FORMAT_FREQUENCY_TABLE
   else {
@@ -533,7 +536,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     Cal_CopyValue(Value, &TmpValues[indexInTmpValues + iRegion]);
 
     if(!flag_storeAllTimeResults && iRegion == NbrRegion - 1) {
-      if(PostStream && HarmonicToTime == 1) {
+      if(View.Stream && HarmonicToTime == 1) {
         switch(Format) {
         case FORMAT_FREQUENCY_TABLE:
         case FORMAT_FREQUENCY_REGION_VALUE:
@@ -545,8 +548,8 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
           break;
         case FORMAT_VALUE_ONLY: break;
         default:
-          fprintf(PostStream, " %.16g", Time);
-          if(Comma) fprintf(PostStream, "%s", Comma);
+          fprintf(View.Stream, " %.16g", Time);
+          if(Comma) fprintf(View.Stream, "%s", Comma);
           break;
         }
         for(iRegion = 0; iRegion < NbrRegion; iRegion++) {
@@ -555,41 +558,41 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                 Format == FORMAT_FREQUENCY_REGION_VALUE) &&
                !(k % 2) && iRegion == 0) {
               Freq = Current.DofData->Val_Pulsation[0] / TWO_PI;
-              fprintf(PostStream, " %.16g", Freq);
-              if(Comma) fprintf(PostStream, "%s", Comma);
+              fprintf(View.Stream, " %.16g", Freq);
+              if(Comma) fprintf(View.Stream, "%s", Comma);
             }
             for(j = 0; j < Size; j++) {
               if(Format != FORMAT_REGION_VALUE &&
                  Format != FORMAT_FREQUENCY_REGION_VALUE) {
                 fprintf(
-                  PostStream, " %.16g",
+                  View.Stream, " %.16g",
                   TmpValues[indexInTmpValues + iRegion].Val[MAX_DIM * k + j]);
-                if(Comma) fprintf(PostStream, "%s", Comma);
+                if(Comma) fprintf(View.Stream, "%s", Comma);
               }
             }
           }
         }
         if(Flag_NoNewLine || Format == FORMAT_REGION_VALUE ||
            Format == FORMAT_FREQUENCY_REGION_VALUE)
-          fprintf(PostStream, " ");
+          fprintf(View.Stream, " ");
         else
-          fprintf(PostStream, "\n");
+          fprintf(View.Stream, "\n");
       }
-      else if(PostStream) {
+      else if(View.Stream) {
         for(k = 0; k < HarmonicToTime; k++) {
           for(iRegion = 0; iRegion < NbrRegion; iRegion++) {
             F_MHToTime0(k + iRegion, &TmpValues[indexInTmpValues + iRegion],
                         &TmpValue, k, HarmonicToTime, &TimeMH);
             if(iRegion == 0) {
-              fprintf(PostStream, " %.16g", TimeMH);
-              if(Comma) fprintf(PostStream, "%s", Comma);
+              fprintf(View.Stream, " %.16g", TimeMH);
+              if(Comma) fprintf(View.Stream, "%s", Comma);
             }
             for(j = 0; j < Size; j++) {
-              fprintf(PostStream, " %.16g", TmpValue.Val[j]);
-              if(Comma) fprintf(PostStream, "%s", Comma);
+              fprintf(View.Stream, " %.16g", TmpValue.Val[j]);
+              if(Comma) fprintf(View.Stream, "%s", Comma);
             }
           }
-          fprintf(PostStream, "\n");
+          fprintf(View.Stream, "\n");
         }
       }
 
@@ -649,7 +652,7 @@ static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
                                    int Size, int Transform, int Nb_Freq_Select)
 {
   // (a rank that does not write the file in parallel)
-  if(!PostStream) return;
+  if(!View.Stream) return;
 
   const int Nhalf = (NbrTimeStep - 1) / 2;
   const int NbrFreq = (Nb_Freq_Select > 0 ? Nb_Freq_Select : Nhalf - 1) + 1;
@@ -659,7 +662,7 @@ static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
                     Frequencies.data(), a.data(), b.data());
 
   for(int k = 0; k < NbrFreq; k++) {
-    fprintf(PostStream, "%.16g", Frequencies[k]);
+    fprintf(View.Stream, "%.16g", Frequencies[k]);
     for(int j = 0; j < Size; j++) {
       const double ak = a[k * Size + j], bk = b[k * Size + j];
       double amplitude = sqrt(ak * ak + bk * bk), phase = atan2(bk, ak);
@@ -671,8 +674,8 @@ static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
         if(ak < 0) amplitude = -amplitude;
         phase = (ak == 0) ? (bk > 0 ? 1 : -1) * TWO_PI / 4 : atan(bk / ak);
       }
-      fprintf(PostStream, " %.16g %.16g", amplitude, phase);
+      fprintf(View.Stream, " %.16g %.16g", amplitude, phase);
     }
-    fprintf(PostStream, "\n");
+    fprintf(View.Stream, "\n");
   }
 }

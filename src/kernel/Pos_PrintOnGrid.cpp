@@ -23,7 +23,6 @@
 extern struct CurrentData Current;
 
 
-extern FILE *PostStream;
 
 // Print OnPoint, OnLine, OnPlane, OnBox and OnGrid (parametric): the quantity
 // is interpolated at the points of a grid
@@ -105,8 +104,8 @@ static void Pos_PrintOnPlane(struct PostSubOperation *PSO_P, bool print,
       Current.z = Z[0] + (Z[1] - Z[0]) * S[0] + (Z[2] - Z[0]) * S[1];
       printPoint(i1, i2);
     }
-    if(print && PostStream && PSO_P->Depth < 2 && !Opt.Binary)
-      fprintf(PostStream, "\n");
+    if(print && View.Stream && PSO_P->Depth < 2 && !Opt.Binary)
+      fprintf(View.Stream, "\n");
   }
 }
 
@@ -201,9 +200,9 @@ static void Pos_PrintOnBox(struct PostSubOperation *PSO_P, bool print,
                     (Z[3] - Z[0]) * S[2];
         printPoint(0, 0);
       }
-      if(print && PostStream && !Opt.Binary) fprintf(PostStream, "\n");
+      if(print && View.Stream && !Opt.Binary) fprintf(View.Stream, "\n");
     }
-    if(print && PostStream && !Opt.Binary) fprintf(PostStream, "\n\n");
+    if(print && View.Stream && !Opt.Binary) fprintf(View.Stream, "\n\n");
     // two blanks lines for -index in gnuplot
   }
 }
@@ -239,13 +238,13 @@ static void Pos_PrintOnParamGrid(struct PostSubOperation *PSO_P, bool print,
         Normal[2] = Current.c;
         printPoint(0, 0);
       }
-      if(print && PostStream &&
+      if(print && View.Stream &&
          List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[2]) > 1 && !Opt.Binary)
-        fprintf(PostStream, "\n");
+        fprintf(View.Stream, "\n");
     }
-    if(print && PostStream &&
+    if(print && View.Stream &&
        List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[1]) > 1 && !Opt.Binary)
-      fprintf(PostStream, "\n\n");
+      fprintf(View.Stream, "\n\n");
     // two blanks lines for -index in gnuplot
   }
 }

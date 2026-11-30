@@ -18,7 +18,6 @@
 
 extern struct Problem Problem_S;
 
-extern FILE *PostStream;
 
 // The Prints of a post-operation (see Pos_Formulation, which prepares each one
 // and calls the function of its kind):
@@ -77,9 +76,9 @@ void Pos_PrintExpression(struct PostSubOperation *PSO_P)
       int j;
       List_Read(expr, 0, &j);
       Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
-      if(PostStream) {
-        if(str) fprintf(PostStream, "%s", str);
-        fprintf(PostStream, "%s", Print_Value_ToString(&Value).c_str());
+      if(View.Stream) {
+        if(str) fprintf(View.Stream, "%s", str);
+        fprintf(View.Stream, "%s", Print_Value_ToString(&Value).c_str());
       }
     }
     else if(List_Nbr(expr) &&
@@ -93,24 +92,24 @@ void Pos_PrintExpression(struct PostSubOperation *PSO_P)
       }
       std::string buffer;
       Print_ListOfDouble(str, list, buffer);
-      if(PostStream) fprintf(PostStream, "%s", buffer.c_str());
+      if(View.Stream) fprintf(View.Stream, "%s", buffer.c_str());
       List_Delete(list);
     }
     else if(str2) {
-      if(PostStream) {
-        if(str) fprintf(PostStream, "%s", str);
-        fprintf(PostStream, "%s", str2);
+      if(View.Stream) {
+        if(str) fprintf(View.Stream, "%s", str);
+        fprintf(View.Stream, "%s", str2);
       }
     }
     else if(str) {
-      if(PostStream) fprintf(PostStream, "%s", str);
+      if(View.Stream) fprintf(View.Stream, "%s", str);
     }
 
-    if(PostStream) {
+    if(View.Stream) {
       if(PSO_P->NoNewLine)
-        fprintf(PostStream, " ");
+        fprintf(View.Stream, " ");
       else
-        fprintf(PostStream, "\n");
+        fprintf(View.Stream, "\n");
     }
   }
 }

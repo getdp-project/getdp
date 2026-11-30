@@ -6,13 +6,88 @@
 #ifndef POS_FORMAT_H
 #define POS_FORMAT_H
 
+#include <map>
+#include <string>
+#include <vector>
+#include <stdio.h>
 #include "ProData.h"
 #include "ListUtils.h"
+#include "Pos_Parallel.h"
+
+// The shapes of the elements of a Gmsh view (point, line, triangle,
+// quadrangle, tetrahedron, hexahedron, prism, pyramid) and the kinds of values
+// (scalar, vector, tensor, with 1, 3 and 9 components)
+static const int GmshNumShapes = 8, GmshNumKinds = 3;
+static const int GmshNumComp[GmshNumKinds] = {1, 3, 9};
+
+// The state of the Print that is being done and of the view that it writes:
+// how it is done in parallel, its file, and what the formats keep from one
+// element to the next until the view is complete (from Format_PostHeader to
+// Format_PostFooter). These are global variables, gathered in this single
+// structure, View.
+struct ViewState {
+  // --- The Print
+
+  // how the Print is done in parallel (POS_MODE_DEFAULT, ...; set by
+  // Pos_Formulation, see Pos_Parallel.h)
+  int PrintMode = POS_MODE_DEFAULT;
+  // the phase of a gathered Print (POS_EVALUATE_AND_WRITE, POS_EVALUATE or
+  // POS_WRITE; see Pos_Parallel.h)
+  int GatherPhase = POS_EVALUATE_AND_WRITE;
+  // reset while the file of a Print that stores a field by partition is
+  // written: the field, already stored, is not stored again (see
+  // Pos_Formulation)
+  bool StoreFields = true;
+
+  // --- The file
+
+  // the file that is written (NULL if this rank does not write) and its name
+  FILE *Stream = stdout;
+  char FileName[256] = "";
+
+  // --- The view
+
+  // the name of the view, and the number of its part (a large mesh-based view
+  // is written in parts)
+  char Name[256] = "";
+  int PartitionNumber = 0;
+  // with Iso: the elements of the view, cut at the iso-values at the end
+  List_T *IsoElements = NULL;
+  // the time values of the steps of a list-based Gmsh view
+  List_T *TimeValues = NULL;
+  // Gmsh: whether the lists below are reset at the next element; the values
+  // of the elements of each shape and kind, with the number of elements in
+  // each list; the strings (e.g. the legend) of a binary list-based view
+  int GmshStartNew = 0;
+  int GmshNb[GmshNumShapes][GmshNumKinds];
+  std::vector<double> GmshList[GmshNumShapes][GmshNumKinds];
+  int NbT2 = 0;
+  std::vector<double> T2D;
+  std::vector<char> T2C;
+  // in parallel, the sections of a mesh-based view formatted by this rank
+  std::string GmshBuffer;
+  // the tables (Format Table, NodeTable, ElementTable), reset at the next
+  // element if TableStartNew...
+  int TableStartNew = 0;
+  std::vector<double> Table;
+  int NodeTableStartNew = 0;
+  std::map<int, std::vector<double> > NodeTable;
+  std::map<int, std::vector<int> > ElementNodeTable;
+  int ElementTableStartNew = 0;
+  std::map<int, std::vector<double> > ElementTable;
+  // the values of Format Loop (the errors of an iterative loop)
+  List_T *PostOpResults = NULL;
+  // the name of the field of a VTU file
+  std::string VTU_FieldName;
+  // UNV format: the factor applied to the values, and where the data are
+  // (1: at the nodes, 2: on the elements, 3: at the nodes of the elements)
+  double UnvUnitFactor = 1.;
+  int UnvDatasetLocation = 3;
+};
+extern struct ViewState View;
 
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P);
 bool Format_CanGmshParallel(struct PostSubOperation *PSO_P);
-void Format_SetGmshParallel(bool parallel);
-bool Format_GetGmshParallel();
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,

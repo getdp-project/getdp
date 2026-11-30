@@ -45,8 +45,6 @@ extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
 
-extern FILE *PostStream;
-extern char PostFileName[256];
 
 // The Gmsh formats: list-based views (in the parsed format, or in the binary
 // format of Gmsh 1.2), mesh-based views in MSH 4.2 (the mesh of the view and
@@ -121,8 +119,8 @@ void Gmsh_StringStart(int Format, double x, double y, double style)
     View.T2D.push_back(View.T2C.size());
     View.NbT2++;
   }
-  else if(PostStream) {
-    fprintf(PostStream, "T2(%g,%g,%g){", x, y, style);
+  else if(View.Stream) {
+    fprintf(View.Stream, "T2(%g,%g,%g){", x, y, style);
   }
 }
 
@@ -132,9 +130,9 @@ void Gmsh_StringAdd(int Format, int first, char *text)
   if(Opt.Binary) { // bricolage: should use Format instead
     for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
-  else if(PostStream) {
-    if(!first) fprintf(PostStream, ",");
-    fprintf(PostStream, "\"%s\"", text);
+  else if(View.Stream) {
+    if(!first) fprintf(View.Stream, ",");
+    fprintf(View.Stream, "\"%s\"", text);
   }
 }
 
@@ -142,21 +140,19 @@ void Gmsh_StringEnd(int Format)
 {
   if(Opt.Binary) { // bricolage: should use Format instead
   }
-  else if(PostStream) {
-    fprintf(PostStream, "};\n");
+  else if(View.Stream) {
+    fprintf(View.Stream, "};\n");
   }
 }
 
 // In parallel a mesh-based view is evaluated by all the ranks, each one on the
-// elements of its mesh partition (see Format_SetGmshParallel). Each rank
-// formats its values as a $ElementNodeData section of its own, tagged with its
-// rank as "partition", in View.GmshBuffer; the sections are then written one
-// after the other in the file (see Message::WriteParallelSections). Gmsh
-// assembles the sections of a view when it reads the file.
-static bool GmshParallel = false;
-
-void Format_SetGmshParallel(bool parallel) { GmshParallel = parallel; }
-bool Format_GetGmshParallel() { return GmshParallel; }
+// elements of its mesh partition (the Print mode POS_MODE_ALL_RANKS_WRITE).
+// Each rank formats its values as a $ElementNodeData section of its own, tagged
+// with its rank as "partition", in View.GmshBuffer; the sections are then
+// written one after the other in the file (see Message::WriteParallelSections).
+// Gmsh assembles the sections of a view when it reads the file.
+static bool GmshParallel()
+{ return View.PrintMode == POS_MODE_ALL_RANKS_WRITE; }
 
 bool Format_CanGmshParallel(struct PostSubOperation *PSO_P)
 {
@@ -174,10 +170,10 @@ bool Format_CanGmshParallel(struct PostSubOperation *PSO_P)
 
 static void Gmsh_Write(const void *data, size_t size)
 {
-  if(GmshParallel)
+  if(GmshParallel())
     View.GmshBuffer.append((const char *)data, size);
   else
-    fwrite(data, 1, size, PostStream);
+    fwrite(data, 1, size, View.Stream);
 }
 
 static void Gmsh_Printf(const char *fmt, ...)
@@ -207,7 +203,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
                                       int Nb[GmshNumShapes],
                                       std::vector<double> *L[GmshNumShapes])
 {
-  if(!PostStream && !GmshParallel) return;
+  if(!View.Stream && !GmshParallel()) return;
   std::size_t N = 0, numBlocks = 0, minTag = 0, maxTag = 0;
   for(int i = 0; i < GmshNumShapes; i++) {
     if(!Nb[i]) continue;
@@ -237,8 +233,8 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
                     (Current.NbrHar > 1 ? step : (int)Current.TimeStep));
       Gmsh_Printf("%d\n", numComp);
       Gmsh_Printf("%zu\n", N);
-      Gmsh_Printf("%d\n",
-                  GmshParallel ? Message::GetCommRank() : View.PartitionNumber);
+      Gmsh_Printf("%d\n", GmshParallel() ? Message::GetCommRank() :
+                                           View.PartitionNumber);
       std::size_t header[4] = {numBlocks, N, minTag, maxTag};
       Gmsh_WriteSizeTs(header, 4, " ");
       for(int i = 0; i < GmshNumShapes; i++) {
@@ -311,7 +307,7 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
     for(int k = 0; k < HarmonicToTime; k++)
       List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &Time);
 
-  if(!PostStream) return;
+  if(!View.Stream) return;
 
   const int ValueType = Value[0].Type, NbComp = Gmsh_NumComponents(ValueType);
   if(!NbComp) return;
@@ -329,25 +325,25 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
     case PRISM: shape = "I"; break;
     case PYRAMID: shape = "Y"; break;
     }
-    fprintf(PostStream, "%c%s(",
+    fprintf(View.Stream, "%c%s(",
             (NbComp == 1) ? 'S' :
             (NbComp == 3) ? 'V' :
                             'T',
             shape);
     for(int i = 0; i < NbrNodes; i++) {
-      if(i) fprintf(PostStream, ",");
-      fprintf(PostStream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
+      if(i) fprintf(View.Stream, ",");
+      fprintf(View.Stream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
     }
-    fprintf(PostStream, "){");
+    fprintf(View.Stream, "){");
   }
 
   // the values of the harmonics, or of the time steps of a period
   // (HarmonicToTime)
   const int NbSteps = (HarmonicToTime == 1) ? NbHarmonic : HarmonicToTime;
   for(int k = 0; k < NbSteps; k++) {
-    if(k || TimeStep) fprintf(PostStream, ",");
+    if(k || TimeStep) fprintf(View.Stream, ",");
     for(int i = 0; i < NbrNodes; i++) {
-      if(i) fprintf(PostStream, ",");
+      if(i) fprintf(View.Stream, ",");
       const double *Val = &Value[i].Val[MAX_DIM * k];
       struct Value TmpValue;
       if(HarmonicToTime != 1) {
@@ -356,13 +352,13 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
         Val = TmpValue.Val;
       }
       for(int j = 0; j < NbComp; j++) {
-        if(j) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g", Gmsh_Component(ValueType, Val, j));
+        if(j) fprintf(View.Stream, ",");
+        fprintf(View.Stream, "%.16g", Gmsh_Component(ValueType, Val, j));
       }
     }
   }
 
-  if(TimeStep == NbTimeStep - 1) fprintf(PostStream, "};\n");
+  if(TimeStep == NbTimeStep - 1) fprintf(View.Stream, "};\n");
 }
 
 static int Gmsh_ShapeOfElement(int Type)
@@ -464,7 +460,7 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
   // output views into chunks not larger than 1Gb
   // (not in parallel, where each rank only has a part of the view and the
   // footer is an exchange between the ranks)
-  if(Format_GmshMeshBased(PSO_P) && !GmshParallel &&
+  if(Format_GmshMeshBased(PSO_P) && !GmshParallel() &&
      TimeStep == NbTimeStep - 1 &&
      list.size() > (int)(1024 * 1024 * 1024 / sizeof(double))) {
     Format_PostFooter(PSO_P, Store);
@@ -532,7 +528,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
     Region_L = ((struct Group *)List_Pointer(Problem_S.Group,
                                              PSO_P->Case.OnRegion.RegionIndex))
                  ->InitialList;
-  const int me = GmshParallel ? Message::GetCommRank() : 0;
+  const int me = GmshParallel() ? Message::GetCommRank() : 0;
 
   // With an order (ExportOrder) the elements are those of the Lagrange
   // elements of that order on the elements of the mesh, with new nodes (after
@@ -592,7 +588,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
         block = NULL;
       }
       if(!inRegion) continue;
-      int rank = !GmshParallel ? 0 : Geo_RankOfPartition(e->Partition);
+      int rank = !GmshParallel() ? 0 : Geo_RankOfPartition(e->Partition);
       if(rank == me) {
         if(!block || e->ElementaryRegion != lastEntity || e->Type != lastType) {
           int type = GetDP2Gmsh(e->Type);
@@ -625,7 +621,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
     for(int i = 0; i < Geo_GetNbrGeoNodes(); i++)
       maxNode = std::max(maxNode, (unsigned long long)Geo_GetGeoNode(i)->Num);
 #if defined(HAVE_MPI)
-    if(GmshParallel)
+    if(GmshParallel())
       MPI_Allreduce(MPI_IN_PLACE, &maxNode, 1, MPI_UNSIGNED_LONG_LONG, MPI_MAX,
                     MPI_COMM_WORLD);
 #endif
@@ -711,7 +707,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
           // (in parallel, from the number of the element, which no other
           // rank has)
           auto newTag = [&]() {
-            return GmshParallel ?
+            return GmshParallel() ?
                      newNode + (std::size_t)e->Num * newPerElement + k :
                      newNode++;
           };
@@ -777,7 +773,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
       }
   }
 #if defined(HAVE_MPI)
-  if(GmshParallel) {
+  if(GmshParallel()) {
     unsigned long long n[4] = {nodeHeader[0], nodeHeader[1], elementHeader[0],
                                elementHeader[1]};
     unsigned long long m[4] = {min[0], min[1], max[0], max[1]};
@@ -809,9 +805,9 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
 static void Gmsh_WriteEntities(std::vector<double> &records)
 {
 #if defined(HAVE_MPI)
-  if(GmshParallel) Message::Gather(records, false);
+  if(GmshParallel()) Message::Gather(records, false);
 #endif
-  if(!PostStream) return;
+  if(!View.Stream) return;
   // (dimension, tag) -> physical groups and coordinates
   std::map<std::pair<int, int>, std::pair<std::set<int>, std::vector<double> > >
     entities;
@@ -822,11 +818,11 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
   }
   std::size_t num[4] = {0, 0, 0, 0};
   for(auto &e : entities) num[e.first.first]++;
-  fprintf(PostStream, "$Entities\n");
+  fprintf(View.Stream, "$Entities\n");
   if(Opt.Binary)
-    fwrite(num, sizeof(std::size_t), 4, PostStream);
+    fwrite(num, sizeof(std::size_t), 4, View.Stream);
   else
-    fprintf(PostStream, "%zu %zu %zu %zu\n", num[0], num[1], num[2], num[3]);
+    fprintf(View.Stream, "%zu %zu %zu %zu\n", num[0], num[1], num[2], num[3]);
   for(auto &e : entities) {
     int dim = e.first.first, tag = e.first.second;
     std::vector<int> phys(e.second.first.begin(), e.second.first.end());
@@ -835,22 +831,22 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
     if(dim) box.assign(6, 0.);
     std::size_t nphys = phys.size(), zero[2] = {0, 0};
     if(Opt.Binary) {
-      fwrite(&tag, sizeof(int), 1, PostStream);
-      fwrite(box.data(), sizeof(double), box.size(), PostStream);
-      fwrite(&nphys, sizeof(std::size_t), 1, PostStream);
-      fwrite(phys.data(), sizeof(int), nphys, PostStream);
+      fwrite(&tag, sizeof(int), 1, View.Stream);
+      fwrite(box.data(), sizeof(double), box.size(), View.Stream);
+      fwrite(&nphys, sizeof(std::size_t), 1, View.Stream);
+      fwrite(phys.data(), sizeof(int), nphys, View.Stream);
       // no bounding entities, no embedded entities
-      if(dim) fwrite(zero, sizeof(std::size_t), 2, PostStream);
+      if(dim) fwrite(zero, sizeof(std::size_t), 2, View.Stream);
     }
     else {
-      fprintf(PostStream, "%d", tag);
-      for(double x : box) fprintf(PostStream, " %.16g", x);
-      fprintf(PostStream, " %zu", nphys);
-      for(int p : phys) fprintf(PostStream, " %d", p);
-      fprintf(PostStream, dim ? " 0 0\n" : "\n");
+      fprintf(View.Stream, "%d", tag);
+      for(double x : box) fprintf(View.Stream, " %.16g", x);
+      fprintf(View.Stream, " %zu", nphys);
+      for(int p : phys) fprintf(View.Stream, " %d", p);
+      fprintf(View.Stream, dim ? " 0 0\n" : "\n");
     }
   }
-  fprintf(PostStream, Opt.Binary ? "\n$EndEntities\n" : "$EndEntities\n");
+  fprintf(View.Stream, Opt.Binary ? "\n$EndEntities\n" : "$EndEntities\n");
 }
 
 // Writes a section (e.g. "Nodes") with its header and the blocks of all the
@@ -858,20 +854,20 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
 static void Gmsh_WriteSection(const char *name, const std::size_t header[4],
                               std::string &blocks)
 {
-  if(PostStream) {
-    fprintf(PostStream, "$%s\n", name);
+  if(View.Stream) {
+    fprintf(View.Stream, "$%s\n", name);
     if(Opt.Binary)
-      fwrite(header, sizeof(std::size_t), 4, PostStream);
+      fwrite(header, sizeof(std::size_t), 4, View.Stream);
     else
-      fprintf(PostStream, "%zu %zu %zu %zu\n", header[0], header[1], header[2],
+      fprintf(View.Stream, "%zu %zu %zu %zu\n", header[0], header[1], header[2],
               header[3]);
   }
-  if(GmshParallel)
-    Message::WriteParallelSections(PostStream, PostFileName, blocks);
-  else if(PostStream && !blocks.empty())
-    fwrite(&blocks[0], 1, blocks.size(), PostStream);
-  if(PostStream)
-    fprintf(PostStream, Opt.Binary ? "\n$End%s\n" : "$End%s\n", name);
+  if(GmshParallel())
+    Message::WriteParallelSections(View.Stream, View.FileName, blocks);
+  else if(View.Stream && !blocks.empty())
+    fwrite(&blocks[0], 1, blocks.size(), View.Stream);
+  if(View.Stream)
+    fprintf(View.Stream, Opt.Binary ? "\n$End%s\n" : "$End%s\n", name);
 }
 
 // The start of a Gmsh view written in a file: the format, and the mesh of a
@@ -883,15 +879,15 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
      !PSO_P->FileOut)
     return;
   if(Format_GmshMeshBased(PSO_P)) {
-    if(PostStream) {
-      fprintf(PostStream, "$MeshFormat\n");
-      fprintf(PostStream, "4.2 %d %d\n", Opt.Binary, (int)sizeof(std::size_t));
+    if(View.Stream) {
+      fprintf(View.Stream, "$MeshFormat\n");
+      fprintf(View.Stream, "4.2 %d %d\n", Opt.Binary, (int)sizeof(std::size_t));
       if(Opt.Binary) {
         int one = 1;
-        fwrite(&one, sizeof(int), 1, PostStream);
-        fprintf(PostStream, "\n");
+        fwrite(&one, sizeof(int), 1, View.Stream);
+        fprintf(View.Stream, "\n");
       }
-      fprintf(PostStream, "$EndMeshFormat\n");
+      fprintf(View.Stream, "$EndMeshFormat\n");
     }
     if(!NoMesh) {
       std::string nodes, elements;
@@ -907,11 +903,11 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
         Gmsh_WriteSection("Elements", elementHeader, elements);
     }
   }
-  else if(PostStream && Opt.Binary) { // bricolage
-    fprintf(PostStream, "$PostFormat /* Gmsh 1.2, %s */\n",
+  else if(View.Stream && Opt.Binary) { // bricolage
+    fprintf(View.Stream, "$PostFormat /* Gmsh 1.2, %s */\n",
             Opt.Binary ? "binary" : "ascii");
-    fprintf(PostStream, "1.2 %d %d\n", Opt.Binary, (int)sizeof(double));
-    fprintf(PostStream, "$EndPostFormat\n");
+    fprintf(View.Stream, "1.2 %d %d\n", Opt.Binary, (int)sizeof(double));
+    fprintf(View.Stream, "$EndPostFormat\n");
   }
 }
 
@@ -995,22 +991,22 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
 {
   int iTime, One = 1;
   if(PSO_P->Format == FORMAT_GMSH_PARSED) {
-    if(PostStream && List_Nbr(View.TimeValues) > 1) {
-      fprintf(PostStream, "TIME{");
+    if(View.Stream && List_Nbr(View.TimeValues) > 1) {
+      fprintf(View.Stream, "TIME{");
       for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
-        if(iTime) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g",
+        if(iTime) fprintf(View.Stream, ",");
+        fprintf(View.Stream, "%.16g",
                 *(double *)List_Pointer(View.TimeValues, iTime));
       }
-      fprintf(PostStream, "};\n");
+      fprintf(View.Stream, "};\n");
     }
-    if(PostStream) fprintf(PostStream, "};\n");
+    if(View.Stream) fprintf(View.Stream, "};\n");
     return;
   }
   if(View.GmshStartNew) Gmsh_ResetStaticLists(); // nothing to print!
   // (not while the file of a field stored by partition is written)
   if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
-     Pos_GetStoreFields()) {
+     View.StoreFields) {
 #if defined(HAVE_GMSH)
     int field = (PSO_P->StoreInField >= 0) ? PSO_P->StoreInField :
                                              PSO_P->StoreInMeshBasedField;
@@ -1047,36 +1043,37 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
       }
       Gmsh_PrintElementNodeData(PSO_P, NbTimeStep, GmshNumComp[kind], N, L);
     }
-    if(GmshParallel)
-      Message::WriteParallelSections(PostStream, PostFileName, View.GmshBuffer);
+    if(GmshParallel())
+      Message::WriteParallelSections(View.Stream, View.FileName,
+                                     View.GmshBuffer);
   }
-  else if(PostStream && Opt.Binary) { // bricolage
-    fprintf(PostStream, "%d ", List_Nbr(View.TimeValues));
+  else if(View.Stream && Opt.Binary) { // bricolage
+    fprintf(View.Stream, "%d ", List_Nbr(View.TimeValues));
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++)
-        fprintf(PostStream, "%d ", View.GmshNb[shape][kind]);
-    fprintf(PostStream, "%d %d 0 0\n", View.NbT2, (int)View.T2C.size());
-    fwrite(&One, sizeof(int), 1, PostStream);
-    List_WriteToFile(View.TimeValues, PostStream, LIST_FORMAT_BINARY);
+        fprintf(View.Stream, "%d ", View.GmshNb[shape][kind]);
+    fprintf(View.Stream, "%d %d 0 0\n", View.NbT2, (int)View.T2C.size());
+    fwrite(&One, sizeof(int), 1, View.Stream);
+    List_WriteToFile(View.TimeValues, View.Stream, LIST_FORMAT_BINARY);
     bool f = true;
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++)
-        dVecWrite(View.GmshList[shape][kind], PostStream, f);
-    dVecWrite(View.T2D, PostStream, f);
-    cVecWrite(View.T2C, PostStream, f);
-    fprintf(PostStream, "\n");
-    fprintf(PostStream, "$EndView\n");
+        dVecWrite(View.GmshList[shape][kind], View.Stream, f);
+    dVecWrite(View.T2D, View.Stream, f);
+    cVecWrite(View.T2C, View.Stream, f);
+    fprintf(View.Stream, "\n");
+    fprintf(View.Stream, "$EndView\n");
   }
-  else if(PostStream) {
+  else if(View.Stream) {
     if(List_Nbr(View.TimeValues) > 1) {
-      fprintf(PostStream, "TIME{");
+      fprintf(View.Stream, "TIME{");
       for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
-        if(iTime) fprintf(PostStream, ",");
-        fprintf(PostStream, "%.16g",
+        if(iTime) fprintf(View.Stream, ",");
+        fprintf(View.Stream, "%.16g",
                 *(double *)List_Pointer(View.TimeValues, iTime));
       }
-      fprintf(PostStream, "};\n");
+      fprintf(View.Stream, "};\n");
     }
-    fprintf(PostStream, "};\n");
+    fprintf(View.Stream, "};\n");
   }
 }

@@ -364,9 +364,9 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   int NbrTimeStep, iTime, iNode;
   int Store = 0, DecomposeInSimplex = 0, Depth;
   bool StoreMinMax;
-  const int mode = Pos_GetCurrentPrintMode();
+  const int mode = View.PrintMode;
   const bool gather = (mode == POS_MODE_GATHERED);
-  const int phase = gather ? Pos_GetGatherPhase() : POS_EVALUATE_AND_WRITE;
+  const int phase = gather ? View.GatherPhase : POS_EVALUATE_AND_WRITE;
   const bool evaluate = (phase != POS_WRITE), write = (phase != POS_EVALUATE);
   const bool printHere = write && (!gather || !Message::GetCommRank());
   const bool byPartition = (mode == POS_MODE_BY_PARTITION);

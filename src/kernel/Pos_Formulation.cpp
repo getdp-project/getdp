@@ -43,8 +43,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-FILE *PostStream = stdout;
-char PostFileName[256];
 
 /* ------------------------------------------------------------------------ */
 /*  P o s _ F e m F o r m u l a t i o n                                     */
@@ -510,13 +508,13 @@ static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
 }
 
 // The file of a Print (FileOut, with the expression, the time step or the
-// string appended to its name): PostStream, or NULL for a rank that does not
+// string appended to its name): View.Stream, or NULL for a rank that does not
 // write it
 static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
 {
   if(PostSubOperation_P->FileOut) {
     strcpy(
-      PostFileName,
+      View.FileName,
       Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()).c_str());
 
     if(PostSubOperation_P->AppendExpressionToFileName >= 0) {
@@ -530,7 +528,7 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
                 Value.Val[0]);
       else
         sprintf(AddExt, "%.16g", Value.Val[0]);
-      strcat(PostFileName, AddExt);
+      strcat(View.FileName, AddExt);
     }
 
     if(PostSubOperation_P->AppendTimeStepToFileName) {
@@ -539,47 +537,47 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
               (PostSubOperation_P->OverrideTimeStepValue >= 0) ?
                 PostSubOperation_P->OverrideTimeStepValue :
                 (int)Current.TimeStep);
-      strcat(PostFileName, AddExt);
+      strcat(View.FileName, AddExt);
     }
 
     if(PostSubOperation_P->AppendStringToFileName) {
-      strcat(PostFileName, PostSubOperation_P->AppendStringToFileName);
+      strcat(View.FileName, PostSubOperation_P->AppendStringToFileName);
     }
 
-    if(!strlen(PostFileName) ||
+    if(!strlen(View.FileName) ||
        (Message::GetIsCommWorld() && Message::GetCommRank() &&
         (!PostSubOperation_P->SingleProcess || Dof_UseLocalDofs())) ||
-       Pos_GetGatherPhase() == POS_EVALUATE) {
+       View.GatherPhase == POS_EVALUATE) {
       // in parallel (SetCommWorld) only the first rank writes to the file,
       // unless the sub-operation is done by a single rank (SingleProcess); a
       // view computed by all the ranks is written by Format_PostFooter (see
       // Format_CanGmshParallel), and a Print evaluated now and written later
       // opens its file then
-      PostStream = NULL;
+      View.Stream = NULL;
     }
     else if(!PostSubOperation_P->CatFile) {
-      if((PostStream = FOpen(PostFileName, Opt.Binary ? "wb" : "w")))
-        Message::Direct(4, "          > '%s'", PostFileName);
+      if((View.Stream = FOpen(View.FileName, Opt.Binary ? "wb" : "w")))
+        Message::Direct(4, "          > '%s'", View.FileName);
       else {
-        Message::Error("Unable to open file '%s'", PostFileName);
-        PostStream = stdout;
+        Message::Error("Unable to open file '%s'", View.FileName);
+        View.Stream = stdout;
       }
     }
     else {
-      if((PostStream = FOpen(
-            PostFileName,
+      if((View.Stream = FOpen(
+            View.FileName,
             Opt.Binary ?
               (PostSubOperation_P->Format == FORMAT_NXUNV ? "r+b" : "ab") :
               "a")))
-        Message::Direct(4, "          >> '%s'", PostFileName);
+        Message::Direct(4, "          >> '%s'", View.FileName);
       else {
-        Message::Error("Unable to open file '%s'", PostFileName);
-        PostStream = stdout;
+        Message::Error("Unable to open file '%s'", View.FileName);
+        View.Stream = stdout;
       }
     }
   }
   else {
-    PostStream = stdout;
+    View.Stream = stdout;
   }
 }
 
@@ -600,7 +598,7 @@ static void Pos_CheckOptions(struct PostSubOperation *PostSubOperation_P,
 
   if(Dof_UseLocalDofs() && PostSubOperation_P->Type == POP_PRINT &&
      PostSubOperation_P->SubType != PRINT_ONREGION &&
-     mode != POS_MODE_BY_PARTITION && Pos_GetStoreFields() &&
+     mode != POS_MODE_BY_PARTITION && View.StoreFields &&
      (PostSubOperation_P->StoreInField >= 0 ||
       PostSubOperation_P->StoreInMeshBasedField >= 0 ||
       (PostSubOperation_P->SubType != PRINT_ONGRID_0D &&
@@ -667,7 +665,7 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
   if(PostSubOperation_P->NewCoordinates) {
 #if defined(HAVE_GMSH)
 
-    GmshMergeFile(std::string(PostFileName));
+    GmshMergeFile(std::string(View.FileName));
     int iview = PView::list.size() - 1;
     PViewData *data = PView::list[iview]->getData();
 
@@ -685,7 +683,7 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
           Message::Error(
             "Did not find new coordinate Vector at point (%g,%g,%g) "
             "from file %s",
-            v->x(), v->y(), v->z(), PostFileName);
+            v->x(), v->y(), v->z(), View.FileName);
         newcoords[v] = xyz;
       }
     }
@@ -720,20 +718,20 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
 // ONELAB as an output file
 static void Pos_CloseFile(struct PostSubOperation *PostSubOperation_P)
 {
-  if(PostStream && PostSubOperation_P->FileOut) {
-    fclose(PostStream);
+  if(View.Stream && PostSubOperation_P->FileOut) {
+    fclose(View.Stream);
 
     if(PostSubOperation_P->SendToServer == NULL ||
        strcmp(PostSubOperation_P->SendToServer, "No")) {
       if(PostSubOperation_P->Format == FORMAT_GMSH_PARSED ||
          PostSubOperation_P->Format == FORMAT_GMSH) {
         // send merge request
-        Message::SendMergeFileRequest(PostFileName);
+        Message::SendMergeFileRequest(View.FileName);
       }
       // Add link to file
       Message::AddOnelabStringChoice(Message::GetOnelabClientName() +
                                        "/{Output files",
-                                     "file", PostFileName, true, true);
+                                     "file", View.FileName, true, true);
     }
 
     // NewCoordinates: a new mesh, with the coordinates of the view
@@ -756,16 +754,15 @@ void Pos_Formulation(struct Formulation *Formulation_P,
     struct PostSubOperation field = *PostSubOperation_P;
     field.FileOut = NULL;
     Pos_Formulation(Formulation_P, PostProcessing_P, &field);
-    Pos_SetStoreFields(false);
+    View.StoreFields = false;
     Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
-    Pos_SetStoreFields(true);
+    View.StoreFields = true;
     return;
   }
 
   Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
 
-  Pos_SetCurrentPrintMode(mode);
-  Format_SetGmshParallel(mode == POS_MODE_ALL_RANKS_WRITE);
+  View.PrintMode = mode;
   const bool rootOnly = (mode == POS_MODE_FIRST_RANK);
   if(rootOnly && !Dof_GetAllDofsOnFirstRank()) {
     Message::Error("This Print needs all the Dofs on the first rank (use "
@@ -776,8 +773,8 @@ void Pos_Formulation(struct Formulation *Formulation_P,
   Pos_OpenFile(PostSubOperation_P);
   Pos_CheckOptions(PostSubOperation_P, mode);
 
-  if(PostStream && PostSubOperation_P->CatFile == 2)
-    fprintf(PostStream, "\n\n");
+  if(View.Stream && PostSubOperation_P->CatFile == 2)
+    fprintf(View.Stream, "\n\n");
   // two blanks lines for -index in gnuplot
 
   Format_PostFormat(PostSubOperation_P);

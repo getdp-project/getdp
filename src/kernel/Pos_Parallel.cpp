@@ -74,10 +74,6 @@ static bool Pos_IsLocalPrint(struct PostSubOperation *PSO_P)
          !p->StoreInVariable;
 }
 
-static bool StoreFields = true;
-void Pos_SetStoreFields(bool store) { StoreFields = store; }
-bool Pos_GetStoreFields() { return StoreFields; }
-
 int Pos_GetPrintMode(struct Formulation *Formulation_P,
                      struct PostSubOperation *PSO_P)
 {
@@ -96,23 +92,19 @@ int Pos_GetPrintMode(struct Formulation *Formulation_P,
   case PRINT_ONGRID_3D:
   case PRINT_ONGRID_PARAM: return POS_MODE_DEFAULT;
   case PRINT_ONELEMENTSOF:
-    if(local && StoreFields && p->Format == FORMAT_GMSH &&
+    if(local && View.StoreFields && p->Format == FORMAT_GMSH &&
        p->StoreInField >= 0 && !p->Smoothing && !p->Sort &&
        !Pos_StoresMinMax(PSO_P))
       return POS_MODE_BY_PARTITION;
     // fall through
   case PRINT_ONSECTION_2D:
     if(local && !(p->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P)) &&
-       (p->StoreInField < 0 || !StoreFields))
+       (p->StoreInField < 0 || !View.StoreFields))
       return POS_MODE_GATHERED;
     return POS_MODE_FIRST_RANK;
   default: return POS_MODE_FIRST_RANK;
   }
 }
-
-static int CurrentPrintMode = POS_MODE_DEFAULT;
-void Pos_SetCurrentPrintMode(int mode) { CurrentPrintMode = mode; }
-int Pos_GetCurrentPrintMode() { return CurrentPrintMode; }
 
 void EvaluatedPostElements::addElement(struct PostElement *PE, int num)
 {
@@ -269,12 +261,8 @@ void EvaluatedPostElements::gatherAndFormat(
 
 // The Prints evaluated by all the ranks and written later (POS_EVALUATE), with
 // what each rank has evaluated, in the order of the post-operation
-static int GatherPhase = POS_EVALUATE_AND_WRITE;
 static std::vector<std::pair<struct PostSubOperation *, EvaluatedPostElements> >
   EvaluatedLater;
-
-void Pos_SetGatherPhase(int phase) { GatherPhase = phase; }
-int Pos_GetGatherPhase() { return GatherPhase; }
 
 void Pos_KeepEvaluated(struct PostSubOperation *PSO_P,
                        EvaluatedPostElements &evaluated)

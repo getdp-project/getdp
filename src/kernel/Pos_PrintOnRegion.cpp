@@ -19,7 +19,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern FILE *PostStream;
 
 // Print OnRegion and OnGlobal: global quantities (or quantities integrated
 // over a support), region by region; Print with an argument (the quantity as a
@@ -119,10 +118,10 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
           List_Read(Region_L, i, &Num_Region);
           sstream << " " << Num_Region;
         }
-        if(PostStream == stdout || PostStream == stderr)
+        if(View.Stream == stdout || View.Stream == stderr)
           Message::Direct(sstream.str().c_str());
-        else if(PostStream)
-          fprintf(PostStream, "%s\n", sstream.str().c_str());
+        else if(View.Stream)
+          fprintf(View.Stream, "%s\n", sstream.str().c_str());
       }
       else if(!PSO_P->NoTitle && PSO_P->Format == FORMAT_VALUE_ONLY) {
         std::ostringstream sstream;
@@ -132,7 +131,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
           sstream << "_" << Num_Region;
         }
         sstream << PSO_P->Comma;
-        if(PostStream) fprintf(PostStream, "%s", sstream.str().c_str());
+        if(View.Stream) fprintf(View.Stream, "%s", sstream.str().c_str());
       }
     }
     else if(Group_P->FunctionType == NODESOF) {
@@ -148,8 +147,8 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   }
   else {
     Nbr_Region = 1;
-    if(PostStream && !PSO_P->NoTitle && PSO_P->Format == FORMAT_VALUE_ONLY) {
-      fprintf(PostStream, "%s%s",
+    if(View.Stream && !PSO_P->NoTitle && PSO_P->Format == FORMAT_VALUE_ONLY) {
+      fprintf(View.Stream, "%s%s",
               (PSO_P->ValueName ? PSO_P->ValueName : PQ_P->Name), PSO_P->Comma);
     }
   }
@@ -227,9 +226,9 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
         Message::ProgressMeter(i + 1, Nbr_Region, "Post-processing (OnRegion)");
     }
 
-    if(PostStream && (PSO_P->Format == FORMAT_REGION_VALUE ||
-                      PSO_P->Format == FORMAT_FREQUENCY_REGION_VALUE)) {
-      fprintf(PostStream, "%s", Print_Value_ToString(&ValueSummed).c_str());
+    if(View.Stream && (PSO_P->Format == FORMAT_REGION_VALUE ||
+                       PSO_P->Format == FORMAT_FREQUENCY_REGION_VALUE)) {
+      fprintf(View.Stream, "%s", Print_Value_ToString(&ValueSummed).c_str());
       if(PSO_P->StoreInRegister >= 0)
         Cal_StoreInRegister(&ValueSummed, PSO_P->StoreInRegister);
       if(PSO_P->StoreInVariable)
