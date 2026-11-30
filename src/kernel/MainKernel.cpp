@@ -12,6 +12,7 @@
 #include "ProData.h"
 #include "ProParser.h"
 #include "SolvingAnalyse.h"
+#include "Pos_Format.h"
 #include "LinAlg.h"
 #include "OS.h"
 #include "MallocUtils.h"
@@ -524,11 +525,17 @@ public:
 };
 #endif
 
+// Resets the shared state at the end of a run, so that the next run in the
+// same process starts afresh: the options (Opt), the state of the Print and
+// of its view (View), and with the problem structure the state of the run
+// (Run), the evaluation context (Current) and the messages given once (see
+// Init_ProblemStructure)
 static void Free_GlobalVariables()
 {
   bool server = Opt.CalledWithOnelabServer;
   Opt = Options();
   Opt.CalledWithOnelabServer = server;
+  View = ViewState();
   Free_ProblemStructure();
   Free_ParserVariables();
 }
