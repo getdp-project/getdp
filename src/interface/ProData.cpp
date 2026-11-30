@@ -150,6 +150,7 @@ void Init_ProblemStructure()
 
   Run = RunState();
   Current = CurrentData();
+  MessageOnce::Reset();
 }
 
 // FIXME: TODO to remove parser memory leaks!

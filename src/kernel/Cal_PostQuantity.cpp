@@ -27,7 +27,7 @@
 /*  P o s _ L o c a l O r I n t e g r a l Q u a n t i t y                   */
 /* ------------------------------------------------------------------------ */
 
-static int Warning_NoJacobian = 0;
+static MessageOnce Warning_NoJacobian;
 
 void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
                                  struct DefineQuantity *DefineQuantity_P0,
@@ -123,12 +123,10 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
           Element->JacobianCase->TypeJacobian, Element->Type, &Type_Dimension);
     }
     else {
-      if(!Warning_NoJacobian) {
+      if(Warning_NoJacobian.first())
         Message::Warning(
           "No Jacobian method specification in PostProcessing quantity: "
           "using default Jacobian (Vol)");
-        Warning_NoJacobian = 1;
-      }
       Get_Jacobian =
         (double (*)(struct Element *, MATRIX3x3 *))Get_JacobianFunction(
           JACOBIAN_VOL, Element->Type, &Type_Dimension);
@@ -469,7 +467,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 #if !defined(HAVE_MPI)
   partitioned = false;
 #endif
-  if(Dof_UseLocalDofs()) partitioned = !Dof_GetPostOnRootOnly();
+  if(Dof_UseLocalDofs()) partitioned = !Run.PostOnRootOnly;
   if(singleProcess) {
     // the sub-operation is done by a single rank (SingleProcess), which
     // integrates over the whole region

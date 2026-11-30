@@ -384,9 +384,7 @@ void Dof_WriteSectionPRE(bool byRank)
 }
 
 static bool Dof_SectionsByRankPRE()
-{
-  return Dof_UseLocalDofs() && !Dof_GetAllDofsOnFirstRank();
-}
+{ return Dof_UseLocalDofs() && !Run.AllDofsOnFirstRank; }
 
 void Dof_WriteIndexPRE()
 {
@@ -1486,15 +1484,13 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
 // WhatNeedsAllDofsOnFirstRank); otherwise it gets them when it needs them, to
 // transfer a solution that the ranks cannot transfer by themselves (each rank
 // writes its own Dofs in the .pre file).
-static bool AllDofsOnFirstRank = true;
-bool Dof_GetAllDofsOnFirstRank() { return AllDofsOnFirstRank; }
-void Dof_SetAllDofsOnFirstRank(bool all) { AllDofsOnFirstRank = all; }
 
 // True if this rank only has the Dofs of its partition: with rank-local Dofs,
 // on all the ranks except the first one if it keeps them all
 bool Dof_HasOnlyOwnDofs()
 {
-  return Dof_UseLocalDofs() && (Message::GetCommRank() || !AllDofsOnFirstRank);
+  return Dof_UseLocalDofs() &&
+         (Message::GetCommRank() || !Run.AllDofsOnFirstRank);
 }
 
 // Returns the Dofs of all the ranks on the first rank, sorted (NULL on the
@@ -1542,7 +1538,7 @@ void Dof_TransferDofTreeToList(struct DofData *DofData_P)
     DofData_P->DofTree = NULL;
     delete DofData_P->DofIndex;
     DofData_P->DofIndex = NULL;
-    if(Dof_UseLocalDofs() && AllDofsOnFirstRank) {
+    if(Dof_UseLocalDofs() && Run.AllDofsOnFirstRank) {
       List_T *all = Dof_GatherDofsOnFirstRank(DofData_P);
       if(all) {
         List_Delete(DofData_P->DofList);
@@ -1840,9 +1836,6 @@ void Dof_TransferSolution(struct DofData *DofData1_P, gVector *x1,
   LinAlg_AssembleVector(x2);
 }
 
-static bool PostOnRootOnly = false;
-bool Dof_GetPostOnRootOnly() { return PostOnRootOnly; }
-void Dof_SetPostOnRootOnly(bool rootOnly) { PostOnRootOnly = rootOnly; }
 
 // A pre-resolution is requested by the first element that needs it, which a rank
 // may not have: make all the ranks run the same ones, in the same order
@@ -1864,12 +1857,8 @@ void Dof_SyncPreResolutions(List_T *PreResolutionInfo_L)
 // after the others when the first operation is done on the system (see
 // Dof_DefineUnknownDofFromSolveOrInitDof). With rank-local Dofs the numbers of
 // the unknowns are computed once, by all the ranks together: these Dofs then
-// become unknowns before, in the pre-processing of a pre-resolution.
-static bool SolveDofsAreUnknowns = false;
-void Dof_SetSolveDofsAreUnknowns(bool unknowns)
-{
-  SolveDofsAreUnknowns = unknowns;
-}
+// become unknowns before, in the pre-processing of a pre-resolution
+// (Run.SolveDofsAreUnknowns).
 
 #if defined(HAVE_MPI)
 // the unknown Dofs of this rank that have no number yet, with rank-local Dofs
@@ -1882,7 +1871,7 @@ static void GetUnnumberedLocalDofs(void *a, void *b)
   switch(Dof_P->Type) {
   case DOF_FIXEDWITHASSOCIATE_SOLVE:
   case DOF_FIXED_SOLVE:
-    if(!SolveDofsAreUnknowns) break;
+    if(!Run.SolveDofsAreUnknowns) break;
     // defined by this rank for an element of its partition
     Dof_P->Type = DOF_UNKNOWN;
     Dof_P->Case.Unknown.NumDof = -1;

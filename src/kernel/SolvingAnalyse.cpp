@@ -706,7 +706,7 @@ static const char *WhatNeedsAllDofs()
 }
 
 // With rank-local Dofs, what the first rank does alone on the whole mesh, for
-// which it keeps the Dofs of all the ranks (see Dof_GetAllDofsOnFirstRank): a
+// which it keeps the Dofs of all the ranks (see Run.AllDofsOnFirstRank): a
 // Print that is not evaluated by all the ranks, in the post-operations that can
 // be run.
 
@@ -737,7 +737,7 @@ static const char *WhatNeedsAllDofsOnFirstRank()
 static const char *WhatNeedsWholeMeshOnFirstRank(bool *untilTrees)
 {
   *untilTrees = false;
-  if(Dof_GetAllDofsOnFirstRank())
+  if(Run.AllDofsOnFirstRank)
     return "a Print that is not evaluated by all the ranks";
   for(int i = 0; i < List_Nbr(Problem_S.Resolution); i++) {
     List_T *operations =
@@ -816,7 +816,7 @@ static void Init_DofsAndMeshOfRanks()
     if(what)
       Message::Info("The first rank gets all the Dofs (the problem has %s)",
                     what);
-    Dof_SetAllDofsOnFirstRank(what != NULL);
+    Run.AllDofsOnFirstRank = what != NULL;
     bool untilTrees;
     what = WhatNeedsWholeMeshOnFirstRank(&untilTrees);
     if(what && !untilTrees)
@@ -888,10 +888,10 @@ static void Run_PreResolutions(struct Analysis &A)
                          &A.GeoData_P0);
 
     Run.Status = STATUS_PRE;
-    Dof_SetSolveDofsAreUnknowns(true);
+    Run.SolveDofsAreUnknowns = true;
     Treatment_Preprocessing(Nbr_DefineSystem2, DofData2_P0, DefineSystem2_P0,
                             A.GeoData_P0);
-    Dof_SetSolveDofsAreUnknowns(false);
+    Run.SolveDofsAreUnknowns = false;
 
     for(int j = 0; j < Nbr_DefineSystem2; j++)
       Dof_TransferDofTreeToList(DofData2_P0 + j);
@@ -1005,7 +1005,7 @@ static bool PreProcessing(struct Analysis &A)
     Run_PreResolutions(A);
 
     // with rank-local Dofs the first rank only has the Dofs of the other
-    // ranks (if it needs them, see Dof_GetAllDofsOnFirstRank) after this
+    // ranks (if it needs them, see Run.AllDofsOnFirstRank) after this
     if(Dof_UseLocalDofs())
       for(int i = 0; i < A.Nbr_DefineSystem; i++)
         Dof_TransferDofTreeToList(A.DofData_P0 + i);

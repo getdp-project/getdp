@@ -16,9 +16,8 @@
 
 #define SQU(a) ((a) * (a))
 
-
-static int Warning_Dt = 0, Warning_DtStatic = 0;
-static int Warning_DtDt = 0, Warning_DtDtStatic = 0, Warning_DtDtFirstOrder = 0;
+static MessageOnce Warning_Dt, Warning_DtStatic;
+static MessageOnce Warning_DtDt, Warning_DtDtStatic, Warning_DtDtFirstOrder;
 
 /* ------------------------------------------------------------------------ */
 // Matrices and vectors of GenerateSeparate
@@ -95,13 +94,11 @@ int Cal_GetSeparateIndex(int TypeTimeDerivative)
 // Jacobian matrix only)
 bool Cal_HasJacobianMatrix()
 {
-  static bool warned = false;
+  static MessageOnce warned;
   if(Current.DofData->Flag_Init[0] >= 2) return true;
-  if(!warned) {
+  if(warned.first())
     Message::Info(3, "Discarded JacNL term: the Jacobian matrix is not "
                      "generated (use GenerateJac)");
-    warned = true;
-  }
   return false;
 }
 
@@ -284,10 +281,8 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
     if(Current.NbrHar == 1) {
       switch(Run.TypeTime) {
       case TIME_STATIC:
-        if(!Warning_DtStatic) {
+        if(Warning_DtStatic.first())
           Message::Info(3, "Discarded DtDof term in static analysis");
-          Warning_DtStatic = 1;
-        }
         break;
       case TIME_THETA:
         tmp[0] = Val[0] / Current.DTime;
@@ -341,10 +336,8 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(!Warning_Dt) {
+  if(Warning_Dt.first())
     Message::Warning("Dt not implemented, using DtDof instead");
-    Warning_Dt = 1;
-  }
   Cal_AssembleTerm_DtDof(Equ, Dof, Val);
 }
 
@@ -360,10 +353,8 @@ void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
     if(Current.NbrHar == 1) {
       switch(Run.TypeTime) {
       case TIME_STATIC:
-        if(!Warning_DtStatic) {
+        if(Warning_DtStatic.first())
           Message::Info(3, "Discarded DtDof term in static analysis");
-          Warning_DtStatic = 1;
-        }
         break;
       case TIME_THETA:
         tmp[0] = Val[0] / Current.DTime;
@@ -405,16 +396,12 @@ void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
     if(Current.NbrHar == 1) {
       switch(Run.TypeTime) {
       case TIME_STATIC:
-        if(!Warning_DtDtStatic) {
+        if(Warning_DtDtStatic.first())
           Message::Info(3, "Discarded DtDtDof term in static analysis");
-          Warning_DtDtStatic = 1;
-        }
         break;
       case TIME_THETA:
-        if(!Warning_DtDtFirstOrder) {
+        if(Warning_DtDtFirstOrder.first())
           Message::Info(3, "Discarded DtDtDof term in Theta time scheme");
-          Warning_DtDtFirstOrder = 1;
-        }
         break;
       case TIME_GEAR:
         Message::Error("DtDtDof not implemented for Gear's method");
@@ -448,10 +435,8 @@ void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_DtDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(!Warning_DtDt) {
+  if(Warning_DtDt.first())
     Message::Warning("DtDt not implemented, using DtDtDof instead");
-    Warning_DtDt = 1;
-  }
   Cal_AssembleTerm_DtDtDof(Equ, Dof, Val);
 }
 
@@ -582,10 +567,8 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
     if(Current.NbrHar == 1) {
       switch(Run.TypeTime) {
       case TIME_STATIC:
-        if(!Warning_DtStatic) {
+        if(Warning_DtStatic.first())
           Message::Info(3, "Discarded DtDofJacNL term in static analysis");
-          Warning_DtStatic = 1;
-        }
         break;
       case TIME_THETA:
         if(fabs(Current.Theta - 1.0) > 1e-3) {

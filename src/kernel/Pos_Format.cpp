@@ -249,7 +249,7 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   struct PostElement *PE2;
   struct Value Value;
 
-  static int Warning_FirstHarmonic = 0;
+  static MessageOnce Warning_FirstHarmonic;
 
   if(PE->NumElement)
     Num_Element = PE->NumElement;
@@ -267,11 +267,9 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
       Message::Error("Contour creation not allowed for multiple time steps");
       return;
     }
-    if(Current.NbrHar != 1 && !Warning_FirstHarmonic) {
+    if(Current.NbrHar != 1 && Warning_FirstHarmonic.first())
       Message::Warning(
         "Contour creation done only for first harmonic (use Re[] or Im[])");
-      Warning_FirstHarmonic = 1;
-    }
     if(Store)
       List_Add(View.IsoElements, &PE);
     else {

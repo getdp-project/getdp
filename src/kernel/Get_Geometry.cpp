@@ -1378,7 +1378,7 @@ double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
   int i;
   double s = 0., r, DetJac;
   double rho[NBR_MAX_NODES_IN_ELEMENT];
-  static int warn = 0;
+  static MessageOnce warn;
 
   Jac->c11 = 0.;
   Jac->c12 = 0.;
@@ -1401,11 +1401,9 @@ double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
-    if(!warn) {
+    if(warn.first())
       Message::Warning("VolAxiSqu Jacobian (1D): rho evaluated at barycenter "
                        "r=%g for regularization", sqrt(s));
-      warn = 1;
-    }
   }
 
   r = sqrt(s);
@@ -1429,7 +1427,7 @@ double JacobianVolAxiSqu2D(struct Element *Element, MATRIX3x3 *Jac)
   int i;
   double s = 0., r, DetJac;
   double rho[NBR_MAX_NODES_IN_ELEMENT];
-  static int warn = 0;
+  static MessageOnce warn;
 
   Jac->c11 = 0.;
   Jac->c12 = 0.;
@@ -1452,11 +1450,9 @@ double JacobianVolAxiSqu2D(struct Element *Element, MATRIX3x3 *Jac)
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
-    if(!warn) {
+    if(warn.first())
       Message::Warning("VolAxiSqu Jacobian (2D): rho evaluated at barycenter "
                        "r=%g for regularization", sqrt(s));
-      warn = 1;
-    }
   }
 
   r = sqrt(s);

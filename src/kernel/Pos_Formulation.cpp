@@ -633,7 +633,7 @@ static void Pos_Evaluate(struct Formulation *Formulation_P,
                          struct PostSubOperation *PostSubOperation_P,
                          bool rootOnly)
 {
-  Dof_SetPostOnRootOnly(rootOnly);
+  Run.PostOnRootOnly = rootOnly;
 
   {
     // the messages of the evaluation are only reached by rank 0
@@ -762,7 +762,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
 
   View.PrintMode = mode;
   const bool rootOnly = (mode == POS_MODE_FIRST_RANK);
-  if(rootOnly && !Dof_GetAllDofsOnFirstRank()) {
+  if(rootOnly && !Run.AllDofsOnFirstRank) {
     Message::Error("This Print needs all the Dofs on the first rank (use "
                    "-all-dofs)");
     return;

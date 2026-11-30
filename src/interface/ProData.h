@@ -1893,6 +1893,14 @@ struct RunState {
   // only (Opt.LocalDofs, unless the problem needs all the Dofs on all the
   // ranks)
   bool LocalDofs = true;
+  // in parallel with rank-local Dofs: whether the first rank gets the Dofs of
+  // all the ranks at the end of the pre-processing (the problem has something
+  // that needs them there; see WhatNeedsAllDofsOnFirstRank), whether the
+  // post-processing is done by the first rank alone, with the Dofs of all the
+  // ranks, and whether the Dofs of the system being pre-processed that are
+  // computed by a previous resolution are unknowns of that resolution
+  bool AllDofsOnFirstRank = true, PostOnRootOnly = false;
+  bool SolveDofsAreUnknowns = false;
   // the maximum interpolation order of the basis functions (Opt.Order, or
   // the largest order of the adaptation file; negative if it is not
   // restricted)

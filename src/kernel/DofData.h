@@ -257,17 +257,12 @@ void Dof_DefineLinkCplxDof(int D1, int D2, int NbrHar, double Value[],
 void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal = 0);
 bool Dof_IsNonLocalEquation(int n);
 bool Dof_UseLocalDofs();
-void Dof_SetSolveDofsAreUnknowns(bool unknowns);
 void Dof_SyncPreResolutions(List_T *PreResolutionInfo_L);
 bool Dof_IsPartitionOfThisRank(int partition);
 bool Dof_HasRankPartitions();
-bool Dof_GetAllDofsOnFirstRank();
-void Dof_SetAllDofsOnFirstRank(bool all);
 bool Dof_HasOnlyOwnDofs();
 void Dof_TransferSolution(struct DofData *DofData1_P, gVector *x1,
                           struct DofData *DofData2_P, gVector *x2);
-bool Dof_GetPostOnRootOnly();
-void Dof_SetPostOnRootOnly(bool rootOnly);
 void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
                             int init, double *Val);
 void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P);

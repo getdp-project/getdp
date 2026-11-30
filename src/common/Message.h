@@ -196,6 +196,36 @@ public:
 };
 
 // in this scope, messages may be reached by only some of the ranks
+// A message that is given once per run: declare a static MessageOnce where the
+// message is given,
+//
+//   static MessageOnce once;
+//   if(once.first()) Message::Warning(...);
+//
+// All of them are armed again at the beginning of a run (MessageOnce::Reset).
+class MessageOnce {
+private:
+  bool _done = false;
+  static std::vector<MessageOnce *> &_all()
+  {
+    static std::vector<MessageOnce *> all;
+    return all;
+  }
+
+public:
+  MessageOnce() { _all().push_back(this); }
+  bool first()
+  {
+    if(_done) return false;
+    _done = true;
+    return true;
+  }
+  static void Reset()
+  {
+    for(MessageOnce *once : _all()) once->_done = false;
+  }
+};
+
 class MessageLocalCpu {
 private:
   bool _previous;

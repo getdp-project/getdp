@@ -366,7 +366,7 @@ static void evaluateWithArguments(struct Element *Element,
                     NbrArguments, ExpressionName);
 }
 
-static int Flag_WarningMissSolForTime_ntime = 0;
+static MessageOnce Flag_WarningMissSolForTime_ntime;
 static int Flag_InfoForTime_ntime = 0;
 
 // The quantities evaluated at other times than the current one, each in a
@@ -386,7 +386,7 @@ static int Flag_InfoForTime_ntime = 0;
 // pulsation of each harmonic)
 static void Cal_TimeDerivative(WQ_ARGS)
 {
-  static int Flag_WarningMissSolForDt = 0;
+  static MessageOnce Flag_WarningMissSolForDt;
   List_T *WQ = WQ_P->Case.TimeDerivative.WholeQuantity;
   struct Solution *Solution_P0;
   int k;
@@ -441,12 +441,10 @@ static void Cal_TimeDerivative(WQ_ARGS)
           ((Current.DofData_P0 + k)->CurrentSolution)--;
       }
       else {
-        if(!Flag_WarningMissSolForDt) {
+        if(Flag_WarningMissSolForDt.first())
           Message::Warning("Missing solution for time derivative computation "
                            "(Sys#%d/%d)",
                            k + 1, Current.NbrSystem);
-          Flag_WarningMissSolForDt = 1;
-        }
       }
     }
 
@@ -503,12 +501,10 @@ static void Cal_AtAnteriorTimeStep(WQ_ARGS)
       }
     }
     else {
-      if(!Flag_WarningMissSolForTime_ntime) {
+      if(Flag_WarningMissSolForTime_ntime.first())
         Message::Warning("Missing solution for time step -%d computation "
                          "(System #%d/%d)",
                          ntime, k + 1, Current.NbrSystem);
-        Flag_WarningMissSolForTime_ntime = 1;
-      }
     }
   }
 
@@ -820,12 +816,10 @@ void Cal_WholeQuantity(struct Element *Element,
               }
             }
             else {
-              if(!Flag_WarningMissSolForTime_ntime) {
+              if(Flag_WarningMissSolForTime_ntime.first())
                 Message::Warning("Missing solution for time step -%d "
                                  "computation (System #%d/%d)",
                                  ntime, k + 1, Current.NbrSystem);
-                Flag_WarningMissSolForTime_ntime = 1;
-              }
             }
           }
 
