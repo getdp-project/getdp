@@ -14,7 +14,6 @@
 #include "Message.h"
 
 extern struct CurrentData Current;
-extern char *Name_MshFile;
 
 bool Operation_MustStop()
 {
@@ -510,21 +509,20 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                                     GeoData_P0);
       break;
     case OPERATION_DEFORMMESH: {
-      if(Operation_P->Case.DeformMesh.Name_MshFile == NULL)
-        Operation_P->Case.DeformMesh.Name_MshFile = Name_MshFile;
+      // the mesh given to the operation, or the mesh of the run
+      const char *MshFile = Operation_P->Case.DeformMesh.Name_MshFile ?
+                              Operation_P->Case.DeformMesh.Name_MshFile :
+                              Opt.MshFile.c_str();
       Message::Info(
         "DeformMesh[%s, %s, '%s']",
         ((struct DefineSystem *)List_Pointer(Resolution_P->DefineSystem,
                                              Operation_P->DefineSystemIndex))
           ->Name,
-        Operation_P->Case.DeformMesh.Quantity,
-        Operation_P->Case.DeformMesh.Name_MshFile);
+        Operation_P->Case.DeformMesh.Quantity, MshFile);
       int i;
-      if((i = List_ISearchSeq(Run.GeoData_L,
-                              Operation_P->Case.DeformMesh.Name_MshFile,
+      if((i = List_ISearchSeq(Run.GeoData_L, (void *)MshFile,
                               fcmp_GeoData_Name)) < 0) {
-        Message::Error("DeformMesh: Wrong NameOfMeshFile %s",
-                       Operation_P->Case.DeformMesh.Name_MshFile);
+        Message::Error("DeformMesh: Wrong NameOfMeshFile %s", MshFile);
         break;
       }
       Operation_P->Case.DeformMesh.GeoDataIndex = i;

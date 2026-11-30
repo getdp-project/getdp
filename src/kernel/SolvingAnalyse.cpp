@@ -31,13 +31,7 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern int Flag_PRE, Flag_CAL, Flag_POS;
-extern int Flag_RESTART, Flag_LOCAL_DOFS;
 
-extern char *Name_Generic;
-extern char *Name_Resolution;
-extern char *Name_PostOperation[NBR_MAX_POS];
-extern char *Name_MshFile, *Name_ResFile[NBR_MAX_RES], *Name_AdaptFile;
 
 /* ------------------------------------------------------------------------ */
 /*  I n i t _ D o f D a t a I n F u n c t i o n S p a c e                   */
@@ -457,8 +451,9 @@ void Treatment_Resolution(int ResolutionIndex, int *Nbr_DefineSystem,
     Dof_InitDofData(&DofData_S, i, ResolutionIndex, i,
                     DefineSystem_P->SolverDataFileName);
     DofData_S.GeoDataIndex =
-      Geo_AddGeoData(GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
-                     DefineSystem_P->AdaptName, Name_AdaptFile);
+      Geo_AddGeoData(GeoData_L, DefineSystem_P->MeshName, Opt.MshFile.c_str(),
+                     DefineSystem_P->AdaptName,
+                     Opt.AdaptFile.empty() ? NULL : Opt.AdaptFile.c_str());
     Init_HarInDofData(DefineSystem_P, &DofData_S);
     List_Add(*DofData_L, &DofData_S);
   }
@@ -565,8 +560,9 @@ static std::set<std::string> PostOperationNames;
 static void Get_PostOperationNames()
 {
   PostOperationNames.clear();
-  for(int i = 0; Flag_POS && i < NBR_MAX_POS && Name_PostOperation[i]; i++)
-    PostOperationNames.insert(Name_PostOperation[i]);
+  if(Opt.Pos)
+    PostOperationNames.insert(Opt.PostOperations.begin(),
+                              Opt.PostOperations.end());
 
   for(int i = 0; i < List_Nbr(Problem_S.Resolution); i++) {
     struct Resolution *r =
@@ -810,12 +806,12 @@ static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
 // needs
 static void Init_DofsAndMeshOfRanks()
 {
-  if(Flag_LOCAL_DOFS && Message::GetCommSize() > 1) {
+  if(Run.LocalDofs && Message::GetCommSize() > 1) {
     const char *what = WhatNeedsAllDofs();
     if(what) {
       Message::Info("All the ranks define all the Dofs (the problem has %s)",
                     what);
-      Flag_LOCAL_DOFS = 0;
+      Run.LocalDofs = false;
     }
   }
   if(Dof_UseLocalDofs()) {
@@ -839,24 +835,25 @@ static void Init_DofsAndMeshOfRanks()
 // .pre file otherwise
 static bool Init_Resolution(struct Analysis &A)
 {
-  if(Flag_PRE) {
-    if(!Name_Resolution) {
+  if(Opt.Pre) {
+    if(Opt.Resolution.empty()) {
       Message::Error("Missing Resolution");
       return false;
     }
-    A.Num_Resolution = List_ISearchSeq(Problem_S.Resolution, Name_Resolution,
-                                       fcmp_Resolution_Name);
+    A.Num_Resolution =
+      List_ISearchSeq(Problem_S.Resolution, (void *)Opt.Resolution.c_str(),
+                      fcmp_Resolution_Name);
     A.Nbr_OtherSystem = 0;
   }
-  else if(Flag_CAL || Flag_POS) {
-    Dof_OpenFile(DOF_PRE, Name_Generic, "rb");
+  else if(Opt.Cal || Opt.Pos) {
+    Dof_OpenFile(DOF_PRE, Opt.Name.c_str(), "rb");
     Dof_ReadFilePRE0(&A.Num_Resolution, &A.Nbr_DefineSystem);
     A.Nbr_OtherSystem = A.Nbr_DefineSystem;
   }
 
   if(A.Num_Resolution < 0 ||
      A.Num_Resolution + 1 > List_Nbr(Problem_S.Resolution)) {
-    Message::Error("Unknown Resolution (%s)", Name_Resolution);
+    Message::Error("Unknown Resolution (%s)", Opt.Resolution.c_str());
     return false;
   }
 
@@ -945,7 +942,7 @@ static void Run_PreResolutions(struct Analysis &A)
 
 static void Write_PreFile(struct Analysis &A)
 {
-  Dof_OpenFile(DOF_PRE, Name_Generic, "wb+");
+  Dof_OpenFile(DOF_PRE, Opt.Name.c_str(), "wb+");
   Dof_WriteFilePRE0(A.Num_Resolution, A.Resolution_P->Name, A.Nbr_DefineSystem);
   for(int i = 0; i < A.Nbr_DefineSystem; i++)
     Dof_WriteFilePRE(A.DofData_P0 + i);
@@ -959,7 +956,7 @@ static void Write_PreFile(struct Analysis &A)
 // other systems (of the global basis functions), and the data of the meshes
 static void Read_PreFile(struct Analysis &A)
 {
-  Message::Info("Loading Pre-Processing data '%s.pre'", Name_Generic);
+  Message::Info("Loading Pre-Processing data '%s.pre'", Opt.Name.c_str());
 
   for(int i = 0; i < A.Nbr_DefineSystem; i++)
     Dof_ReadFilePRE(A.DofData_P0 + i);
@@ -972,8 +969,9 @@ static void Read_PreFile(struct Analysis &A)
          ->DefineSystem),
       DofData_P->SystemIndex);
     DofData_P->GeoDataIndex =
-      Geo_AddGeoData(Run.GeoData_L, DefineSystem_P->MeshName, Name_MshFile,
-                     DefineSystem_P->AdaptName, Name_AdaptFile);
+      Geo_AddGeoData(Run.GeoData_L, DefineSystem_P->MeshName,
+                     Opt.MshFile.c_str(), DefineSystem_P->AdaptName,
+                     Opt.AdaptFile.empty() ? NULL : Opt.AdaptFile.c_str());
     Init_HarInDofData(DefineSystem_P, DofData_P);
   }
   A.Nbr_DefineSystem = List_Nbr(A.DofData_L);
@@ -997,7 +995,7 @@ static bool PreProcessing(struct Analysis &A)
   Message::Direct("P r e - P r o c e s s i n g . . .");
   Message::ProgressMeter(0, 0, "Pre-processing");
 
-  if(Flag_PRE) {
+  if(Opt.Pre) {
     Run.PreResolutionIndex_L =
       List_Create(10, 10, sizeof(struct PreResolutionInfo));
 
@@ -1018,11 +1016,11 @@ static bool PreProcessing(struct Analysis &A)
 
     Write_PreFile(A);
 
-    if(Flag_CAL || Flag_POS)
+    if(Opt.Cal || Opt.Pos)
       for(int i = 0; i < A.Nbr_DefineSystem; i++)
         Dof_TransferDofTreeToList(A.DofData_P0 + i);
   }
-  else if(Flag_CAL || Flag_POS) {
+  else if(Opt.Cal || Opt.Pos) {
     Read_PreFile(A);
   }
 
@@ -1035,9 +1033,9 @@ static bool PreProcessing(struct Analysis &A)
 // Restart, the current time is that of the last one
 static void Read_ResFiles(struct Analysis &A, bool Restart)
 {
-  for(int i = 0; Name_ResFile[i]; i++) {
-    Message::Info("Loading Processing data '%s'", Name_ResFile[i]);
-    Dof_OpenFile(DOF_RES, Name_ResFile[i], "rb");
+  for(const std::string &name : Opt.ResFiles) {
+    Message::Info("Loading Processing data '%s'", name.c_str());
+    Dof_OpenFile(DOF_RES, name.c_str(), "rb");
     double d;
     if(Restart)
       Dof_ReadFileRES(A.DofData_L, NULL, -1, &Current.Time, &Current.TimeImag,
@@ -1057,7 +1055,7 @@ static bool Processing(struct Analysis &A)
   Init_DofDataInFunctionSpace(A.Nbr_DefineSystem, A.DofData_P0);
 
   Init_Current(A.Nbr_DefineSystem, A.DofData_P0);
-  if(Flag_RESTART) {
+  if(Run.Restart) {
     Read_ResFiles(A, true);
     Message::Info("Restarting computation (time = %g) s (TimeStep %g)",
                   Current.Time, Current.TimeStep);
@@ -1103,7 +1101,7 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
     }
     // the values of the time functions at the time of each solution read from
     // a .res file (the processing has computed them otherwise)
-    if(!Flag_CAL) {
+    if(!Opt.Cal) {
       for(int j = 0; j < Nbr_Solution; j++) {
         struct Solution *Solution_P =
           (struct Solution *)List_Pointer(DofData_P->Solutions, j);
@@ -1133,18 +1131,19 @@ static bool PostProcessing(struct Analysis &A)
 
   // the post-operations given on the command line
   std::vector<struct PostOperation *> PostOperations;
-  for(int i = 0; Name_PostOperation[i] && strlen(Name_PostOperation[i]); i++) {
-    int Num = List_ISearchSeq(Problem_S.PostOperation, Name_PostOperation[i],
+  for(const std::string &name : Opt.PostOperations) {
+    if(name.empty()) break;
+    int Num = List_ISearchSeq(Problem_S.PostOperation, (void *)name.c_str(),
                               fcmp_PostOperation_Name);
     if(Num < 0) {
-      Message::Error("Unknown PostOperation (%s)", Name_PostOperation[i]);
+      Message::Error("Unknown PostOperation (%s)", name.c_str());
       return false;
     }
     PostOperations.push_back(
       (struct PostOperation *)List_Pointer(Problem_S.PostOperation, Num));
   }
 
-  if(!Flag_CAL) Read_ResFiles(A, false);
+  if(!Opt.Cal) Read_ResFiles(A, false);
 
   Init_SystemsForPostProcessing(A);
 
@@ -1164,12 +1163,16 @@ void SolvingAnalyse()
 {
   struct Analysis A;
   Run.GeoData_L = List_Create(1, 5, sizeof(struct GeoData));
+  // what the run derives from the options, and can change
+  Run.Restart = Opt.Restart;
+  Run.LocalDofs = Opt.LocalDofs;
+  Run.MaxOrder = Opt.Order;
 
   Get_PostOperationNames();
   Init_DofsAndMeshOfRanks();
 
-  if(Init_Resolution(A) && PreProcessing(A) && (!Flag_CAL || Processing(A)) &&
-     Flag_POS)
+  if(Init_Resolution(A) && PreProcessing(A) && (!Opt.Cal || Processing(A)) &&
+     Opt.Pos)
     PostProcessing(A);
 
   for(int i = 0; i < List_Nbr(A.DofData_L); i++)

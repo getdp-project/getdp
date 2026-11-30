@@ -18,11 +18,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern int Flag_POS;
-extern int Flag_RESTART;
-extern int Flag_BIN, Flag_SPLIT;
-extern char *Name_Generic, *Name_Path;
-extern char *Name_MshFile, *Name_ResFile[NBR_MAX_RES];
 
 // The operations on the solutions of the systems: creation, initial values, files, corrections, and exchanges with the right-hand side and the residual.
 
@@ -37,7 +32,7 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
 
   // We store 1 solution too much (to allow for an imbricated iterative loop)
 
-  if(!Flag_POS) {
+  if(!Opt.Pos) {
     switch(Run.TypeTime) {
     case TIME_THETA:
       index = List_Nbr(DofData_P->Solutions) - 4;
@@ -511,7 +506,7 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
 
-  if(Flag_RESTART) {
+  if(Run.Restart) {
     if(!DofData_P->Solutions) {
       Message::Error("No solution to restart the computation");
       return;
@@ -591,11 +586,11 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolution", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
-  strcpy(ResName, Name_Generic);
-  if(!Flag_SPLIT) {
+  strcpy(ResName, Opt.Name.c_str());
+  if(!Opt.Split) {
     strcat(ResName, ".res");
     if(Run.ResHeaderStep < 0) {
-      Dof_WriteFileRES0(ResName, Flag_BIN);
+      Dof_WriteFileRES0(ResName, Opt.Binary);
       Run.ResHeaderStep = 1;
     }
   }
@@ -606,11 +601,11 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
       strcat(ResName, "0");
     strcat(ResName, ResNum);
     if(Run.ResHeaderStep != (int)Current.TimeStep) {
-      Dof_WriteFileRES0(ResName, Flag_BIN);
+      Dof_WriteFileRES0(ResName, Opt.Binary);
       Run.ResHeaderStep = (int)Current.TimeStep;
     }
   }
-  Dof_WriteFileRES(ResName, DofData_P, Flag_BIN, Current.Time,
+  Dof_WriteFileRES(ResName, DofData_P, Opt.Binary, Current.Time,
                    Current.TimeImag, (int)Current.TimeStep);
 }
 
@@ -631,7 +626,7 @@ Operation_SaveSolutionWithEntityNum(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolutionWithEntityNum", Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
-  strcpy(ResName, Name_Generic);
+  strcpy(ResName, Opt.Name.c_str());
   // strcat(ResName, ".txt") ;
   {
     int num = Operation_P->Case.SaveSolutionWithEntityNum.GroupIndex;
@@ -659,10 +654,10 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolutions", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
-  strcpy(ResName, Name_Generic);
+  strcpy(ResName, Opt.Name.c_str());
   strcat(ResName, ".res");
   if(Run.ResHeaderStep < 0) {
-    Dof_WriteFileRES0(ResName, Flag_BIN);
+    Dof_WriteFileRES0(ResName, Opt.Binary);
     Run.ResHeaderStep = 1;
   }
   for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
@@ -671,7 +666,7 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
     if(!DofData_P->CurrentSolution->SolutionExist)
       Message::Warning("Solution #%d doesn't exist anymore: skipping", i);
     else
-      Dof_WriteFileRES(ResName, DofData_P, Flag_BIN,
+      Dof_WriteFileRES(ResName, DofData_P, Opt.Binary,
                        DofData_P->CurrentSolution->Time,
                        DofData_P->CurrentSolution->TimeImag, i);
   }
@@ -692,14 +687,12 @@ void Operation_ReadSolution(struct Resolution *Resolution_P,
   Init_OperationOnSystem("ReadSolution", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
-  int i = 0;
-  while(Name_ResFile[i]) {
-    Message::Info("Loading Processing data '%s'", Name_ResFile[i]);
-    Dof_OpenFile(DOF_TMP, Name_ResFile[i], "rb");
+  for(const std::string &name : Opt.ResFiles) {
+    Message::Info("Loading Processing data '%s'", name.c_str());
+    Dof_OpenFile(DOF_TMP, name.c_str(), "rb");
     Dof_ReadFileRES(NULL, DofData_P, DofData_P->Num, &Current.Time,
                     &Current.TimeImag, &Current.TimeStep);
     Dof_CloseFile(DOF_TMP);
-    i++;
   }
   if(!List_Nbr(DofData_P->Solutions)) {
     Message::Error("No valid data found for ReadSolution[%s]",

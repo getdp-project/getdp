@@ -23,7 +23,6 @@
 
 extern FILE *File_PRE;
 extern struct GeoData *CurrentGeoData;
-extern int Flag_XDATA;
 
 /* ------------------------------------------------------------------------ */
 /*  G e o _ G e t N o d e s _ u v w                                         */
@@ -887,7 +886,7 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
   int i, j, Index_Group, Nbr_Entities, *Num_Entities;
   struct Group *Group_P;
 
-  if(Flag_XDATA && GeoData_P->NumCurrentEdge) {
+  if(Opt.XData && GeoData_P->NumCurrentEdge) {
     fprintf(File_PRE, "$EdgesXNodes  /* Never used, only for test */\n");
     fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
             (int)GeoData_P->EdgesXNodes->size());
@@ -895,7 +894,7 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
       Geo_WriteEntities2XEntities1(e, NULL);
     fprintf(File_PRE, "$EndEdgesXNodes\n");
   }
-  if(Flag_XDATA && GeoData_P->NumCurrentFacet) {
+  if(Opt.XData && GeoData_P->NumCurrentFacet) {
     fprintf(File_PRE, "$FacetsXEdges  /* Never used, only for test */\n");
     fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
             (int)GeoData_P->FacetsXEdges->size());

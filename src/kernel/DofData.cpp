@@ -36,7 +36,6 @@
 #include <mpi.h>
 #endif
 
-extern int Flag_LOCAL_DOFS;
 
 #define TWO_PI 6.2831853071795865
 
@@ -431,8 +430,7 @@ static void Dof_ReadIndexPRE()
 // all the sections are read and merged.
 bool Dof_ReadsOwnSectionsPRE()
 {
-  extern int Flag_PRE;
-  return !Flag_PRE && Dof_UseLocalDofs() && !PositionsPRE.empty() &&
+  return !Opt.Pre && Dof_UseLocalDofs() && !PositionsPRE.empty() &&
          NbrSectionsPRE == Message::GetCommSize();
 }
 
@@ -456,7 +454,7 @@ void Dof_SkipOtherSectionsPRE()
 /*  D o f _ O p e n F i l e                                                 */
 /* ------------------------------------------------------------------------ */
 
-void Dof_OpenFile(int Type, char *Name, const char *Mode)
+void Dof_OpenFile(int Type, const char *Name, const char *Mode)
 {
   if(Type == DOF_PRE) {
     PositionsPRE.clear();
@@ -743,8 +741,7 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
   Dof_PrintfPRE("\n");
 
   // with -bin, the Dofs are written in binary (see Dof_WriteDofPRE)
-  extern int Flag_BIN;
-  Dof_BinaryPRE = Flag_BIN;
+  Dof_BinaryPRE = Opt.Binary;
   Dof_PrintfPRE("%d %d%s\n",
           (DofData_P->DofTree) ? Tree_Nbr(DofData_P->DofTree) :
                                  DofData_P->NbrAnyDof,
@@ -1781,7 +1778,7 @@ void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal)
 
 bool Dof_UseLocalDofs()
 {
-  return Flag_LOCAL_DOFS && Message::GetCommSize() > 1 &&
+  return Run.LocalDofs && Message::GetCommSize() > 1 &&
          Message::GetIsCommWorld();
 }
 

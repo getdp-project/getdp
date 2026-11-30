@@ -16,7 +16,6 @@ extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
 
-extern double Flag_ORDER;
 
 
 // What the functions of this file share while they associate, with an
@@ -138,7 +137,7 @@ void Get_DofOfElement(struct Element *Element,
     // the element is in the support of the BasisFunction
 
     if((BasisFunction_P->ElementType & Current.Element->Type) &&
-       (Flag_ORDER < 0. || BasisFunction_P->Order <= Flag_ORDER) &&
+       (Run.MaxOrder < 0. || BasisFunction_P->Order <= Run.MaxOrder) &&
        ((GroupSupport_P->Type == REGIONLIST &&
          List_Search(GroupSupport_P->InitialList, &Element->Region,
                      fcmp_int)) ||

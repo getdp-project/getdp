@@ -44,7 +44,6 @@
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
 
-extern int Flag_BIN, Flag_GMSH_LIST_BASED;
 
 extern FILE *PostStream;
 extern char PostFileName[256];
@@ -88,7 +87,7 @@ static int Gmsh_NumComponents(int Type)
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
 {
   if(PSO_P->StoreInMeshBasedField >= 0) return true;
-  return !Flag_GMSH_LIST_BASED && PSO_P->Type == POP_PRINT &&
+  return !Opt.GmshListBased && PSO_P->Type == POP_PRINT &&
          PSO_P->SubType == PRINT_ONELEMENTSOF && PSO_P->Depth == 1 &&
          PSO_P->StoreInField < 0 && !PSO_P->Skin && !PSO_P->Iso &&
          !PSO_P->DecomposeInSimplex && !PSO_P->Gauss &&
@@ -115,7 +114,7 @@ void Gmsh_ResetStaticLists()
 
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
-  if(Flag_BIN) { // bricolage: should use Format instead
+  if(Opt.Binary) { // bricolage: should use Format instead
     View.T2D.push_back(x);
     View.T2D.push_back(y);
     View.T2D.push_back(style);
@@ -130,7 +129,7 @@ void Gmsh_StringStart(int Format, double x, double y, double style)
 void Gmsh_StringAdd(int Format, int first, char *text)
 {
   int i;
-  if(Flag_BIN) { // bricolage: should use Format instead
+  if(Opt.Binary) { // bricolage: should use Format instead
     for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
   else if(PostStream) {
@@ -141,7 +140,7 @@ void Gmsh_StringAdd(int Format, int first, char *text)
 
 void Gmsh_StringEnd(int Format)
 {
-  if(Flag_BIN) { // bricolage: should use Format instead
+  if(Opt.Binary) { // bricolage: should use Format instead
   }
   else if(PostStream) {
     fprintf(PostStream, "};\n");
@@ -193,7 +192,7 @@ static void Gmsh_Printf(const char *fmt, ...)
 
 static void Gmsh_WriteSizeTs(const std::size_t *v, int n, const char *sep)
 {
-  if(Flag_BIN)
+  if(Opt.Binary)
     Gmsh_Write(v, n * sizeof(std::size_t));
   else
     for(int i = 0; i < n; i++)
@@ -256,7 +255,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
           if(LE) type[0] = LE->GmshType;
         }
         std::size_t n = Nb[i];
-        if(Flag_BIN) {
+        if(Opt.Binary) {
           Gmsh_Write(type, 2 * sizeof(int));
           Gmsh_Write(&n, sizeof(std::size_t));
         }
@@ -268,7 +267,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
         }
         for(unsigned int j = 0; j < (*L[i]).size(); j += stride) {
           double *values = &(*L[i])[j + 1 + step * mult * numComp];
-          if(Flag_BIN)
+          if(Opt.Binary)
             Gmsh_Write(values, sizeof(double) * mult * numComp);
           else {
             for(int k = 0; k < mult * numComp; k++)
@@ -277,7 +276,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
           }
         }
       }
-      if(Flag_BIN) Gmsh_Printf("\n");
+      if(Opt.Binary) Gmsh_Printf("\n");
       Gmsh_Printf("$EndElementNodeData\n");
       step++;
     }
@@ -506,7 +505,7 @@ static void Gmsh_BlockHeader(std::string &text, int a, int b, int c,
                              std::size_t n)
 {
   char str[100];
-  if(Flag_BIN) {
+  if(Opt.Binary) {
     int abc[3] = {a, b, c};
     text.append((const char *)abc, sizeof(abc));
     text.append((const char *)&n, sizeof(n));
@@ -517,7 +516,7 @@ static void Gmsh_BlockHeader(std::string &text, int a, int b, int c,
 
 static void Gmsh_Tag(std::string &text, std::size_t tag, const char *end)
 {
-  if(Flag_BIN)
+  if(Opt.Binary)
     text.append((const char *)&tag, sizeof(tag));
   else
     text += std::to_string(tag) + end;
@@ -765,7 +764,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
     Gmsh_BlockHeader(nodeText, b.first[0], b.first[1], 0,
                      b.second.first.size());
     for(std::size_t tag : b.second.first) Gmsh_Tag(nodeText, tag, "\n");
-    if(Flag_BIN)
+    if(Opt.Binary)
       nodeText.append((const char *)b.second.second.data(),
                       b.second.second.size() * sizeof(double));
     else
@@ -824,7 +823,7 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
   std::size_t num[4] = {0, 0, 0, 0};
   for(auto &e : entities) num[e.first.first]++;
   fprintf(PostStream, "$Entities\n");
-  if(Flag_BIN)
+  if(Opt.Binary)
     fwrite(num, sizeof(std::size_t), 4, PostStream);
   else
     fprintf(PostStream, "%zu %zu %zu %zu\n", num[0], num[1], num[2], num[3]);
@@ -835,7 +834,7 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
     std::vector<double> box = e.second.second;
     if(dim) box.assign(6, 0.);
     std::size_t nphys = phys.size(), zero[2] = {0, 0};
-    if(Flag_BIN) {
+    if(Opt.Binary) {
       fwrite(&tag, sizeof(int), 1, PostStream);
       fwrite(box.data(), sizeof(double), box.size(), PostStream);
       fwrite(&nphys, sizeof(std::size_t), 1, PostStream);
@@ -851,7 +850,7 @@ static void Gmsh_WriteEntities(std::vector<double> &records)
       fprintf(PostStream, dim ? " 0 0\n" : "\n");
     }
   }
-  fprintf(PostStream, Flag_BIN ? "\n$EndEntities\n" : "$EndEntities\n");
+  fprintf(PostStream, Opt.Binary ? "\n$EndEntities\n" : "$EndEntities\n");
 }
 
 // Writes a section (e.g. "Nodes") with its header and the blocks of all the
@@ -861,7 +860,7 @@ static void Gmsh_WriteSection(const char *name, const std::size_t header[4],
 {
   if(PostStream) {
     fprintf(PostStream, "$%s\n", name);
-    if(Flag_BIN)
+    if(Opt.Binary)
       fwrite(header, sizeof(std::size_t), 4, PostStream);
     else
       fprintf(PostStream, "%zu %zu %zu %zu\n", header[0], header[1], header[2],
@@ -872,7 +871,7 @@ static void Gmsh_WriteSection(const char *name, const std::size_t header[4],
   else if(PostStream && !blocks.empty())
     fwrite(&blocks[0], 1, blocks.size(), PostStream);
   if(PostStream)
-    fprintf(PostStream, Flag_BIN ? "\n$End%s\n" : "$End%s\n", name);
+    fprintf(PostStream, Opt.Binary ? "\n$End%s\n" : "$End%s\n", name);
 }
 
 // The start of a Gmsh view written in a file: the format, and the mesh of a
@@ -886,8 +885,8 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
   if(Format_GmshMeshBased(PSO_P)) {
     if(PostStream) {
       fprintf(PostStream, "$MeshFormat\n");
-      fprintf(PostStream, "4.2 %d %d\n", Flag_BIN, (int)sizeof(std::size_t));
-      if(Flag_BIN) {
+      fprintf(PostStream, "4.2 %d %d\n", Opt.Binary, (int)sizeof(std::size_t));
+      if(Opt.Binary) {
         int one = 1;
         fwrite(&one, sizeof(int), 1, PostStream);
         fprintf(PostStream, "\n");
@@ -908,10 +907,10 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
         Gmsh_WriteSection("Elements", elementHeader, elements);
     }
   }
-  else if(PostStream && Flag_BIN) { // bricolage
+  else if(PostStream && Opt.Binary) { // bricolage
     fprintf(PostStream, "$PostFormat /* Gmsh 1.2, %s */\n",
-            Flag_BIN ? "binary" : "ascii");
-    fprintf(PostStream, "1.2 %d %d\n", Flag_BIN, (int)sizeof(double));
+            Opt.Binary ? "binary" : "ascii");
+    fprintf(PostStream, "1.2 %d %d\n", Opt.Binary, (int)sizeof(double));
     fprintf(PostStream, "$EndPostFormat\n");
   }
 }
@@ -1051,7 +1050,7 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
     if(GmshParallel)
       Message::WriteParallelSections(PostStream, PostFileName, View.GmshBuffer);
   }
-  else if(PostStream && Flag_BIN) { // bricolage
+  else if(PostStream && Opt.Binary) { // bricolage
     fprintf(PostStream, "%d ", List_Nbr(View.TimeValues));
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++)

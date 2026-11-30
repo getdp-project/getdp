@@ -202,7 +202,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile);
 void Dof_FreeDofData(struct DofData *DofData_P);
 
-void Dof_OpenFile(int Type, char *Name, const char *Mode);
+void Dof_OpenFile(int Type, const char *Name, const char *Mode);
 void Dof_CloseFile(int Type);
 
 void Dof_WriteFilePRE0(int Num_Resolution, char *Name_Resolution,

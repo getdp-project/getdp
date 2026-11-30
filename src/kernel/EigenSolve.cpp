@@ -5,9 +5,8 @@
 
 #include "GetDPConfig.h"
 #include "Message.h"
+#include "ProData.h"
 #include "EigenSolve.h"
-
-extern int Flag_SLEPC;
 
 void EigenSolve(struct DofData *DofData_P, int NumEigenvalues, double shift_r,
                 double shift_i, int FilterExpressionIndex,
@@ -17,7 +16,7 @@ void EigenSolve(struct DofData *DofData_P, int NumEigenvalues, double shift_r,
 #if defined(HAVE_ARPACK) && defined(HAVE_SLEPC)
   // if both Arpack and SLEPC are available, use Arpack by default
   // (set "-slepc" on the command line to force SLEPC)
-  if(Flag_SLEPC)
+  if(Opt.Slepc)
     EigenSolve_SLEPC(DofData_P, NumEigenvalues, shift_r, shift_i,
                      FilterExpressionIndex, RationalCoefsNum, RationalCoefsDen,
                      ApplyResolventRealFreqs, DofData_P2);

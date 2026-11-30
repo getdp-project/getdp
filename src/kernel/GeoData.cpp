@@ -33,13 +33,10 @@
 
 #define SQU(a) ((a) * (a))
 
-extern double Flag_ORDER, Flag_MSH_SCALING;
-extern int Flag_CALLED_WITH_ONELAB_SERVER;
-extern int Flag_PRE;
 extern struct Problem Problem_S;
 
-FILE *File_GEO;
-char *name;
+static FILE *File_GEO;
+static const char *name;
 
 struct GeoData *CurrentGeoData;
 
@@ -321,11 +318,11 @@ void Geo_SetWholeMeshOnFirstRank(WholeMeshOnFirstRank whole)
   WholeMesh = whole;
 }
 
-static bool Geo_CanDistributeMesh(char *Name_AdaptFile)
+static bool Geo_CanDistributeMesh(const char *Name_AdaptFile)
 {
   // in the run that does the pre-processing, or in a later one that reads the
   // Dofs that each rank had
-  return (Flag_PRE || Dof_ReadsOwnSectionsPRE()) && Dof_UseLocalDofs() &&
+  return (Opt.Pre || Dof_ReadsOwnSectionsPRE()) && Dof_UseLocalDofs() &&
          !Name_AdaptFile;
 }
 
@@ -489,7 +486,7 @@ static void Geo_SetFirstRankPart(struct GeoData *GeoData_P,
   GeoData_P->HasParts = true;
   if(WholeMesh == WHOLE_MESH_ALWAYS) return;
   GeoData_P->FirstRankPart = new std::vector<int>(part);
-  if(WholeMesh == WHOLE_MESH_NEVER || !Flag_PRE)
+  if(WholeMesh == WHOLE_MESH_NEVER || !Opt.Pre)
     Geo_KeepPartOnFirstRank(GeoData_P);
 }
 
@@ -652,7 +649,7 @@ static bool Geo_CanReadPart()
   const char *need = NULL;
   if(WholeMesh == WHOLE_MESH_ALWAYS)
     need = "the whole mesh on the first rank";
-  else if(WholeMesh == WHOLE_MESH_UNTIL_TREES && Flag_PRE)
+  else if(WholeMesh == WHOLE_MESH_UNTIL_TREES && Opt.Pre)
     need = "a tree, built on the whole mesh";
   else if(!linkRegions.empty())
     need = "a Link constraint";
@@ -752,9 +749,9 @@ static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
 #endif
 #endif
 
-int Geo_AddGeoData(List_T *GeoData_L, char *Name_MshFile,
-                   char *Name_DefaultMshFile, char *Name_AdaptFile,
-                   char *Name_DefaultAdaptFile)
+int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
+                   const char *Name_DefaultMshFile, const char *Name_AdaptFile,
+                   const char *Name_DefaultAdaptFile)
 {
   struct GeoData GeoData_S;
   int i;
@@ -762,7 +759,8 @@ int Geo_AddGeoData(List_T *GeoData_L, char *Name_MshFile,
   if(!Name_MshFile) Name_MshFile = Name_DefaultMshFile;
   if(!Name_AdaptFile) Name_AdaptFile = Name_DefaultAdaptFile;
 
-  if((i = List_ISearchSeq(GeoData_L, Name_MshFile, fcmp_GeoData_Name)) < 0) {
+  if((i = List_ISearchSeq(GeoData_L, (void *)Name_MshFile, fcmp_GeoData_Name)) <
+     0) {
     Message::Info("Loading Geometric data '%s'", Name_MshFile);
     i = List_Nbr(GeoData_L);
     Geo_InitGeoData(&GeoData_S, i, Name_MshFile);
@@ -816,7 +814,7 @@ int fcmp_GeoData_Name(const void *a, const void *b)
 /*  G e o _ I n i t G e o D a t a                                           */
 /* ------------------------------------------------------------------------ */
 
-void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, char *Name)
+void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
 {
   GeoData_P->Num = Num;
   GeoData_P->Name = Name;
@@ -899,7 +897,7 @@ void Geo_SetCurrentGeoData(struct GeoData *GeoData_P)
 /*  G e o _ O p e n F i l e                                                 */
 /* ------------------------------------------------------------------------ */
 
-void Geo_OpenFile(char *Name, const char *Mode)
+void Geo_OpenFile(const char *Name, const char *Mode)
 {
   File_GEO = FOpen(Name, Mode);
   name = Name;
@@ -1163,7 +1161,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
     }
   } restore;
   if(part) {} // already loaded
-  else if(Flag_CALLED_WITH_ONELAB_SERVER) {
+  else if(Opt.CalledWithOnelabServer) {
     restore.shown = GModel::current();
     GModel::setCurrent(new GModel());
     gmsh::merge(name);
@@ -1189,10 +1187,10 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
     Geo_Node.x = coord[3 * i + 0];
     Geo_Node.y = coord[3 * i + 1];
     Geo_Node.z = coord[3 * i + 2];
-    if(Flag_MSH_SCALING != 1.0) {
-      Geo_Node.x *= Flag_MSH_SCALING;
-      Geo_Node.y *= Flag_MSH_SCALING;
-      Geo_Node.z *= Flag_MSH_SCALING;
+    if(Opt.MshScaling != 1.0) {
+      Geo_Node.x *= Opt.MshScaling;
+      Geo_Node.y *= Opt.MshScaling;
+      Geo_Node.z *= Opt.MshScaling;
     }
     List_Add(GeoData_P->Nodes, &Geo_Node);
 
@@ -1459,10 +1457,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             if(fscanf(File_GEO, "%d %lf %lf %lf", &Geo_Node.Num, &Geo_Node.x,
                       &Geo_Node.y, &Geo_Node.z) != 4)
               return;
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
           else {
@@ -1474,10 +1472,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             Geo_Node.x = xyz[0];
             Geo_Node.y = xyz[1];
             Geo_Node.z = xyz[2];
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
         }
@@ -1489,20 +1487,20 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &dim,
                         &entity) != 6)
                 return;
-              if(Flag_MSH_SCALING != 1.0) {
-                Geo_Node.x *= Flag_MSH_SCALING;
-                Geo_Node.y *= Flag_MSH_SCALING;
-                Geo_Node.z *= Flag_MSH_SCALING;
+              if(Opt.MshScaling != 1.0) {
+                Geo_Node.x *= Opt.MshScaling;
+                Geo_Node.y *= Opt.MshScaling;
+                Geo_Node.z *= Opt.MshScaling;
               }
             }
             else {
               if(fscanf(File_GEO, "%d %lf %lf %lf %d", &Geo_Node.Num,
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &entity) != 5)
                 return;
-              if(Flag_MSH_SCALING != 1.0) {
-                Geo_Node.x *= Flag_MSH_SCALING;
-                Geo_Node.y *= Flag_MSH_SCALING;
-                Geo_Node.z *= Flag_MSH_SCALING;
+              if(Opt.MshScaling != 1.0) {
+                Geo_Node.x *= Opt.MshScaling;
+                Geo_Node.y *= Opt.MshScaling;
+                Geo_Node.z *= Opt.MshScaling;
               }
               if(entity) {
                 if(fscanf(File_GEO, "%d", &dim) != 1) return;
@@ -1532,10 +1530,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             Geo_Node.x = xyz[0];
             Geo_Node.y = xyz[1];
             Geo_Node.z = xyz[2];
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
           if(dim == 1 && (Version < 3.0 || entity)) {
@@ -1850,9 +1848,9 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
 
   } // while 1 ...
 
-  if(Flag_ORDER < 0) Flag_ORDER = Max_Order;
+  if(Run.MaxOrder < 0) Run.MaxOrder = Max_Order;
 
-  Message::Info("Maximum interpolation order = %g", Flag_ORDER);
+  Message::Info("Maximum interpolation order = %g", Run.MaxOrder);
 }
 
 /* ------------------------------------------------------------------------ */

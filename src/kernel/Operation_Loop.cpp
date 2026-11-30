@@ -18,7 +18,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern int Flag_RESTART;
 
 // The loops and the tests on the operations, and the operations that set the time, the time step and the frequency.
 
@@ -142,8 +141,8 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
   const double Save_DTime = Current.DTime;
 
   Run.TypeTime = TypeTime;
-  if(Flag_RESTART) {
-    if(Current.Time < TimeMax * 0.999999) Flag_RESTART = 0;
+  if(Run.Restart) {
+    if(Current.Time < TimeMax * 0.999999) Run.Restart = false;
   }
   else
     Current.Time = Time0;

@@ -18,7 +18,6 @@
 
 extern struct CurrentData Current;
 
-extern char *Name_Path;
 
 #if defined(HAVE_SPARSKIT)
 
@@ -76,7 +75,7 @@ void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
   int i;
   char FileName[256];
 
-  strcpy(FileName, Name_Path);
+  strcpy(FileName, Opt.Path.c_str());
 
   if(SolverDataFileName) {
     // name in .pro file

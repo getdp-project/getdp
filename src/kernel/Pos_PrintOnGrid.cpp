@@ -22,7 +22,6 @@
 
 extern struct CurrentData Current;
 
-extern int Flag_BIN;
 
 extern FILE *PostStream;
 
@@ -106,7 +105,7 @@ static void Pos_PrintOnPlane(struct PostSubOperation *PSO_P, bool print,
       Current.z = Z[0] + (Z[1] - Z[0]) * S[0] + (Z[2] - Z[0]) * S[1];
       printPoint(i1, i2);
     }
-    if(print && PostStream && PSO_P->Depth < 2 && !Flag_BIN)
+    if(print && PostStream && PSO_P->Depth < 2 && !Opt.Binary)
       fprintf(PostStream, "\n");
   }
 }
@@ -202,9 +201,9 @@ static void Pos_PrintOnBox(struct PostSubOperation *PSO_P, bool print,
                     (Z[3] - Z[0]) * S[2];
         printPoint(0, 0);
       }
-      if(print && PostStream && !Flag_BIN) fprintf(PostStream, "\n");
+      if(print && PostStream && !Opt.Binary) fprintf(PostStream, "\n");
     }
-    if(print && PostStream && !Flag_BIN) fprintf(PostStream, "\n\n");
+    if(print && PostStream && !Opt.Binary) fprintf(PostStream, "\n\n");
     // two blanks lines for -index in gnuplot
   }
 }
@@ -241,11 +240,11 @@ static void Pos_PrintOnParamGrid(struct PostSubOperation *PSO_P, bool print,
         printPoint(0, 0);
       }
       if(print && PostStream &&
-         List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[2]) > 1 && !Flag_BIN)
+         List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[2]) > 1 && !Opt.Binary)
         fprintf(PostStream, "\n");
     }
     if(print && PostStream &&
-       List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[1]) > 1 && !Flag_BIN)
+       List_Nbr(PSO_P->Case.OnParamGrid.ParameterValue[1]) > 1 && !Opt.Binary)
       fprintf(PostStream, "\n\n");
     // two blanks lines for -index in gnuplot
   }

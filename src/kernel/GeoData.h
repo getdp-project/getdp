@@ -56,7 +56,7 @@ struct Geo_NumberIndex {
 
 struct GeoData {
   int Num;
-  char *Name;
+  const char *Name;
   List_T *Nodes, *Elements;
   int NbrElementsWithEdges, NbrElementsWithFacets;
   int NumCurrentEdge, NumCurrentFacet;
@@ -128,15 +128,15 @@ void Geo_SetWholeMeshOnFirstRank(WholeMeshOnFirstRank whole);
 void Geo_GetLinkRegions(std::unordered_set<int> &regions);
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P);
 int Geo_RankOfPartition(int partition);
-int Geo_AddGeoData(List_T *GeoData_L, char *Name_MshFile,
-                   char *Name_DefaultMshFile, char *Name_AdaptFile,
-                   char *Name_DefaultAdaptFile);
-void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, char *Name);
+int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
+                   const char *Name_DefaultMshFile, const char *Name_AdaptFile,
+                   const char *Name_DefaultAdaptFile);
+void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name);
 void Geo_FreeGeoData(struct GeoData *GeoData_P);
 
 void Geo_SetCurrentGeoData(struct GeoData *GeoData_P);
 
-void Geo_OpenFile(char *Name, const char *Mode);
+void Geo_OpenFile(const char *Name, const char *Mode);
 void Geo_CloseFile(void);
 void Geo_ReadFile(struct GeoData *GeoData_P);
 void Geo_ReadFileAdapt(struct GeoData *GeoData_P);

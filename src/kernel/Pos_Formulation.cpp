@@ -42,8 +42,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern int Flag_BIN;
-extern char *Name_Path;
 
 FILE *PostStream = stdout;
 char PostFileName[256];
@@ -488,19 +486,21 @@ static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
 {
   if(PostSubOperation_P->Type == POP_MERGE) {
     Message::SendMergeFileRequest(
-      Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path));
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()));
     return true;
   }
 
   if(PostSubOperation_P->Type == POP_DELETEFILE) {
-    std::string name = Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path);
+    std::string name =
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
     Message::Info("DeleteFile[%s]", name.c_str());
     RemoveFile(name);
     return true;
   }
 
   if(PostSubOperation_P->Type == POP_CREATEDIR) {
-    std::string name = Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path);
+    std::string name =
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
     Message::Info("CreateDir[%s]", name.c_str());
     CreateDirs(name);
     return true;
@@ -515,8 +515,9 @@ static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
 static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
 {
   if(PostSubOperation_P->FileOut) {
-    strcpy(PostFileName,
-           Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path).c_str());
+    strcpy(
+      PostFileName,
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()).c_str());
 
     if(PostSubOperation_P->AppendExpressionToFileName >= 0) {
       struct Value Value;
@@ -557,7 +558,7 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
       PostStream = NULL;
     }
     else if(!PostSubOperation_P->CatFile) {
-      if((PostStream = FOpen(PostFileName, Flag_BIN ? "wb" : "w")))
+      if((PostStream = FOpen(PostFileName, Opt.Binary ? "wb" : "w")))
         Message::Direct(4, "          > '%s'", PostFileName);
       else {
         Message::Error("Unable to open file '%s'", PostFileName);
@@ -567,7 +568,7 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
     else {
       if((PostStream = FOpen(
             PostFileName,
-            Flag_BIN ?
+            Opt.Binary ?
               (PostSubOperation_P->Format == FORMAT_NXUNV ? "r+b" : "ab") :
               "a")))
         Message::Direct(4, "          >> '%s'", PostFileName);
@@ -698,9 +699,10 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
     }
 
     char NewCoordsFileName[256];
-    strcpy(NewCoordsFileName,
-           Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Name_Path)
-             .c_str());
+    strcpy(
+      NewCoordsFileName,
+      Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Opt.Path.c_str())
+        .c_str());
     m->writeMSH(NewCoordsFileName);
     Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
     delete m;

@@ -25,19 +25,6 @@
 #include <gmsh/PView.h>
 #endif
 
-int Flag_PRE = 0, Flag_CAL = 0, Flag_POS = 0, Flag_RESTART = 0;
-int Flag_XDATA = 0, Flag_BIN = 0, Flag_SPLIT = 0, Flag_GMSH_LIST_BASED = 0;
-int Flag_NETWORK_CACHE = 0, Flag_CALLED_WITH_ONELAB_SERVER = 0;
-int Flag_SLEPC = 0, Flag_LOCAL_DOFS = 1;
-double Flag_ORDER = -1., Flag_MSH_SCALING = 1.;
-char *Name_Generic = 0, *Name_Path = 0;
-char *Name_Resolution = 0;
-char *Name_MshFile = 0, *Name_AdaptFile = 0;
-char *Name_PostOperation[NBR_MAX_POS] = {0};
-char *Name_ResFile[NBR_MAX_RES] = {0};
-char *Name_GmshReadFile[NBR_MAX_RES] = {0};
-int Tag_GmshReadFile[NBR_MAX_RES] = {-1};
-
 static void Info(int level, char *arg0)
 {
   switch(level) {
@@ -143,12 +130,12 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
 {
   strcpy(pro, "");
 
-  int i = *sargc = 1, j = 0;
+  int i = *sargc = 1;
 
   while(i < argc) {
     if(argv[i][0] == '-') {
       if(!strcmp(argv[i] + 1, "cal")) {
-        Flag_CAL = 1;
+        Opt.Cal = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "check")) {
@@ -156,35 +143,35 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
         i++;
       }
       else if(!strcmp(argv[i] + 1, "xdata")) {
-        Flag_XDATA = 1;
+        Opt.XData = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "cache")) {
-        Flag_NETWORK_CACHE = 1;
+        Opt.NetworkCache = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "all-dofs")) {
-        Flag_LOCAL_DOFS = 0;
+        Opt.LocalDofs = false;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "bin")) {
-        Flag_BIN = 1;
+        Opt.Binary = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "list-based")) {
-        Flag_GMSH_LIST_BASED = 1;
+        Opt.GmshListBased = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "v2")) { // old name of the default
-        Flag_GMSH_LIST_BASED = 0;
+        Opt.GmshListBased = false;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "ascii")) {
-        Flag_BIN = 0;
+        Opt.Binary = false;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "split")) {
-        Flag_SPLIT = 1;
+        Opt.Split = true;
         i++;
       }
 
@@ -263,7 +250,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       }
 
       else if(!strcmp(argv[i] + 1, "restart")) {
-        Flag_CAL = Flag_RESTART = 1;
+        Opt.Cal = Opt.Restart = true;
         i++;
       }
 
@@ -319,24 +306,25 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       else if(!strcmp(argv[i] + 1, "pre")) {
         i++;
         if(i < argc && argv[i][0] == '#') {
-          Flag_PRE = 1;
+          Opt.Pre = true;
           *lres = -atoi(argv[i] + 1);
           i++;
         }
         else if(i < argc && argv[i][0] != '-') {
-          Flag_PRE = 1;
-          Name_Resolution = strSave(argv[i]);
+          Opt.Pre = true;
+          Opt.Resolution = argv[i];
           i++;
         }
         else {
-          Flag_PRE = *lres = 1;
+          Opt.Pre = true;
+          *lres = 1;
         }
       }
 
       else if(!strcmp(argv[i] + 1, "order") || !strcmp(argv[i] + 1, "ord")) {
         i++;
         if(i < argc && argv[i][0] != '-') {
-          Flag_ORDER = atof(argv[i]);
+          Opt.Order = atof(argv[i]);
           i++;
         }
         else {
@@ -355,50 +343,42 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       }
 
       else if(!strcmp(argv[i] + 1, "slepc")) {
-        Flag_SLEPC = 1;
+        Opt.Slepc = true;
         i++;
       }
 
       else if(!strcmp(argv[i] + 1, "solve") || !strcmp(argv[i] + 1, "sol")) {
         i++;
         if(i < argc && argv[i][0] == '#') {
-          Flag_PRE = Flag_CAL = 1;
+          Opt.Pre = Opt.Cal = true;
           *lres = -atoi(argv[i] + 1);
           i++;
         }
         else if(i < argc && argv[i][0] != '-') {
-          Flag_PRE = Flag_CAL = 1;
-          Name_Resolution = strSave(argv[i]);
+          Opt.Pre = Opt.Cal = true;
+          Opt.Resolution = argv[i];
           i++;
         }
         else {
-          Flag_PRE = Flag_CAL = *lres = 1;
+          Opt.Pre = Opt.Cal = true;
+          *lres = 1;
         }
       }
 
       else if(!strcmp(argv[i] + 1, "post") || !strcmp(argv[i] + 1, "pos")) {
         i++;
-        j = 0;
+        Opt.Pos = true;
         if(i < argc && argv[i][0] == '#') {
-          Flag_POS = 1;
           *lpos = -atoi(argv[i] + 1);
           i++;
         } // Only one numbered (#) PostOperation allowed
         else {
-          while(i < argc && argv[i][0] != '-') {
-            Name_PostOperation[j] = strSave(argv[i]);
-            i++;
-            j++;
-            if(j == NBR_MAX_POS) {
-              Message::Error("Too many PostOperations");
-              break;
-            }
-          }
-          if(!j) { Flag_POS = *lpos = 1; }
-          else {
-            Flag_POS = 1;
-            Name_PostOperation[j] = NULL;
-          }
+          std::vector<std::string> names;
+          while(i < argc && argv[i][0] != '-') names.push_back(argv[i++]);
+          if(names.empty())
+            *lpos = 1;
+          else
+            Opt.PostOperations = names;
         }
       }
 
@@ -406,7 +386,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
               !strcmp(argv[i] + 1, "m")) {
         i++;
         if(i < argc && argv[i][0] != '-') {
-          Name_MshFile = strSave(argv[i]);
+          Opt.MshFile = argv[i];
           i++;
         }
         else {
@@ -417,7 +397,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       else if(!strcmp(argv[i] + 1, "msh_scaling")) {
         i++;
         if(i < argc && argv[i][0] != '-') {
-          Flag_MSH_SCALING = atof(argv[i]);
+          Opt.MshScaling = atof(argv[i]);
           i++;
         }
         else {
@@ -429,7 +409,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
               !strcmp(argv[i] + 1, "ada")) {
         i++;
         if(i < argc && argv[i][0] != '-') {
-          Name_AdaptFile = strSave(argv[i]);
+          Opt.AdaptFile = argv[i];
           i++;
         }
         else {
@@ -439,63 +419,37 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
 
       else if(!strcmp(argv[i] + 1, "res")) {
         i++;
-        j = 0;
-        while(i < argc && argv[i][0] != '-') {
-          Name_ResFile[j] = strSave(argv[i]);
-          i++;
-          j++;
-          if(j == NBR_MAX_RES) {
-            Message::Error("Too many '.res' files");
-            break;
-          }
-        }
-        if(!j)
+        std::vector<std::string> names;
+        while(i < argc && argv[i][0] != '-') names.push_back(argv[i++]);
+        if(names.empty())
           Message::Error("Missing file name");
-        else {
-          Name_ResFile[j] = NULL;
-        }
+        else
+          Opt.ResFiles = names;
       }
 
       else if(!strcmp(argv[i] + 1, "gmshread")) {
-        for(int k = 0; k < NBR_MAX_RES; k++) Tag_GmshReadFile[k] = -1;
+        Opt.GmshReadTags.clear();
         i++;
-        j = 0;
-        while(i < argc && argv[i][0] != '-') {
-          Name_GmshReadFile[j] = strSave(argv[i]);
-          i++;
-          j++;
-          if(j == NBR_MAX_RES) {
-            Message::Error("Too many GmshRead files");
-            break;
-          }
-        }
-        if(!j)
+        std::vector<std::string> names;
+        while(i < argc && argv[i][0] != '-') names.push_back(argv[i++]);
+        if(names.empty())
           Message::Error("Missing file name");
-        else {
-          Name_GmshReadFile[j] = NULL;
-        }
+        else
+          Opt.GmshReadFiles = names;
       }
 
       else if(!strcmp(argv[i] + 1, "gmshtag")) {
-        for(int k = 0; k < NBR_MAX_RES; k++) Tag_GmshReadFile[k] = -1;
+        Opt.GmshReadTags.clear();
         i++;
-        j = 0;
-        while(i < argc && argv[i][0] != '-') {
-          Tag_GmshReadFile[j] = atoi(argv[i]);
-          i++;
-          j++;
-          if(j == NBR_MAX_RES) {
-            Message::Error("Too many tags");
-            break;
-          }
-        }
-        if(!j) Message::Error("Missing tag");
+        while(i < argc && argv[i][0] != '-')
+          Opt.GmshReadTags.push_back(atoi(argv[i++]));
+        if(Opt.GmshReadTags.empty()) Message::Error("Missing tag");
       }
 
       else if(!strcmp(argv[i] + 1, "name")) {
         i++;
         if(i < argc && argv[i][0] != '-') {
-          Name_Generic = strSave(argv[i]);
+          Opt.Name = argv[i];
           i++;
         }
         else {
@@ -526,32 +480,28 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
 
   if(!strlen(pro)) {
     Message::Error("Missing input file name");
-    Name_Generic = strSave("");
+    Opt.Name = "";
     *sargc = 0;
   }
   else {
-    if(!Name_Generic) {
-      Name_Generic = strSave(pro);
+    if(Opt.Name.empty()) {
+      Opt.Name = pro;
       // a name can be shorter than the extension
       size_t n = strlen(pro);
       if(n < 4 || (strcmp(pro + n - 4, ".pro") && strcmp(pro + n - 4, ".PRO")))
         strcat(pro, ".pro");
       else
-        Name_Generic[n - 4] = '\0';
+        Opt.Name.resize(n - 4);
     }
     else {
-      std::string fix = Fix_RelativePath(Name_Generic, pro);
-      Free(Name_Generic);
-      Name_Generic = strSave(fix.c_str());
+      Opt.Name = Fix_RelativePath(Opt.Name.c_str(), pro);
       if(strcmp(pro + (strlen(pro) - 4), ".pro") &&
          strcmp(pro + (strlen(pro) - 4), ".PRO"))
         strcat(pro, ".pro");
     }
 
-    Name_Path = strSave(Name_Generic);
-    i = strlen(Name_Path) - 1;
-    while(i >= 0 && Name_Path[i] != '/' && Name_Path[i] != '\\') i--;
-    Name_Path[i + 1] = '\0';
+    std::string::size_type sep = Opt.Name.find_last_of("/\\");
+    Opt.Path = (sep == std::string::npos) ? "" : Opt.Name.substr(0, sep + 1);
   }
 }
 
@@ -576,44 +526,9 @@ public:
 
 static void Free_GlobalVariables()
 {
-  Flag_PRE = 0;
-  Flag_CAL = 0;
-  Flag_POS = 0;
-  Flag_RESTART = 0;
-  Flag_XDATA = 0;
-  Flag_BIN = 0;
-  Flag_SPLIT = 0;
-  Flag_GMSH_LIST_BASED = 0;
-  Flag_NETWORK_CACHE = 0;
-  Flag_ORDER = -1.;
-  Free(Name_Generic);
-  Name_Generic = 0;
-  Free(Name_Path);
-  Name_Path = 0;
-  Free(Name_Resolution);
-  Name_Resolution = 0;
-  Free(Name_MshFile);
-  Name_MshFile = 0;
-  Free(Name_AdaptFile);
-  Name_AdaptFile = 0;
-  int i = 0;
-  while(Name_PostOperation[i]) {
-    Free(Name_PostOperation[i]);
-    Name_PostOperation[i] = 0;
-    i++;
-  }
-  i = 0;
-  while(Name_ResFile[i]) {
-    Free(Name_ResFile[i]);
-    Name_ResFile[i] = 0;
-    i++;
-  }
-  i = 0;
-  while(Name_GmshReadFile[i]) {
-    Free(Name_GmshReadFile[i]);
-    Name_GmshReadFile[i] = 0;
-    i++;
-  }
+  bool server = Opt.CalledWithOnelabServer;
+  Opt = Options();
+  Opt.CalledWithOnelabServer = server;
   Free_ProblemStructure();
   Free_ParserVariables();
 }
@@ -721,29 +636,18 @@ int MainKernel(int argc, char *argv[])
     Message::Debug("Passing unused options to solver: '%s'", solveropt.c_str());
   }
 
-  if(!Name_ResFile[0]) {
-    Name_ResFile[0] = (char *)Malloc((strlen(Name_Generic) + 5) * sizeof(char));
-    strcpy(Name_ResFile[0], Name_Generic);
-    strcat(Name_ResFile[0], ".res");
-    Name_ResFile[1] = 0;
-  }
+  if(Opt.ResFiles.empty()) Opt.ResFiles.push_back(Opt.Name + ".res");
 
-  if(!Name_MshFile) {
-    std::string name = Message::GetOnelabString("Gmsh/MshFileName");
-    if(name.size()) {
-      Name_MshFile = strSave(name.c_str());
-      Message::Info("Got mesh name from Onelab: '%s'", Name_MshFile);
-    }
+  if(Opt.MshFile.empty()) {
+    Opt.MshFile = Message::GetOnelabString("Gmsh/MshFileName");
+    if(Opt.MshFile.size())
+      Message::Info("Got mesh name from Onelab: '%s'", Opt.MshFile.c_str());
   }
-  if(!Name_MshFile) {
-    Name_MshFile = (char *)Malloc((strlen(Name_Generic) + 5) * sizeof(char));
-    strcpy(Name_MshFile, Name_Generic);
-    strcat(Name_MshFile, ".msh");
-  }
+  if(Opt.MshFile.empty()) Opt.MshFile = Opt.Name + ".msh";
 
 #if defined(HAVE_GMSH)
   GmshMsg *msg = 0;
-  if(!Flag_CALLED_WITH_ONELAB_SERVER) {
+  if(!Opt.CalledWithOnelabServer) {
     // when called within the program that runs the ONELAB server (the mobile
     // and web apps), Gmsh is initialized already, with the program's options
     // and message handler
@@ -755,18 +659,16 @@ int MainKernel(int argc, char *argv[])
       GmshSetMessageHandler(msg);
     }
   }
-  int j = 0;
-  while(Name_GmshReadFile[j]) {
-    if(Tag_GmshReadFile[j] >= 0) {
-      PView::setGlobalTag(Tag_GmshReadFile[j]);
-      Message::Info("GmshRead[%s] -> View[%d]", Name_GmshReadFile[j],
-                    Tag_GmshReadFile[j]);
+  for(std::size_t j = 0; j < Opt.GmshReadFiles.size(); j++) {
+    const char *name = Opt.GmshReadFiles[j].c_str();
+    if(j < Opt.GmshReadTags.size() && Opt.GmshReadTags[j] >= 0) {
+      PView::setGlobalTag(Opt.GmshReadTags[j]);
+      Message::Info("GmshRead[%s] -> View[%d]", name, Opt.GmshReadTags[j]);
     }
     else {
-      Message::Info("GmshRead[%s]", Name_GmshReadFile[j]);
+      Message::Info("GmshRead[%s]", name);
     }
-    GmshMergePostProcessingFile(Name_GmshReadFile[j]);
-    j++;
+    GmshMergePostProcessingFile(name);
   }
 #endif
 
@@ -779,14 +681,14 @@ int MainKernel(int argc, char *argv[])
   Finalize_ProblemStructure();
 
   int choose = 1;
-  if(!Flag_PRE && !Flag_CAL && !Flag_POS && !check) {
+  if(!Opt.Pre && !Opt.Cal && !Opt.Pos && !check) {
     lres = lpos = 1;
     choose = 0;
   }
 
-  if(lres) Print_ListResolution(choose, lres, &Name_Resolution);
+  if(lres) Print_ListResolution(choose, lres, Opt.Resolution);
 
-  if(lpos) Print_ListPostOperation(choose, lpos, Name_PostOperation);
+  if(lpos) Print_ListPostOperation(choose, lpos, Opt.PostOperations);
 
   if(check) { Print_ProblemStructure(); }
   else {
@@ -795,12 +697,12 @@ int MainKernel(int argc, char *argv[])
     if(check) Print_Object(check - 1);
   }
 
-  if(Flag_PRE || Flag_CAL || Flag_POS) SolvingAnalyse();
+  if(Opt.Pre || Opt.Cal || Opt.Pos) SolvingAnalyse();
 
   // PETSc cannot be finalized if it will be re-initialized again in the same
   // process - so just don't finalize it if we use getdp as a library with a
   // provided onelab server (e.g. for the mobile apps)
-  if(!Flag_CALLED_WITH_ONELAB_SERVER) LinAlg_FinalizeSolver();
+  if(!Opt.CalledWithOnelabServer) LinAlg_FinalizeSolver();
 
   Message::PrintErrorCounter("Run");
   Message::Cpu(3, true, true, true, true, true, "Stopped");
@@ -811,13 +713,13 @@ int MainKernel(int argc, char *argv[])
   }
 
 #if defined(HAVE_GMSH)
-  if(!Flag_CALLED_WITH_ONELAB_SERVER) GmshFinalize();
+  if(!Opt.CalledWithOnelabServer) GmshFinalize();
   if(msg) delete msg;
 #endif
 
   Free_GlobalVariables();
   Free(sargv);
-  Message::Finalize(!Flag_CALLED_WITH_ONELAB_SERVER);
+  Message::Finalize(!Opt.CalledWithOnelabServer);
   return Message::GetErrorCount();
 }
 
@@ -826,13 +728,13 @@ int getdp(const std::vector<std::string> &args, void *ptr)
   onelab::server *onelabServer = (onelab::server *)ptr;
   if(onelabServer != NULL) {
     onelab::server::setInstance(onelabServer);
-    Flag_CALLED_WITH_ONELAB_SERVER = 1;
+    Opt.CalledWithOnelabServer = true;
     Message::SetExitOnError(2); // throw exception on error
   }
   int argc = args.size();
   std::vector<char *> argv(argc + 1, (char *)0);
   for(int i = 0; i < argc; i++) argv[i] = (char *)args[i].c_str();
-  if(!Flag_CALLED_WITH_ONELAB_SERVER) return MainKernel(argc, &argv[0]);
+  if(!Opt.CalledWithOnelabServer) return MainKernel(argc, &argv[0]);
   // errors throw within the program that runs the ONELAB server: free what
   // the run left, so that the next run starts afresh
   try {
@@ -840,7 +742,7 @@ int getdp(const std::vector<std::string> &args, void *ptr)
   } catch(...) {
     int errors = Message::GetErrorCount() ? Message::GetErrorCount() : 1;
     Free_GlobalVariables();
-    Message::Finalize(!Flag_CALLED_WITH_ONELAB_SERVER);
+    Message::Finalize(!Opt.CalledWithOnelabServer);
     return errors;
   }
 }

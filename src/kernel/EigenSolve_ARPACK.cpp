@@ -25,7 +25,6 @@
 #define TWO_PI 6.2831853071795865
 
 extern struct CurrentData Current;
-extern char *Name_Path;
 
 struct EigenPar {
   double prec;
@@ -85,7 +84,7 @@ void EigenPar(const char *filename, struct EigenPar *par)
   par->size = 50;
 
   // try to read parameters from file
-  strcpy(path, Name_Path);
+  strcpy(path, Opt.Path.c_str());
   strcat(path, filename);
   fp = FOpen(path, "r");
   if(fp) {

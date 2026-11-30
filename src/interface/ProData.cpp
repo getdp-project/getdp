@@ -26,6 +26,7 @@ struct Problem Problem_S;
 // structure that is instantiated
 struct CurrentData Current;
 struct RunState Run;
+struct Options Opt;
 
 // Sorting functions
 
@@ -2078,7 +2079,7 @@ void Print_ProblemStructure()
   }
 }
 
-void Print_ListResolution(int choose, int Flag_LRES, char **name)
+void Print_ListResolution(int choose, int Flag_LRES, std::string &name)
 {
   struct Resolution *RE;
   int ichoice = 0;
@@ -2117,7 +2118,7 @@ void Print_ListResolution(int choose, int Flag_LRES, char **name)
         charOptions["Label"].push_back("Resolution");
         Message::ExchangeOnelabParameter(&c, floatOptions, charOptions);
         if(choose) {
-          *name = c.Value.Char;
+          name = c.Value.Char;
           return;
         }
       }
@@ -2127,7 +2128,7 @@ void Print_ListResolution(int choose, int Flag_LRES, char **name)
       }
     }
     if(ichoice > 0 && ichoice < (int)choices.size() + 1) {
-      *name = strSave(choices[ichoice - 1].c_str());
+      name = choices[ichoice - 1];
       return;
     }
     else if(choose)
@@ -2145,7 +2146,8 @@ static std::string removeWhiteSpace(const std::string &s)
   return s.substr(beg, end + 1 - beg);
 }
 
-void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
+void Print_ListPostOperation(int choose, int Flag_LPOS,
+                             std::vector<std::string> &names)
 {
   struct PostOperation *PO;
   int ichoice = 0;
@@ -2187,17 +2189,15 @@ void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
         Message::ExchangeOnelabParameter(&c, floatOptions, charOptions);
         if(choose) {
           std::string str(c.Value.Char);
-          int i = 0;
+          names.clear();
           std::string::size_type first = 0;
           while(1) {
             std::string::size_type last = str.find_first_of(",", first);
             std::string next = str.substr(first, last - first);
-            name[i++] = strSave(removeWhiteSpace(next).c_str());
+            names.push_back(removeWhiteSpace(next));
             if(last == std::string::npos) break;
             first = last + 1;
-            if(i == NBR_MAX_POS - 1) break;
           }
-          name[i] = NULL;
           return;
         }
       }
@@ -2208,8 +2208,7 @@ void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
       }
     }
     if(ichoice > 0 && ichoice < (int)choices.size() + 1) {
-      name[0] = strSave(choices[ichoice - 1].c_str());
-      name[1] = NULL;
+      names.assign(1, choices[ichoice - 1]);
       return;
     }
     else if(choose)

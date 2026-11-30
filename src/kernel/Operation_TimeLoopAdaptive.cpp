@@ -30,7 +30,6 @@ void F77NAME(dgesv)(int *N, int *nrhs, double *A, int *lda, int *ipiv,
 #endif
 
 extern struct CurrentData Current;
-extern int Flag_RESTART;
 
 /* ------------------------------------------------------------------------ */
 /*  C a l c I n t e g r a t i o n C o e f f i c i e n t s                   */
@@ -669,7 +668,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                       LEPostOpNames_L, PostOpSolPredicted_L);
 
   // Some other necessary initializations
-  if(Flag_RESTART && NbrSolutions > 1)
+  if(Run.Restart && NbrSolutions > 1)
     Current.DTime =
       ((struct Solution *)List_Pointer(DofData_P->Solutions, NbrSolutions - 1))
         ->Time -
@@ -678,8 +677,8 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   else
     Current.DTime = DTimeInit;
 
-  if(Flag_RESTART) {
-    if(Current.Time < TimeMax) Flag_RESTART = 0;
+  if(Run.Restart) {
+    if(Current.Time < TimeMax) Run.Restart = false;
   }
   else
     Current.Time = Time0;

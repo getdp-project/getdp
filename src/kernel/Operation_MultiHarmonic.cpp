@@ -27,8 +27,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern int Flag_BIN, Flag_SPLIT;
-extern char *Name_Generic, *Name_Path;
 
 // The operations of the multi-harmonic analysis: moving band, solutions in
 // the time domain, Fourier transforms.
@@ -372,12 +370,12 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolutionExtendedMH", Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
-  strcpy(FileName_exMH, Name_Generic);
+  strcpy(FileName_exMH, Opt.Name.c_str());
   strcat(FileName_exMH, Operation_P->Case.SaveSolutionExtendedMH.ResFile);
   strcat(FileName_exMH, ".res");
-  Dof_WriteFileRES0(FileName_exMH, Flag_BIN);
+  Dof_WriteFileRES0(FileName_exMH, Opt.Binary);
   Dof_WriteFileRES_ExtendMH(
-    FileName_exMH, DofData_P, Flag_BIN,
+    FileName_exMH, DofData_P, Opt.Binary,
     Current.NbrHar + 2 * Operation_P->Case.SaveSolutionExtendedMH.NbrFreq);
 
   Message::Direct("          > '%s'  (%d to %d frequencies)", FileName_exMH,
@@ -419,11 +417,11 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolutionMHtoTime", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
-  strcpy(FileName_exMH, Name_Generic);
+  strcpy(FileName_exMH, Opt.Name.c_str());
   strcat(FileName_exMH, Operation_P->Case.SaveSolutionMHtoTime.ResFile);
   strcat(FileName_exMH, ".res");
-  Dof_WriteFileRES0(FileName_exMH, Flag_BIN);
-  Dof_WriteFileRES_MHtoTime(FileName_exMH, DofData_P, Flag_BIN,
+  Dof_WriteFileRES0(FileName_exMH, Opt.Binary);
+  Dof_WriteFileRES_MHtoTime(FileName_exMH, DofData_P, Opt.Binary,
                             Operation_P->Case.SaveSolutionMHtoTime.Time);
 
   Message::Direct("      > '%s'  (time = %e)", FileName_exMH,

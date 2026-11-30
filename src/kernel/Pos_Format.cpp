@@ -29,7 +29,6 @@
 
 extern struct CurrentData Current;
 
-extern int Flag_BIN, Flag_GMSH_LIST_BASED;
 
 extern FILE *PostStream;
 
@@ -66,7 +65,7 @@ void Format_PostFormat(struct PostSubOperation *PSO_P)
   case FORMAT_GMSH: Gmsh_PostFormat(PSO_P); break;
   case FORMAT_GNUPLOT:
     fprintf(PostStream, "# GetDP %s, %s\n", GETDP_VERSION,
-            Flag_BIN ? "binary" : "ascii");
+            Opt.Binary ? "binary" : "ascii");
     break;
   }
 }
@@ -109,7 +108,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
        !PSO_P->FileOut)
       break;
     if(PostStream && !Format_GmshMeshBased(PSO_P)) {
-      if(Flag_BIN) { // bricolage
+      if(Opt.Binary) { // bricolage
         fprintf(PostStream, "$View /* %s */\n", name);
         // old binary format does not support names with whitespace:
         for(int i = 0; i < strlen(name); i++) {
@@ -350,9 +349,9 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
       Gmsh_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
                         HarmonicToTime, PE->Type, Num_Element, PE->NbrNodes,
                         PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);
-      if(!PSO_P->FileOut || Format_GmshMeshBased(PSO_P) || Flag_BIN) break;
+      if(!PSO_P->FileOut || Format_GmshMeshBased(PSO_P) || Opt.Binary) break;
     }
-    if(Format_GmshMeshBased(PSO_P) || Flag_BIN) { // bricolage
+    if(Format_GmshMeshBased(PSO_P) || Opt.Binary) { // bricolage
       Gmsh_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
                         HarmonicToTime, PE->Type, Num_Element, PE->NbrNodes,
                         PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);

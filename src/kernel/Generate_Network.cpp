@@ -9,8 +9,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-extern int Flag_NETWORK_CACHE;
-extern char *Name_Path;
 
 /* ------------------------------------------------------------------------ */
 /*  G e n e r a t e _ N e t w o r k                                         */
@@ -79,11 +77,11 @@ struct ConstraintActive *Generate_Network(char *Name,
   // Fill matrix MatLoop
 
   char FileName[256];
-  strcpy(FileName, Name_Path);
+  strcpy(FileName, Opt.Path.c_str());
   strcat(FileName, Name);
   strcat(FileName, ".cache");
 
-  if(Flag_NETWORK_CACHE) {
+  if(Opt.NetworkCache) {
     FILE *fp = fopen(FileName, "r");
     if(fp) {
       Message::Info("Reading network cache '%s'...", FileName);
@@ -186,7 +184,7 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   // FIXME: deallocate MatA, Flag_row and Num_col
 
-  if(Flag_NETWORK_CACHE) {
+  if(Opt.NetworkCache) {
     FILE *fp = fopen(FileName, "w");
     if(fp) {
       int n = 0;

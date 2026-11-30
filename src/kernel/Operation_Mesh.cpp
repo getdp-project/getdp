@@ -22,7 +22,6 @@
 
 extern struct Problem Problem_S;
 extern struct CurrentData Current;
-extern char *Name_Generic, *Name_Path;
 
 // The operations on the meshes and on the Gmsh data.
 
@@ -219,7 +218,7 @@ void Operation_SaveMesh(struct Resolution *Resolution_P,
     strcpy(FileName, Operation_P->Case.SaveMesh.FileName);
   }
   else {
-    strcpy(FileName, Name_Path);
+    strcpy(FileName, Opt.Path.c_str());
     strcat(FileName, Operation_P->Case.SaveMesh.FileName);
   }
 

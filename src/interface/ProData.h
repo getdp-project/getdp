@@ -23,8 +23,6 @@
 #define DIM_ALL 4
 #define DIM_AXI 5
 
-#define NBR_MAX_RES 2500
-#define NBR_MAX_POS 10
 
 #define STATUS_PRE 1 // pre-processing
 #define STATUS_CAL 2 // processing
@@ -1782,6 +1780,86 @@ struct PostOpSolutions {
 #define LEGEND_EIGENVALUES 3
 
 /* ------------------------------------------------------------------------ */
+/*  O p t i o n s                                                           */
+/* ------------------------------------------------------------------------ */
+
+// What the user asked for on the command line. These are global variables,
+// gathered in this single structure, Opt: they are set when the command line
+// is read (Get_Options in MainKernel.cpp) and do not change afterwards; what
+// the run derives from them and then modifies is in Run. They are reset at the
+// end of each run.
+struct Options {
+  // --- Names
+
+  // the generic name of the files of the run (-name; by default the name of
+  // the .pro file without its extension) and its directory, with the final
+  // separator
+  std::string Name, Path;
+
+  // --- What to do
+
+  // the stages to perform (-pre, -cal, -pos; -solve is -pre and -cal)
+  bool Pre = false, Cal = false, Pos = false;
+  // the name of the resolution (-pre, -solve) and of the post-operations
+  // (-pos)
+  std::string Resolution;
+  std::vector<std::string> PostOperations;
+  // whether the processing resumes from the solutions of the .res files
+  // (-restart)
+  bool Restart = false;
+
+  // --- Input
+
+  // the mesh (-msh; by default the generic name with the extension .msh), the
+  // factor by which its coordinates are multiplied (-msh_scaling) and the file
+  // of the adaptation constraints (-adapt)
+  std::string MshFile, AdaptFile;
+  double MshScaling = 1.;
+  // the files of solutions to read (-res; by default the generic name with
+  // the extension .res)
+  std::vector<std::string> ResFiles;
+  // the Gmsh post-processing files to merge (-gmshread), and the tags given
+  // to their views (-gmshtag)
+  std::vector<std::string> GmshReadFiles;
+  std::vector<int> GmshReadTags;
+
+  // --- Discretization and solvers
+
+  // the maximum interpolation order of the basis functions (-order; negative
+  // if it is not restricted)
+  double Order = -1.;
+  // in parallel, whether each rank defines the Dofs of its mesh partition
+  // only (the default) or all the Dofs (-all-dofs)
+  bool LocalDofs = true;
+  // whether SLEPc is used as eigensolver instead of Arpack (-slepc)
+  bool Slepc = false;
+  // whether the network computations are cached to disk (-cache)
+  bool NetworkCache = false;
+
+  // --- Output
+
+  // whether the output files are binary (-bin)
+  bool Binary = false;
+  // whether each solution is saved in a separate .res file (-split)
+  bool Split = false;
+  // whether the Gmsh output files are list-based instead of mesh-based
+  // (-list-based)
+  bool GmshListBased = false;
+  // whether the edges and the facets of the mesh are saved in the .pre file
+  // (-xdata)
+  bool XData = false;
+
+  // --- Embedding
+
+  // set when GetDP is called as a library by a program that runs the ONELAB
+  // server (the mobile and web apps); unlike the other options it is kept from
+  // one run to the next
+  bool CalledWithOnelabServer = false;
+};
+
+extern struct Options Opt;
+
+/* ------------------------------------------------------------------------ */
 /*  R u n S t a t e                                                         */
 /* ------------------------------------------------------------------------ */
 
@@ -1805,6 +1883,17 @@ struct RunState {
   int Status = 0;
   // the meshes of the run (struct GeoData)
   List_T *GeoData_L = NULL;
+  // whether the processing still has to resume from the solutions that were
+  // read (Opt.Restart, until the time loop has caught up with them)
+  bool Restart = false;
+  // in parallel, whether each rank defines the Dofs of its mesh partition
+  // only (Opt.LocalDofs, unless the problem needs all the Dofs on all the
+  // ranks)
+  bool LocalDofs = true;
+  // the maximum interpolation order of the basis functions (Opt.Order, or
+  // the largest order of the adaptation file; negative if it is not
+  // restricted)
+  double MaxOrder = -1.;
   // the resolutions that must be pre-processed before the one that is asked
   // for, because its constraints are computed by them (struct
   // PreResolutionInfo)
@@ -2143,8 +2232,8 @@ void Free_ProblemStructure();
 
 std::string Fix_RelativePath(const char *fileName, const char *reference = 0);
 
-void Print_ListResolution(int choice, int flag_lres, char **name);
+void Print_ListResolution(int choice, int flag_lres, std::string &name);
 void Print_ListPostOperation(int choice, int flag_lpos,
-                             char *name[NBR_MAX_POS]);
+                             std::vector<std::string> &names);
 
 #endif

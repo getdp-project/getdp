@@ -19,7 +19,6 @@
 #include "Message.h"
 
 
-extern char *Name_Generic, *Name_Path;
 
 // The operations that print values and read tables.
 
@@ -157,7 +156,7 @@ static void Print_System(struct DefineSystem *DefineSystem_P,
                          struct DofData *DofData_P, const char *FileName,
                          FILE *fp)
 {
-  std::string path(Name_Path), name(DefineSystem_P->Name);
+  std::string path(Opt.Path), name(DefineSystem_P->Name);
   if(FileName) {
     // prefix the base name only, keeping the (already fixed) directory
     std::string full(FileName);
@@ -222,7 +221,7 @@ void Operation_Print(struct Resolution *Resolution_P,
   FILE *fp = stdout;
 
   if(Print.FileOut) {
-    strcpy(FileName, Fix_RelativePath(Print.FileOut, Name_Path).c_str());
+    strcpy(FileName, Fix_RelativePath(Print.FileOut, Opt.Path.c_str()).c_str());
     if(!(fp = FOpen(FileName, "ab"))) {
       Message::Error("Unable to open file '%s'", FileName);
       return;
