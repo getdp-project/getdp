@@ -7,6 +7,7 @@
 //   Johan Gyselinck
 //
 
+#include <algorithm>
 #include <math.h>
 #include "GetDPConfig.h"
 #include "ProData.h"

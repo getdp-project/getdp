@@ -8,6 +8,7 @@
 #undef __STRICT_ANSI__
 #endif
 
+#include <algorithm>
 #include <math.h>
 #include <complex>
 #include "ProData.h"

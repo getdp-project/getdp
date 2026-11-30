@@ -8,6 +8,7 @@
 //   Ruth Sabariego
 //
 
+#include <string.h>
 #include <map>
 #include <vector>
 #include <math.h>

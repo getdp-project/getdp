@@ -6,6 +6,7 @@
 // Contributor(s):
 //   Guillaume Demesy
 
+#include <math.h>
 #include <complex>
 #include "GetDPConfig.h"
 

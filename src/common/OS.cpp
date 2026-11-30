@@ -7,6 +7,7 @@
 // features and/or system calls
 
 // these are available on all OSes
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <sys/types.h>

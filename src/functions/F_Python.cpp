@@ -40,6 +40,7 @@
 #if defined(HAVE_PYTHON)
 
 #include <Python.h>
+#include <string.h>
 
 void F_Python(F_ARG)
 {

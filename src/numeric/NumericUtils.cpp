@@ -3,6 +3,8 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <math.h>
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "Message.h"
 

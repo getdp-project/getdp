@@ -9,6 +9,7 @@
 //   Jose Geraldo A. Brito Neto
 //
 
+#include <math.h>
 #include <complex>
 #include <climits>
 #include <map>

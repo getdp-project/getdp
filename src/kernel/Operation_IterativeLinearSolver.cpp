@@ -5,6 +5,7 @@
 //
 // Contributed by Bertrand Thierry
 
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "GetDPConfig.h"

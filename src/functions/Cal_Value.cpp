@@ -7,6 +7,7 @@
 //   Johan Gyselinck
 //
 
+#include <algorithm>
 #include <sstream>
 #include <math.h>
 #include "ProData.h"
