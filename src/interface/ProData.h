@@ -1993,67 +1993,94 @@ extern struct RunState Run;
 /*  C u r r e n t D a t a                                                   */
 /* ------------------------------------------------------------------------ */
 
+// The context in which the expressions are evaluated: the system, the element
+// and the point, and the values that the language gives access to ($Time, $X,
+// ...). These are global variables, gathered in this single structure,
+// Current: the functions that evaluate a term, a quantity or a function read
+// it, and those that loop on the systems, the elements and the points set it.
+// It is reset at the beginning and at the end of each run
+// (Init_ProblemStructure). See also Opt (the options of the command line) and
+// Run (the state of the run).
 struct CurrentData {
-  char *Name;
+  // --- The system
 
-  int NbrSystem;
-  struct DefineSystem *DefineSystem_P;
-  struct DofData *DofData_P0;
+  // the systems of the resolution and their number
+  struct DofData *DofData_P0 = NULL;
+  int NbrSystem = 0;
+  // the system of the operation, the formulation or the quantity that is
+  // treated: its definition, its Dofs and its mesh
+  struct DefineSystem *DefineSystem_P = NULL;
+  struct DofData *DofData = NULL;
+  struct GeoData *GeoData = NULL;
+  // its number of harmonics (1, or 2 for a complex-valued system)
+  int NbrHar = 0;
 
-  struct DofData *DofData;
-  struct GeoData *GeoData;
+  // --- The element
 
-  int NbrHar;
-  int Region, SubRegion;
-  int NumEntity, NumEntityInElement;
+  // the element in which the expressions are evaluated, and the source
+  // element of an integral quantity (NULL if none)
+  struct Element *Element = NULL;
+  struct Element *ElementSource = NULL;
+  // the region of the element, and a second region for the functions defined
+  // on pairs of regions and for the global quantities (-1 if none)
+  int Region = 0, SubRegion = 0;
+  // the index of the groups on which the term and the integral quantity that
+  // are treated are integrated
+  int IntegrationSupportIndex = 0, SourceIntegrationSupportIndex = 0;
+  // the entity (node, edge, facet, region) whose constraint or value is
+  // computed, and its index in the element
+  int NumEntity = 0, NumEntityInElement = 0;
   // the quantity whose basis functions are the arguments of a function of
   // the Dof (for NumEntity)
-  struct QuantityStorage *QuantityStorageDof;
-
-  struct Element *Element;
-  int IntegrationSupportIndex;
-
-  struct Element *ElementSource;
-
-  int SourceIntegrationSupportIndex;
-
+  struct QuantityStorage *QuantityStorageDof = NULL;
   // Set while a Galerkin term is evaluated by the functions that ask for only
   // a part of its elementary matrix to be assembled: 1 for its diagonal
   // (VirtualWork[], NodeForceDensity[], Felec[], AssDiag[1]), 2 for ones on
   // the diagonal (AssDiag[]); 0 otherwise (see Cal_GalerkinTermOfFemEquation)
-  int flagAssDiag;
+  int flagAssDiag = 0;
 
-  // All values below must be double
+  // --- The values of the language (all the values below must be double)
 
-  double x, y, z;
-  double u, v, w;
+  // the point: its coordinates ($X, $Y, $Z) and its coordinates in the
+  // reference element
+  double x = 0., y = 0., z = 0.;
+  double u = 0., v = 0., w = 0.;
+  // the source point of an integral quantity ($XS, $YS, $ZS), and its
+  // coordinates in the reference source element
+  double xs = 0., ys = 0., zs = 0.;
+  double us = 0., vs = 0., ws = 0.;
+  // the parameters of a Print OnGrid ($A, $B, $C) and the point of the grid
+  // ($XP, $YP, $ZP)
+  double a = 0., b = 0., c = 0.;
+  double xp = 0., yp = 0., zp = 0.;
+  // the reference coordinates of the point in the element of the trace of a
+  // quantity
+  double ut = 0., vt = 0., wt = 0.;
+  // the value that is being printed ($Val0, ..., $Val8)
+  double Val[NBR_MAX_HARMONIC * MAX_DIM] = {0.};
+  // the index of the integration point ($QuadraturePointIndex)
+  double QuadraturePointIndex = 0.;
 
-  double xs, ys, zs;
-  double us, vs, ws;
+  // the time, or the eigenvalue or frequency ($Time, $TimeImag), the index of
+  // the time step ($TimeStep) and its length ($DTime)
+  double Time = 0., TimeImag = 0., TimeStep = 0., DTime = 0.;
+  // the parameters of TimeLoopTheta ($Theta) and TimeLoopNewmark
+  double Theta = 0., Beta = 0., Gamma = 0.;
+  // the index of the breakpoint that TimeLoopAdaptive has reached
+  // ($Breakpoint; -1 if none)
+  double Breakpoint = 0.;
 
-  double a, b, c;
-  double xp, yp, zp;
-  double ut, vt, wt;
+  // IterativeLoop: the index of the iteration ($Iteration), the relative
+  // difference between two iterates, the relaxation factor, the residual
+  // ($Residual), and what SolveJacAdaptRelax reports
+  double Iteration = 0., RelativeDifference = 0., RelativeDifferenceOld = 0.;
+  double RelaxationFactor = 0., Residual = 0., ResidualN = 0.;
+  double Residual_Iter1 = 1.; // (never set: $Residual_Iter1 is always 1)
+  double RelaxFac = 0., NbrTestedFac = 0., SolveJacAdaptFailed = 0.;
 
-  double Val[NBR_MAX_HARMONIC * MAX_DIM];
-
-  double QuadraturePointIndex;
-
-  // For TimeLoopTheta and TimeLoopNewmark
-  double Time, TimeImag, TimeStep, DTime;
-  double Theta, Beta, Gamma;
-
-  // For TimeLoopAdaptive
-  double Breakpoint;
-
-  // For IterativeLoop
-  double Iteration, RelativeDifference, RelativeDifferenceOld;
-  double RelaxationFactor, Residual, ResidualN, Residual_Iter1; //+++
-  double RelaxFac, NbrTestedFac, SolveJacAdaptFailed; //+++
-
-  // Iterative linear system solvers
-  double KSPIterations, KSPIteration, KSPResidual, KSPSystemSize;
-  double KSPConvergedReason;
+  // the iterative linear solvers ($KSPIterations, ...)
+  double KSPIterations = 0., KSPIteration = 0., KSPResidual = 0.;
+  double KSPSystemSize = 0., KSPConvergedReason = 0.;
 };
 
 extern struct CurrentData Current;
