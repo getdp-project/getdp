@@ -5290,6 +5290,18 @@ with their mesh, and requires GetDP to be linked with the Gmsh library; in all
 the other cases the elements are divided instead, with the @code{Depth} that
 gives as many intervals along the edges.
 
+@item InterpolationScheme
+Export the quantity of a @code{Print} with @code{Order} (@code{Order Auto} if
+none is given) on the elements of the mesh, instead of on new elements with new
+nodes: the values at the nodes of the Lagrange elements of that order are
+written for each element of the mesh, with the shape functions that interpolate
+them (an interpolation scheme, for each shape of element). The file is smaller
+(the mesh is unchanged, and need not be written at all with @code{NoMesh}), and
+the view shares the mesh of the other views in Gmsh, which displays the field
+with its @code{Adapt visualization grid} option; without it, and in what does
+not use the interpolation scheme, the field is interpolated at first order from
+its values at the vertices.
+
 @item AtGaussPoints
 @var{expression-cst}
 

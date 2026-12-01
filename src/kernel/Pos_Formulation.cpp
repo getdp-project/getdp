@@ -369,20 +369,24 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 // (ExportOrder): the one that is given or, with Auto, the highest order of the
 // basis functions of the quantities of the Print and of the elements of its
 // region. The field is then evaluated at the nodes of the Lagrange elements of
-// that order, which are written as the mesh of the view: this is only possible
-// in a mesh-based Gmsh view of a quantity not integrated over a support. The
-// other Prints on the elements of a region divide the elements instead (Depth),
-// so that there are as many intervals along an edge.
+// that order, which are written as the mesh of the view or, with
+// InterpolationScheme, given on the elements of the mesh with the shape
+// functions of these Lagrange elements: this is only possible in a mesh-based
+// Gmsh view of a quantity not integrated over a support. The other Prints on
+// the elements of a region divide the elements instead (Depth), so that there
+// are as many intervals along an edge.
 static void Pos_SetExportOrder(struct Formulation *Formulation_P,
                                struct PostProcessing *PostProcessing_P,
                                struct PostSubOperation *PSO_P)
 {
   PSO_P->ExportOrder = 0;
-  if(!PSO_P->RequestedExportOrder || PSO_P->Type != POP_PRINT ||
+  // (an interpolation scheme without an order is of the order of the field)
+  int order = PSO_P->RequestedExportOrder;
+  if(!order && PSO_P->InterpolationScheme) order = -1;
+  if(!order || PSO_P->Type != POP_PRINT ||
      PSO_P->SubType != PRINT_ONELEMENTSOF || PSO_P->Depth != 1 ||
      Formulation_P->Type != FEMEQUATION)
     return;
-  int order = PSO_P->RequestedExportOrder;
   if(order < 0) {
     // the types of the elements of the region, and their highest order
     struct Group *Group_P = (struct Group *)List_Pointer(
@@ -442,7 +446,8 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
   }
 #if defined(HAVE_GMSH)
   if(PSO_P->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P) &&
-     PSO_P->StoreInMeshBasedField < 0 && !PSO_P->NoMesh && !PSO_P->Smoothing &&
+     PSO_P->StoreInMeshBasedField < 0 &&
+     (!PSO_P->NoMesh || PSO_P->InterpolationScheme) && !PSO_P->Smoothing &&
      !PSO_P->Sort && PSO_P->PostQuantityIndex >= 0 &&
      PSO_P->PostQuantitySupport < 0 && !Pos_StoresMinMax(PSO_P)) {
     PSO_P->ExportOrder = order;
@@ -452,7 +457,8 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
   // (2^(Depth - 1) intervals along an edge)
   for(int n = 1; n < order; n *= 2) PSO_P->Depth++;
   Message::Info("Print with Order %d done with Depth %d (the Lagrange "
-                "elements are only available in mesh-based Gmsh views)",
+                "elements and the interpolation schemes are only available in "
+                "mesh-based Gmsh views)",
                 order, PSO_P->Depth);
 }
 

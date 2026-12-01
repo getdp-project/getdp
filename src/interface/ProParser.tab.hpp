@@ -421,26 +421,27 @@
      tAppendExpressionFormat = 637,
      tOverrideTimeStepValue = 638,
      tNoMesh = 639,
-     tSendToServer = 640,
-     tDate = 641,
-     tOnelabAction = 642,
-     tCodeName = 643,
-     tFixRelativePath = 644,
-     tAppendToExistingFile = 645,
-     tAppendStringToFileName = 646,
-     tDEF = 647,
-     tOR = 648,
-     tAND = 649,
-     tAPPROXEQUAL = 650,
-     tNOTEQUAL = 651,
-     tEQUAL = 652,
-     tGREATERGREATER = 653,
-     tLESSLESS = 654,
-     tGREATEROREQUAL = 655,
-     tLESSOREQUAL = 656,
-     tCROSSPRODUCT = 657,
-     UNARYPREC = 658,
-     tSHOW = 659
+     tInterpolationScheme = 640,
+     tSendToServer = 641,
+     tDate = 642,
+     tOnelabAction = 643,
+     tCodeName = 644,
+     tFixRelativePath = 645,
+     tAppendToExistingFile = 646,
+     tAppendStringToFileName = 647,
+     tDEF = 648,
+     tOR = 649,
+     tAND = 650,
+     tAPPROXEQUAL = 651,
+     tNOTEQUAL = 652,
+     tEQUAL = 653,
+     tGREATERGREATER = 654,
+     tLESSLESS = 655,
+     tGREATEROREQUAL = 656,
+     tLESSOREQUAL = 657,
+     tCROSSPRODUCT = 658,
+     UNARYPREC = 659,
+     tSHOW = 660
    };
 #endif
 /* Tokens.  */
@@ -826,26 +827,27 @@
 #define tAppendExpressionFormat 637
 #define tOverrideTimeStepValue 638
 #define tNoMesh 639
-#define tSendToServer 640
-#define tDate 641
-#define tOnelabAction 642
-#define tCodeName 643
-#define tFixRelativePath 644
-#define tAppendToExistingFile 645
-#define tAppendStringToFileName 646
-#define tDEF 647
-#define tOR 648
-#define tAND 649
-#define tAPPROXEQUAL 650
-#define tNOTEQUAL 651
-#define tEQUAL 652
-#define tGREATERGREATER 653
-#define tLESSLESS 654
-#define tGREATEROREQUAL 655
-#define tLESSOREQUAL 656
-#define tCROSSPRODUCT 657
-#define UNARYPREC 658
-#define tSHOW 659
+#define tInterpolationScheme 640
+#define tSendToServer 641
+#define tDate 642
+#define tOnelabAction 643
+#define tCodeName 644
+#define tFixRelativePath 645
+#define tAppendToExistingFile 646
+#define tAppendStringToFileName 647
+#define tDEF 648
+#define tOR 649
+#define tAND 650
+#define tAPPROXEQUAL 651
+#define tNOTEQUAL 652
+#define tEQUAL 653
+#define tGREATERGREATER 654
+#define tLESSLESS 655
+#define tGREATEROREQUAL 656
+#define tLESSOREQUAL 657
+#define tCROSSPRODUCT 658
+#define UNARYPREC 659
+#define tSHOW 660
 
 
 
@@ -862,7 +864,7 @@ typedef union YYSTYPE
   struct TwoChar c2;
 }
 /* Line 1529 of yacc.c.  */
-#line 866 "ProParser.tab.hpp"
+#line 868 "ProParser.tab.hpp"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1

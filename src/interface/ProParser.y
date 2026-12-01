@@ -399,7 +399,7 @@ struct doubleXstring{
 %token        tLastTimeStepOnly tAppendTimeStepToFileName tTimeValue tTimeImagValue tSingleProcess
 %token        tTimeInterval tAtGaussPoints
 %token        tAppendExpressionToFileName tAppendExpressionFormat
-%token        tOverrideTimeStepValue tNoMesh
+%token        tOverrideTimeStepValue tNoMesh tInterpolationScheme
 %token        tSendToServer
 %token        tDate tOnelabAction tCodeName tFixRelativePath
 %token        tAppendToExistingFile tAppendStringToFileName
@@ -7464,6 +7464,7 @@ PostSubOperations :
       PostSubOperation_S.Depth = 1;
       PostSubOperation_S.RequestedExportOrder = 0;
       PostSubOperation_S.ExportOrder = 0;
+      PostSubOperation_S.InterpolationScheme = 0;
       PostSubOperation_S.Smoothing = 0;
       PostSubOperation_S.Skin = 0;
       PostSubOperation_S.Comma = NULL;
@@ -7904,6 +7905,10 @@ PrintOption :
   | ',' tOrder tAuto
     {
       PostSubOperation_S.RequestedExportOrder = -1;
+    }
+  | ',' tInterpolationScheme
+    {
+      PostSubOperation_S.InterpolationScheme = 1;
     }
   | ',' tSkin
     {

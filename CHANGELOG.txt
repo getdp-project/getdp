@@ -9,10 +9,12 @@ hierarchical function spaces of arbitrary order (BF_H1Legendre,
 BF_HcurlLegendre, BF_HdivLegendre and BF_L2Legendre, with Order); automatic
 entities, Jacobians and integration rules (EntityType Auto, Jacobian Auto,
 Integration Auto); field maps exported on Lagrange elements of the order of the
-field (Print option Order); Gmsh field maps are mesh-based by default, in MSH
-4.2 (-list-based for the previous format); the mesh is only kept in the Gmsh
-model if needed, by mesh partition in parallel (StoreInMeshBasedField is then
-done by all the processes); improved support for high-order
+field (Print option Order), or on the elements of the mesh with their shape
+functions (Print option InterpolationScheme); Gmsh field maps are mesh-based by
+default, in MSH 4.2 (-list-based for the previous format); the mesh is only
+kept in the Gmsh model if needed, by mesh partition in parallel
+(StoreInMeshBasedField is then done by all the processes); improved support for
+high-order
 meshes; added support for 2nd order edge elements on quadrangles; faster search
 of the element that contains a point; new operation (ReadTable), post-operation
 option (SingleProcess), current variable ($KSPConvergedReason), integration type

@@ -36,6 +36,10 @@
 #include <gmsh/PView.h>
 #include <gmsh/PViewDataList.h>
 #include <gmsh/PViewDataGModel.h>
+#include <gmsh/BasisFactory.h>
+#include <gmsh/ElementType.h>
+#include <gmsh/polynomialBasis.h>
+#include <gmsh/pyramidalBasis.h>
 #endif
 
 #define TWO_PI 6.2831853071795865
@@ -192,6 +196,75 @@ static void Gmsh_WriteSizeTs(const std::size_t *v, int n, const char *sep)
       Gmsh_Printf("%zu%s", v[i], (i == n - 1) ? "\n" : sep);
 }
 
+// With InterpolationScheme a Print with an order gives its field on the
+// elements of the mesh, by its values at the nodes of the Lagrange elements of
+// that order on them (as many values per element as these have nodes), instead
+// of on new elements with new nodes. The shape functions that interpolate
+// these values are given to Gmsh in an $InterpolationScheme section, which
+// the $ElementNodeData sections name: for each shape of element of the region,
+// the coefficients of the shape functions in a list of monomials, and the
+// exponents of these monomials. They are those of the nodal bases of Gmsh, at
+// whose nodes the field is evaluated (see Get_LagrangePostElement). The
+// geometry is that of the elements of the mesh.
+static bool Gmsh_InterpolationScheme(struct PostSubOperation *PSO_P)
+{ return PSO_P->ExportOrder && PSO_P->InterpolationScheme; }
+
+static std::string Gmsh_InterpolationSchemeName(struct PostSubOperation *PSO_P)
+{ return "Lagrange" + std::to_string(PSO_P->ExportOrder); }
+
+static void Gmsh_WriteInterpolationScheme(struct PostSubOperation *PSO_P)
+{
+#if defined(HAVE_GMSH)
+  // the types of the elements of the region, on all the ranks
+  struct Group *Group_P = (struct Group *)List_Pointer(
+    Problem_S.Group, PSO_P->Case.OnRegion.RegionIndex);
+  unsigned int types = 0;
+  for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+    struct Geo_Element *e = Geo_GetGeoElement(i);
+    if(Group_P->Type == ELEMENTLIST ||
+       List_Search(Group_P->InitialList, &e->Region, fcmp_int))
+      types |= (unsigned int)e->Type;
+  }
+#if defined(HAVE_MPI)
+  if(GmshParallel())
+    MPI_Allreduce(MPI_IN_PLACE, &types, 1, MPI_UNSIGNED, MPI_BOR,
+                  MPI_COMM_WORLD);
+#endif
+  if(!View.Stream) return;
+
+  // the matrices of each shape (the type of its elements of all orders in
+  // Gmsh): one value per point needs none
+  std::map<int, std::pair<const fullMatrix<double> *,
+                          const fullMatrix<double> *> >
+    matrices;
+  for(int bit = 0; bit < 31; bit++) {
+    if(!(types & (1u << bit)) || (1 << bit) == POINT_ELEMENT) continue;
+    const int type = GetDP2Gmsh(1 << bit);
+    if(type <= 0) continue;
+    const int parent = ElementType::getParentType(type);
+    const nodalBasis *basis = BasisFactory::getNodalBasis(
+      ElementType::getType(parent, PSO_P->ExportOrder));
+    if(auto b = dynamic_cast<const polynomialBasis *>(basis))
+      matrices[parent] = {&b->coefficients, &b->monomials};
+    else if(auto b = dynamic_cast<const pyramidalBasis *>(basis))
+      matrices[parent] = {&b->coefficients, &b->monomials};
+  }
+  fprintf(View.Stream, "$InterpolationScheme\n\"%s\"\n%zu\n",
+          Gmsh_InterpolationSchemeName(PSO_P).c_str(), matrices.size());
+  for(auto &m : matrices) {
+    fprintf(View.Stream, "%d\n2\n", m.first);
+    for(const fullMatrix<double> *a : {m.second.first, m.second.second}) {
+      fprintf(View.Stream, "%d %d\n", a->size1(), a->size2());
+      for(int i = 0; i < a->size1(); i++)
+        for(int j = 0; j < a->size2(); j++)
+          fprintf(View.Stream, (j == a->size2() - 1) ? "%.16g\n" : "%.16g ",
+                  (*a)(i, j));
+    }
+  }
+  fprintf(View.Stream, "$EndInterpolationScheme\n");
+#endif
+}
+
 // The values of a mesh-based view, as $ElementNodeData sections of MSH 4.2
 // (one for each time step and harmonic): one block for the elements of each
 // shape, with their tags and then their values.
@@ -219,8 +292,12 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
     Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
     for(int har = 0; har < Current.NbrHar; har++) {
       Gmsh_Printf("$ElementNodeData\n");
-      Gmsh_Printf("1\n");
+      // (the name of the view, and of its interpolation scheme if any)
+      const bool scheme = Gmsh_InterpolationScheme(PSO_P);
+      Gmsh_Printf(scheme ? "2\n" : "1\n");
       Gmsh_Printf("\"%s\"\n", View.Name);
+      if(scheme)
+        Gmsh_Printf("\"%s\"\n", Gmsh_InterpolationSchemeName(PSO_P).c_str());
       Gmsh_Printf("1\n");
       Gmsh_Printf("%.16g\n", Current.Time);
       Gmsh_Printf("4\n");
@@ -241,8 +318,9 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
         // (the element is in the mesh of the rank that evaluated it)
         struct Geo_Element *GE = Geo_GetGeoElementOfNum((int)(*L[i])[0]);
         int type[2] = {GetDP2Gmsh(GE->Type), mult};
-        // (the elements of the order of the Print)
-        if(PSO_P->ExportOrder) {
+        // (the elements of the order of the Print, unless the field is
+        // given on those of the mesh with an interpolation scheme)
+        if(PSO_P->ExportOrder && !scheme) {
           const struct LagrangePostElement *LE =
             Get_LagrangePostElement(GE, PSO_P->ExportOrder);
           if(LE) type[0] = LE->GmshType;
@@ -536,7 +614,8 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   // number of the first of its elements that has it: the ranks need not
   // exchange anything for their numbers to differ (the numbers are sparse),
   // and only the nodes on the interfaces of the partitions are duplicated.
-  const int order = PSO_P->ExportOrder;
+  // With an interpolation scheme the elements are those of the mesh.
+  const int order = Gmsh_InterpolationScheme(PSO_P) ? 0 : PSO_P->ExportOrder;
   for(int i = 0; i < 4; i++) nodeHeader[i] = elementHeader[i] = 0;
   auto lagrange = [&](Geo_Element *e) {
     const struct LagrangePostElement *L = Get_LagrangePostElement(e, order);
@@ -899,6 +978,7 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
       if(elementHeader[1])
         Gmsh_WriteSection("Elements", elementHeader, elements);
     }
+    if(Gmsh_InterpolationScheme(PSO_P)) Gmsh_WriteInterpolationScheme(PSO_P);
   }
   else if(View.Stream && Opt.Binary) { // bricolage
     fprintf(View.Stream, "$PostFormat /* Gmsh 1.2, %s */\n",

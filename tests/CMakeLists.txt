@@ -199,7 +199,8 @@ endif()
 
 # Print with Order: a field exported on Lagrange elements of a given order (in
 # a mesh made on the fly) and read back by Gmsh, on tetrahedra and prisms and
-# on hexahedra and prisms; Depth on the same elements (see print_order.pro)
+# on hexahedra and prisms; Depth on the same elements, and the field given on
+# the elements of the mesh with an interpolation scheme (see print_order.pro)
 if(HAVE_GMSH)
   foreach(s 3 4)
     getdp_test(NAME print_order_${s}

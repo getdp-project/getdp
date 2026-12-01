@@ -1607,6 +1607,11 @@ struct PostSubOperation {
   // the Order option (0 if not given, -1 for Auto), and the one that is used
   // for the current Print (0 for none, see Pos_SetExportOrder)
   int RequestedExportOrder, ExportOrder;
+  // whether the field is exported on the elements of the mesh with the values
+  // at the nodes of the Lagrange elements of that order and their shape
+  // functions (an interpolation scheme), instead of on new elements with new
+  // nodes
+  int InterpolationScheme;
   char *Comma;
   int TimeToHarmonic;
   int FourierTransform;

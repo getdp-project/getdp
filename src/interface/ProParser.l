@@ -295,6 +295,7 @@ IndexOfSystem                return tIndexOfSystem;
 InitMovingBand2D             return tInitMovingBand2D;
 Integral                     return tIntegral;
 Integration                  return tIntegration;
+InterpolationScheme          return tInterpolationScheme;
 Iso                          return tIso;
 IterativeLinearSolver        return tIterativeLinearSolver;
 IterativeLoop                return tIterativeLoop;
