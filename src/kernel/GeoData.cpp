@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <limits.h>
 #include <math.h>
+#include <memory>
 #include <vector>
 #include <utility>
 #include <unordered_set>
@@ -37,6 +38,24 @@ static FILE *File_GEO;
 static const char *name;
 
 static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part = false);
+
+#if defined(HAVE_GMSH)
+// A Gmsh model of its own to read a mesh, removed at the end (also when an
+// error throws) with the model that was current made current again: the other
+// models of Gmsh and its views are left alone
+struct Geo_OwnGmshModel {
+  GModel *previous;
+  Geo_OwnGmshModel() : previous(GModel::current())
+  {
+    GModel::setCurrent(new GModel());
+  }
+  ~Geo_OwnGmshModel()
+  {
+    delete GModel::current();
+    GModel::setCurrent(previous);
+  }
+};
+#endif
 
 static void swapBytes(char *array, int size, int n)
 {
@@ -721,7 +740,9 @@ static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
   std::string how = "gmsh -part " + std::to_string(np) +
                     " -part_split -part_ghosts -setnumber "
                     "Mesh.PartitionSplitLocalBrep 1";
-  gmsh::clear();
+  // (not with gmsh::clear(), which would also remove the views that Gmsh
+  // already has, e.g. those read with -gmshread)
+  Geo_OwnGmshModel own;
   gmsh::merge(partName);
   std::vector<std::size_t> ghosts;
   std::vector<int> partitions;
@@ -729,14 +750,12 @@ static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
   int all = !ghosts.empty();
   MPI_Allreduce(MPI_IN_PLACE, &all, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
   if(!all) {
-    gmsh::clear();
     if(part == 1)
       Message::Warning("The mesh files of the partitions are not used (they "
                        "do not all have ghost cells: %s)", how.c_str());
     return false;
   }
   Geo_ReadFileWithGmsh(GeoData_P, true);
-  gmsh::clear();
   Geo_EndReadPart(GeoData_P, partName.c_str(), how.c_str());
   return true;
 }
@@ -1119,21 +1138,11 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
 {
 #if defined(HAVE_GMSH)
   // within the program that runs the ONELAB server (the mobile and web apps),
-  // read the mesh in a model of its own, and leave the one Gmsh shows alone,
-  // made current again also when an error throws
-  struct restoreModel {
-    GModel *shown = nullptr;
-    ~restoreModel()
-    {
-      if(!shown) return;
-      delete GModel::current();
-      GModel::setCurrent(shown);
-    }
-  } restore;
+  // read the mesh in a model of its own, and leave the one Gmsh shows alone
+  std::unique_ptr<Geo_OwnGmshModel> own;
   if(part) {} // already loaded
   else if(Opt.CalledWithOnelabServer) {
-    restore.shown = GModel::current();
-    GModel::setCurrent(new GModel());
+    own.reset(new Geo_OwnGmshModel);
     gmsh::merge(name);
   }
   else
