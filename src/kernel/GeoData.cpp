@@ -8,6 +8,8 @@
 #include <limits.h>
 #include <math.h>
 #include <memory>
+#include <map>
+#include <set>
 #include <vector>
 #include <utility>
 #include <unordered_set>
@@ -30,6 +32,7 @@
 #if defined(HAVE_GMSH)
 #include "gmsh.h"
 #include "GModel.h"
+#include "MElement.h"
 #endif
 
 #define SQU(a) ((a) * (a))
@@ -330,6 +333,20 @@ void Geo_SetWholeMeshOnFirstRank(WholeMeshOnFirstRank whole)
 {
   WholeMesh = whole;
 }
+
+// The mesh in the Gmsh model. A mesh file that is read with Gmsh is first in
+// the Gmsh model; it is only left there if the problem uses the mesh in Gmsh
+// afterwards (a field stored in a mesh-based view, data read with GmshRead;
+// see Geo_SetMeshInGmsh), as it takes about as much memory as the mesh of
+// GetDP. In that case a rank that only has its part of the mesh gets a Gmsh
+// model with the elements of its partition (see Geo_AddPartitionToGmsh), the
+// ones on which it evaluates and stores a field, instead of the whole mesh.
+static bool MeshInGmsh = true;
+void Geo_SetMeshInGmsh(bool needed) { MeshInGmsh = needed; }
+
+// whether the model in which Gmsh reads the mesh file is kept (not within the
+// program that runs the ONELAB server, see Geo_ReadFileWithGmsh)
+static bool KeepGmshModel = true;
 
 static bool Geo_CanDistributeMesh(const char *Name_AdaptFile)
 {
@@ -762,6 +779,76 @@ static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
 #endif
 #endif
 
+// A new Gmsh model with the elements of the partition of this rank (with
+// their numbers, in the entities and the physical groups of their regions)
+// and their nodes: the mesh in Gmsh of a rank that only has its part of the
+// mesh, whether it has read it, in the file of its partition or in the whole
+// mesh, or received it. The model that Gmsh reads from a file is not used for
+// that: removing the other elements from it would leave those of the partition
+// scattered in memory, which would hardly be released.
+static void Geo_AddPartitionToGmsh(struct GeoData *GeoData_P)
+{
+#if defined(HAVE_GMSH)
+  if(Opt.CalledWithOnelabServer) return;
+  const int me = Message::GetCommRank();
+  // the elements by entity (dimension, tag) and type, and the entities of the
+  // regions (dimension, physical tag)
+  std::map<std::vector<int>,
+           std::pair<std::vector<std::size_t>, std::vector<std::size_t> > >
+    elements;
+  std::map<std::pair<int, int>, std::set<int> > regions;
+  std::vector<std::size_t> nodeTags;
+  for(int i = 0; i < List_Nbr(GeoData_P->Elements); i++) {
+    struct Geo_Element *e =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
+    if(Geo_RankOfPartition(e->Partition) != me) continue;
+    const int type = GetDP2Gmsh(e->Type);
+    if(type <= 0 || e->ElementaryRegion <= 0) continue;
+    const int dim = Geo_GetDimOfElement(e->Type);
+    auto &block = elements[{dim, e->ElementaryRegion, type}];
+    block.first.push_back(e->Num);
+    for(int j = 0; j < e->NbrNodes; j++) {
+      block.second.push_back(abs(e->NumNodes[j]));
+      nodeTags.push_back(abs(e->NumNodes[j]));
+    }
+    if(e->Region > 0) regions[{dim, e->Region}].insert(e->ElementaryRegion);
+  }
+  std::sort(nodeTags.begin(), nodeTags.end());
+  nodeTags.erase(std::unique(nodeTags.begin(), nodeTags.end()), nodeTags.end());
+  std::vector<double> coord;
+  coord.reserve(3 * nodeTags.size());
+  for(std::size_t tag : nodeTags) {
+    struct Geo_Node *n = Geo_FindNode(GeoData_P, (int)tag);
+    if(!n) {
+      Message::Error("Unknown node %d in the mesh", (int)tag);
+      return;
+    }
+    coord.insert(coord.end(), {n->x, n->y, n->z});
+  }
+
+  gmsh::model::add(GeoData_P->Name ? GeoData_P->Name : "");
+  std::set<std::pair<int, int> > entities;
+  for(auto &b : elements) entities.insert({b.first[0], b.first[1]});
+  for(auto &e : entities) gmsh::model::addDiscreteEntity(e.first, e.second);
+  if(!entities.empty()) {
+    // (all the nodes in the last entity, of the highest dimension, then each
+    // one in the entity of lowest dimension that has it)
+    gmsh::model::mesh::addNodes(entities.rbegin()->first,
+                                entities.rbegin()->second, nodeTags, coord);
+    for(auto &b : elements)
+      gmsh::model::mesh::addElementsByType(b.first[1], b.first[2],
+                                           b.second.first, b.second.second);
+    gmsh::model::mesh::reclassifyNodes();
+  }
+  for(auto &r : regions)
+    gmsh::model::addPhysicalGroup(
+      r.first.first, std::vector<int>(r.second.begin(), r.second.end()),
+      r.first.second);
+  if(!me)
+    Message::Info("Each rank has the elements of its partition in Gmsh");
+#endif
+}
+
 int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
                    const char *Name_DefaultMshFile, const char *Name_AdaptFile,
                    const char *Name_DefaultAdaptFile)
@@ -787,7 +874,13 @@ int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
     if(distribute && Geo_HasPartFiles(Name_MshFile))
       partFiles = Geo_ReadPartFile(&GeoData_S, Name_MshFile);
 #endif
+    // a rank that keeps the whole mesh has it in Gmsh as it is read; one that
+    // only keeps its part has its partition there
+    const bool partInGmsh =
+      distribute && (partFiles || Message::GetCommRank() ||
+                     WholeMesh != WHOLE_MESH_ALWAYS);
     if(!partFiles && (!distribute || !Message::GetCommRank())) {
+      KeepGmshModel = MeshInGmsh && !partInGmsh;
       Geo_OpenFile(Name_MshFile, "rb");
       Geo_ReadFile(&GeoData_S);
       Geo_CloseFile();
@@ -803,6 +896,7 @@ int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
         Geo_ReceivePart(&GeoData_S);
     }
 #endif
+    if(MeshInGmsh && partInGmsh) Geo_AddPartitionToGmsh(&GeoData_S);
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("");
 
     if(Name_AdaptFile) {
@@ -1138,10 +1232,11 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
 {
 #if defined(HAVE_GMSH)
   // within the program that runs the ONELAB server (the mobile and web apps),
-  // read the mesh in a model of its own, and leave the one Gmsh shows alone
+  // read the mesh in a model of its own, and leave the one Gmsh shows alone;
+  // also if the mesh is not used in Gmsh afterwards (see Geo_SetMeshInGmsh)
   std::unique_ptr<Geo_OwnGmshModel> own;
   if(part) {} // already loaded
-  else if(Opt.CalledWithOnelabServer) {
+  else if(Opt.CalledWithOnelabServer || !KeepGmshModel) {
     own.reset(new Geo_OwnGmshModel);
     gmsh::merge(name);
   }
@@ -1225,14 +1320,19 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags;
   std::vector<std::vector<std::size_t> > elementNodeTags;
-  gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags, -1,
-                                 -1);
 
+  // (without a copy of all the elements: they are copied entity by entity
+  // below)
   std::size_t nbr = 0, maxTag = 0;
-  for(unsigned int i = 0; i < elementTypes.size(); i++) {
-    nbr += elementTags[i].size();
-    for(unsigned int j = 0; j < elementTags[i].size(); j++)
-      maxTag = std::max(maxTag, elementTags[i][j]);
+  {
+    std::vector<GEntity *> entities;
+    GModel::current()->getEntities(entities);
+    for(GEntity *ge : entities) {
+      const std::size_t n = ge->getNumMeshElements();
+      nbr += n;
+      for(std::size_t i = 0; i < n; i++)
+        maxTag = std::max(maxTag, ge->getMeshElement(i)->getNum());
+    }
   }
 
 #if defined(HAVE_MPI)

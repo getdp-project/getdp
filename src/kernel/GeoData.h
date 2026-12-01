@@ -125,6 +125,9 @@ enum WholeMeshOnFirstRank {
 };
 void Geo_SetWholeMeshOnFirstRank(WholeMeshOnFirstRank whole);
 
+// whether the problem uses the mesh in the Gmsh model after it is read
+void Geo_SetMeshInGmsh(bool needed);
+
 void Geo_GetLinkRegions(std::unordered_set<int> &regions);
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P);
 int Geo_RankOfPartition(int partition);

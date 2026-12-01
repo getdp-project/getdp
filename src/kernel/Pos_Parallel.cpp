@@ -39,14 +39,15 @@
 //   rank evaluates at the points in its partition, see Pos_PrintOnGrid;
 //   POS_MODE_DEFAULT).
 //
-// - A local Print on the elements that stores a list-based field
-//   (StoreInField) is evaluated by each rank on its partition, and each rank
-//   keeps the field of its partition (POS_MODE_BY_PARTITION): the field
-//   functions (Field[], ScalarField[], ...) are evaluated by a rank at the
-//   points of its elements, where it has the field, if the field and the
+// - A local Print on the elements that stores a field (StoreInField, or
+//   StoreInMeshBasedField: each rank then has the elements of its partition in
+//   Gmsh, see Geo_SetMeshInGmsh) is evaluated by each rank on its partition,
+//   and each rank keeps the field of its partition (POS_MODE_BY_PARTITION): the
+//   field functions (Field[], ScalarField[], ...) are evaluated by a rank at
+//   the points of its elements, where it has the field, if the field and the
 //   elements are on the same regions. If the Print also writes a file, the file
-//   is then written as a gathered Print, without storing the fields (see
-//   Pos_Formulation).
+//   is then written without storing the fields (see Pos_Formulation): as a
+//   gathered Print, or by all the ranks for a mesh-based view.
 //
 // - The other local Prints on the elements (or on a section of them), not
 //   written in a mesh-based Gmsh view, are evaluated by all the ranks, each one
@@ -66,8 +67,7 @@ static bool Pos_IsLocalPrint(struct PostSubOperation *PSO_P)
 {
   const struct PostSubOperation *p = PSO_P;
   return p->Type == POP_PRINT && p->PostQuantityIndex >= 0 &&
-         p->PostQuantitySupport < 0 && !p->Skin &&
-         p->StoreInMeshBasedField < 0 && p->StoreInRegister < 0 &&
+         p->PostQuantitySupport < 0 && !p->Skin && p->StoreInRegister < 0 &&
          !p->StoreInVariable;
 }
 
@@ -89,13 +89,17 @@ int Pos_GetPrintMode(struct Formulation *Formulation_P,
   case PRINT_ONGRID_3D:
   case PRINT_ONGRID_PARAM: return POS_MODE_DEFAULT;
   case PRINT_ONELEMENTSOF:
+    // (the file of a mesh-based field is then written by all the ranks)
     if(local && View.StoreFields && p->Format == FORMAT_GMSH &&
-       p->StoreInField >= 0 && !p->Smoothing && !p->Sort &&
-       !Pos_StoresMinMax(PSO_P))
+       (p->StoreInField >= 0 ||
+        (p->StoreInMeshBasedField >= 0 &&
+         Formulation_P->Type == FEMEQUATION && !p->SingleProcess)) &&
+       !p->Smoothing && !p->Sort && !Pos_StoresMinMax(PSO_P))
       return POS_MODE_BY_PARTITION;
     // fall through
   case PRINT_ONSECTION_2D:
     if(local && !(p->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P)) &&
+       p->StoreInMeshBasedField < 0 &&
        (p->StoreInField < 0 || !View.StoreFields))
       return POS_MODE_GATHERED;
     return POS_MODE_FIRST_RANK;

@@ -155,7 +155,8 @@ bool Format_CanGmshParallel(struct PostSubOperation *PSO_P)
 #if defined(HAVE_MPI)
   return Message::GetCommSize() > 1 && Message::GetIsCommWorld() &&
          PSO_P->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P) &&
-         PSO_P->FileOut && PSO_P->StoreInMeshBasedField < 0 &&
+         PSO_P->FileOut &&
+         (PSO_P->StoreInMeshBasedField < 0 || !View.StoreFields) &&
          PSO_P->StoreInRegister < 0 && !PSO_P->StoreInVariable &&
          !PSO_P->SingleProcess && !PSO_P->Smoothing && !PSO_P->Sort &&
          !Pos_StoresMinMax(PSO_P);
@@ -1016,8 +1017,13 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
         LS[GmshNumKinds * shape + kind] = &View.GmshList[shape][kind];
       }
     }
+    // (a rank without any element of its partition in the region stores an
+    // empty list-based view: a mesh-based one needs a step on the model)
+    bool empty = true;
+    for(int i = 0; i < GmshNumShapes * GmshNumKinds; i++)
+      if(NS[i]) empty = false;
     PViewData *data;
-    if(PSO_P->StoreInField >= 0)
+    if(PSO_P->StoreInField >= 0 || empty)
       data = new PViewDataList();
     else
       data = new PViewDataGModel(PViewDataGModel::ElementNodeData);

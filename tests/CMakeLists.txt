@@ -208,6 +208,15 @@ if(HAVE_GMSH)
   endforeach()
 endif()
 
+# StoreInMeshBasedField: a field stored in a mesh-based Gmsh view and read
+# back, by each rank on the elements of its mesh partition in parallel (see
+# mesh_based_field.pro)
+if(HAVE_GMSH)
+  getdp_test(NAME mesh_based_field
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape 3"
+             GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
+endif()
+
 # automatic Jacobian and integration: the default of the terms, 'Jacobian
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
 getdp_test(NAME auto GMSH "parallel.geo -2"

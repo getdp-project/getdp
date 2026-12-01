@@ -5539,7 +5539,8 @@ GetDP in parallel}).
 @code{@var{expression-cst}}
 
 Store the result of a post-processing operation in the mesh-based field
-(Gmsh mesh-based post-processing view) with tag @var{expression-cst}.
+(Gmsh mesh-based post-processing view) with tag @var{expression-cst}. In
+parallel each process stores the field on the elements of its mesh partition.
 
 @item TimeLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}

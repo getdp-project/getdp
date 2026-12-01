@@ -663,8 +663,8 @@ static const char *WhatNeedsAllDofs()
       const bool gathered = (mode == POS_MODE_GATHERED);
       const bool byPartition = (mode == POS_MODE_BY_PARTITION);
       if(p->Type == POP_PRINT && p->SubType != PRINT_ONREGION &&
-         ((p->StoreInField >= 0 && !byPartition) ||
-          p->StoreInMeshBasedField >= 0 ||
+         (((p->StoreInField >= 0 || p->StoreInMeshBasedField >= 0) &&
+           !byPartition) ||
           (!point && (p->StoreInRegister >= 0 || p->StoreInVariable)) ||
           (!gathered && Pos_StoresMinMax(p))))
         return "a Print that stores its result";
@@ -766,10 +766,37 @@ static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
   Current.DofData_P0 = DofData_P0;
 }
 
+// Whether the problem uses the mesh in the Gmsh model once it is read (see
+// Geo_SetMeshInGmsh): to store a field in a mesh-based view, or for the data
+// that Gmsh reads (GmshRead, GmshMerge, the view of a Print with
+// NewCoordinates), which can be given on the elements of the mesh
+static bool NeedsMeshInGmsh()
+{
+  for(int i = 0; i < List_Nbr(Problem_S.PostOperation); i++) {
+    struct PostOperation *po =
+      (struct PostOperation *)List_Pointer(Problem_S.PostOperation, i);
+    for(int j = 0; j < List_Nbr(po->PostSubOperation); j++) {
+      struct PostSubOperation *p =
+        (struct PostSubOperation *)List_Pointer(po->PostSubOperation, j);
+      if(p->StoreInMeshBasedField >= 0 || p->NewCoordinates) return true;
+    }
+  }
+  for(int i = 0; i < List_Nbr(Problem_S.Resolution); i++) {
+    List_T *operations =
+      ((struct Resolution *)List_Pointer(Problem_S.Resolution, i))->Operation;
+    if(AnyOperation(operations, [](struct Operation *o) {
+         return o->Type == OPERATION_GMSHREAD || o->Type == OPERATION_GMSHMERGE;
+       }))
+      return true;
+  }
+  return false;
+}
+
 // How the ranks share the Dofs and the mesh, according to what the problem
 // needs
 static void Init_DofsAndMeshOfRanks()
 {
+  Geo_SetMeshInGmsh(NeedsMeshInGmsh());
   if(Run.LocalDofs && Message::GetCommSize() > 1) {
     const char *what = WhatNeedsAllDofs();
     if(what) {
