@@ -2691,6 +2691,11 @@ BasisFunctionTerm :
       // the first order nodal functions are borne by the vertices only
       if(!strcmp($2, "BF_Node_1N") || !strcmp($2, "BF_GradNode_1N"))
         BasisFunction_S.EntityFilter = ENTITYFILTER_VERTICES;
+      // the fourth second order facet function is borne by the quadrangular
+      // facets only (triangles have three), so that _a.._d can all be put on
+      // FacetsOf[...] of a mesh with prisms or pyramids
+      if(!strcmp($2, "BF_Edge_3F_d") || !strcmp($2, "BF_CurlEdge_3F_d"))
+        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
       // the Legendre functions of arbitrary order are not in the table
       if(FlagError && BF_GetLegendre($2, &BasisFunction_S)) {
         BasisFunction_S.HigherOrder = 0;
