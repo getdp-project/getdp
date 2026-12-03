@@ -7,6 +7,7 @@
 //   Louis Denis
 //
 
+#include <algorithm>
 #include <unordered_set>
 #include "SolvingOperations.h"
 #include "ProData.h"
@@ -437,6 +438,12 @@ static void Get_DofOfElementForLocalTerm(
   }
 }
 
+// The block of a local term for GenerateOnly (MatrixIndex, 0 if not given)
+static int Get_MatrixIndex(struct EquationTerm *EquationTerm_P)
+{
+  return std::max(EquationTerm_P->Case.LocalTerm.MatrixIndex, 0);
+}
+
 // Assembles a local term for an element
 static void
 Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
@@ -446,16 +453,10 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
   gMatrix A = Current.DofData->A;
   gVector b = Current.DofData->b;
 
-  // with GenerateOnly, only the terms of the matrices that are asked for are
-  // assembled, in these matrices (which take the place of A and b meanwhile)
+  // with GenerateOnly, the terms of block k > 0 are assembled in {Ak, bk}
+  // (which take the place of A and b meanwhile)
   if(Current.DofData->Flag_Only) {
-    if(EquationTerm_P->Case.LocalTerm.MatrixIndex == -1)
-      EquationTerm_P->Case.LocalTerm.MatrixIndex = 0;
-    if(List_ISearch(Current.DofData->OnlyTheseMatrices,
-                    &EquationTerm_P->Case.LocalTerm.MatrixIndex,
-                    fcmp_int) == -1)
-      return;
-    const int k = EquationTerm_P->Case.LocalTerm.MatrixIndex;
+    const int k = Get_MatrixIndex(EquationTerm_P);
     if(k >= 1 && k <= 3) {
       gMatrix *Ak;
       gVector *bk;
@@ -500,6 +501,14 @@ static void Treatment_LocalTerm(struct Element *Element,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct Formulation *Formulation_P)
 {
+  // with GenerateOnly, the terms of the blocks that are kept are skipped,
+  // before their Dofs are searched
+  if(Run.Status == STATUS_CAL && Current.DofData->Flag_Only) {
+    int k = Get_MatrixIndex(EquationTerm_P);
+    if(List_ISearchSeq(Current.DofData->OnlyTheseMatrices, &k, fcmp_int) < 0)
+      return;
+  }
+
   Current.IntegrationSupportIndex = EquationTerm_P->Case.LocalTerm.InIndex;
 
   if(EquationTerm_P->Case.LocalTerm.SubRegion >= 0) {

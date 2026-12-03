@@ -4256,12 +4256,22 @@ operation (for solving generalized eigenvalue problems).
 @item GenerateOnly
 @code{[@var{system-id}, @var{expression-cst-list}]}
 
-Not documented yet.
+Generate the system @var{system-id} by blocks: the equation terms with
+@code{MatrixIndex[@var{k}]} (@var{k} = 0, 1, 2 or 3; 0 if not given) form
+block @var{k}. Only the blocks listed in @var{expression-cst-list} are
+rebuilt; the other blocks (e.g. linear or time-independent parts) are kept
+from a previous generation and added to the matrix and the right-hand side.
+Block 0 is not stored: it is zero if not listed. After a
+@code{GenerateOnly}, any other generation of the system (@code{Generate},
+@code{GenerateJac}, @code{GenerateGroup}, ..., or the residual computations
+of @code{SolveJac_AdaptRelax}, @code{IterativeLoopAdvanced} and
+@code{SolveNL}) rebuilds block 0 only.
 
 @item GenerateOnlyJac
 @code{[@var{system-id}, @var{expression-cst-list}]}
 
-Not documented yet.
+Same as @code{GenerateOnly}, but also generate the Jacobian matrix (see
+@code{GenerateJac}).
 
 @item GenerateGroup
 

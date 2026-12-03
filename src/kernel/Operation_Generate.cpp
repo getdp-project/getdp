@@ -54,6 +54,51 @@ void Init_SystemData(struct DofData *DofData_P, int Flag_Jac)
   }
 }
 
+// GenerateOnly[A, {k, ...}] assembles the terms with MatrixIndex[k] (0 if not
+// given) in block k: block 0 in (A, b), block k > 0 in (Ak, bk), which are kept
+// from one generation to the next. The blocks listed are rebuilt, the others
+// are kept, and the blocks k > 0 are added to (A, b) at the end of every
+// generation of the system. Any other generation of such a system (Generate,
+// GenerateJac..., or the residual of ReGenerate_System) rebuilds block 0 only
+// (MatrixIndex_L is NULL).
+static void Set_RebuiltBlocks(struct DofData *DofData_P, List_T *MatrixIndex_L)
+{
+  if(!DofData_P->OnlyTheseMatrices)
+    DofData_P->OnlyTheseMatrices = List_Create(4, 4, sizeof(int));
+  List_Reset(DofData_P->OnlyTheseMatrices);
+  if(MatrixIndex_L)
+    List_Copy(MatrixIndex_L, DofData_P->OnlyTheseMatrices);
+  else {
+    int zero = 0;
+    List_Add(DofData_P->OnlyTheseMatrices, &zero);
+  }
+  // the blocks asked for are created (once) by Init_SystemData
+  for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
+    int iMat;
+    List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
+    if(iMat >= 1 && iMat <= 3 && !DofData_P->Flag_InitOnly[iMat - 1])
+      DofData_P->Flag_InitOnly[iMat - 1] = 1;
+  }
+  DofData_P->Flag_Only = 1;
+}
+
+// Adds the blocks k > 0 of GenerateOnly to (A, b), which hold block 0 (only to
+// b when only the right-hand side is generated)
+static void Add_OnlyMatrices(struct DofData *DofData_P)
+{
+  for(int k = 1; k <= 3; k++) {
+    if(DofData_P->Flag_InitOnly[k - 1] != 2) continue;
+    gMatrix *A;
+    gVector *b;
+    Dof_GetOnlyMatrix(DofData_P, k, &A, &b);
+    if(!DofData_P->Flag_RHS)
+      LinAlg_AddMatrixMatrix(&DofData_P->A, A, &DofData_P->A);
+    LinAlg_AddVectorVector(&DofData_P->b, b, &DofData_P->b);
+  }
+  LinAlg_AssembleMatrix(&DofData_P->A);
+  LinAlg_AssembleVector(&DofData_P->b);
+}
+
 // Generate_System
 
 static void ZeroMatrix(gMatrix *M, int N)
@@ -295,7 +340,7 @@ static void Assemble_System(struct DefineSystem *DefineSystem_P,
 // The matrices and the vectors are finalized after their assembly (the
 // entries added by the ranks are communicated in parallel)
 static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
-                            int Flag_Separate)
+                            int Flag_Separate, int Flag_Cumulative)
 {
   if(Flag_Separate) {
     for(int k = 1; k <= 7; k++) {
@@ -313,14 +358,6 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
   else {
     LinAlg_AssembleMatrix(&DofData_P->A);
     LinAlg_AssembleVector(&DofData_P->b);
-    if(DofData_P->Flag_ListOfRHS) {
-      LinAlg_CopyVector(&DofData_P->b,
-                        &DofData_P->ListOfRHS[DofData_P->CounterOfRHS]);
-      Message::Info("There are now %d RHS terms", DofData_P->CounterOfRHS + 1);
-    }
-    int n;
-    LinAlg_GetVectorSize(&DofData_P->b, &n);
-    if(!n) Message::Info("Generated system is of dimension zero");
     if(DofData_P->Flag_Only) {
       for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
         int iMat;
@@ -332,7 +369,17 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
         LinAlg_AssembleMatrix(A);
         LinAlg_AssembleVector(b);
       }
+      // (a cumulative generation adds to A and b, which hold the blocks)
+      if(!Flag_Cumulative) Add_OnlyMatrices(DofData_P);
     }
+    if(DofData_P->Flag_ListOfRHS) {
+      LinAlg_CopyVector(&DofData_P->b,
+                        &DofData_P->ListOfRHS[DofData_P->CounterOfRHS]);
+      Message::Info("There are now %d RHS terms", DofData_P->CounterOfRHS + 1);
+    }
+    int n;
+    LinAlg_GetVectorSize(&DofData_P->b, &n);
+    if(!n) Message::Info("Generated system is of dimension zero");
   }
 
   // (only needed if the formulation has a JacNL term)
@@ -367,7 +414,7 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
     DofData_P->CurrentSolution->TimeFunctionValues =
       Get_TimeFunctionValues(DofData_P);
   }
-  Finalize_System(DofData_P, Flag_Jac, Flag_Separate);
+  Finalize_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
 
   Free_UnusedSolutions(DofData_P);
 }
@@ -382,6 +429,9 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // (see Generate_System)
   LinAlg_UpdateGhosts();
 
+  // with GenerateOnly, block 0 is rebuilt and the other blocks are kept
+  if(DofData_P->Flag_Only) Set_RebuiltBlocks(DofData_P, NULL);
+
   ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
   LinAlg_ZeroVector(&DofData_P->b);
   if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
@@ -390,6 +440,7 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
+  if(DofData_P->Flag_Only) Add_OnlyMatrices(DofData_P);
   int n;
   LinAlg_GetVectorSize(&DofData_P->b, &n);
   if(!n) Message::Info("ReGenerated system is of dimension zero");
@@ -513,6 +564,17 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
   DofData_P->CounterOfRHS += 1;
 }
 
+// The full Jacobian J = A + JacNL, stored in Jac, and the residual
+// res = b(xn) - A(xn) xn, after a generation with the Jacobian
+static void Generate_FullJacobianAndResidual(struct DofData *DofData_P)
+{
+  LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+  LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
+                          &DofData_P->res);
+  LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
+  LinAlg_DummyVector(&DofData_P->res);
+}
+
 void Operation_Generate(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -534,6 +596,9 @@ void Operation_Generate(struct Resolution *Resolution_P,
     Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
     Resolution2_P);
 
+  // a system generated by GenerateOnly: block 0 is rebuilt
+  if(DofData_P->Flag_Only) Set_RebuiltBlocks(DofData_P, NULL);
+
   if(Operation_P->Type == OPERATION_GENERATERHS) DofData_P->Flag_RHS = 1;
 
   Run.TypeAssembly = ASSEMBLY_AGGREGATE;
@@ -552,16 +617,7 @@ void Operation_Generate(struct Resolution *Resolution_P,
                            &DofData_P->A);
   }
 
-  if(Flag_Jac && !DofData_P->Flag_Only) {
-    // compute full Jacobian J = A + JacNL, and store it in Jac
-    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
-
-    // res = b(xn)-A(xn)*xn
-    LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
-                            &DofData_P->res);
-    LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
-    LinAlg_DummyVector(&DofData_P->res);
-  }
+  if(Flag_Jac) Generate_FullJacobianAndResidual(DofData_P);
 
   if(Operation_P->Case.Generate.GroupIndex >= 0) Run.GenerateGroup = NULL;
 
@@ -605,29 +661,20 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
   int Flag_Jac = (Operation_P->Type == OPERATION_GENERATEONLYJAC);
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
-  int iMat;
 
   Init_OperationOnSystem(
     Get_StringForDefine(Operation_Type, Operation_P->Type), Resolution_P,
     Operation_P, DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
     Resolution2_P);
 
-  DofData_P->Flag_Only = 1;
-
-  DofData_P->OnlyTheseMatrices =
-    Operation_P->Case.GenerateOnly.MatrixIndex_L;
-
-  // the matrices that are asked for are created (once) by Init_SystemData
-  for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
-    List_Read(DofData_P->OnlyTheseMatrices, i, &iMat);
-    if(iMat >= 1 && iMat <= 3 && !DofData_P->Flag_InitOnly[iMat - 1])
-      DofData_P->Flag_InitOnly[iMat - 1] = 1;
-  }
+  Set_RebuiltBlocks(DofData_P, Operation_P->Case.GenerateOnly.MatrixIndex_L);
 
   Run.TypeAssembly = ASSEMBLY_AGGREGATE;
 
   Init_SystemData(DofData_P, Flag_Jac);
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0);
+
+  if(Flag_Jac) Generate_FullJacobianAndResidual(DofData_P);
 }
 
 void Operation_UpdateConstraint(struct Resolution *Resolution_P,
