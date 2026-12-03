@@ -413,7 +413,10 @@ static void Get_DofOfElementForLocalTerm(
           // Fill QuantityStorage for the first trace element; others (e.g. for
           // mortaring on nonconformal meshes) will be handled in a loop over
           // the Cal_GalerkinTermOfFemEquation
-          QuantityStorage_P->BasisFunctionsFor = Element->ElementTrace->Num;
+          // (the basis functions are those of the trace element, got for this
+          // term: they are not kept for the trace element itself, which may be
+          // the next element of the assembly and must get its own)
+          QuantityStorage_P->BasisFunctionsFor = 0;
           Get_DofOfElement(Element->ElementTrace,
                            QuantityStorage_P->FunctionSpace, QuantityStorage_P,
                            DefineQuantity_P->IndexInFunctionSpace);
@@ -474,7 +477,7 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
     while(Get_NextElementTrace(Element)) {
       for(std::size_t k = 0; k < QuantityStorageTrace.size(); k++) {
         struct QuantityStorage *QuantityStorage_P = QuantityStorageTrace[k];
-        QuantityStorage_P->BasisFunctionsFor = Element->ElementTrace->Num;
+        QuantityStorage_P->BasisFunctionsFor = 0; // (as above)
         Get_DofOfElement(
           Element->ElementTrace, QuantityStorage_P->FunctionSpace,
           QuantityStorage_P,
