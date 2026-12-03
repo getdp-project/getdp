@@ -646,7 +646,9 @@ int MainKernel(int argc, char *argv[])
     // and web apps), Gmsh is initialized already, with the program's options
     // and message handler
     Message::Info("Initializing Gmsh");
-    gmsh::initialize();
+    // the configuration files of the user's Gmsh (gmshrc, gmsh-options) are not
+    // read: they can set options unknown to the Gmsh library of GetDP (#97)
+    gmsh::initialize(0, nullptr, false);
     gmsh::option::setNumber("General.Terminal", 0);
     if(!GmshGetMessageHandler()) {
       msg = new GmshMsg;
