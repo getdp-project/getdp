@@ -1970,6 +1970,21 @@ void ChangeOfCoordinates(int Type,
 
 // ChangeOfCoord_XXX
 
+// A change of coordinates of a field of a form 2 or 3 divides by the
+// determinant of the Jacobian: it is zero for an element of zero measure, or,
+// more often, for a Jacobian of the volume (Vol...) on an element of lower
+// dimension (e.g. a surface not in the plane z = 0 in 3D)
+static void Error_NullDeterminant(struct Element *Element, const char *Name)
+{
+  Message::Error("Null determinant in '%s' on element %d (%s) of region %d: "
+                 "degenerate element, or Jacobian of the volume (Vol...) on an "
+                 "element of lower dimension (use Sur... on surfaces, Lin... "
+                 "on curves)",
+                 Name, Element->Num,
+                 Get_StringForDefine(Element_Type, Element->Type),
+                 Element->Region);
+}
+
 void ChangeOfCoord_No1(struct Element *Element, double vBFu[], double vBFx[])
 {
   vBFx[0] = vBFu[0];
@@ -1995,7 +2010,7 @@ void ChangeOfCoord_Form1(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form2(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form2'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form2");
 
   vBFx[0] = (vBFu[0] * Element->Jac.c11 + vBFu[1] * Element->Jac.c21 +
              vBFu[2] * Element->Jac.c31) /
@@ -2011,7 +2026,7 @@ void ChangeOfCoord_Form2(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form3(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form3'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form3");
 
   vBFx[0] = vBFu[0] / Element->DetJac;
 }
@@ -2028,8 +2043,7 @@ void ChangeOfCoord_Form1P(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form2P' %d %d %d",
-                   Element->Num, Element->Type, Element->Region);
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form2P");
 
   vBFx[0] =
     (vBFu[0] * Element->Jac.c11 + vBFu[1] * Element->Jac.c21) / Element->DetJac;
@@ -2041,7 +2055,7 @@ void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form1S(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form1S'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form1S");
 
   vBFx[0] = 0.;
   vBFx[1] = 0.;
