@@ -120,10 +120,6 @@ public:
   // over the ranks, for messages that not all the ranks reach
   static bool GetLocalCpu() { return _localCpu; }
   static void SetLocalCpu(bool val) { _localCpu = val; }
-  static int GetNumThreads();
-  static void SetNumThreads(int num);
-  static int GetMaxThreads();
-  static int GetThreadNum();
   static void SetVerbosity(int val) { _verbosity = val; }
   static int GetVerbosity() { return _verbosity; }
   static void Fatal(const char *fmt, ...);

@@ -161,7 +161,6 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   // Matrix Loop - Branch
 
-  //#pragma omp parallel for
   for(int i = 0; i < Nbr_Loop; i++) {
     int ni = Num_col[n + i];
     for(int j = 0; j < n; j++) { // rectangular part

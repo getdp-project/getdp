@@ -115,7 +115,6 @@ static std::vector<std::string> _pythonArgs;
 
 void Message::Initialize(int argc, char **argv)
 {
-  SetNumThreads(1);
   _startTime = GetTimeOfDay();
   _errorCount = 0;
 #if defined(HAVE_PETSC)
@@ -1398,23 +1397,6 @@ void Message::Barrier()
 #endif
 }
 
-#if defined(_OPENMP)
-
-#include <omp.h>
-
-int Message::GetNumThreads() { return omp_get_num_threads(); }
-void Message::SetNumThreads(int num) { omp_set_num_threads(num); }
-int Message::GetMaxThreads() { return omp_get_max_threads(); }
-int Message::GetThreadNum() { return omp_get_thread_num(); }
-
-#else
-
-int Message::GetNumThreads() { return 1; }
-void Message::SetNumThreads(int num) {}
-int Message::GetMaxThreads() { return 1; }
-int Message::GetThreadNum() { return 0; }
-
-#endif
 
 // Writes the sections of all the ranks in the file, after what the first rank
 // has already written in it (stream is only used on the first rank), and

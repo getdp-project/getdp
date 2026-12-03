@@ -24,8 +24,8 @@ option (SingleProcess), current variable ($KSPConvergedReason), integration type
 distance; renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the Python
 interpreter is only started if a Python function is used; removed the deprecated
 combination of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers
-instead) and the old adaptation (Print options Adapt, Target and Value, Format
-Adaptation); GetDP now requires C++17, CMake 3.10 and PETSc 3.12; bug fixes
+instead), the old adaptation (Print options Adapt, Target and Value, Format
+Adaptation) and the experimental OpenMP support (ENABLE_OPENMP, -nt); GetDP now requires C++17, CMake 3.10 and PETSc 3.12; bug fixes
 (Gauss integration rules, hierarchical edge functions on lines, SaveMesh,
 adaptive time stepping with MPI, duplicate values in ONELAB parameter choices,
 FourierTransform in parallel, sign of the phase of Print with FourierTransform,

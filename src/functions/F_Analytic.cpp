@@ -1238,9 +1238,6 @@ void F_AcousticFieldSoftSphere(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> hnkR(Spherical_j_n(n, kR), Spherical_y_n(n, kR));
     std::complex<double> hnkr(Spherical_j_n(n, kr), Spherical_y_n(n, kr));
@@ -1486,9 +1483,6 @@ void F_AcousticFieldHardSphere(F_ARG)
   }
 
   std::complex<double> *hnkRtab = new std::complex<double>[nEnd + 1];
-#if defined(_OPENMP)
-#pragma omp parallel for
-#endif
   for(int n = nStart; n < nEnd + 1; n++) {
     hnkRtab[n] =
       std::complex<double>(Spherical_j_n(n, kR), Spherical_y_n(n, kR));
@@ -1496,9 +1490,6 @@ void F_AcousticFieldHardSphere(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> hnkr(Spherical_j_n(n, kr), Spherical_y_n(n, kr));
     std::complex<double> DhnkR = ((double)n / kR) * hnkRtab[n] - hnkRtab[n + 1];
@@ -1710,9 +1701,6 @@ void F_AcousticFieldSoftCylinder(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> HnkR(jn(n, kR), yn(n, kR));
     std::complex<double> Hnkr(jn(n, kr), yn(n, kr));
@@ -1978,18 +1966,12 @@ void F_AcousticFieldHardCylinder(F_ARG)
   }
 
   std::complex<double> *HnkRtab = new std::complex<double>[nEnd];
-#if defined(_OPENMP)
-#pragma omp parallel for
-#endif
   for(int n = nStart; n < nEnd; n++) {
     HnkRtab[n] = std::complex<double>(jn(n, kR), yn(n, kR));
   }
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> Hnkr(jn(n, kr), yn(n, kr));
     std::complex<double> dHnkR =
