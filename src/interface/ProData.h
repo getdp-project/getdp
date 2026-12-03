@@ -2035,9 +2035,12 @@ struct CurrentData {
   // the index of the integration point ($QuadraturePointIndex)
   double QuadraturePointIndex = 0.;
 
-  // the time, or the eigenvalue or frequency ($Time, $TimeImag), the index of
-  // the time step ($TimeStep) and its length ($DTime)
-  double Time = 0., TimeImag = 0., TimeStep = 0., DTime = 0.;
+  // the time ($Time), the index of the time step ($TimeStep) and its length
+  // ($DTime)
+  double Time = 0., TimeStep = 0., DTime = 0.;
+  // the eigenvalue of the current eigenvector ($EigenvalueReal,
+  // $EigenvalueImag)
+  double EigenvalueReal = 0., EigenvalueImag = 0.;
   // the parameters of TimeLoopTheta ($Theta) and TimeLoopNewmark
   double Theta = 0., Beta = 0., Gamma = 0.;
   // the index of the breakpoint that TimeLoopAdaptive has reached

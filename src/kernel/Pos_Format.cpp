@@ -12,6 +12,7 @@
 #include "GetDPConfig.h"
 #include "GeoData.h"
 #include "DofData.h"
+#include "Pos_Formulation.h"
 #include "Pos_Iso.h"
 #include "Pos_Format.h"
 #include "Pos_FormatView.h"
@@ -66,7 +67,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
                        const char *Name)
 {
   int Format = PSO_P->Format;
-  double Time = Current.Time;
+  double Time = Pos_StepValue();
   int TimeStep = Current.TimeStep;
   int Contour = PSO_P->Iso;
 
@@ -191,7 +192,7 @@ static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
   for(iIso = 0; iIso < NbrIso; iIso++) {
     for(iPost = 0; iPost < List_Nbr(Iso_L[iIso]); iPost++) {
       PE = *(struct PostElement **)List_Pointer(Iso_L[iIso], iPost);
-      Format_PostElement(PSO_P, 0, 0, Current.Time, 0, 1, Current.NbrHar,
+      Format_PostElement(PSO_P, 0, 0, Pos_StepValue(), 0, 1, Current.NbrHar,
                          PSO_P->HarmonicToTime, NULL, PE);
       Destroy_PostElement(PE);
     }

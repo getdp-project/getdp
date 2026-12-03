@@ -279,8 +279,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     TimeStep = (int)Current.TimeStep;
     if(Solution_P->TimeStep != TimeStep) { // if we compute a new time step
       Solution_S.TimeStep = TimeStep;
-      Solution_S.Time = Current.Time;
-      Solution_S.TimeImag = Current.TimeImag;
+      Dof_SetSolutionAttributes(DofData_P, &Solution_S);
       Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
       Solution_S.SolutionExist = 1;
       LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
@@ -292,8 +291,7 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     }
     else {
       // fix time values if we recompute the same step (with different time)
-      Solution_P->Time = Current.Time;
-      Solution_P->TimeImag = Current.TimeImag;
+      Dof_SetSolutionAttributes(DofData_P, Solution_P);
       Free(Solution_P->TimeFunctionValues);
       Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
     }
@@ -336,7 +334,6 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     if(Solution_P->TimeStep != TimeStep) { // if we compute a new time step
       Solution_S.TimeStep = TimeStep;
       Solution_S.Time = Current.Time;
-      Solution_S.TimeImag = Current.TimeImag;
       Solution_S.SolutionExist = 1;
       Solution_S.TimeFunctionValues = NULL;
       LinAlg_GetVectorSize(&Solution_P->x, &PostOpSolLength);
@@ -351,7 +348,6 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     else {
       // fix time values if we recompute the same step (with different time)
       Solution_P->Time = Current.Time;
-      Solution_P->TimeImag = Current.TimeImag;
     }
 
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);

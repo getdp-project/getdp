@@ -309,16 +309,12 @@ static std::map<std::string, struct Value> NamedValueSaved;
 // The current time, saved when it is created and set back when it is
 // destroyed (for the quantities evaluated at other times)
 struct SavedTime {
-  double TimeStep, Time, TimeImag;
-  SavedTime()
-    : TimeStep(Current.TimeStep), Time(Current.Time), TimeImag(Current.TimeImag)
-  {
-  }
+  double TimeStep, Time;
+  SavedTime() : TimeStep(Current.TimeStep), Time(Current.Time) {}
   ~SavedTime()
   {
     Current.TimeStep = TimeStep;
     Current.Time = Time;
-    Current.TimeImag = TimeImag;
   }
 };
 
@@ -399,7 +395,6 @@ static void Cal_TimeDerivative(WQ_ARGS)
 
       Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
       Current.Time = Current.DofData->CurrentSolution->Time;
-      Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
 
       evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
                             NbrArguments, ExpressionName, &S[1], &M[1]);
@@ -436,7 +431,6 @@ static void Cal_TimeDerivative(WQ_ARGS)
     SavedTime Saved;
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
-    Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
     evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
                           NbrArguments, ExpressionName, &S[1], &M[1]);
     Cal_SubstractValue(&S[0], &S[1], &S[0]);
@@ -477,11 +471,10 @@ static void Cal_AtAnteriorTimeStep(WQ_ARGS)
       if(Flag_InfoForTime_ntime !=
          List_Nbr((Current.DofData_P0 + k)->Solutions)) {
         Message::Info("Accessing solution from %d time steps ago", ntime);
-        Message::Info("  -> System %d/%d: TimeStep = %d, Time = %g + i * %g",
-                      k + 1, Current.NbrSystem,
+        Message::Info("  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
+                      Current.NbrSystem,
                       (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-                      (Current.DofData_P0 + k)->CurrentSolution->Time,
-                      (Current.DofData_P0 + k)->CurrentSolution->TimeImag);
+                      (Current.DofData_P0 + k)->CurrentSolution->Time);
         Flag_InfoForTime_ntime = List_Nbr((Current.DofData_P0 + k)->Solutions);
       }
     }
@@ -497,7 +490,6 @@ static void Cal_AtAnteriorTimeStep(WQ_ARGS)
     SavedTime Saved;
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
-    Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
     evaluateWithArguments(Element, QuantityStorage_P0,
                           WQ_P->Case.AtAnteriorTimeStep.WholeQuantity, u, v, w,
                           DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
@@ -534,7 +526,6 @@ static bool Cal_MaxOverTime(WQ_ARGS)
 
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
-    Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
 
     //++++ test to do more accurately!
     if(Current.Time >= time_init && Current.Time <= time_final) {
@@ -599,7 +590,6 @@ static bool Cal_FourierSteinmetz(WQ_ARGS)
 
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
-    Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
 
     evaluateWithArguments(Element, QuantityStorage_P0,
                           WQ_P->Case.FourierSteinmetz.WholeQuantity, u, v, w,
@@ -791,11 +781,10 @@ void Cal_WholeQuantity(struct Element *Element,
                 Message::Debug("Accessing solution from %d time steps ago",
                                ntime);
                 Message::Debug(
-                  "  -> System %d/%d: TimeStep = %d, Time = %g + i * %g", k + 1,
+                  "  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
                   Current.NbrSystem,
                   (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-                  (Current.DofData_P0 + k)->CurrentSolution->Time,
-                  (Current.DofData_P0 + k)->CurrentSolution->TimeImag);
+                  (Current.DofData_P0 + k)->CurrentSolution->Time);
                 Flag_InfoForTime_ntime =
                   List_Nbr((Current.DofData_P0 + k)->Solutions);
               }

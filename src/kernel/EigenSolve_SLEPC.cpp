@@ -201,10 +201,10 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
                     (fim < 0) ? "" : " ", fim);
     }
 
-    // update the current value of Time and TimeImag so that
-    // $EigenvalueReal and $EigenvalueImag are up-to-date
-    Current.Time = ore;
-    Current.TimeImag = oim;
+    // the current eigenvalue ($EigenvalueReal, $EigenvalueImag), for the
+    // filter expression
+    Current.EigenvalueReal = ore;
+    Current.EigenvalueImag = oim;
 
     // test filter expression and continue without storing if false
     if(filterExpressionIndex >= 0) {
@@ -234,8 +234,10 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
         DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
     }
     newsol = true;
-    DofData_P->CurrentSolution->Time = ore;
-    DofData_P->CurrentSolution->TimeImag = oim;
+    Dof_SetSolutionAttributes(DofData_P, DofData_P->CurrentSolution);
+    DofData_P->CurrentSolution->HasEigenvalue = 1;
+    DofData_P->CurrentSolution->EigenvalueReal = ore;
+    DofData_P->CurrentSolution->EigenvalueImag = oim;
     DofData_P->CurrentSolution->TimeStep = (int)Current.TimeStep;
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;
@@ -283,7 +285,6 @@ static void _storeExpansion(struct DofData *DofData_P,
     // PetscViewerPopFormat(myviewer);
 
     Current.Time = tabApplyResolventRealFreqs[i];
-    Current.TimeImag = 0;
     // create new solution vector if necessary
     if(newsol) {
       struct Solution Solution_S;
@@ -294,7 +295,6 @@ static void _storeExpansion(struct DofData *DofData_P,
         DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
     }
     DofData_P->CurrentSolution->Time = tabApplyResolventRealFreqs[i];
-    DofData_P->CurrentSolution->TimeImag = 0;
     DofData_P->CurrentSolution->TimeStep = (int)Current.TimeStep;
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;

@@ -588,7 +588,6 @@ void Operation_FourierTransform(struct Resolution *Resolution_P,
       List_Read(Operation_P->Case.FourierTransform.Frequency, i, &d);
       Solution_S.TimeStep = i;
       Solution_S.Time = TWO_PI * d;
-      Solution_S.TimeImag = 0.;
       Solution_S.TimeFunctionValues = NULL;
       Solution_S.SolutionExist = 1;
       LinAlg_CreateVector(&Solution_S.x, DofData2_P, DofData2_P->NbrDof);

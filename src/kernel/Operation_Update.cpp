@@ -260,8 +260,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
   if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
                                                    &i_TimeStep, fcmp_int))) {
     Solution_S.TimeStep = (int)Current.TimeStep;
-    Solution_S.Time = Current.Time;
-    Solution_S.TimeImag = Current.TimeImag;
+    Dof_SetSolutionAttributes(DofData_P, &Solution_S);
     Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
 
     if(TimeFunctionIndex >= 0) {

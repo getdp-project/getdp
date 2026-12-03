@@ -10,18 +10,29 @@
 #include "ListUtils.h"
 #include "TreeUtils.h"
 #include "LinAlg.h"
+#include "ProData.h"
 
 #define DOF_PRE 1
 #define DOF_RES 2
 #define DOF_TMP 3
 
+// A solution of a system: its time step, its time, the values of the time
+// functions and its vector, with what the post-processing needs to interpret
+// it once the system has changed (and once it is read from a .res file): the
+// pulsations of the system when it was computed (SetFrequency can change them
+// between two solutions; none for a real system) and, for an eigenvector, its
+// eigenvalue (the complex pulsation of the mode, see EigenSolve)
 struct Solution {
   int TimeStep; // Must be first member of struct (for
                 // searching purposes)
-  double Time, TimeImag;
+  double Time;
   int SolutionExist;
   double *TimeFunctionValues, ExplicitTimeFunctionValue;
   gVector x;
+  int NbrPulsation = 0;
+  double Pulsation[NBR_MAX_HARMONIC / 2];
+  int HasEigenvalue = 0;
+  double EigenvalueReal = 0., EigenvalueImag = 0.;
 };
 
 // Real and complex values. A Dof is identified by its basis function
@@ -224,10 +235,9 @@ void Dof_ReadFilePRE(struct DofData *DofData_P);
 void Dof_WriteFileRES0(char *Name_File, int Format);
 void Dof_ReadFileRES0(void);
 void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,
-                      double Val_Time, double Val_TimeImag, int Val_TimeStep);
+                      double Val_Time, int Val_TimeStep);
 void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
-                     int Read_DofData, double *Time, double *TimeImag,
-                     double *TimeStep);
+                     int Read_DofData, double *Time, double *TimeStep);
 void Dof_WriteFileRES_ExtendMH(char *Name_File, struct DofData *DofData_P,
                                int Format, int NbrH);
 void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
@@ -243,6 +253,9 @@ void Dof_DeleteDofTree(struct DofData *DofData_P);
 void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace);
 void Dof_AddTimeFunctionIndex(int Index_TimeFunction);
 void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation);
+void Dof_SetSolutionAttributes(struct DofData *DofData_P,
+                               struct Solution *Solution_P);
+void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P);
 
 void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               int Index_TimeFunction);

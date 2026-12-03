@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <vector>
 #include "GetDPConfig.h"
 
 #include "ProData.h"
@@ -17,7 +18,7 @@
 void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                              GeoData *GeoData_P0, List_T *PostOperationNames)
 {
-  double Save_Time, Save_TimeImag, Save_TimeStep;
+  double Save_Time, Save_TimeStep;
   char *str;
   int i, j, k;
   Element *Save_Element;
@@ -25,9 +26,21 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   PostProcessing *PostProcessing_P;
 
   Save_Time = Current.Time;
-  Save_TimeImag = Current.TimeImag;
   Save_TimeStep = Current.TimeStep;
   Save_Element = Current.Element;
+  const double Save_EigenvalueReal = Current.EigenvalueReal;
+  const double Save_EigenvalueImag = Current.EigenvalueImag;
+
+  // the pulsations of the systems (the post-processing gives each system
+  // those of the solution of each step)
+  std::vector<std::vector<double> > Save_Pulsations(Current.NbrSystem);
+  for(k = 0; k < Current.NbrSystem; k++) {
+    struct DofData *DofData_P = Current.DofData_P0 + k;
+    if(DofData_P->Val_Pulsation && DofData_P->NbrHar > 1)
+      Save_Pulsations[k].assign(DofData_P->Val_Pulsation,
+                                DofData_P->Val_Pulsation +
+                                  DofData_P->NbrHar / 2);
+  }
 
   for(int i = 0; i < List_Nbr(PostOperationNames); i++) {
     str = *(char **)List_Pointer(PostOperationNames, i);
@@ -57,13 +70,17 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   // timestep, current time and current solution pointers: we need
   // to reset them
   Current.Time = Save_Time;
-  Current.TimeImag = Save_TimeImag;
   Current.TimeStep = Save_TimeStep;
+  Current.EigenvalueReal = Save_EigenvalueReal;
+  Current.EigenvalueImag = Save_EigenvalueImag;
   for(k = 0; k < Current.NbrSystem; k++) {
     i = List_Nbr((Current.DofData_P0 + k)->Solutions) - 1;
     if(i >= 0)
       (Current.DofData_P0 + k)->CurrentSolution =
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions, i);
+    struct DofData *DofData_P = Current.DofData_P0 + k;
+    for(std::size_t j = 0; j < Save_Pulsations[k].size(); j++)
+      DofData_P->Val_Pulsation[j] = Save_Pulsations[k][j];
   }
   Current.Element = Save_Element;
   Run.PostOpDataIndex = -1;

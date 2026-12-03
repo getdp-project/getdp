@@ -642,7 +642,6 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     }
     if(!PostOpSolutionGenerated) {
       Solution_S.Time = Current.Time;
-      Solution_S.TimeImag = Current.TimeImag;
       Solution_S.TimeStep = Current.TimeStep;
       Solution_S.SolutionExist = 1;
       Solution_S.TimeFunctionValues = NULL;

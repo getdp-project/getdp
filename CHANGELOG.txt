@@ -20,7 +20,11 @@ of the element that contains a point; new operation (ReadTable), post-operation
 option (SingleProcess), current variable ($KSPConvergedReason), integration type
 (Collocation) and built-in functions (GetRank, ValueFromMap, ValueFromFile,
 ...); the unknowns are numbered by mesh partition (the order of the unknowns in
-.pre and .res files has changed); the Distance function returns a signed
+.pre and .res files has changed); each solution stores its frequencies (used by
+the post-processing after SetFrequency) and, for an eigenvector, its eigenvalue,
+apart from the time, which EigenSolve no longer changes and which is now real
+(.res format 1.2; $TimeImag, $ReOmega, $ImOmega, $wr and $wi are now aliases of
+the eigenvalue); the Distance function returns a signed
 distance; renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the Python
 interpreter is only started if a Python function is used; removed the deprecated
 combination of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers

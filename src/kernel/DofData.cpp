@@ -1044,7 +1044,7 @@ void Dof_WriteFileRES0(char *Name_File, int Format)
   Dof_OpenFile(DOF_RES, Name_File, (char *)(Format ? "wb" : "w"));
   fprintf(File_RES, "$ResFormat /* GetDP %s, %s */\n", GETDP_VERSION,
           Format ? "binary" : "ascii");
-  fprintf(File_RES, "1.1 %d\n", Format);
+  fprintf(File_RES, "1.2 %d\n", Format);
   fprintf(File_RES, "$EndResFormat\n");
   Dof_CloseFile(DOF_RES);
 }
@@ -1066,7 +1066,7 @@ void Dof_WriteFileRES_ExtendMH(char *Name_File, struct DofData *DofData_P,
   Dof_OpenFile(DOF_RES, Name_File, (char *)(Format ? "ab" : "a"));
 
   fprintf(File_RES, "$Solution  /* DofData #%d */\n", DofData_P->Num);
-  fprintf(File_RES, "%d 0 0 0 \n", DofData_P->Num);
+  fprintf(File_RES, "%d 0 0\n", DofData_P->Num);
 
   LinAlg_CreateVector(&x, DofData_P,
                       (DofData_P->NbrDof / Current.NbrHar) * NbrH,
@@ -1111,7 +1111,7 @@ void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
     List_Read(Time_L, iT, &Time);
 
     fprintf(File_RES, "$Solution  /* DofData #%d */\n", DofData_P->Num);
-    fprintf(File_RES, "%d %e 0 %d \n", DofData_P->Num, Time, iT);
+    fprintf(File_RES, "%d %.16g %d\n", DofData_P->Num, Time, iT);
 
     Pulsation = DofData_P->Val_Pulsation;
 
@@ -1145,7 +1145,7 @@ void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
 }
 
 void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,
-                      double Val_Time, double Val_TimeImag, int Val_TimeStep)
+                      double Val_Time, int Val_TimeStep)
 {
   // the first rank writes the header of the solution in the file, and each
   // rank writes the entries of the vector that it owns (MPI-IO)
@@ -1159,8 +1159,18 @@ void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,
   if(write) {
     Dof_OpenFile(DOF_RES, Name_File, (char *)(Format ? "ab" : "a"));
     fprintf(File_RES, "$Solution  /* DofData #%d */\n", DofData_P->Num);
-    fprintf(File_RES, "%d %.16g %.16g %d\n", DofData_P->Num, Val_Time,
-            Val_TimeImag, Val_TimeStep);
+    fprintf(File_RES, "%d %.16g %d", DofData_P->Num, Val_Time, Val_TimeStep);
+    // the attributes of the solution (format 1.2), ignored by older readers
+    struct Solution *Solution_P = DofData_P->CurrentSolution;
+    if(Solution_P->NbrPulsation) {
+      fprintf(File_RES, " Frequency %d", Solution_P->NbrPulsation);
+      for(int i = 0; i < Solution_P->NbrPulsation; i++)
+        fprintf(File_RES, " %.16g", Solution_P->Pulsation[i] / TWO_PI);
+    }
+    if(Solution_P->HasEigenvalue)
+      fprintf(File_RES, " Eigenvalue %.16g %.16g", Solution_P->EigenvalueReal,
+              Solution_P->EigenvalueImag);
+    fprintf(File_RES, "\n");
   }
 
   std::string entries;
@@ -1326,13 +1336,12 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
 }
 
 void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
-                     int Read_DofData, double *Time, double *TimeImag,
-                     double *TimeStep)
+                     int Read_DofData, double *Time, double *TimeStep)
 {
   Message::Barrier();
 
   int Num_DofData, Val_TimeStep, Format = 0, Read;
-  double Val_Time, Val_TimeImag = 0., Version = 0.;
+  double Val_Time = 0., Version = 0.;
   struct DofData *DofData_P = NULL;
   struct Solution Solution_S;
   char String[256];
@@ -1361,15 +1370,50 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
       // follows can be binary, and the first character could be
       // e.g. 0x0d, which would cause fscanf to eat-up one character
       // too much, leading to an offset in fread
-      if(!fgets(String, sizeof(String), File_RES)) {
+      std::string line;
+      int c;
+      while((c = fgetc(File_RES)) != EOF && c != '\n') line += (char)c;
+      if(line.empty() && c == EOF) {
         Message::Error("Could not read Solution");
         return;
       }
-      if(Version <= 1.0)
-        sscanf(String, "%d %lf %d", &Num_DofData, &Val_Time, &Val_TimeStep);
+      // the number of the DofData, the time and the time step (and, in format
+      // 1.1, the imaginary part of the time between the two)
+      int n = 0;
+      double Val_TimeImag = 0.;
+      if(Version > 1.05 && Version < 1.15)
+        sscanf(line.c_str(), "%d %lf %lf %d%n", &Num_DofData, &Val_Time,
+               &Val_TimeImag, &Val_TimeStep, &n);
       else
-        sscanf(String, "%d %lf %lf %d", &Num_DofData, &Val_Time, &Val_TimeImag,
-               &Val_TimeStep);
+        sscanf(line.c_str(), "%d %lf %d%n", &Num_DofData, &Val_Time,
+               &Val_TimeStep, &n);
+
+      // the attributes of the solution (format 1.2); before, the eigenvalue
+      // of an eigenvector was its (complex) time
+      Solution_S.NbrPulsation = 0;
+      Solution_S.HasEigenvalue = 0;
+      Solution_S.EigenvalueReal = Val_Time;
+      Solution_S.EigenvalueImag = Val_TimeImag;
+      std::istringstream attributes(line.substr(n));
+      std::string key;
+      while(attributes >> key) {
+        if(key == "Frequency") {
+          int nf = 0;
+          attributes >> nf;
+          for(int i = 0; i < nf; i++) {
+            double f = 0.;
+            attributes >> f;
+            if(i < NBR_MAX_HARMONIC / 2) Solution_S.Pulsation[i] = f * TWO_PI;
+          }
+          Solution_S.NbrPulsation = std::min(nf, NBR_MAX_HARMONIC / 2);
+        }
+        else if(key == "Eigenvalue") {
+          attributes >> Solution_S.EigenvalueReal >> Solution_S.EigenvalueImag;
+          Solution_S.HasEigenvalue = 1;
+        }
+        else
+          break; // unknown attribute (from a newer version)
+      }
 
       if(Read_DofData < 0) {
         Read = 1;
@@ -1388,7 +1432,6 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         Current.DofData = DofData_P;
 
         Solution_S.Time = Val_Time;
-        Solution_S.TimeImag = Val_TimeImag;
         Solution_S.TimeStep = Val_TimeStep;
         Solution_S.SolutionExist = 1;
         Solution_S.TimeFunctionValues = NULL;
@@ -1412,7 +1455,6 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
   } // while 1 ...
 
   *Time = Val_Time;
-  *TimeImag = Val_TimeImag;
   *TimeStep = (double)Val_TimeStep;
 }
 
@@ -1566,6 +1608,34 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
   //   List_Add(DofData_P->Pulsation, &Val_Pulsation) ;
   //   List_Sort(DofData_P->Pulsation, fcmp_double) ;
   // }
+}
+
+// The time and the pulsations of a solution computed now (an eigenvector gets
+// its eigenvalue afterwards)
+void Dof_SetSolutionAttributes(struct DofData *DofData_P,
+                               struct Solution *Solution_P)
+{
+  Solution_P->Time = Current.Time;
+  Solution_P->NbrPulsation = 0;
+  if(DofData_P->Val_Pulsation && DofData_P->NbrHar > 1) {
+    Solution_P->NbrPulsation = DofData_P->NbrHar / 2;
+    for(int i = 0; i < Solution_P->NbrPulsation; i++)
+      Solution_P->Pulsation[i] = DofData_P->Val_Pulsation[i];
+  }
+  Solution_P->HasEigenvalue = 0;
+  Solution_P->EigenvalueReal = Solution_P->EigenvalueImag = 0.;
+}
+
+// The pulsations of the system become those of its current solution (for the
+// post-processing), if it has as many
+void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P)
+{
+  struct Solution *Solution_P = DofData_P->CurrentSolution;
+  if(!Solution_P || !DofData_P->Val_Pulsation || !Solution_P->NbrPulsation ||
+     Solution_P->NbrPulsation != DofData_P->NbrHar / 2)
+    return;
+  for(int i = 0; i < Solution_P->NbrPulsation; i++)
+    DofData_P->Val_Pulsation[i] = Solution_P->Pulsation[i];
 }
 
 // Dof_DefineXXX

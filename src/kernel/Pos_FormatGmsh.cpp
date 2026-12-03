@@ -299,7 +299,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       if(scheme)
         Gmsh_Printf("\"%s\"\n", Gmsh_InterpolationSchemeName(PSO_P).c_str());
       Gmsh_Printf("1\n");
-      Gmsh_Printf("%.16g\n", Current.Time);
+      Gmsh_Printf("%.16g\n", Pos_StepValue());
       Gmsh_Printf("4\n");
       Gmsh_Printf("%d\n",
                   (PSO_P->OverrideTimeStepValue >= 0) ?
@@ -1001,7 +1001,7 @@ void Gmsh_PrintLegend(struct PostSubOperation *PSO_P, int NbTimeStep)
                      PSO_P->LegendPosition[1], PSO_P->LegendPosition[2]);
     for(i = 0; i < NbTimeStep; i++) {
       Pos_InitAllSolutions(PSO_P->TimeStep_L, i);
-      valr = Current.DofData->CurrentSolution->Time;
+      valr = Pos_StepValue(Current.DofData->CurrentSolution);
       for(j = 0; j < Current.NbrHar; j++) {
         sprintf(tmp, "Step %d/%d: Time = %g", i + 1, NbTimeStep, valr);
         Gmsh_StringAdd(PSO_P->Format, (!i && !j), tmp);
@@ -1033,8 +1033,8 @@ void Gmsh_PrintLegend(struct PostSubOperation *PSO_P, int NbTimeStep)
                      PSO_P->LegendPosition[1], PSO_P->LegendPosition[2]);
     for(i = 0; i < NbTimeStep; i++) {
       Pos_InitAllSolutions(PSO_P->TimeStep_L, i);
-      valr = Current.DofData->CurrentSolution->Time;
-      vali = Current.DofData->CurrentSolution->TimeImag;
+      valr = Pos_StepValue(Current.DofData->CurrentSolution);
+      vali = Pos_StepValue(Current.DofData->CurrentSolution, true);
       if(Current.NbrHar == 1) {
         sprintf(tmp, "Eigenvalue %d/%d: %g", i + 1, NbTimeStep, valr);
         Gmsh_StringAdd(PSO_P->Format, !i, tmp);

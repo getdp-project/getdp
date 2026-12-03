@@ -1364,7 +1364,7 @@ GetDP variable:
 @table @code
 @item $Time
 Value of the current time. This value is set to zero for non time dependent
-analyses.
+analyses. An eigenvalue computation (@code{EigenSolve}) does not change it.
 @item $DTime
 Value of the current time increment used in a time stepping algorithm.
 @item $Theta
@@ -1380,7 +1380,8 @@ Current iteration in a nonlinear loop.
 @item $Residual, $NLResidual
 Current residual in a nonlinear loop.
 @item $EigenvalueReal
-Real part of the current eigenvalue.
+Real part of the current eigenvalue: in the post-processing, the eigenvalue
+of the eigenvector of the current step.
 @item $EigenvalueImag
 Imaginary part of the current eigenvalue.
 @item $X, $XS
@@ -4472,7 +4473,10 @@ Change the current time step value (dt).
 @item SetFrequency
 @code{[@var{system-id}, @var{expression}]}
 
-Change the frequency of system @var{system-id}.
+Change the frequency of system @var{system-id}. Each solution keeps the
+frequency at which it was computed: the post-processing of each step (e.g.@:
+of @code{Dt[]}) uses the frequency of its solution, also when the solutions
+are read from a @file{.res} file.
 
 @item SystemCommand
 @code{[@var{expression-char}]}
@@ -4549,7 +4553,12 @@ compute and the real and imaginary spectral shift (around which to look
 for eigenvalues). The last optional argument lets you filter which
 eigenvalue/eigenvector pairs will be saved. For example,
 @code{($EigenvalueReal > 0)} would only keep pairs corresponding to
-eigenvalues with a strictly positive real part.
+eigenvalues with a strictly positive real part. Each eigenvector is stored as
+a solution with its eigenvalue (@code{$EigenvalueReal},
+@code{$EigenvalueImag}), at the current time (@code{$Time}); in the
+post-processing, the eigenvalue takes the place of the time of the step (in
+the tables, in the time values of the views, and for @code{TimeValue} and
+@code{TimeImagValue}).
 
 @item Lanczos
 @code{[@var{system-id}, @var{expression-cst}, @{ @var{expression-cst-list} @} , @var{expression-cst}]}
@@ -5372,7 +5381,8 @@ Output results for the specified time value(s) only.
 @item TimeImagValue
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
 
-Output results for the specified imaginary time value(s) only.
+Output results for the eigenvectors of which the imaginary part of the
+eigenvalue is (are) the specified value(s) only.
 
 @item LastTimeStepOnly
 
@@ -5925,10 +5935,10 @@ interruption).
 
 @example
 $ResFormat /* GetDP v@var{getdp-version-number}, @var{string-for-format} */
-1.1 @var{file-res-format}
+1.2 @var{file-res-format}
 $EndResFormat
 $Solution  /* DofData #@var{dofdata-number} */
-@var{dofdata-number} @var{time-value} @var{time-imag-value} @var{time-step-number}
+@var{dofdata-number} @var{time-value} @var{time-step-number} < @var{solution-attribute} @dots{} >
 @var{solution-value}
 @dots{}
 $EndSolution
@@ -5941,10 +5951,21 @@ $EndSolution
 A @code{$Solution} field contains the solution associated with a
 @code{$DofData} field.
 @item
-There is one @code{$Solution} field for each time step, of which the time is
-@var{time-value} (0 for non time dependent or non modal analyses) and the
-imaginary time is @var{time-imag-value} (0 for non time dependent or non
-modal analyses).
+There is one @code{$Solution} field for each time step (or each
+eigenvector), of which the time is @var{time-value} (0 for non time dependent
+analyses).
+@item
+The optional @var{solution-attribute}s (format 1.2), on the same line, are
+@example
+Frequency @var{number-of-frequencies} @var{frequency-value} @dots{}
+Eigenvalue @var{eigenvalue-real} @var{eigenvalue-imag}
+@end example
+@noindent with the frequencies (in Hz) of a complex system when the solution
+was computed (see @code{SetFrequency}), and the eigenvalue of an eigenvector
+(see @code{EigenSolve}). Format 1.1 has no attributes but an imaginary time
+between @var{time-value} and @var{time-step-number}: the frequencies are then
+those of the system, and the (complex) time of an eigenvector is its
+eigenvalue. Format 1.0 has neither.
 @item
 The order of the @var{solution-value}s in a @code{$Solution} field follows
 the numbering of the equations given in the @file{.pre} file

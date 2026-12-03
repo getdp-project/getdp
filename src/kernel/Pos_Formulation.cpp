@@ -18,6 +18,7 @@
 #include "Pos_Print.h"
 #include "Pos_Parallel.h"
 #include "Pos_Format.h"
+#include "Pos_Formulation.h"
 #include "ListUtils.h"
 #include "Message.h"
 #include "OS.h"
@@ -149,7 +150,7 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
       Solution *s =
         (struct Solution *)List_Pointer(Current.DofData->Solutions, i);
       int step = s->TimeStep;
-      double time = s->Time, timeImag = s->TimeImag;
+      double time = Pos_StepValue(s), timeImag = Pos_StepValue(s, true);
       if(PostSubOperation_P->TimeInterval_Flag) {
         if((time >= PostSubOperation_P->TimeInterval[0] - TOL) &&
            (time <= PostSubOperation_P->TimeInterval[1] + TOL)) {
@@ -195,29 +196,49 @@ void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 
   List_Read(TimeStep_L, Index_TimeStep, &TimeStepIndex);
 
+  // (each system gets the pulsations of its solution)
   for(k = 0; k < Current.NbrSystem; k++)
     if((Num_Solution =
           std::min(List_Nbr((Current.DofData_P0 + k)->Solutions) - 1,
-                   TimeStepIndex)) >= 0)
+                   TimeStepIndex)) >= 0) {
       (Current.DofData_P0 + k)->CurrentSolution =
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions,
                                         Num_Solution);
+      Dof_SetPulsationsOfCurrentSolution(Current.DofData_P0 + k);
+    }
 
+  Solution *Solution_P = NULL;
   if(TimeStepIndex >= 0 &&
      TimeStepIndex < List_Nbr(Current.DofData->Solutions)) {
-    Solution *Solution_P = ((struct Solution *)List_Pointer(
-      Current.DofData->Solutions, TimeStepIndex));
+    Solution_P = ((struct Solution *)List_Pointer(Current.DofData->Solutions,
+                                                  TimeStepIndex));
     Current.TimeStep = Solution_P->TimeStep;
-    Current.Time = Solution_P->Time;
-    Current.TimeImag = Solution_P->TimeImag;
   }
   else { // Warning: this can be wrong
     Current.TimeStep = TimeStepIndex;
-    if(Current.DofData->CurrentSolution) {
-      Current.Time = Current.DofData->CurrentSolution->Time;
-      Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-    }
+    Solution_P = Current.DofData->CurrentSolution;
   }
+  if(Solution_P) {
+    Current.Time = Solution_P->Time;
+    Current.EigenvalueReal = Solution_P->EigenvalueReal;
+    Current.EigenvalueImag = Solution_P->EigenvalueImag;
+  }
+}
+
+// The value of a solution (by default, of the current step) in the outputs
+// (the first column of the tables, the time of the steps of the views, the
+// selection of the steps by TimeValue): its eigenvalue for an eigenvector, its
+// time otherwise. The imaginary part (EigenvalueLegend, TimeImagValue) is that
+// of the eigenvalue (0 for a solution that is not an eigenvector, except in a
+// .res file of format 1.1, where it is the imaginary part of the time)
+double Pos_StepValue(struct Solution *Solution_P, bool Imag)
+{
+  const bool step = !Solution_P;
+  if(step)
+    Solution_P = Current.DofData ? Current.DofData->CurrentSolution : NULL;
+  if(Imag) return Solution_P ? Solution_P->EigenvalueImag : 0.;
+  if(Solution_P && Solution_P->HasEigenvalue) return Solution_P->EigenvalueReal;
+  return (step || !Solution_P) ? Current.Time : Solution_P->Time;
 }
 
 #if !defined(HAVE_GSL)
@@ -277,7 +298,6 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     // Create new Solutions list
     Solution_S.TimeStep = i;
     Solution_S.Time = ResampleTimeStart + i * ResampleTimeStep;
-    Solution_S.TimeImag = 0.0;
     Solution_S.SolutionExist = 1;
     LinAlg_CreateVector(&Solution_S.x, Current.DofData, xLength,
                         true); // sequential!
@@ -349,13 +369,11 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     // these quantities to be set correctly, see e.g. SolvingAnalyse.cpp
     Current.DofData->CurrentSolution = Solution_P;
     Current.Time = Solution_P->Time;
-    Current.TimeImag = Solution_P->TimeImag;
     Solution_P->TimeFunctionValues = Get_TimeFunctionValues(Current.DofData);
   }
   Current.DofData->CurrentSolution = (struct Solution *)List_Pointer(
     NewSolutions_L, List_Nbr(NewSolutions_L) - 1);
   Current.Time = Current.DofData->CurrentSolution->Time;
-  Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
 
   Free(OriginalTime_P);
   Free(OriginalValueR_P);

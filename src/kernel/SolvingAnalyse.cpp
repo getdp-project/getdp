@@ -753,7 +753,7 @@ struct Analysis {
 static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
 {
   Run.TypeTime = TIME_STATIC;
-  Current.Time = Current.TimeImag = Current.TimeStep = 0.;
+  Current.Time = Current.TimeStep = 0.;
   Current.Iteration = 0;
   Current.Residual = 0;
   Current.RelativeDifference = 0.;
@@ -1028,10 +1028,9 @@ static void Read_ResFiles(struct Analysis &A, bool Restart)
     Dof_OpenFile(DOF_RES, name.c_str(), "rb");
     double d;
     if(Restart)
-      Dof_ReadFileRES(A.DofData_L, NULL, -1, &Current.Time, &Current.TimeImag,
-                      &Current.TimeStep);
+      Dof_ReadFileRES(A.DofData_L, NULL, -1, &Current.Time, &Current.TimeStep);
     else
-      Dof_ReadFileRES(A.DofData_L, NULL, -1, &d, &d, &d);
+      Dof_ReadFileRES(A.DofData_L, NULL, -1, &d, &d);
     Dof_CloseFile(DOF_RES);
   }
 }
@@ -1096,7 +1095,6 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
         struct Solution *Solution_P =
           (struct Solution *)List_Pointer(DofData_P->Solutions, j);
         Current.Time = Solution_P->Time;
-        Current.TimeImag = Solution_P->TimeImag;
         Current.TimeStep = 0.;
         Current.Breakpoint = -1;
         Free(Solution_P->TimeFunctionValues);

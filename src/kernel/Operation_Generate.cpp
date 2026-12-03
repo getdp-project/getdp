@@ -251,8 +251,7 @@ static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
   }
   else {
     // fix time values if we recompute the same step (with different time)
-    Solution_P->Time = Current.Time;
-    Solution_P->TimeImag = Current.TimeImag;
+    Dof_SetSolutionAttributes(DofData_P, Solution_P);
     Free(Solution_P->TimeFunctionValues);
     Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
   }

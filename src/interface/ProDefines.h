@@ -286,14 +286,15 @@ const struct StringXPointer Current_Value[] = {
   {"Residual_Iter1", &Current.Residual_Iter1}, //+++
   {"NbrTestedFac", &Current.NbrTestedFac}, //+++
   {"SolveJacAdaptFailed", &Current.SolveJacAdaptFailed}, //+++
-  {"TimeImag", &Current.TimeImag},
-  {"Eigenvalue", &Current.Time},
-  {"EigenvalueReal", &Current.Time},
-  {"EigenvalueImag", &Current.TimeImag},
-  {"ReOmega", &Current.Time},
-  {"ImOmega", &Current.TimeImag},
-  {"wr", &Current.Time},
-  {"wi", &Current.TimeImag},
+  {"Eigenvalue", &Current.EigenvalueReal},
+  {"EigenvalueReal", &Current.EigenvalueReal},
+  {"EigenvalueImag", &Current.EigenvalueImag},
+  // (former names of the eigenvalue)
+  {"ReOmega", &Current.EigenvalueReal},
+  {"ImOmega", &Current.EigenvalueImag},
+  {"wr", &Current.EigenvalueReal},
+  {"wi", &Current.EigenvalueImag},
+  {"TimeImag", &Current.EigenvalueImag},
   {"Breakpoint", &Current.Breakpoint},
 
   {"X", &Current.x},

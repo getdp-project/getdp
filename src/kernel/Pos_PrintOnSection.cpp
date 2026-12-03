@@ -258,7 +258,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
         if(gather)
           evaluated.addValues(PE);
         else
-          Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, iTime,
+          Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), iTime,
                              NbTimeStep, Current.NbrHar, PSO_P->HarmonicToTime,
                              NULL, PE);
       }
@@ -333,7 +333,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
       evaluated.gatherAndFormat(
         NbTimeStep, PSO_P->TimeStep_L,
         [&](struct PostElement *PE, int iTime) {
-          Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, iTime,
+          Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), iTime,
                              NbTimeStep, Current.NbrHar, PSO_P->HarmonicToTime,
                              NULL, PE);
         },

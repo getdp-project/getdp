@@ -141,7 +141,7 @@ static void Pos_PrintOnPlaneTriangles(struct PostSubOperation *PSO_P,
           PE2->Value[1].Val[MAX_DIM * k] = ARRAY(i1 + 1, i2, k, ts);
           PE2->Value[2].Val[MAX_DIM * k] = ARRAY(i1, i2 + 1, k, ts);
         }
-        Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, ts, NbTimeStep,
+        Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), ts, NbTimeStep,
                            Current.NbrHar, PSO_P->HarmonicToTime, Normal, PE2);
       }
       PE2->x[0] = X[0] + (X[1] - X[0]) * S[2] + (X[2] - X[0]) * S[3];
@@ -162,7 +162,7 @@ static void Pos_PrintOnPlaneTriangles(struct PostSubOperation *PSO_P,
           PE2->Value[1].Val[MAX_DIM * k] = ARRAY(i1, i2 + 1, k, ts);
           PE2->Value[2].Val[MAX_DIM * k] = ARRAY(i1 + 1, i2, k, ts);
         }
-        Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, ts, NbTimeStep,
+        Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), ts, NbTimeStep,
                            Current.NbrHar, PSO_P->HarmonicToTime, Normal, PE2);
       }
     }
@@ -300,7 +300,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
 
     auto output = [&](int ts) {
       if(PSO_P->Depth < 2 || PSO_P->SubType != PRINT_ONGRID_2D)
-        Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, ts, NbTimeStep,
+        Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), ts, NbTimeStep,
                            Current.NbrHar, PSO_P->HarmonicToTime, Normal, PE);
       else if(PE->Value[0].Type != SCALAR)
         Message::Error(

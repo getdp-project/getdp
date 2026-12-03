@@ -207,7 +207,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
       }
 
       Format_PostValue(PQ_P, PSO_P, PSO_P->Format, PSO_P->Comma,
-                       Group_FunctionType, iTime, Current.Time, NbrTimeStep, i,
+                       Group_FunctionType, iTime, Pos_StepValue(), NbrTimeStep, i,
                        Current.NumEntity, Nbr_Region, Current.NbrHar,
                        PSO_P->HarmonicToTime, PSO_P->FourierTransform,
                        PSO_P->NoNewLine, &Value);

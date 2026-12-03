@@ -338,7 +338,7 @@ static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
       ExtraColumns[3] = -1.;
     }
 
-    Format_PostElement(PSO_P, PSO_P->Iso, 1, Current.Time, 0, 1, Current.NbrHar,
+    Format_PostElement(PSO_P, PSO_P->Iso, 1, Pos_StepValue(), 0, 1, Current.NbrHar,
                        PSO_P->HarmonicToTime, ExtraColumns, PE);
   }
 }
@@ -464,7 +464,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
       EvalMinMax(PE, &ValueMin, &ValueMax);
     }
     if(!Store)
-      Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, iTime, NbrTimeStep,
+      Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), iTime, NbrTimeStep,
                          Current.NbrHar, PSO_P->HarmonicToTime, NULL, PE);
   };
 
@@ -508,7 +508,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
           for(iNode = 0; iNode < PE->NbrNodes; iNode++)
             Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
           if(!Store)
-            Format_PostElement(PSO_P, PSO_P->Iso, 0, Current.Time, iTime,
+            Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), iTime,
                                NbrTimeStep, Current.NbrHar,
                                PSO_P->HarmonicToTime, NULL, PE);
         }

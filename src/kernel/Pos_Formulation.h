@@ -9,6 +9,8 @@
 #include "ProData.h"
 #include "ListUtils.h"
 
+struct Solution;
+
 void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostProcessing *PostProcessing_P,
                      struct PostSubOperation *PostSubOperation_P);
@@ -19,6 +21,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
 
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P);
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep);
+double Pos_StepValue(struct Solution *Solution_P = NULL, bool Imag = false);
 void Pos_ResampleTime(struct PostOperation *PostOperation_P);
 
 #endif

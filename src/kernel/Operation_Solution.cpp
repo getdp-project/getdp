@@ -63,8 +63,7 @@ void Init_Solution(struct Solution *Solution_P,
                    struct DofData *DofData_P)
 {
   Solution_P->TimeStep = (int)Current.TimeStep;
-  Solution_P->Time = Current.Time;
-  Solution_P->TimeImag = Current.TimeImag;
+  Dof_SetSolutionAttributes(DofData_P, Solution_P);
   Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
   Solution_P->SolutionExist = 1;
   LinAlg_CreateVector(&Solution_P->x, DofData_P, DofData_P->NbrDof);
@@ -573,7 +572,7 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
     }
   }
   Dof_WriteFileRES(ResName, DofData_P, Opt.Binary, Current.Time,
-                   Current.TimeImag, (int)Current.TimeStep);
+                   (int)Current.TimeStep);
 }
 
 void
@@ -630,8 +629,7 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
       Message::Warning("Solution #%d doesn't exist anymore: skipping", i);
     else
       Dof_WriteFileRES(ResName, DofData_P, Opt.Binary,
-                       DofData_P->CurrentSolution->Time,
-                       DofData_P->CurrentSolution->TimeImag, i);
+                       DofData_P->CurrentSolution->Time, i);
   }
 }
 
@@ -652,7 +650,7 @@ void Operation_ReadSolution(struct Resolution *Resolution_P,
     Message::Info("Loading Processing data '%s'", name.c_str());
     Dof_OpenFile(DOF_TMP, name.c_str(), "rb");
     Dof_ReadFileRES(NULL, DofData_P, DofData_P->Num, &Current.Time,
-                    &Current.TimeImag, &Current.TimeStep);
+                    &Current.TimeStep);
     Dof_CloseFile(DOF_TMP);
   }
   if(!List_Nbr(DofData_P->Solutions)) {

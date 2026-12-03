@@ -726,10 +726,10 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     Message::Info("                  f = %.12e %s %.12e * i", f.re,
                   (f.im > 0) ? "+" : "-", (f.im > 0) ? f.im : -f.im);
 
-    // Update the current value of Time and TimeImag so that
-    // $EigenvalueReal and $EigenvalueImag are up-to-date
-    Current.Time = omega.re;
-    Current.TimeImag = omega.im;
+    // the current eigenvalue ($EigenvalueReal, $EigenvalueImag), for the
+    // filter expression
+    Current.EigenvalueReal = omega.re;
+    Current.EigenvalueImag = omega.im;
 
     // test filter expression and continue without storing if false
     if(FilterExpressionIndex >= 0) {
@@ -759,8 +759,10 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     }
     newsol = 1;
 
-    DofData_P->CurrentSolution->Time = omega.re;
-    DofData_P->CurrentSolution->TimeImag = omega.im;
+    Dof_SetSolutionAttributes(DofData_P, DofData_P->CurrentSolution);
+    DofData_P->CurrentSolution->HasEigenvalue = 1;
+    DofData_P->CurrentSolution->EigenvalueReal = omega.re;
+    DofData_P->CurrentSolution->EigenvalueImag = omega.im;
     DofData_P->CurrentSolution->TimeStep = (int)Current.TimeStep;
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;
