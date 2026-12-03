@@ -1804,8 +1804,9 @@ struct Options {
   // in parallel, whether each rank defines the Dofs of its mesh partition
   // only (the default) or all the Dofs (-all-dofs)
   bool LocalDofs = true;
-  // whether SLEPc is used as eigensolver instead of Arpack (-slepc)
-  bool Slepc = false;
+  // whether Arpack is used as eigensolver instead of SLEPc, when both are
+  // available (-arpack)
+  bool Arpack = false;
   // whether the network computations are cached to disk (-cache)
   bool NetworkCache = false;
 

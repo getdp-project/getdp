@@ -463,9 +463,11 @@ Same as @code{-pre @var{resolution-id} -cal}.
 Specifies a solver option file (whose format varies depending on the
 linear algebra toolkit used).
 
-@item -slepc
+@item -arpack
 
-Uses SLEPc instead of Arpack as eigensolver.
+Uses Arpack instead of SLEPc as eigensolver, when GetDP is built with both
+(by default, SLEPc is used; the former option @code{-slepc} is still
+accepted).
 
 @item -adapt
 @var{file}
@@ -4546,7 +4548,8 @@ time steps.
 @item EigenSolve
 @code{[@var{system-id}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst} < , @var{expression} > ]}
 
-Eigenvalue/eigenvector computation using Arpack or SLEPc. The parameters
+Eigenvalue/eigenvector computation using SLEPc or, if GetDP is built without
+SLEPc or with the @code{-arpack} command-line option, Arpack. The parameters
 are: the system (which has to be generated with
 @code{GenerateSeparate[]}), the number of eigenvalues/eigenvectors to
 compute and the real and imaginary spectral shift (around which to look

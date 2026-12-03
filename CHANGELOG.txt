@@ -24,7 +24,8 @@ option (SingleProcess), current variable ($KSPConvergedReason), integration type
 the post-processing after SetFrequency) and, for an eigenvector, its eigenvalue,
 apart from the time, which EigenSolve no longer changes and which is now real
 (.res format 1.2; $TimeImag, $ReOmega, $ImOmega, $wr and $wi are now aliases of
-the eigenvalue); the Distance function returns a signed
+the eigenvalue); SLEPc is the default eigensolver when GetDP is built with both
+SLEPc and Arpack (-arpack to use Arpack); the Distance function returns a signed
 distance; renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the Python
 interpreter is only started if a Python function is used; removed the deprecated
 combination of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers
