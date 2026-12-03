@@ -2696,6 +2696,10 @@ BasisFunctionTerm :
       // FacetsOf[...] of a mesh with prisms or pyramids
       if(!strcmp($2, "BF_Edge_3F_d") || !strcmp($2, "BF_CurlEdge_3F_d"))
         BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
+      // the second order nodal facet function is the bubble of a quadrangle:
+      // on a pyramid, it is borne by the base only
+      if(!strcmp($2, "BF_Node_2F") || !strcmp($2, "BF_GradNode_2F"))
+        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
       // the Legendre functions of arbitrary order are not in the table
       if(FlagError && BF_GetLegendre($2, &BasisFunction_S)) {
         BasisFunction_S.HigherOrder = 0;

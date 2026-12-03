@@ -13,6 +13,10 @@
   struct Element *Element, int NumEntity, double u, double v, double w,        \
     double Value[]
 
+// the quadrangular base of the pyramid: facet 2 = {1, 4, 3, 2} (Dfn_Pyramid
+// in kernel/GeoEntity.h)
+#define PYR_BASE_FACET 2
+
 // H^1 Basis Functions and their gradients
 
 void BF_Node(BF_ARG);

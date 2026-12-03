@@ -580,7 +580,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_Node_2E", (CAST)BF_Node_2E, (CAST)BF_GradNode_2E, (CAST)BF_Zero, 2.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_Node_2F", (CAST)BF_Node_2F, (CAST)BF_GradNode_2F, (CAST)BF_Zero, 2.,
-   QUA | HEX, 0}, // |PRI|PYR
+   QUA | HEX | PYR, 0}, // |PRI
   {"BF_Node_2V", (CAST)BF_Node_2V, (CAST)BF_GradNode_2V, (CAST)BF_Zero, 2., HEX,
    0},
   {"BF_Node_3E", (CAST)BF_Node_3E, (CAST)BF_GradNode_3E, (CAST)BF_Zero, 3., ALL,
@@ -600,7 +600,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GradNode_2E", (CAST)BF_GradNode_2E, (CAST)BF_Zero, (CAST)BF_Node_2E, 1.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_GradNode_2F", (CAST)BF_GradNode_2F, (CAST)BF_Zero, (CAST)BF_Node_2F, 1.,
-   QUA | HEX, 0}, // |PRI|PYR
+   QUA | HEX | PYR, 0}, // |PRI
   {"BF_GradNode_2V", (CAST)BF_GradNode_2V, (CAST)BF_Zero, (CAST)BF_Node_2V, 1.,
    HEX, 0},
   {"BF_GradNode_3E", (CAST)BF_GradNode_3E, (CAST)BF_Zero, (CAST)BF_Node_3E, 2.,

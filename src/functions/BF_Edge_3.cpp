@@ -260,8 +260,6 @@ static int Hex_FacetFunctionD(int Index, double xi, double eta, double *dfxi_dxi
 static const double Pyr_Nodes[5][3] = {
   {-1., -1., 0.}, {1., -1., 0.}, {1., 1., 0.}, {-1., 1., 0.}, {0., 0., 1.}};
 
-#define PYR_BASE_FACET 2 // Dfn_Pyramid: facet 2 = {1,4,3,2}, the quadrangle
-
 // The canonical frame of the quadrangular BASE of a pyramid, and the gradients
 // of its coordinates.
 //
@@ -330,9 +328,10 @@ static int Pyr_BaseFrame(struct Element *Element, int NumEntity, double u,
   return 1;
 }
 
-// The facet function of the pyramid's base, and its curl.
+// The extension E of a facet function of the hexahedron into the pyramid,
+// from its base, and its curl (see Pyr_BaseFunction for the functions _a.._d).
 //
-//     F = f_xi xiHat + f_eta etaHat + (xi f_xi + eta f_eta) e_w
+//     E = f_xi xiHat + f_eta etaHat + (xi f_xi + eta f_eta) e_w
 //
 // The first two terms are the hexahedron's, evaluated on the shrunk section, so
 // the trace on the base (w = 0, where the e_w term is purely normal) is exactly
@@ -354,8 +353,8 @@ static int Pyr_BaseFrame(struct Element *Element, int NumEntity, double u,
 //
 // Writes the value if Curl is 0, the curl if it is 1.  Returns 0 if this is not
 // the base facet or the function does not exist.
-static int Pyr_BaseFunction(struct Element *Element, int NumEntity, int Index,
-                            double u, double v, double w, int Curl, double s[])
+static int Pyr_BaseExtension(struct Element *Element, int NumEntity, int Index,
+                             double u, double v, double w, int Curl, double s[])
 {
   double xi, eta, f_xi, f_eta, curl2d;
   double xiDir[3], etaDir[3], gradXi[3], gradEta[3];
@@ -401,6 +400,37 @@ static int Pyr_BaseFunction(struct Element *Element, int NumEntity, int Index,
   s[0] = dF[2][1] - dF[1][2];
   s[1] = dF[0][2] - dF[2][0];
   s[2] = dF[1][0] - dF[0][1];
+  return 1;
+}
+
+// The facet functions of the pyramid's base.  The extensions E_a..E_d above
+// have the right traces, but their span does not contain the gradient of the
+// bubble B of the base (BF_GradNode_2F), and the space then misses the
+// gradients of the polynomials of degree 2 -- and the linear fields.  On the
+// base, in the canonical frame, B = (1-xi^2)(1-eta^2)/16, so the trace of
+// grad B is that of -(E_c + E_d) / (8 c), with c = 45/16 the factor of
+// Hex_FacetFunction.  _c and _d are therefore
+//
+//     F_c = (E_c - E_d) / 2 - 4 c grad B,   F_d = (E_d - E_c) / 2 - 4 c grad B,
+//
+// with the traces of E_c and E_d (so the conformity is unchanged: grad B has
+// no tangential trace on the triangles, where B vanishes) and F_c + F_d =
+// -8 c grad B.  The span, E_a, E_b, E_c - E_d and grad B, is mapped onto
+// itself by the symmetries of the base, like that of E_a..E_d.
+static int Pyr_BaseFunction(struct Element *Element, int NumEntity, int Index,
+                            double u, double v, double w, int Curl, double s[])
+{
+  if(Index != 3 && Index != 4)
+    return Pyr_BaseExtension(Element, NumEntity, Index, u, v, w, Curl, s);
+
+  double Ec[3], Ed[3], gB[3] = {0., 0., 0.};
+  if(!Pyr_BaseExtension(Element, NumEntity, 3, u, v, w, Curl, Ec) ||
+     !Pyr_BaseExtension(Element, NumEntity, 4, u, v, w, Curl, Ed))
+    return 0;
+  // (at the apex, w = 1, the extensions are zero: so is the function)
+  if(!Curl && w < 1.) BF_GradNode_2F(Element, NumEntity, u, v, w, gB);
+  const double sign = (Index == 3) ? 1. : -1., c4 = 4. * 45. / 16.;
+  for(int d = 0; d < 3; d++) s[d] = 0.5 * sign * (Ec[d] - Ed[d]) - c4 * gB[d];
   return 1;
 }
 
