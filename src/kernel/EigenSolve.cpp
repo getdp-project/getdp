@@ -14,9 +14,9 @@ void EigenSolve(struct DofData *DofData_P, int NumEigenvalues, double shift_r,
                 List_T *ApplyResolventRealFreqs, struct DofData *DofData_P2)
 {
 #if defined(HAVE_ARPACK) && defined(HAVE_SLEPC)
-  // if both Arpack and SLEPC are available, use Arpack by default
-  // (set "-slepc" on the command line to force SLEPC)
-  if(Opt.Slepc)
+  // if both Arpack and SLEPc are available, SLEPc is used, unless -arpack is
+  // given on the command line
+  if(!Opt.Arpack)
     EigenSolve_SLEPC(DofData_P, NumEigenvalues, shift_r, shift_i,
                      FilterExpressionIndex, RationalCoefsNum, RationalCoefsDen,
                      ApplyResolventRealFreqs, DofData_P2);

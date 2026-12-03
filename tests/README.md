@@ -40,6 +40,7 @@ The options of `getdp_test` are:
 | `GETDP "<options>" ...` | the options of `getdp`, the same (e.g. `GETDP "a.pro -pre A" "a.pro -cal -pos B"`) |
 | `BINARY` | the run without MPI writes binary files (`-bin`) |
 | `MPI_ONLY` | only the parallel test (for what only makes sense on several ranks) |
+| `NO_MPI` | no parallel test (for what does not work on several ranks, e.g. Arpack) |
 | `RANKS "<n>,<m>"` | the numbers of ranks of the parallel test |
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |

@@ -11,29 +11,31 @@ entities, Jacobians and integration rules (EntityType Auto, Jacobian Auto,
 Integration Auto); field maps exported on Lagrange elements of the order of the
 field (Print option Order), or on the elements of the mesh with their shape
 functions (Print option InterpolationScheme); Gmsh field maps are mesh-based by
-default, in MSH 4.2 (-list-based for the previous format); the mesh is only
-kept in the Gmsh model if needed, by mesh partition in parallel
+default, in MSH 4.2 (-list-based for the previous format); the mesh is only kept
+in the Gmsh model if needed, by mesh partition in parallel
 (StoreInMeshBasedField is then done by all the processes); improved support for
-high-order
-meshes; added support for 2nd order edge elements on quadrangles; faster search
-of the element that contains a point; new operation (ReadTable), post-operation
-option (SingleProcess), current variable ($KSPConvergedReason), integration type
-(Collocation) and built-in functions (GetRank, ValueFromMap, ValueFromFile,
-...); the unknowns are numbered by mesh partition (the order of the unknowns in
-.pre and .res files has changed); each solution stores its frequencies (used by
-the post-processing after SetFrequency) and, for an eigenvector, its eigenvalue,
-apart from the time, which EigenSolve no longer changes and which is now real
-(.res format 1.2; $TimeImag, $ReOmega, $ImOmega, $wr and $wi are now aliases of
-the eigenvalue); the Distance function returns a signed
-distance; renamed IterativeLoopN[] as IterativeLoopAdvanced[]; the Python
-interpreter is only started if a Python function is used; removed the deprecated
-combination of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers
-instead), the old adaptation (Print options Adapt, Target and Value, Format
-Adaptation) and the experimental OpenMP support (ENABLE_OPENMP, -nt); GetDP now requires C++17, CMake 3.10 and PETSc 3.12; bug fixes
-(Gauss integration rules, hierarchical edge functions on lines, SaveMesh,
-adaptive time stepping with MPI, duplicate values in ONELAB parameter choices,
-FourierTransform in parallel, sign of the phase of Print with FourierTransform,
-CosineTransform, multi-harmonic moving band with several systems).
+high-order meshes; added support for 2nd order edge elements on quadrangles;
+faster search of the element that contains a point; new operation (ReadTable),
+post-operation option (SingleProcess), current variable ($KSPConvergedReason),
+integration type (Collocation) and built-in functions (GetRank, ValueFromMap,
+ValueFromFile, ...); the unknowns are numbered by mesh partition (the order of
+the unknowns in .pre and .res files has changed); each solution stores its
+frequencies (used by the post-processing after SetFrequency) and, for an
+eigenvector, its eigenvalue, apart from the time, which EigenSolve no longer
+changes and which is now real (.res format 1.2; $TimeImag, $ReOmega, $ImOmega,
+$wr and $wi are now aliases of the eigenvalue); SLEPc is the default eigensolver
+when GetDP is built with both SLEPc and Arpack (-arpack to use Arpack); the
+Distance function returns a signed distance; renamed IterativeLoopN[] as
+IterativeLoopAdvanced[]; the Python interpreter is only started if a Python
+function is used; removed the deprecated combination of two quantities in Print
+(e.g. Print[e/n[Vol], ...]: use registers instead), the old adaptation (Print
+options Adapt, Target and Value, Format Adaptation) and the experimental OpenMP
+support (ENABLE_OPENMP, -nt); GetDP now requires C++17, CMake 3.10 and PETSc
+3.12; bug fixes (Gauss integration rules, hierarchical edge functions on lines,
+SaveMesh, adaptive time stepping with MPI, duplicate values in ONELAB parameter
+choices, FourierTransform in parallel, sign of the phase of Print with
+FourierTransform, CosineTransform, multi-harmonic moving band with several
+systems).
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

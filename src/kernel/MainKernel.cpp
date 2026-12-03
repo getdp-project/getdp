@@ -61,8 +61,8 @@ static void Info(int level, char *arg0)
       "  -solver file              specify parameter file (default: .petscrc)\n"
       "  [PETsc options]           PETSc options (must be listed after [file])\n"
 #endif
-#if defined(HAVE_SLEPC)
-      "  -slepc                    use SLEPc instead of Arpack as eigensolver\n"
+#if defined(HAVE_SLEPC) && defined(HAVE_ARPACK)
+      "  -arpack                   use Arpack instead of SLEPc as eigensolver\n"
 #endif
 #if defined(HAVE_SPARSKIT)
       "  -solver file              specify parameter file (default: "
@@ -331,8 +331,13 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
         }
       }
 
-      else if(!strcmp(argv[i] + 1, "slepc")) {
-        Opt.Slepc = true;
+      else if(!strcmp(argv[i] + 1, "arpack")) {
+        Opt.Arpack = true;
+        i++;
+      }
+
+      else if(!strcmp(argv[i] + 1, "slepc")) { // (the default)
+        Opt.Arpack = false;
         i++;
       }
 
