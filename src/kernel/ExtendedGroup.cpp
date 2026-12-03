@@ -793,6 +793,8 @@ private:
   int _side, _type_Dimension_Sur;
   int _type_SuppList2, _flag_SuppList2_Type_Not, _flag_selectBubbleLater;
   class Map<int, EntityOnSur> _facetsOnSur;
+  // The facets on the reference surface around each of its nodes
+  std::unordered_map<int, std::vector<int> > _facetsOnSurAroundNode;
   std::set<int> _entitiesOnSurBorder[2];
   std::set<int> _entitiesOnStartingOn;
 
@@ -991,6 +993,8 @@ void GenEle_OnPositiveSideOf::add_FacetsOnSur(struct Geo_Element *geoElement)
         Geo_CreateNormal(geoElement->Type, x, y, z, entityOnSur.X_normal);
       }
       _facetsOnSur[num_Entity] = entityOnSur;
+      for(i = 0; i < geoElement->NbrNodes; i++)
+        _facetsOnSurAroundNode[geoElement->NumNodes[i]].push_back(num_Entity);
     }
   }
 }
@@ -1059,7 +1063,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       (k_elementInBubble_P = k_elementInBubble_exist_P)->second.bubble_P;
   }
 
-  int flag_onSur = 0, flag_OnBorder = 0, i;
+  int flag_onSur = 0, flag_OnBorder = 0, sideOfSur_closest = 0, i;
 
   // For a newly added element: study its position wrt reference surface
   if(!_flag_selectBubbleLater && !k_elementInBubble_exist_P) {
@@ -1133,6 +1137,44 @@ void GenEle_OnPositiveSideOf::add_Facets(
       k_elementInBubble_P->first *= -1;
       return;
     }
+
+    if(!flag_onSur) {
+      // The element only touches the surface by nodes (or edges, in 3D): it is
+      // on the side of the closest facet on the surface among those around
+      // these nodes. Connecting it to the bubbles of its neighbors instead
+      // would connect both sides of the surface if it is curved on itself
+      // (e.g. a spiral with one or two elements between its turns), the
+      // neighbors touching another sheet of the surface; cf. gmsh#1750.
+      Geo_GetNodesCoordinates(geoElement->NbrNodes, geoElement->NumNodes, x, y,
+                              z);
+      for(i = 0; i < geoElement->NbrNodes; i++) {
+        X += x[i];
+        Y += y[i];
+        Z += z[i];
+      }
+      X /= geoElement->NbrNodes;
+      Y /= geoElement->NbrNodes;
+      Z /= geoElement->NbrNodes;
+      double d, dmin = 1.e200;
+      for(i = 0; i < geoElement->NbrNodes; i++) {
+        auto it = _facetsOnSurAroundNode.find(geoElement->NumNodes[i]);
+        if(it == _facetsOnSurAroundNode.end()) continue;
+        for(int num : it->second) {
+          entityOnSur_P = _facetsOnSur.Find(num);
+          d = (X - entityOnSur_P->X[0]) * (X - entityOnSur_P->X[0]) +
+              (Y - entityOnSur_P->X[1]) * (Y - entityOnSur_P->X[1]) +
+              (Z - entityOnSur_P->X[2]) * (Z - entityOnSur_P->X[2]);
+          if(d < dmin) {
+            dmin = d;
+            val_XYZxNormal =
+              (X - entityOnSur_P->X[0]) * entityOnSur_P->X_normal[0] +
+              (Y - entityOnSur_P->X[1]) * entityOnSur_P->X_normal[1] +
+              (Z - entityOnSur_P->X[2]) * entityOnSur_P->X_normal[2];
+            sideOfSur_closest = (val_XYZxNormal > 0.) ? 1 : 2;
+          }
+        }
+      }
+    }
   }
 
   //+++
@@ -1176,6 +1218,10 @@ void GenEle_OnPositiveSideOf::add_Facets(
 
   bubble_min_P = bubble_P;
   num_bubble_min = bubble_P->_num;
+  if(sideOfSur_closest) {
+    num_bubble_min = sideOfSur_closest;
+    bubble_min_P = _bubble_perNum_P[num_bubble_min - 1];
+  }
 
   entityInBubble.bubble_P = bubble_P;
 
@@ -1218,7 +1264,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       k_bubble_exist[nb_k_bubble_exist++] =
         K_EntityInBubble(num_, EntityInBubble(entityInBubble_P->bubble_P));
 
-      if(!flag_onSur) {
+      if(!flag_onSur && !sideOfSur_closest) {
         if(num_ != num_bubble_min &&
            ((num_ <= 2 || num_ < num_bubble_min) && num_bubble_min != 2)) {
           num_bubble_min = num_;
