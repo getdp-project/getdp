@@ -201,8 +201,11 @@ struct DofData {
   std::vector<gVector> ListOfRHS;
   int CounterOfRHS, TotalNumberOfRHS;
 
+  // the matrix of the moving band of GenerateMHMovingSeparate (created when
+  // Flag_MHMoving is 1)
   gMatrix A_MH_moving;
   gVector b_MH_moving;
+  int Flag_MHMoving;
 
   std::vector<int> NonLocalEquations; // equ nums of non-local equations
   std::vector<int> PartitionSplit; // equ num starting each partition

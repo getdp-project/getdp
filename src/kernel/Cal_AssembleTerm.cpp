@@ -616,11 +616,9 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  // Run.MHMovingAssemblyType = 1 => Use current system A,b
-  // Run.MHMovingAssemblyType = 2 => Use dedicated system A_MH_Moving,
-  //   b_MH_Moving
-  // Run.MHMovingAssemblyType = 3 => Look for unknowns and constraints in Moving
-  //   Group
+  // Run.MHMovingAssemblyType = 1 => in the system (A, b)
+  // Run.MHMovingAssemblyType = 2 => in the matrix of the moving band
+  //   (A_MH_moving)
 
   // FIXME: this cannot work in complex arithmetic: AssembleInMat will
   // need to assemble both real and imaginary parts at once -- See
@@ -645,19 +643,5 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
                           &Current.DofData->A_MH_moving, NULL);
         // &Current.DofData->A_MH_moving, &Current.DofData->b_MH_moving) ;
       }
-  }
-
-  if(Run.MHMovingAssemblyType == 3) {
-    if(Dof->Type == DOF_UNKNOWN && !Tree_PQuery(Run.MHMovingDofTree, Dof))
-      Tree_Add(Run.MHMovingDofTree, Dof);
-    else if(Dof->Type == DOF_LINK &&
-            !Tree_PQuery(Run.MHMovingDofTree, Dof->Case.Link.Dof))
-      Tree_Add(Run.MHMovingDofTree, Dof->Case.Link.Dof);
-
-    if(Equ->Type == DOF_UNKNOWN && !Tree_PQuery(Run.MHMovingDofTree, Equ))
-      Tree_Add(Run.MHMovingDofTree, Equ);
-    else if(Equ->Type == DOF_LINK &&
-            !Tree_PQuery(Run.MHMovingDofTree, Equ->Case.Link.Dof))
-      Tree_Add(Run.MHMovingDofTree, Equ->Case.Link.Dof);
   }
 }

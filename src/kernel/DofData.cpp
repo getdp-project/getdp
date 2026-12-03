@@ -208,6 +208,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->Flag_InitOnly[2] = 0;
 
   DofData_P->OnlyTheseMatrices = NULL;
+  DofData_P->Flag_MHMoving = 0;
 
   DofData_P->Solutions = NULL;
   DofData_P->CurrentSolution = NULL;
@@ -246,6 +247,8 @@ void Dof_FreeDofData(struct DofData *DofData_P)
   }
 
   List_Delete(DofData_P->OnlyTheseMatrices);
+
+  if(DofData_P->Flag_MHMoving) LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
 
   if(DofData_P->Flag_Init[0] == 1 || DofData_P->Flag_Init[0] == 2) {
     LinAlg_DestroyMatrix(&DofData_P->A);

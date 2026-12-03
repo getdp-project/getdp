@@ -1951,11 +1951,8 @@ struct RunState {
 
   // how the terms of the moving band are assembled by GenerateMHMoving and
   // GenerateMHMovingSeparate (0 otherwise): 1 in the system (A, b), 2 in the
-  // system of the moving band (A_MH_moving, b_MH_moving), 3 nowhere (the Dofs
-  // of the moving band are collected in MHMovingDofTree instead)
+  // matrix of the moving band (A_MH_moving)
   int MHMovingAssemblyType = 0;
-  // the Dofs of the moving band, collected with MHMovingAssemblyType 3
-  Tree_T *MHMovingDofTree = NULL;
   // the matrix that couples the harmonics for the current position of the
   // moving band
   double **MHMovingMatrix = NULL;
