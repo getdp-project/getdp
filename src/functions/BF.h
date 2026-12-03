@@ -53,8 +53,6 @@ void BF_GradGroupOfNodes_3V(BF_ARG);
 
 void BF_Edge(BF_ARG);
 void BF_Edge_2E(BF_ARG);
-void BF_Edge_2F(BF_ARG);
-void BF_Edge_2V(BF_ARG);
 void BF_Edge_3E(BF_ARG);
 void BF_Edge_3F_a(BF_ARG);
 void BF_Edge_3F_b(BF_ARG);
@@ -66,8 +64,6 @@ void BF_Edge_4V(BF_ARG);
 
 void BF_CurlEdge(BF_ARG);
 void BF_CurlEdge_2E(BF_ARG);
-void BF_CurlEdge_2F(BF_ARG);
-void BF_CurlEdge_2V(BF_ARG);
 void BF_CurlEdge_3E(BF_ARG);
 void BF_CurlEdge_3F_a(BF_ARG);
 void BF_CurlEdge_3F_b(BF_ARG);
@@ -79,8 +75,6 @@ void BF_CurlEdge_4V(BF_ARG);
 
 void BF_GroupOfEdges(BF_ARG);
 void BF_GroupOfEdges_2E(BF_ARG);
-void BF_GroupOfEdges_2F(BF_ARG);
-void BF_GroupOfEdges_2V(BF_ARG);
 void BF_GroupOfEdges_3E(BF_ARG);
 void BF_GroupOfEdges_3F_a(BF_ARG);
 void BF_GroupOfEdges_3F_b(BF_ARG);
@@ -92,8 +86,6 @@ void BF_GroupOfEdges_4V(BF_ARG);
 
 void BF_CurlGroupOfEdges(BF_ARG);
 void BF_CurlGroupOfEdges_2E(BF_ARG);
-void BF_CurlGroupOfEdges_2F(BF_ARG);
-void BF_CurlGroupOfEdges_2V(BF_ARG);
 void BF_CurlGroupOfEdges_3E(BF_ARG);
 void BF_CurlGroupOfEdges_3F_a(BF_ARG);
 void BF_CurlGroupOfEdges_3F_b(BF_ARG);
@@ -151,8 +143,6 @@ void BF_DivGroupOfFacets(BF_ARG);
 
 void BF_PerpendicularFacet(BF_ARG);
 void BF_PerpendicularFacet_2E(BF_ARG);
-void BF_PerpendicularFacet_2F(BF_ARG);
-void BF_PerpendicularFacet_2V(BF_ARG);
 void BF_PerpendicularFacet_3E(BF_ARG);
 void BF_PerpendicularFacet_3F_a(BF_ARG);
 void BF_PerpendicularFacet_3F_b(BF_ARG);
@@ -164,8 +154,6 @@ void BF_PerpendicularFacet_4V(BF_ARG);
 
 void BF_DivPerpendicularFacet(BF_ARG);
 void BF_DivPerpendicularFacet_2E(BF_ARG);
-void BF_DivPerpendicularFacet_2F(BF_ARG);
-void BF_DivPerpendicularFacet_2V(BF_ARG);
 void BF_DivPerpendicularFacet_3E(BF_ARG);
 void BF_DivPerpendicularFacet_3F_a(BF_ARG);
 void BF_DivPerpendicularFacet_3F_b(BF_ARG);

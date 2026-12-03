@@ -115,14 +115,6 @@ void BF_PerpendicularFacet_2E(ARGS)
 {
   BF("BF_PerpendicularFacet_2E", BF_Edge_2E);
 }
-void BF_PerpendicularFacet_2F(ARGS)
-{
-  BF("BF_PerpendicularFacet_2F", BF_Edge_2F);
-}
-void BF_PerpendicularFacet_2V(ARGS)
-{
-  BF("BF_PerpendicularFacet_2V", BF_Edge_2V);
-}
 void BF_PerpendicularFacet_3E(ARGS)
 {
   BF("BF_PerpendicularFacet_3E", BF_Edge_3E);
@@ -172,14 +164,6 @@ void BF_DivPerpendicularFacet(ARGS)
 void BF_DivPerpendicularFacet_2E(ARGS)
 {
   BF("BF_DivPerpendicularFacet_2E", BF_CurlEdge_2E);
-}
-void BF_DivPerpendicularFacet_2F(ARGS)
-{
-  BF("BF_DivPerpendicularFacet_2F", BF_CurlEdge_2F);
-}
-void BF_DivPerpendicularFacet_2V(ARGS)
-{
-  BF("BF_DivPerpendicularFacet_2V", BF_CurlEdge_2V);
 }
 void BF_DivPerpendicularFacet_3E(ARGS)
 {

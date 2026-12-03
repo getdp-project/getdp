@@ -162,25 +162,6 @@ void BF_Edge_2E(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-// Faces
-
-#define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_2F'")
-
-void BF_Edge_2F(struct Element *Element, int NumEntity, double u, double v,
-                double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
-#undef WrongNumEntity
-
-// Volume
-void BF_Edge_2V(struct Element *Element, int NumEntity, double u, double v,
-                double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
 // BF_CurlEdge_2
 
 // Edges
@@ -228,21 +209,3 @@ void BF_CurlEdge_2E(struct Element *Element, int NumEntity, double u, double v,
 }
 
 #undef WrongNumEntity
-
-// Faces
-void BF_CurlEdge_2F(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  s[0] = 0.;
-  s[1] = 0.;
-  s[2] = 0.;
-}
-
-// Volume
-void BF_CurlEdge_2V(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  s[0] = 0.;
-  s[1] = 0.;
-  s[2] = 0.;
-}

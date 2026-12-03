@@ -207,8 +207,6 @@ void BF_CurlGroupOfPerpendicularEdges_3V(ARGS)
 
 void BF_GroupOfEdges(ARGS) { BF("BF_GroupOfEdges", BF_Edge); }
 void BF_GroupOfEdges_2E(ARGS) { BF("BF_GroupOfEdges_2E", BF_Edge_2E); }
-void BF_GroupOfEdges_2F(ARGS) { BF("BF_GroupOfEdges_2F", BF_Edge_2F); }
-void BF_GroupOfEdges_2V(ARGS) { BF("BF_GroupOfEdges_2V", BF_Edge_2V); }
 void BF_GroupOfEdges_3E(ARGS) { BF("BF_GroupOfEdges", BF_Edge_3E); }
 void BF_GroupOfEdges_3F_a(ARGS) { BF("BF_GroupOfEdges_3F_a", BF_Edge_3F_a); }
 void BF_GroupOfEdges_3F_b(ARGS) { BF("BF_GroupOfEdges_3F_b", BF_Edge_3F_b); }
@@ -240,14 +238,6 @@ void BF_CurlGroupOfEdges(ARGS) { BF("BF_CurlGroupOfEdges", BF_CurlEdge); }
 void BF_CurlGroupOfEdges_2E(ARGS)
 {
   BF("BF_CurlGroupOfEdges_2E", BF_CurlEdge_2E);
-}
-void BF_CurlGroupOfEdges_2F(ARGS)
-{
-  BF("BF_CurlGroupOfEdges_2F", BF_CurlEdge_2F);
-}
-void BF_CurlGroupOfEdges_2V(ARGS)
-{
-  BF("BF_CurlGroupOfEdges_2V", BF_CurlEdge_2V);
 }
 void BF_CurlGroupOfEdges_3E(ARGS)
 {
