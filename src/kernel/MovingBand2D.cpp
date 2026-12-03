@@ -235,10 +235,19 @@ int Different_Sense_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1,
     }
   }
 
-  int itry2 = (closed2 == 1) ? ((imindist + 1) % (nth2 - 1)) :
-                               std::min(imindist + 1, nth2);
-  int itry4 = (closed2 == 1) ? ((imindist - 1 + nth2 - 1) % (nth2 - 1)) :
-                               std::max(imindist - 1, 0);
+  if(closed2 != 1) {
+    // open contour: the test below is wrong when the closest node is an end of
+    // the contour, as it then has a single neighbour (#208); the directions of
+    // the first segment of contour 1 and of the closest segment of contour 2
+    // are compared instead
+    int j = std::min(imindist, nth2 - 2);
+    double dot = (x1[1] - x1[0]) * (x2[j + 1] - x2[j]) +
+                 (y1[1] - y1[0]) * (y2[j + 1] - y2[j]);
+    return (dot < 0.) ? 1 : 0;
+  }
+
+  int itry2 = (imindist + 1) % (nth2 - 1);
+  int itry4 = (imindist - 1 + nth2 - 1) % (nth2 - 1);
 
   double dist1 = SQU(x1[2] - x2[itry2]) + SQU(y1[2] - y2[itry2]);
   double dist2 = SQU(x1[2] - x2[itry4]) + SQU(y1[2] - y2[itry4]);
@@ -269,42 +278,64 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
     }
   }
 
-  int itry2 = (closed2 == 1) ? ((imindist + 1) % (nth2 - 1)) :
-                               std::min(imindist + 1, nth2);
-  int itry4 = (closed2 == 1) ? ((imindist - 1 + nth2 - 1) % (nth2 - 1)) :
-                               std::max(imindist - 1, 0);
+  // direction in which contour 2 is walked: an open contour has the same sense
+  // as contour 1 (see Different_Sense_MB2D), a closed one is walked towards the
+  // neighbour of the closest node that is the closest to the next node of
+  // contour 1
+  int d2 = 1;
+  if(closed2 == 1) {
+    int itry2 = (imindist + 1) % (nth2 - 1);
+    int itry4 = (imindist - 1 + nth2 - 1) % (nth2 - 1);
+    double dist1 = SQU(x1[2] - x2[itry2]) + SQU(y1[2] - y2[itry2]);
+    double dist2 = SQU(x1[2] - x2[itry4]) + SQU(y1[2] - y2[itry4]);
+    d2 = (dist1 < dist2) ? 1 : -1;
+  }
 
-  double dist1 = SQU(x1[2] - x2[itry2]) + SQU(y1[2] - y2[itry2]);
-  double dist2 = SQU(x1[2] - x2[itry4]) + SQU(y1[2] - y2[itry4]);
-  int d2 = (dist1 < dist2) ? 1 : -1;
-
-  Message::Debug("+++++++++++++++++++++++++++++++++++++++++++++++++ %d", d2);
-
-  *area_moving_band = fabs((x2[imindist] - x1[0]) * (y1[1] - y1[0]) -
-                           (x1[1] - x1[0]) * (y2[imindist] - y1[0])) /
-                      2.;
-  int itry1 = 1;
-  int itry3 = 2;
-  itry2 = imindist;
-  itry4 = (closed2 == 1) ? ((imindist + d2) % (nth2 - 1)) : imindist + d2;
-
+  int itry1, itry2, itry3, itry4;
   int n1 = 0;
   int n2 = 0;
-  b1_p1[n1] = 0;
-  b1_p2[n1] = 1;
-  b1_p3[n1] = itry2;
-  n1++;
+  if(closed1 != 1 && closed2 != 1 && ntr2 == nth2 - 1) {
+    // two open contours meshed over their whole length: the band starts at the
+    // segment between their first nodes (#208)
+    *area_moving_band = 0.;
+    itry1 = 0;
+    itry3 = 1;
+    itry2 = 0;
+    itry4 = 1;
+  }
+  else {
+    // first triangle: the first segment of contour 1 and the node of contour 2
+    // that is the closest to its middle
+    *area_moving_band = fabs((x2[imindist] - x1[0]) * (y1[1] - y1[0]) -
+                             (x1[1] - x1[0]) * (y2[imindist] - y1[0])) /
+                        2.;
+    itry1 = 1;
+    itry3 = 2;
+    itry2 = imindist;
+    itry4 = (closed2 == 1) ? ((imindist + d2) % (nth2 - 1)) : imindist + 1;
+    b1_p1[n1] = 0;
+    b1_p2[n1] = 1;
+    b1_p3[n1] = itry2;
+    n1++;
+  }
 
-  while(  n1+n2 < ntr1+ntr2 ){
-    if( itry3 < nth1 && itry4 < nth2)
-      test = Delauny_1234_MB(x1[itry1], y1[itry1], x2[itry2], y2[itry2], x1[itry3],
-                             y1[itry3], x2[itry4], y2[itry4], &area_tr1,
-                             &area_tr2);
-    else{
-      if(itry3 == nth1 && itry4 == nth2)
-        Message::Error("Meshing of 2D Moving Band failed");
-      test = ( itry3 < nth1 ) ? 1 : 2;
+  while(n1 + n2 < ntr1 + ntr2) {
+    if(itry3 < nth1 && itry4 < nth2)
+      test = Delauny_1234_MB(x1[itry1], y1[itry1], x2[itry2], y2[itry2],
+                             x1[itry3], y1[itry3], x2[itry4], y2[itry4],
+                             &area_tr1, &area_tr2);
+    else {
+      if(itry3 >= nth1 && itry4 >= nth2) break;
+      test = (itry3 < nth1) ? 1 : 2;
+      // only one contour has nodes left: area of its triangle
+      if(test == 1)
+        area_tr1 = fabs((x1[itry3] - x1[itry1]) * (y2[itry2] - y1[itry1]) -
+                        (x2[itry2] - x1[itry1]) * (y1[itry3] - y1[itry1])) / 2.;
+      else
+        area_tr2 = fabs((x2[itry4] - x1[itry1]) * (y2[itry2] - y1[itry1]) -
+                        (x2[itry2] - x1[itry1]) * (y2[itry4] - y1[itry1])) / 2.;
     }
+    if((test == 1 && n1 >= ntr1) || (test == 2 && n2 >= ntr2)) break;
 
     if ( test == 1 ){
       b1_p1[n1] = itry1;
