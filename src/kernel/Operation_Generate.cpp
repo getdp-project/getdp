@@ -393,19 +393,21 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
                      struct DofData *DofData_P, struct DofData *DofData_P0,
                      int Flag_Jac, int Flag_Separate, int Flag_Cumulative)
 {
-  // the solution may have been changed by arithmetic vector operations since
-  // the start of the current operation (e.g. the trial solutions of a line
-  // search or the stages of a Runge-Kutta scheme): update the entries that the
-  // ranks read from each other before the assembly reads them (all ranks are
-  // here)
-  LinAlg_UpdateGhosts();
-
   // (Re)creates the links between the function spaces and the DofData: only
   // the function spaces that are not used in the current DofData can point
   // to another one
   Init_DofDataInFunctionSpace(1, DofData_P);
 
   Init_CurrentSolution(DofData_P, Flag_Separate);
+
+  // the solution may have been changed by arithmetic vector operations since
+  // the start of the current operation (e.g. the trial solutions of a line
+  // search, the stages of a Runge-Kutta scheme, or the solution of a new time
+  // step just extrapolated from the previous ones by Init_CurrentSolution):
+  // update the entries that the ranks read from each other before the
+  // assembly reads them (all ranks are here)
+  LinAlg_UpdateGhosts();
+
   Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
   Assemble_System(DefineSystem_P, DofData_P0);
   if(Flag_Separate) {
