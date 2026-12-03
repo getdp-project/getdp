@@ -240,12 +240,17 @@ getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
            IGNORE ft_mean.txt ct_mean.txt)
 
 # EigenSolve: the first modes of the Laplacian on the unit square, with the
-# default eigensolver (SLEPc if available) and with Arpack (-arpack, without
-# MPI: Arpack needs all the values on each rank), checked in the run and from
+# default eigensolver (SLEPc if available) and with Arpack (-arpack, or by
+# default without SLEPc; without MPI: Arpack needs all the values on each
+# rank), checked in the run and from
 # the .res file, where each eigenvector stores its eigenvalue apart from its
 # time (see eigen_solve.pro)
-if(HAVE_SLEPC OR HAVE_ARPACK)
+if(HAVE_SLEPC)
   getdp_test(NAME eigen_solve GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen"
+                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
+elseif(HAVE_ARPACK)
+  getdp_test(NAME eigen_solve NO_MPI GMSH "parallel.geo -2"
              GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen"
                    "eigen_solve.pro -msh parallel.msh -solve FromRes")
 endif()
