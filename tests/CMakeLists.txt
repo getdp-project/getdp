@@ -34,6 +34,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 #                                   other
 #            [BINARY]               the run without MPI writes binary files
 #            [MPI_ONLY]             only the parallel test
+#            [NO_MPI]               no parallel test
 #            [RANKS "<n>,<m>"]      the numbers of ranks of the parallel test
 #                                   (default: TEST_MPI_RANKS)
 #            [IGNORE <file> ...]    result files not compared in parallel
@@ -46,7 +47,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 # <name>_mpi. The parallel runs write text files, which are compared with
 # those of the run without MPI.
 function(getdp_test)
-  cmake_parse_arguments(T "BINARY;MPI_ONLY" "NAME;DIR;RANKS"
+  cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI" "NAME;DIR;RANKS"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -77,7 +78,7 @@ function(getdp_test)
              COMMAND ${RUN_TEST} --name ${T_NAME} ${args} ${getdp_serial})
     set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE 77)
   endif()
-  if(TEST_MPI)
+  if(TEST_MPI AND NOT T_NO_MPI)
     set(ranks "${TEST_MPI_RANKS}")
     if(T_RANKS)
       set(ranks "${T_RANKS}")
@@ -237,6 +238,22 @@ getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
            GETDP "fourier_transform.pro -msh parallel.msh -solve FT -pos FT"
                  "fourier_transform.pro -setnumber CheckPrint 1"
            IGNORE ft_mean.txt ct_mean.txt)
+
+# EigenSolve: the first modes of the Laplacian on the unit square, with the
+# default eigensolver (SLEPc if available) and with Arpack (-arpack, without
+# MPI: Arpack needs all the values on each rank), checked in the run and from
+# the .res file, where each eigenvector stores its eigenvalue apart from its
+# time (see eigen_solve.pro)
+if(HAVE_SLEPC OR HAVE_ARPACK)
+  getdp_test(NAME eigen_solve GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen"
+                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
+endif()
+if(HAVE_SLEPC AND HAVE_ARPACK)
+  getdp_test(NAME eigen_solve_arpack NO_MPI GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen -arpack"
+                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
+endif()
 
 # the moving band of a multi-harmonic problem (GenerateMHMoving and
 # GenerateMHMovingSeparate), which only works in real arithmetic (see

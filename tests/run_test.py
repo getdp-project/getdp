@@ -292,7 +292,10 @@ def run_step(label, executable, args, workdir, env=None):
     print('[{}] cmd: {}'.format(label, _format_cmd(cmd)), flush=True)
     start = time.monotonic()
     try:
-        proc = subprocess.run(cmd, cwd=workdir, check=False, env=env)
+        # (no standard input: a program that prompts, e.g. Arpack for its
+        # parameters, gets end-of-file instead of waiting)
+        proc = subprocess.run(cmd, cwd=workdir, check=False, env=env,
+                              stdin=subprocess.DEVNULL)
         rc = proc.returncode
     except FileNotFoundError:
         print('[{}] ERROR: executable not found: {}'.format(
