@@ -3288,8 +3288,9 @@ argument, and the optional @code{SubRegion} in the same object as a
 @var{group-sub-type} argument.
 @item
 With one of the function spaces of arbitrary order
-(@code{BF_H1Legendre}, @code{BF_HcurlLegendre}, @code{BF_HdivLegendre} or
-@code{BF_L2Legendre}) as @code{Function}, a @code{BasisFunction} stands for
+(@code{BF_H1Legendre}, @code{BF_HcurlLegendre}, @code{BF_HdivLegendre},
+@code{BF_L2Legendre} or @code{BF_PerpendicularHcurlLegendre}) as
+@code{Function}, a @code{BasisFunction} stands for
 all the functions of the space of the given @code{Order} that are associated
 with the entities of the @code{Entity} group, which must be of type
 @code{NodesOf}, @code{EdgesOf}, @code{FacetsOf} or @code{VolumesOf}. With
@@ -3307,7 +3308,8 @@ A constraint on the @code{NameOfCoef} of such a @code{BasisFunction} applies
 to all its functions, each on its own type of entity (use
 @code{EntityType Auto}). The value of an @code{Assign} or @code{Init}
 constraint is given to the functions of lowest order (the nodal functions
-for @code{BF_H1Legendre}, the Whitney functions for @code{BF_HcurlLegendre}
+for @code{BF_H1Legendre} and @code{BF_PerpendicularHcurlLegendre}, the
+Whitney functions for @code{BF_HcurlLegendre}
 and @code{BF_HdivLegendre}), the other functions being set to zero; values
 that are not represented exactly in this way should be imposed through a
 resolution (@code{AssignFromResolution}). A @code{SubSpace} that lists such
@@ -3494,13 +3496,21 @@ Hierarchical functions of the space L2 of the given @code{Order} (0 or
 more), associated with the elements
 (on @code{VolumesOf} or @code{Auto}, value @code{Form3}).
 
+@item BF_PerpendicularHcurlLegendre
+1-forms (0, 0, @code{BF_H1Legendre}) of the given @code{Order} (1 or more),
+as @code{BF_PerpendicularEdge} from @code{BF_Node}; their curl is
+@code{BF_CurlPerpendicularHcurlLegendre} (value @code{Form2P})
+(on @code{NodesOf}, @code{EdgesOf}, @code{FacetsOf} or @code{Auto}, value
+@code{Form1P}).
+
 @item BF_H1Legendre_N0, BF_H1Legendre_E@var{k}, BF_H1Legendre_F@var{k}, BF_H1Legendre_V@var{k}
 The individual functions of the hierarchical spaces: the function of a
 node, and the @var{k}-th function of an edge, a facet or a volume (starting
 at 0, the functions of an entity being sorted by increasing order). The same
 holds for @code{BF_HcurlLegendre_E@var{k}}, @code{_F@var{k}} and
-@code{_V@var{k}}, @code{BF_HdivLegendre_F@var{k}} and @code{_V@var{k}}, and
-@code{BF_L2Legendre_V@var{k}}. The functions can be restricted to the
+@code{_V@var{k}}, @code{BF_HdivLegendre_F@var{k}} and @code{_V@var{k}},
+@code{BF_L2Legendre_V@var{k}}, and @code{BF_PerpendicularHcurlLegendre_N0},
+@code{_E@var{k}} and @code{_F@var{k}}. The functions can be restricted to the
 entities of one shape with @code{FTri@var{k}} and @code{FQua@var{k}}
 (triangular and quadrangular facets), and @code{VTet@var{k}},
 @code{VHex@var{k}} and @code{VPri@var{k}} (tetrahedra, hexahedra and prisms).
