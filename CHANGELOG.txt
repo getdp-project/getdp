@@ -50,7 +50,9 @@ the unknowns (-getdp_solver auto: BoomerAMG, AMS with its discrete gradient, or
 a block preconditioner with both), inexact Newton (LinearSolverTolerance in
 IterativeLoopAdvanced), preconditioners kept while they work
 (-getdp_reuse_preconditioner) and direct solver if an iterative one fails
-(-getdp_fallback_direct); the Python interpreter is only started if a Python
+(-getdp_fallback_direct); domain decomposition preconditioners (PCASM, first
+level of PCHPDDM) on the mesh partitions extended by their overlap (gmsh -part
+n -overlap k, -getdp_mesh_overlap); the Python interpreter is only started if a Python
 function is used; removed the deprecated combination of two quantities in Print
 (e.g. Print[e/n[Vol], ...]: use registers instead), the old adaptation (Print
 options Adapt, Target and Value, Format Adaptation) and the experimental OpenMP

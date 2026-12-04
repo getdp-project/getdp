@@ -726,6 +726,31 @@ when the setup is cheap, as with the options of @code{-getdp_solver auto}), and 
 done again with a direct solver (MUMPS if PETSc has it, with the options of
 prefix @code{-getdp_fallback_}).
 
+The domain decomposition preconditioners of PETSc (@code{-pc_type asm},
+@code{-pc_type hpddm}) build the subdomain of each process from its rows,
+extended algebraically through the graph of the matrix
+(@code{-pc_asm_overlap}). With a mesh partitioned by Gmsh with an overlap, one
+partition per process (or a multiple of their number) and layers of elements
+of the neighboring partitions around each one (e.g. @code{gmsh model.geo -3
+-part 8 -overlap 1 -save_all}), and the option @code{-getdp_mesh_overlap}, the
+subdomain of a process is instead its mesh partition extended by its overlap:
+the unknowns of these elements, through the Link constraints if any (a periodic
+copy of an unknown stands for it), and those of the global quantities they
+involve. This is usually a much better subdomain for edge elements than the
+algebraic overlap. PCASM gets it as its local subdomain (restricted additive
+Schwarz by default, without algebraic overlap unless @code{-pc_asm_overlap} is
+given), e.g. @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
+-getdp_mesh_overlap}; PCHPDDM as the subdomain of its first level, currently
+without coarse space (its options then have the prefix
+@code{-pc_hpddm_coarse_}, e.g. @code{-pc_hpddm_coarse_sub_pc_type lu}: its
+algebraic coarse spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build
+their own subdomains). The option must be given on the command line, in the
+file of @code{-solver} or in @file{~/.petscrc} (not in
+@code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
+processes define the degrees of freedom of its elements in the
+pre-processing, which must be done in the same run (@code{-solve}, not
+@code{-pre} then @code{-cal}).
+
 The script @file{utils/misc/scaling.py} runs a model problem
 (@file{tests/scaling.pro}) on several numbers of processes with these solvers,
 and prints the time spent in each phase of the computation and the memory

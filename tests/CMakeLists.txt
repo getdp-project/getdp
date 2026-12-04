@@ -380,6 +380,41 @@ getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
            GMSH "transfo.geo -3 -bin"
                 "transfo.msh -part 3 -part_split -part_ghosts -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
            GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
+# the subdomains of the domain decomposition preconditioners from the overlap
+# of the mesh partitions (gmsh -overlap, -getdp_mesh_overlap): restricted
+# additive Schwarz (PCASM) with Dirichlet conditions, with periodic Link
+# constraints (the subdomains follow the links), with all the Dofs on all the
+# ranks, and with edge elements in 3D, where the mesh overlap needs far fewer
+# iterations than the algebraic one (13-14 instead of 63-79); the 6 mesh
+# partitions are merged for 2 and 3 ranks. (The overlap meshes are not named
+# like the files of the partitions of another mesh, e.g. parallel_2.msh.)
+set(overlap_pc "-ksp_type gmres -ksp_rtol 1e-12 -getdp_mesh_overlap")
+set(overlap_asm "-pc_type asm -sub_pc_type lu ${overlap_pc}")
+set(overlap_msh "-part 6 -overlap 1 -save_all")
+getdp_test(NAME parallel_overlap MPI_ONLY
+           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
+           GETDP "parallel.pro -msh parallel_overlap.msh -solve Laplace -pos Points ${overlap_asm}")
+getdp_test(NAME parallel_overlap_periodic MPI_ONLY
+           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
+           GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic ${overlap_asm}")
+getdp_test(NAME parallel_overlap_all_dofs MPI_ONLY
+           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
+           GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic -all-dofs ${overlap_asm}")
+getdp_test(NAME parallel_overlap_edges MPI_ONLY
+           GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
+           GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -solve Solve ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
+# the same subdomains for PCHPDDM (one level), which needs the HPDDM library
+# of SLEPc (no limit on the iterations: the serial run uses another
+# preconditioner)
+if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
+  get_filename_component(slepc_lib_dir "${SLEPC_LIB}" DIRECTORY)
+  file(GLOB hpddm_lib "${slepc_lib_dir}/libhpddm_petsc.*")
+  if(hpddm_lib)
+    getdp_test(NAME parallel_overlap_hpddm MPI_ONLY
+               GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
+               GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -solve Solve -pc_type hpddm -pc_hpddm_coarse_sub_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc}")
+  endif()
+endif()
 # the scaling benchmark (see utils/misc/scaling.py), with the default direct
 # solver and, if PETSc has hypre, with the AMS preconditioner for edge elements
 getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
