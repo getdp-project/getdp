@@ -107,6 +107,15 @@ struct GeoData {
   // the positions of the elements of the part of the first rank, as long as it
   // keeps the whole mesh to build the trees (see Geo_KeepPartOnFirstRank)
   std::vector<int> *FirstRankPart;
+
+  // The overlap of the mesh partitions (gmsh -part n -overlap k), read with
+  // Opt.MeshOverlap: (partition, element number) for each element of another
+  // partition that a partition extends to (see Geo_ReadOverlap). In parallel
+  // a rank defines the Dofs of the elements of the overlap of its partition,
+  // which make its subdomain with those of its partition (see
+  // Dof_GetSubdomainEquations); a rank that only has its part of the mesh
+  // only has its overlap. NULL if not read.
+  std::vector<std::pair<int, int> > *Overlap;
 };
 
 // whether the mesh is split over the ranks (see HasParts and IsPart)
@@ -152,6 +161,9 @@ struct Geo_Element *Geo_GetGeoElement(int Index_Element);
 const std::vector<int> &Geo_GetElementOrder();
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement);
 struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
+// whether the element of the current mesh at this position is in the overlap
+// of the partition of this rank (and not in the partition: see Overlap)
+bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension
 // that contains all its corner nodes, those of the highest dimension first,

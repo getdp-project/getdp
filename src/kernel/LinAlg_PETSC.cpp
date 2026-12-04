@@ -114,6 +114,14 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
       PetscOptionsInsertFile(MyComm, NULL, (*argv)[i + 1], PETSC_TRUE);
     }
   }
+
+  // The subdomains of PCASM and PCHPDDM can be the mesh partitions extended
+  // by their overlap (see _setMeshOverlapSubdomains). The overlap is read with
+  // the mesh, and its elements are treated by the pre-processing: the option
+  // must be known before, i.e. given here (not by SetGlobalSolverOptions).
+  PetscBool overlap = PETSC_FALSE;
+  PetscOptionsGetBool(NULL, NULL, "-getdp_mesh_overlap", &overlap, NULL);
+  Opt.MeshOverlap = overlap;
 }
 
 static void _clearGhosts();
