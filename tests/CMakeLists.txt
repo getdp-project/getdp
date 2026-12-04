@@ -380,4 +380,10 @@ getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
 if(PETSC_VARIABLES MATCHES "HYPRE_LIB = [^\n\r]*-lHYPRE")
   getdp_test(NAME parallel_ams MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
              GETDP "scaling.pro -setnumber Space 1 -solve Solve -ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10")
+  # AMS with periodic Link constraints along x and y (corners linked twice):
+  # the discrete gradient merges the periodic copies of the nodes, otherwise CG
+  # needs hundreds of iterations instead of about 20 (see ams_periodic.pro)
+  getdp_test(NAME ams_periodic
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 -setnumber lc 0.1"
+             GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 -solve R -pos P -ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10 -ksp_max_it 60 -ksp_error_if_not_converged -getdp_ams_check")
 endif()

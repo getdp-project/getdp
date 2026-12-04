@@ -16,6 +16,7 @@
 #include <map>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <algorithm>
 #include <string>
@@ -40,8 +41,9 @@
 //   read Run (adaptive time loop, LinearSolverTolerance); the fields of
 //   fieldsplit are the types of the Dofs, named by the coefficients of the
 //   function spaces (Problem_S);
-// - GeoData.h: AMS needs the mesh edges of the edge unknowns, their nodes and
-//   the coordinates of the nodes (_getAMSEdges, _numberAMSNodes, _setupAMS);
+// - GeoData.h: AMS needs the mesh edges of the edge unknowns, their nodes,
+//   the periodic copies of the nodes and the coordinates of the nodes
+//   (_getAMSPeriodicNodes, _getAMSEdges, _numberAMSNodes, _setupAMS);
 // - ExtendedGroup.h: the tree of -getdp_ams_tree_group (_getTreeEdges);
 // - BF.h: -getdp_solver auto chooses the preconditioners from the basis
 //   functions of the unknowns (_kindOfDofType).
@@ -2016,8 +2018,8 @@ static Mat _getOperator(KSP ksp, Mat M)
 
 #if defined(PETSC_HAVE_HYPRE)
 // hypre's AMS (Hiptmair-Xu) preconditioner for edge unknowns needs the discrete
-// gradient G, from the nodes to the edges, and the coordinates of the nodes
-// (see _setupAMS)
+// gradient G, from the nodes to the edges, and the edge vectors (see
+// _setupAMS)
 
 // The mesh edges of the current system, with their row (-1 if not an
 // unknown), and their nodes (G has 1 in the column of the first node and -1 in
@@ -2027,15 +2029,48 @@ static Mat _getOperator(KSP ksp, Mat M)
 // and AMS's nodal space reaches the boundaries, which matters when most edges
 // touch them (e.g. in thin conductors). A node is outside when one of its
 // edges is not an unknown (its gradient is not in the space).
+//
+// With periodic Link constraints, the edges of a slave entity are not unknowns
+// (their row is LINKED) but their values are those of the unknowns of their
+// masters, and a node and its periodic copies have the same value, up to the
+// factor of the links (e.g. -1 for an antiperiodic link): G has one column for
+// all of them, numbered by their final master (see _getAMSPeriodicNodes), with
+// the factor of each node in the rows of its edges. G x is then the gradient
+// of a periodic function, which the curl-curl matrix maps to zero.
 struct AMSEdges {
+  static const int LINKED = -2; // row of an edge linked to an unknown
   struct Edge {
-    int num, row, n[2];
+    int num, row;
+    int v[2]; // its nodes (numbers), the first one with 1 in G
+    int n[2]; // the index of their final master in nodes
+    double s[2]; // the factor of each node with respect to its master
     bool own; // in an element of the mesh partition of this rank
   };
   std::vector<Edge> edges;
   std::unordered_map<int, int> nodeIndex; // node number -> index in nodes
   std::vector<int> nodes, minRow;
   std::vector<char> outside;
+  // node number -> (number of its final master, factor), for the periodic
+  // copies of the nodes
+  std::unordered_map<int, std::pair<int, double> > periodic;
+  // the final master of a node and its factor
+  int masterOf(int num, double &s) const
+  {
+    auto it = periodic.find(num);
+    if(it == periodic.end()) {
+      s = 1.;
+      return num;
+    }
+    s = it->second.second;
+    return it->second.first;
+  }
+  // the index in nodes of (the final master of) a node, or -1
+  int indexOf(int num) const
+  {
+    double s;
+    auto it = nodeIndex.find(masterOf(num, s));
+    return (it == nodeIndex.end()) ? -1 : it->second;
+  }
 };
 
 // Asks each rank r about the numbers ask[r] (all the ranks call it): rank r
@@ -2098,6 +2133,97 @@ static void _rowsInField(const AMSField &field, std::vector<int> &rows)
   _try(ISRestoreIndices(field.is, &idx));
 }
 
+// The periodic copies of the nodes, from the Links of the edges of the type of
+// Dof numType: each edge (two nodes, in increasing order of their numbers, see
+// edges) that is linked to another one, its master, gives the nodes of the
+// master that are the periodic copies of its nodes: those in the same position
+// when the nodes of both edges are sorted by Geo_NodeKey (which orients an
+// entity and its periodic counterpart in the same way), with the factor
+// s = c o o_m, where c is the coefficient of the link (with the relative
+// orientation of the edges) and o, o_m are 1 if the edges are oriented in the
+// order of the keys, -1 otherwise. A master can itself be a slave (e.g. at the
+// corners of a cell periodic in several directions, linked twice): each set of
+// nodes connected by links is walked from its final master (the node that the
+// chain of the periodic nodes of each of them ends at, see Geo_GetNodeKey),
+// which gives the factor of each of them with respect to the final master
+// through all the links in between. All the ranks have the elements of the
+// regions of the Link constraints and their Dofs, and get the same final
+// masters.
+template <class EdgeMap>
+static void _getAMSPeriodicNodes(struct DofData *DofData_P, int NumType,
+                                 const EdgeMap &edges, AMSEdges &a)
+{
+  std::unordered_map<int, std::pair<int, int> > nodesOf; // edge -> its nodes
+  for(auto &e : edges) nodesOf[e.second.num] = e.first;
+  // the nodes of an edge sorted by key, and 1 if it is their order in the
+  // edge, -1 otherwise
+  auto byKey = [](const std::pair<int, int> &n, int k[2]) {
+    struct Geo_NodeKey k0, k1;
+    Geo_GetNodeKey(n.first, k0);
+    Geo_GetNodeKey(n.second, k1);
+    bool swap = Geo_IsNodeKeyBefore(k1, k0);
+    k[0] = swap ? n.second : n.first;
+    k[1] = swap ? n.first : n.second;
+    return swap ? -1. : 1.;
+  };
+  // the links of the nodes: phi(node) = factor * phi(other node), both ways
+  std::unordered_map<int, std::vector<std::pair<int, double> > > links;
+  for(auto &e : edges) {
+    struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, NumType, e.second.num, 0);
+    if(!Dof_P || Dof_P->Type != DOF_LINK) continue;
+    struct Dof *Master_P = Dof_P->Case.Link.Dof;
+    if(!Master_P || Master_P->NumType != NumType) continue;
+    auto it = nodesOf.find(Master_P->Entity);
+    if(it == nodesOf.end()) continue;
+    int k[2], km[2];
+    double s = Dof_P->Case.Link.Coef * byKey(e.first, k) * byKey(it->second, km);
+    for(int j = 0; j < 2; j++) {
+      if(k[j] == km[j]) continue;
+      links[k[j]].push_back(std::make_pair(km[j], s));
+      links[km[j]].push_back(std::make_pair(k[j], 1. / s));
+    }
+  }
+  if(links.empty()) return;
+  // the sets of linked nodes, walked from their final master (the smallest
+  // node that is its own final master, or the smallest node if there is
+  // none), in increasing order of the node numbers (the same on all the ranks)
+  std::vector<int> all;
+  for(auto &l : links) all.push_back(l.first);
+  std::sort(all.begin(), all.end());
+  std::unordered_set<int> done;
+  std::vector<int> set;
+  for(int start : all) {
+    if(done.count(start)) continue;
+    set.assign(1, start);
+    done.insert(start);
+    for(std::size_t q = 0; q < set.size(); q++)
+      for(auto &l : links[set[q]])
+        if(done.insert(l.first).second) set.push_back(l.first);
+    int master = -1;
+    for(int num : set) {
+      struct Geo_NodeKey key;
+      Geo_GetNodeKey(num, key);
+      if(key.tag == num && (master < 0 || num < master)) master = num;
+    }
+    if(master < 0) master = *std::min_element(set.begin(), set.end());
+    // phi(u) = f phi(v) = s(u) phi(master)
+    std::unordered_map<int, double> factor;
+    factor[master] = 1.;
+    set.assign(1, master);
+    for(std::size_t q = 0; q < set.size(); q++) {
+      int u = set[q];
+      for(auto &l : links[u]) {
+        if(factor.count(l.first)) continue;
+        factor[l.first] = factor[u] / l.second;
+        set.push_back(l.first);
+      }
+    }
+    for(auto &f : factor)
+      if(f.first != master)
+        a.periodic[f.first] = std::make_pair(master, f.second);
+  }
+}
+
 // The edges of the unknowns of the field, or of the system if there is none
 static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
                          const AMSField *field = nullptr)
@@ -2112,12 +2238,19 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
       return false;
     }
   }
+  // the row of an edge, LINKED if it is linked (through any number of links)
+  // to an unknown, -1 if it is not an unknown
   auto rowOf = [&](int num) {
     struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, NumType, num, 0);
-    return (Dof_P && (Dof_P->Type == DOF_UNKNOWN ||
-                      Dof_P->Type == DOF_UNKNOWN_INIT)) ?
-             Dof_P->Case.Unknown.NumDof - 1 :
-             -1;
+    if(!Dof_P) return -1;
+    bool linked = false;
+    while(Dof_P->Type == DOF_LINK && Dof_P->Case.Link.Dof) {
+      Dof_P = Dof_P->Case.Link.Dof;
+      linked = true;
+    }
+    if(Dof_P->Type != DOF_UNKNOWN && Dof_P->Type != DOF_UNKNOWN_INIT)
+      return -1;
+    return linked ? AMSEdges::LINKED : Dof_P->Case.Unknown.NumDof - 1;
   };
   // the edges of the elements, from their first to their second node in
   // increasing order of the node numbers, sorted by nodes (they are taken from
@@ -2168,6 +2301,7 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
         rows[asked[r][j]] = send[r][j];
   }
   if(field) _rowsInField(*field, rows);
+  _getAMSPeriodicNodes(DofData_P, NumType, edges, a);
 
   i = 0;
   for(auto &e : edges) {
@@ -2177,7 +2311,8 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
     ed.own = e.second.own;
     ed.row = rows[i++];
     for(int j = 0; j < 2; j++) {
-      int num = nodes[j];
+      ed.v[j] = nodes[j];
+      int num = a.masterOf(nodes[j], ed.s[j]);
       auto it = a.nodeIndex.find(num);
       if(it == a.nodeIndex.end()) {
         it = a.nodeIndex.insert(std::make_pair(num, (int)a.nodes.size())).first;
@@ -2186,10 +2321,10 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
         a.outside.push_back(0);
       }
       ed.n[j] = it->second;
-      if(ed.row < 0)
-        a.outside[it->second] = 1;
-      else
+      if(ed.row >= 0)
         a.minRow[it->second] = std::min(a.minRow[it->second], ed.row);
+      else if(ed.row != AMSEdges::LINKED)
+        a.outside[it->second] = 1;
     }
     a.edges.push_back(ed);
   }
@@ -2227,8 +2362,8 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
       struct Geo_Element *ge = Geo_GetGeoElement(e);
       if(!Dof_IsPartitionOfThisRank(ge->Partition)) continue;
       for(int k = 0; k < ge->NbrNodes; k++) {
-        auto it = a.nodeIndex.find(abs(ge->NumNodes[k]));
-        if(it != a.nodeIndex.end()) complete[it->second] = 1;
+        int i = a.indexOf(abs(ge->NumNodes[k]));
+        if(i >= 0) complete[i] = 1;
       }
     }
     for(std::size_t i = 0; i < nodes.size(); i++) {
@@ -2318,10 +2453,11 @@ static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
 }
 
 // Gives hypre's AMS (Hiptmair-Xu) preconditioner, selected with -pc_type hypre
-// -pc_hypre_type ams, the discrete gradient and the node coordinates of the
-// current system, whose unknowns must all be edge unknowns of one basis
+// -pc_hypre_type ams, the discrete gradient and the edge constant vectors of
+// the current system, whose unknowns must all be edge unknowns of one basis
 // function. G has one row per edge unknown and one column per node with an edge
-// unknown, also on Dirichlet boundaries (see AMSEdges); at least one node must
+// unknown, also on Dirichlet boundaries, the periodic copies of a node having
+// the column of their final master (see AMSEdges); at least one node must
 // have all its edges in the unknowns. Each rank sets its own rows; the nodes are
 // numbered the same way by all the ranks, or by their owner (see
 // _numberAMSNodes).
@@ -2348,26 +2484,39 @@ static void _setupAMS(struct DofData *D, PC pc, Mat A,
   Mat G;
   _try(MatCreateAIJ(PetscObjectComm((PetscObject)A), rend - rstart, nloc,
                     PETSC_DETERMINE, ncols, 2, NULL, 2, NULL, &G));
+  // the rows of G, and the edge constant vectors: the values of the constant
+  // fields (1, 0, 0), (0, 1, 0) and (0, 0, 1) on the edges, from the
+  // coordinates of their nodes (G applied to the coordinates of the nodes,
+  // which hypre computes when it is given the coordinates, would need one
+  // position per column, which the periodic copies of a node do not have)
+  Vec cst[3];
+  _try(MatCreateVecs(G, NULL, &cst[0]));
+  _try(VecDuplicate(cst[0], &cst[1]));
+  _try(VecDuplicate(cst[0], &cst[2]));
   for(auto &ed : a.edges) {
     if(ed.row < rstart || ed.row >= rend) continue;
+    PetscInt r = ed.row;
     for(int j = 0; j < 2; j++) {
-      PetscInt r = ed.row, c = col[ed.n[j]];
-      PetscScalar v = j ? -1. : 1.;
-      if(c >= 0) _try(MatSetValues(G, 1, &r, 1, &c, &v, INSERT_VALUES));
+      PetscInt c = col[ed.n[j]];
+      // (added: both nodes of an edge can be copies of the same node)
+      PetscScalar v = (j ? -1. : 1.) * ed.s[j];
+      if(c >= 0) _try(MatSetValues(G, 1, &r, 1, &c, &v, ADD_VALUES));
     }
+    struct Geo_Node *n0 = Geo_GetGeoNodeOfNum(ed.v[0]);
+    struct Geo_Node *n1 = Geo_GetGeoNodeOfNum(ed.v[1]);
+    PetscScalar d[3] = {n0->x - n1->x, n0->y - n1->y, n0->z - n1->z};
+    for(int k = 0; k < 3; k++)
+      _try(VecSetValues(cst[k], 1, &r, &d[k], INSERT_VALUES));
   }
   _try(MatAssemblyBegin(G, MAT_FINAL_ASSEMBLY));
   _try(MatAssemblyEnd(G, MAT_FINAL_ASSEMBLY));
-
-  std::vector<PetscReal> xyz(3 * nloc);
-  for(PetscInt i = 0; i < nloc; i++) {
-    struct Geo_Node *Geo_Node = Geo_GetGeoNodeOfNum(myNodes[i]);
-    xyz[3 * i] = Geo_Node->x;
-    xyz[3 * i + 1] = Geo_Node->y;
-    xyz[3 * i + 2] = Geo_Node->z;
+  for(int k = 0; k < 3; k++) {
+    _try(VecAssemblyBegin(cst[k]));
+    _try(VecAssemblyEnd(cst[k]));
   }
   _try(PCHYPRESetDiscreteGradient(pc, G));
-  _try(PCSetCoordinates(pc, 3, nloc, xyz.data()));
+  _try(PCHYPRESetEdgeConstantVectors(pc, cst[0], cst[1], cst[2]));
+  for(int k = 0; k < 3; k++) _try(VecDestroy(&cst[k]));
   PetscBool zeroBeta = PETSC_FALSE, check = PETSC_FALSE;
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_zero_beta",
                            &zeroBeta, NULL));
@@ -2376,8 +2525,10 @@ static void _setupAMS(struct DofData *D, PC pc, Mat A,
   if(zeroBeta) _try(PCHYPRESetBetaPoissonMatrix(pc, NULL));
   PetscInt nrows;
   _try(MatGetSize(A, &nrows, NULL));
-  Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s",
-                (int)nrows, (int)ncols, zeroBeta ? ", no mass term" : "");
+  Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s%s",
+                (int)nrows, (int)ncols,
+                a.periodic.empty() ? "" : " (periodic copies merged)",
+                zeroBeta ? ", no mass term" : "");
   if(check) {
     std::vector<char> inside(nloc);
     for(PetscInt i = 0; i < nloc; i++)
