@@ -183,6 +183,13 @@ foreach(r TOmega Av)
   endforeach()
 endforeach()
 
+# global basis functions computed by pre-resolutions (BF_Global), with the
+# cuts of stranded conductors whose currents are fixed, and the update of the
+# fixed current of a cut in a time loop (see strands.pro)
+getdp_test(NAME strands GMSH "strands.geo -2"
+           GETDP "strands.pro -solve Strands -pos Strands")
+getdp_test(NAME strands_cut GMSH "strands.geo -2" GETDP "strands.pro -solve Cut")
+
 # an assembly limited to a group before the assembly of the whole system (see
 # search.pro)
 getdp_test(NAME grouped_assembly GMSH "search.geo -3"

@@ -135,6 +135,9 @@ struct CorrectionSolutions {
 
 struct DofData {
   int Num;
+  // unique in the run and kept by the copies of the struct (unlike its address
+  // and Num): identifies the system, e.g. for the ghosts of its vectors
+  int Id;
 
   int ResolutionIndex, SystemIndex;
   int GeoDataIndex;
@@ -209,6 +212,10 @@ struct DofData {
 
   std::vector<int> NonLocalEquations; // equ nums of non-local equations
   std::vector<int> PartitionSplit; // equ num starting each partition
+
+  // with rank-local Dofs, the fixed Dofs of the non-local basis functions that
+  // this rank has defined (their keys), see Dof_ShareNonLocalFixedDofs
+  std::vector<struct Dof> NonLocalFixedDofs;
 };
 
 int fcmp_Dof(const void *a, const void *b);
@@ -261,7 +268,8 @@ void Dof_SetSolutionAttributes(struct DofData *DofData_P,
 void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P);
 
 void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
-                              int Index_TimeFunction);
+                              int Index_TimeFunction,
+                              int PartitionOrNonLocal = 0);
 void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
                             double *Val2, int PartitionOrNonLocal = 0);
 void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
@@ -286,6 +294,7 @@ void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P);
 
 void Dof_NumberUnknownDof(void);
 
+void Dof_ShareNonLocalFixedDofs();
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2);
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);

@@ -166,9 +166,11 @@ int fcmp_Dof(const void *a, const void *b)
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile)
 {
+  static int lastId = 0;
   int Index;
 
   DofData_P->Num = Num;
+  DofData_P->Id = ++lastId;
 
   DofData_P->ResolutionIndex = ResolutionIndex;
   DofData_P->SystemIndex = SystemIndex;
@@ -1646,13 +1648,15 @@ static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set)
 
 // A fixed value (Assign), which also replaces an unknown defined before
 void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
-                              int Index_TimeFunction)
+                              int Index_TimeFunction, int PartitionOrNonLocal)
 {
   auto setFixed = [&](struct Dof &Dof, int k) {
     Dof.Type = DOF_FIXED;
     LinAlg_SetScalar(&Dof.Val, &Val[k]);
     Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
     Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+    if(PartitionOrNonLocal < 0 && Dof_UseLocalDofs())
+      Current.DofData->NonLocalFixedDofs.push_back(Dof);
   };
   struct Dof Dof;
   Dof.NumType = D1;
@@ -2067,6 +2071,7 @@ static void Dof_NumberUnknownDofLocal(void)
 
   Dof_ShareGlobalDofs();
   UnnumberedLocalDofs.clear();
+  Dof_ShareNonLocalFixedDofs();
 
   Current.DofData->NbrDof = split.back();
   Current.DofData->PartitionSplit = split;
@@ -2207,6 +2212,36 @@ struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
   Dof.Harmonic = D3;
 
   return Dof_Find(DofData_P, &Dof, false);
+}
+
+// With rank-local Dofs, all the ranks get the fixed Dofs of the non-local
+// basis functions from the ranks that have defined them, with their values: a
+// rank whose partition has no element in the equations of such a Dof (e.g. the
+// current of a cohomology cut, fixed by Assign) has not defined it, but it
+// needs it to evaluate the basis function on the other elements of its
+// support. Done when the Dofs are numbered, and after each update of the
+// constraints, which is only done by the ranks that have defined them.
+void Dof_ShareNonLocalFixedDofs()
+{
+#if defined(HAVE_MPI)
+  if(!Dof_UseLocalDofs()) return;
+  struct DofData *D = Current.DofData;
+  const bool tree = D->DofTree != NULL;
+  std::vector<struct Dof> fixed;
+  for(struct Dof &key : D->NonLocalFixedDofs)
+    fixed.push_back(*Dof_Find(D, &key, tree));
+  Message::Gather(fixed, true);
+  for(struct Dof &d : fixed) {
+    if(struct Dof *Dof_P = Dof_Find(D, &d, tree)) {
+      Dof_P->Val = d.Val;
+      Dof_P->Val2 = d.Val2;
+    }
+    else { // (only when the Dofs are numbered, with the tree)
+      Dof_Add(D, &d);
+      Dof_AddTimeFunctionIndex(d.Case.FixedAssociate.TimeFunctionIndex);
+    }
+  }
+#endif
 }
 
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
