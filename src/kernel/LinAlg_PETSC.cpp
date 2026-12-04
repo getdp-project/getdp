@@ -2009,8 +2009,12 @@ static Mat _getOperator(KSP ksp, Mat M)
 
 // The mesh edges of the current system, with their row (-1 if not an
 // unknown), and their nodes (G has 1 in the column of the first node and -1 in
-// the column of the second); a node is outside the space spanned by G when one
-// of its edges is not an unknown.
+// the column of the second). G has a column for each node with an edge unknown,
+// as hypre expects when the edges of Dirichlet boundaries are eliminated: with
+// the columns of the nodes of these boundaries, G x is the vector of each edge
+// and AMS's nodal space reaches the boundaries, which matters when most edges
+// touch them (e.g. in thin conductors). A node is outside when one of its
+// edges is not an unknown (its gradient is not in the space).
 struct AMSEdges {
   struct Edge {
     int num, row, n[2];
@@ -2180,15 +2184,18 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
   return true;
 }
 
-// The columns of G: the nodes in the space, owned by the rank of their first
-// edge unknown and numbered by rank, then by node number. Gets the column of
-// each node of a, or -1, and the nodes of the columns this rank owns, and
-// returns the number of columns (all the ranks call it).
+// The columns of G: the nodes with an edge unknown, owned by the rank of their
+// first edge unknown and numbered by rank, then by node number. Gets the column
+// of each node of a, or -1, and the nodes of the columns this rank owns, and
+// returns the number of columns, and in gradients the number of nodes whose
+// edges are all unknowns (all the ranks call it).
 static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
-                                std::vector<int> &myNodes)
+                                std::vector<int> &myNodes, PetscInt &gradients)
 {
   const std::vector<int> &nodes = a.nodes, &minRow = a.minRow;
   const std::vector<char> &outside = a.outside;
+  auto inG = [&](std::size_t i) { return minRow[i] != INT_MAX; };
+  PetscInt nin = 0;
   PetscMPIInt size, rank;
   MPI_Comm comm = PetscObjectComm((PetscObject)A);
   MPI_Comm_size(comm, &size);
@@ -2212,10 +2219,13 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
         if(it != a.nodeIndex.end()) complete[it->second] = 1;
       }
     }
-    for(std::size_t i = 0; i < nodes.size(); i++)
-      if(complete[i] && !outside[i] && minRow[i] >= ranges[rank] &&
-         minRow[i] < ranges[rank + 1])
-        myNodes.push_back(nodes[i]);
+    for(std::size_t i = 0; i < nodes.size(); i++) {
+      if(!complete[i] || !inG(i) || minRow[i] < ranges[rank] ||
+         minRow[i] >= ranges[rank + 1])
+        continue;
+      myNodes.push_back(nodes[i]);
+      if(!outside[i]) nin++;
+    }
     std::sort(myNodes.begin(), myNodes.end());
     PetscInt nloc = myNodes.size(), first = 0;
     MPI_Exscan(&nloc, &first, 1, MPIU_INT, MPI_SUM, comm);
@@ -2233,7 +2243,7 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
       if(ed.row < ranges[rank] || ed.row >= ranges[rank + 1]) continue;
       for(int j = 0; j < 2; j++) {
         int k = ed.n[j];
-        if(outside[k] || requested[k]) continue;
+        if(requested[k]) continue; // (the nodes of an edge unknown are in G)
         requested[k] = 1;
         int owner = _ownerOf(ranges, size, minRow[k]);
         if(owner == rank)
@@ -2250,12 +2260,12 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
         col[asked[r][j]] = send[r][j];
   }
   else {
-    // (a node without any edge unknown is outside the space)
     std::vector<std::pair<int, int> > cols; // (owner, node number) -> index
     for(std::size_t i = 0; i < nodes.size(); i++) {
-      if(outside[i]) continue;
+      if(!inG(i)) continue;
       int owner = _ownerOf(ranges, size, minRow[i]);
       cols.push_back(std::make_pair(owner, nodes[i]));
+      if(!outside[i] && owner == rank) nin++;
     }
     std::sort(cols.begin(), cols.end());
     ncols = cols.size();
@@ -2264,17 +2274,25 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
       if(cols[i].first == rank) myNodes.push_back(cols[i].second);
     }
   }
+  MPI_Allreduce(&nin, &gradients, 1, MPIU_INT, MPI_SUM,
+                PetscObjectComm((PetscObject)A));
   return ncols;
 }
 
-// With -getdp_ams_check: prints |A G x| / (|A| |G x|) for a random x, which is
-// round-off for a correct G
-static void _checkAMS(Mat A, Mat G)
+// With -getdp_ams_check: prints |A G x| / (|A| |G x|) for a random x on the
+// nodes whose edges are all unknowns (inside[i] for the i-th column of this
+// rank), which is round-off for a correct G and a matrix without mass term
+static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
 {
   Vec x, Gx, AGx;
   _try(MatCreateVecs(G, &x, &Gx));
   _try(VecDuplicate(Gx, &AGx));
   _try(VecSetRandom(x, NULL));
+  PetscScalar *px;
+  _try(VecGetArray(x, &px));
+  for(std::size_t i = 0; i < inside.size(); i++)
+    if(!inside[i]) px[i] = 0.;
+  _try(VecRestoreArray(x, &px));
   _try(MatMult(G, x, Gx));
   _try(MatMult(A, Gx, AGx));
   PetscReal nA, nGx, nAGx;
@@ -2290,10 +2308,11 @@ static void _checkAMS(Mat A, Mat G)
 // Gives hypre's AMS (Hiptmair-Xu) preconditioner, selected with -pc_type hypre
 // -pc_hypre_type ams, the discrete gradient and the node coordinates of the
 // current system, whose unknowns must all be edge unknowns of one basis
-// function. G has one row per edge unknown and one column per node whose edges
-// are all unknowns (the gradient of the other nodes is not in the space, e.g.
-// on Dirichlet boundaries). Each rank sets its own rows; the nodes are numbered
-// the same way by all the ranks, or by their owner (see _numberAMSNodes).
+// function. G has one row per edge unknown and one column per node with an edge
+// unknown, also on Dirichlet boundaries (see AMSEdges); at least one node must
+// have all its edges in the unknowns. Each rank sets its own rows; the nodes are
+// numbered the same way by all the ranks, or by their owner (see
+// _numberAMSNodes).
 // Options read here: -getdp_ams_zero_beta for a matrix without mass term,
 // -getdp_ams_check (see _checkAMS). With a field, pc and A are those of the
 // field (see _setupAMSOfFields).
@@ -2303,8 +2322,9 @@ static void _setupAMS(struct DofData *D, PC pc, Mat A,
   AMSEdges a;
   if(!_getAMSEdges(D, a, field)) return;
   std::vector<int> col, myNodes;
-  PetscInt ncols = _numberAMSNodes(A, a, col, myNodes);
-  if(!ncols) { // (the number of nodes is the same on all the ranks)
+  PetscInt gradients = 0;
+  PetscInt ncols = _numberAMSNodes(A, a, col, myNodes, gradients);
+  if(!gradients) { // (the same on all the ranks)
     Message::Error("AMS: no node has all its edges in the unknowns (e.g. because "
                    "of a tree gauge), so there is no discrete gradient");
     return;
@@ -2346,7 +2366,12 @@ static void _setupAMS(struct DofData *D, PC pc, Mat A,
   _try(MatGetSize(A, &nrows, NULL));
   Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s",
                 (int)nrows, (int)ncols, zeroBeta ? ", no mass term" : "");
-  if(check) _checkAMS(A, G);
+  if(check) {
+    std::vector<char> inside(nloc);
+    for(PetscInt i = 0; i < nloc; i++)
+      inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
+    _checkAMS(A, G, inside);
+  }
   _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_G", (PetscObject)G));
   _try(MatDestroy(&G)); // referenced by the preconditioner
 }
