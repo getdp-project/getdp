@@ -1029,6 +1029,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
             return;
           }
         }
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, false);
       }
     }
 
@@ -1066,6 +1067,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
             return;
           }
         }
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, true);
       }
     }
 
