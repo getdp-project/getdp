@@ -870,6 +870,36 @@ void Geo_WriteEntities2XEntities1(void *a, void *b)
   fprintf(File_PRE, "\n");
 }
 
+// Records the edges (or facets) of an element read from the .pre file in the
+// table of the mesh and in the counter, so that the elements that get theirs
+// later (e.g. surface elements, in a separate post-processing) get the same
+// numbers.
+static void Geo_RegisterEntitiesOfElement(struct GeoData *geo,
+                                          struct Geo_Element *e, bool facets)
+{
+  int n2;
+  const int *D = facets ? Geo_GetIM_Dfe(e->Type, &n2) :
+                          Geo_GetIM_Den(e->Type, &n2);
+  const int *num1 = facets ? e->NumEdges : e->NumNodes;
+  const int *num2 = facets ? e->NumFacets : e->NumEdges;
+  if(!num1 || !num2) return;
+  GeoEntityTable *table = facets ? geo->FacetsXEdges : geo->EdgesXNodes;
+  int &current = facets ? geo->NumCurrentFacet : geo->NumCurrentEdge;
+  for(int i = 0; i < n2; i++) {
+    const int *p = D + i * NBR_MAX_SUBENTITIES_IN_ELEMENT;
+    int n1 = 0, list[NBR_MAX_SUBENTITIES_IN_ELEMENT], entity;
+    while((entity = *(p++)))
+      list[n1++] = (entity > 0) ? num1[entity - 1] : -num1[-entity - 1];
+    qsort(list, n1, sizeof(int), fcmp_absint);
+    if(list[0] < 0)
+      for(int j = 0; j < n1; j++) list[j] *= -1;
+    bool created;
+    struct Entity2XEntity1 &x = table->get(n1, list, created);
+    if(created) x.Num = std::abs(num2[i]);
+    current = std::max(current, std::abs(num2[i]));
+  }
+}
+
 void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
                      List_T *Group_L)
 {
@@ -960,6 +990,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
         std::copy(num.begin(), num.begin() + Nbr_Entities, list);
         (facets ? GeoData_P->NbrElementsWithFacets :
                   GeoData_P->NbrElementsWithEdges)++;
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, facets);
       }
     }
 
