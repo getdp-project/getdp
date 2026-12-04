@@ -249,7 +249,7 @@ Resolution {
 
 PostProcessing {
   { Name Elasticity_u; NameOfFormulation Elasticity_u;
-    PostQuantity {
+    Quantity {
       { Name u; Value {
           If(modelDim == 3)
             Term { [ Vector[ {ux}, {uy}, {uz} ]];

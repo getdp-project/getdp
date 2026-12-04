@@ -112,22 +112,22 @@ Formulation {
         In Sur_BEM; Integration IA; Jacobian JSur; }
     }
     Equation {
-      Galerkin { [ mu[] * Dof{d phi} , {d phi} ];
+      Integral { [ mu[] * Dof{d phi} , {d phi} ];
         In Vol_Mag; Integration I1; Jacobian JVol;  }
 
-      Galerkin { [ Normal[] * BS[] , {phi} ];
+      Integral { [ Normal[] * BS[] , {phi} ];
         In Sur_BEM; Integration I1; Jacobian JSur;  }
 
-      Galerkin { [ 0.5 * Dof{q} , {phi} ] ;
+      Integral { [ 0.5 * Dof{q} , {phi} ] ;
         In Sur_BEM; Integration I1; Jacobian JSur; }
 
-      Galerkin { [ Dof{dG} , {phi} ] ;
+      Integral { [ Dof{dG} , {phi} ] ;
         In Sur_BEM; Integration I2; Jacobian JSur; }
 
-      Galerkin { [ Dof{phi} , {q} ] ;
+      Integral { [ Dof{phi} , {q} ] ;
         In Sur_BEM; Integration I1; Jacobian JSur; }
 
-      Galerkin { [ - nu[] * Dof{G} , {q} ] ;
+      Integral { [ - nu[] * Dof{G} , {q} ] ;
         In Sur_BEM; Integration I0; Jacobian JSur; }
     }
   }
@@ -148,12 +148,12 @@ PostProcessing {
     Quantity {
       { Name phi;
         Value{
-	  Local{ [ {phi} ] ; In Vol_Mag; Jacobian JVol; }
+	  Term{ [ {phi} ] ; In Vol_Mag; Jacobian JVol; }
 	}
       }
       { Name b;
         Value{
-	  Local{ [ mu[] * {d phi} ] ; In Vol_Mag; Jacobian JVol; }
+	  Term{ [ mu[] * {d phi} ] ; In Vol_Mag; Jacobian JVol; }
 	}
       }
     }

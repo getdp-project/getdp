@@ -143,18 +143,18 @@ Constraint {
 
   // Imposed total current in each conductor. The three-phase balanced currents
   // are specified with 120 degree phase shifts using the built-in function
-  // "F_Cos_wt_p[]{omega, phi}", which is interpreted as "Complex[Cos[phi],
+  // "Cos_wt_p[]{omega, phi}", which is interpreted as "Complex[Cos[phi],
   // Sin[phi]]" in the frequency domain (and as "Cos[omega * $Time + phi]" in
   // the time domain -- see tutorial 4 for a similar mechanism with
-  // "F_Sin_wt_p[]"):
+  // "Sin_wt_p[]"):
   { Name Current_Mag_2D;
     Case {
       { Region Cond_1; Value Current;
-        TimeFunction F_Cos_wt_p[]{2 * Pi * f, 0}; }
+        TimeFunction Cos_wt_p[]{2 * Pi * f, 0}; }
       { Region Cond_2; Value Current;
-        TimeFunction F_Cos_wt_p[]{2 * Pi * f, -2 * Pi / 3}; }
+        TimeFunction Cos_wt_p[]{2 * Pi * f, -2 * Pi / 3}; }
       { Region Cond_3; Value Current;
-        TimeFunction F_Cos_wt_p[]{2 * Pi * f, 2 * Pi / 3}; }
+        TimeFunction Cos_wt_p[]{2 * Pi * f, 2 * Pi / 3}; }
     }
   }
 

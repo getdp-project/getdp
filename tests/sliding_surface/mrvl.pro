@@ -129,7 +129,7 @@ Function {
 
 Group {
   DefineGroup[ DomainInf ];
-  DefineVariable[ Val_Rint, Val_Rext ];
+  DefineConstant[ Val_Rint, Val_Rext ];
 }
 
 Jacobian {
@@ -199,9 +199,9 @@ Formulation {
       { Name a  ; Type Local  ; NameOfSpace Hcurl_a ; }
     }
     Equation {
-      Galerkin { [ nu[] * Dof{d a} , {d a} ] ; In Vol_Mag ;
+      Integral { [ nu[] * Dof{d a} , {d a} ] ; In Vol_Mag ;
                  Jacobian Vol ; Integration Int ; }
-      Galerkin { [ -js[] , {a} ] ; In Vol_Conductors ;
+      Integral { [ -js[] , {a} ] ; In Vol_Conductors ;
                  Jacobian Vol ; Integration Int ; }
     }
   }
@@ -255,7 +255,7 @@ Resolution {
 
 PostProcessing {
   { Name MagSta_a ; NameOfFormulation Magnetostatics ;
-    PostQuantity {
+    Quantity {
       { Name a ; Value { Term { [ {a} ] ; 
 	    In Vol_Mag ; Jacobian Vol ; } } }
       { Name az ; Value { Term { [ CompZ[{a}] ] ; 
@@ -265,7 +265,7 @@ PostProcessing {
       { Name h ; Value { Term { [ nu[] * {d a} ] ; 
 	    In Vol_Mag ; } } }
       { Name bsurf ; Value { 
-	  Local { [ {d a} ]; In Sur_Link ; Jacobian Sur; } } }
+	  Term { [ {d a} ]; In Sur_Link ; Jacobian Sur; } } }
       { Name un ; Value { Term { [ 1 ] ; 
 	    In Vol_Mag ; Jacobian Vol ; } } }
     }

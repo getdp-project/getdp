@@ -48,15 +48,15 @@ Formulation {
     { Name F~{i}; Type FemEquation;
       Quantity { { Name u; Type Local; NameOfSpace H~{i}; } }
       Equation {
-        Galerkin { [ Dof{d u}, {d u} ]; In Domain; }
+        Integral { [ Dof{d u}, {d u} ]; In Domain; }
         If(i == 1)
-          Galerkin { [ c[] * Dof{u}, {u} ]; In Domain; }
+          Integral { [ c[] * Dof{u}, {u} ]; In Domain; }
         Else
-          Galerkin { [ c[] * Dof{u}, {u} ]; In Domain; MatrixIndex[1]; }
+          Integral { [ c[] * Dof{u}, {u} ]; In Domain; MatrixIndex[1]; }
         EndIf
-        Galerkin { [ -f[], {u} ]; In Domain; }
-        Galerkin { [ h[] * Dof{u}, {u} ]; In Right; }
-        Galerkin { [ -g[], {u} ]; In Right; }
+        Integral { [ -f[], {u} ]; In Domain; }
+        Integral { [ h[] * Dof{u}, {u} ]; In Right; }
+        Integral { [ -g[], {u} ]; In Right; }
       }
     }
   EndFor

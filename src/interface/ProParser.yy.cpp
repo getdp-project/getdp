@@ -2870,12 +2870,12 @@ return tAbsolutePath;
 case 30:
 YY_RULE_SETUP
 #line 96 "ProParser.l"
-return tAcos;
+{ Pro_NoteOlderName(NULL, yytext); return tAcos; }
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
 #line 97 "ProParser.l"
-return tAsin;
+{ Pro_NoteOlderName(NULL, yytext); return tAsin; }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
@@ -2990,7 +2990,7 @@ return tAuto;
 case 54:
 YY_RULE_SETUP
 #line 121 "ProParser.l"
-return tBarrier;
+{ Pro_NoteOlderName(NULL, yytext); return tBarrier; }
 	YY_BREAK
 case 55:
 YY_RULE_SETUP
@@ -3020,12 +3020,12 @@ return tBreak;
 case 60:
 YY_RULE_SETUP
 #line 127 "ProParser.l"
-return tBroadcastFields;
+{ Pro_NoteOlderName(NULL, yytext); return tBroadcastFields; }
 	YY_BREAK
 case 61:
 YY_RULE_SETUP
 #line 128 "ProParser.l"
-return tBroadcastVariables;
+{ Pro_NoteOlderName(NULL, yytext); return tBroadcastVariables; }
 	YY_BREAK
 case 62:
 YY_RULE_SETUP
@@ -3100,7 +3100,7 @@ return tComma;
 case 76:
 YY_RULE_SETUP
 #line 144 "ProParser.l"
-return tConstant;
+{ Pro_NoteOlderName(NULL, yytext); return tConstant; }
 	YY_BREAK
 case 77:
 YY_RULE_SETUP
@@ -3115,7 +3115,7 @@ return tConstraint;
 case 79:
 YY_RULE_SETUP
 #line 147 "ProParser.l"
-return tCopyDofs;
+{ Pro_NoteOlderName(NULL, yytext); return tCopyDofs; }
 	YY_BREAK
 case 80:
 YY_RULE_SETUP
@@ -3135,7 +3135,7 @@ return tCopyResidual;
 case 83:
 YY_RULE_SETUP
 #line 151 "ProParser.l"
-return tCopyRHS;
+{ Pro_NoteOlderName(NULL, yytext); return tCopyRHS; }
 	YY_BREAK
 case 84:
 YY_RULE_SETUP
@@ -3170,7 +3170,7 @@ return tCreateDir;
 case 90:
 YY_RULE_SETUP
 #line 158 "ProParser.l"
-return tCreateDir;
+{ Pro_NoteOlderName(NULL, yytext); return tCreateDir; }
 	YY_BREAK
 case 91:
 YY_RULE_SETUP
@@ -3190,7 +3190,7 @@ return tCrossProduct;
 case 94:
 YY_RULE_SETUP
 #line 162 "ProParser.l"
-return tCrossProduct;
+{ Pro_NoteOlderName(NULL, yytext); return tCrossProduct; }
 	YY_BREAK
 case 95:
 YY_RULE_SETUP
@@ -3200,7 +3200,7 @@ return tCurrentDirectory;
 case 96:
 YY_RULE_SETUP
 #line 164 "ProParser.l"
-return tCurrentDirectory;
+{ Pro_NoteOlderName(NULL, yytext); return tCurrentDirectory; }
 	YY_BREAK
 case 97:
 YY_RULE_SETUP
@@ -3250,7 +3250,7 @@ return tDefineString;
 case 106:
 YY_RULE_SETUP
 #line 175 "ProParser.l"
-return tDefineConstant;
+{ Pro_NoteOlderName(NULL, yytext); return tDefineConstant; }
 	YY_BREAK
 case 107:
 YY_RULE_SETUP
@@ -3260,7 +3260,7 @@ return tDeformMesh;
 case 108:
 YY_RULE_SETUP
 #line 177 "ProParser.l"
-return tDeformMesh;
+{ Pro_NoteOlderName(NULL, yytext); return tDeformMesh; }
 	YY_BREAK
 case 109:
 YY_RULE_SETUP
@@ -3310,7 +3310,7 @@ return tDirName;
 case 118:
 YY_RULE_SETUP
 #line 187 "ProParser.l"
-return tSingleProcess;
+{ Pro_NoteOlderName(NULL, yytext); return tSingleProcess; }
 	YY_BREAK
 case 119:
 YY_RULE_SETUP
@@ -3545,7 +3545,7 @@ return tFrequencySpectrum;
 case 165:
 YY_RULE_SETUP
 #line 236 "ProParser.l"
-return tFrequencySpectrum;
+{ Pro_NoteOlderName(NULL, yytext); return tFrequencySpectrum; }
 	YY_BREAK
 case 166:
 YY_RULE_SETUP
@@ -3570,7 +3570,7 @@ return tFunctionSpace;
 case 170:
 YY_RULE_SETUP
 #line 242 "ProParser.l"
-return tIntegral;
+{ Pro_NoteOlderName(NULL, yytext); return tIntegral; }
 	YY_BREAK
 case 171:
 YY_RULE_SETUP
@@ -3580,7 +3580,7 @@ return tGamma;
 case 172:
 YY_RULE_SETUP
 #line 244 "ProParser.l"
-return tGatherVariables;
+{ Pro_NoteOlderName(NULL, yytext); return tGatherVariables; }
 	YY_BREAK
 case 173:
 YY_RULE_SETUP
@@ -3630,7 +3630,7 @@ return tGenerateListOfRHS;
 case 182:
 YY_RULE_SETUP
 #line 254 "ProParser.l"
-return tGenerateRHSGroup;
+{ Pro_NoteOlderName(NULL, yytext); return tGenerateRHSGroup; }
 	YY_BREAK
 case 183:
 YY_RULE_SETUP
@@ -3640,7 +3640,7 @@ return tGenerateRHSGroup;
 case 184:
 YY_RULE_SETUP
 #line 256 "ProParser.l"
-return tGenerateRHSGroupCumulative;
+{ Pro_NoteOlderName(NULL, yytext); return tGenerateRHSGroupCumulative; }
 	YY_BREAK
 case 185:
 YY_RULE_SETUP
@@ -3695,7 +3695,7 @@ return tGetNormResidual;
 case 195:
 YY_RULE_SETUP
 #line 267 "ProParser.l"
-return tGetNormRHS;
+{ Pro_NoteOlderName(NULL, yytext); return tGetNormRHS; }
 	YY_BREAK
 case 196:
 YY_RULE_SETUP
@@ -3865,7 +3865,7 @@ return tIterativeLoopAdvanced;
 case 229:
 YY_RULE_SETUP
 #line 303 "ProParser.l"
-return tIterativeLoopAdvanced;
+{ Pro_NoteOlderName(NULL, yytext); return tIterativeLoopAdvanced; }
 	YY_BREAK
 case 230:
 YY_RULE_SETUP
@@ -3955,12 +3955,12 @@ return tMHBilinear;
 case 247:
 YY_RULE_SETUP
 #line 324 "ProParser.l"
-return tMHBilinear;
+{ Pro_NoteOlderName(NULL, yytext); return tMHBilinear; }
 	YY_BREAK
 case 248:
 YY_RULE_SETUP
 #line 325 "ProParser.l"
-return tMHTransform;
+{ Pro_NoteOlderName(NULL, yytext); return tMHTransform; }
 	YY_BREAK
 case 249:
 YY_RULE_SETUP
@@ -4080,7 +4080,7 @@ return tNameToString;
 case 272:
 YY_RULE_SETUP
 #line 350 "ProParser.l"
-return tNameToString;
+{ Pro_NoteOlderName(NULL, yytext); return tNameToString; }
 	YY_BREAK
 case 273:
 YY_RULE_SETUP
@@ -4185,7 +4185,7 @@ return tOnBox;
 case 293:
 YY_RULE_SETUP
 #line 372 "ProParser.l"
-return tOnSection;
+{ Pro_NoteOlderName(NULL, yytext); return tOnSection; }
 	YY_BREAK
 case 294:
 YY_RULE_SETUP
@@ -4295,7 +4295,7 @@ return tPostProcessing;
 case 315:
 YY_RULE_SETUP
 #line 395 "ProParser.l"
-return tQuantity;
+{ Pro_NoteOlderName(NULL, yytext); return tQuantity; }
 	YY_BREAK
 case 316:
 YY_RULE_SETUP
@@ -4405,7 +4405,7 @@ return tSaveSolutionWithEntityNum;
 case 337:
 YY_RULE_SETUP
 #line 420 "ProParser.l"
-return tScatterVariables;
+{ Pro_NoteOlderName(NULL, yytext); return tScatterVariables; }
 	YY_BREAK
 case 338:
 YY_RULE_SETUP
@@ -4425,12 +4425,12 @@ return tSendToServer;
 case 341:
 YY_RULE_SETUP
 #line 424 "ProParser.l"
-return tSetCommSelf;
+{ Pro_NoteOlderName(NULL, yytext); return tSetCommSelf; }
 	YY_BREAK
 case 342:
 YY_RULE_SETUP
 #line 425 "ProParser.l"
-return tSetCommWorld;
+{ Pro_NoteOlderName(NULL, yytext); return tSetCommWorld; }
 	YY_BREAK
 case 343:
 YY_RULE_SETUP
@@ -4550,7 +4550,7 @@ return tStoppingCriterion;
 case 366:
 YY_RULE_SETUP
 #line 449 "ProParser.l"
-return tStoreInRegister;
+{ Pro_NoteOlderName(NULL, yytext); return tStoreInRegister; }
 	YY_BREAK
 case 367:
 YY_RULE_SETUP
@@ -4670,7 +4670,7 @@ return tStringToName;
 case 390:
 YY_RULE_SETUP
 #line 473 "ProParser.l"
-return tStringToName;
+{ Pro_NoteOlderName(NULL, yytext); return tStringToName; }
 	YY_BREAK
 case 391:
 YY_RULE_SETUP

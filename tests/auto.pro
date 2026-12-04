@@ -68,22 +68,22 @@ Formulation {
   { Name F_1; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H_1; } }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
-      Galerkin { [ h[] * Dof{u}, {u} ]; In Right; Jacobian Sur;
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ h[] * Dof{u}, {u} ]; In Right; Jacobian Sur;
         Integration Int; }
-      Galerkin { [ -g[], {u} ]; In Right; Jacobian Sur; Integration Int; }
+      Integral { [ -g[], {u} ]; In Right; Jacobian Sur; Integration Int; }
     }
   }
   // none: automatic
   { Name F_2; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H_2; } }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; }
-      Galerkin { [ -f[], {u} ]; In Domain; }
-      Galerkin { [ h[] * Dof{u}, {u} ]; In Right; }
-      Galerkin { [ -g[], {u} ]; In Right; }
+      Integral { [ Dof{d u}, {d u} ]; In Domain; }
+      Integral { [ -f[], {u} ]; In Domain; }
+      Integral { [ h[] * Dof{u}, {u} ]; In Right; }
+      Integral { [ -g[], {u} ]; In Right; }
     }
   }
   // Jacobian Auto in a Jacobian method, and automatic integration with two
@@ -91,13 +91,13 @@ Formulation {
   { Name F_3; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H_3; } }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Mixed;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Mixed;
         Integration Auto; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Auto;
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Auto;
         Integration Auto{2}; }
-      Galerkin { [ h[] * Dof{u}, {u} ]; In Right; Jacobian Mixed;
+      Integral { [ h[] * Dof{u}, {u} ]; In Right; Jacobian Mixed;
         Integration Auto{2}; }
-      Galerkin { [ -g[], {u} ]; In Right; Jacobian Mixed; }
+      Integral { [ -g[], {u} ]; In Right; Jacobian Mixed; }
     }
   }
 }

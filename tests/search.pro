@@ -64,9 +64,9 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
 }

@@ -108,7 +108,7 @@ Function {
   ];
 
   If(AnalysisType == 1)
-    tfct[] = F_Cos_wt_p[]{2 * Pi * f, 0};
+    tfct[] = Cos_wt_p[]{2 * Pi * f, 0};
   Else
     tmax = 10 * tr;
     dt = tr / 10;

@@ -1486,6 +1486,95 @@ const struct FunctionXFunction GF_Function[] = {
 
   {NULL, NULL}};
 
+// The older names that the parser still accepts, and the names to use instead
+// (see "Older names" in the manual): a keyword of ProParser.l (no table), or
+// the name of an entry of one of the tables above. Pro_NoteOlderName records
+// those that a problem uses, which are listed once it is read.
+struct OlderName {
+  const void *Table;
+  const char *Older, *Name;
+};
+
+const struct OlderName OlderNames[] = {
+  {nullptr, "Galerkin", "Integral"},
+  {nullptr, "Distributed", "SingleProcess"},
+  {nullptr, "Const", "Constant"},
+  {nullptr, "DefineVariable", "DefineConstant"},
+  {nullptr, "CreateDirectory", "CreateDir"},
+  {nullptr, "CurrentDir", "CurrentDirectory"},
+  {nullptr, "DeformeMesh", "DeformMesh"},
+  {nullptr, "IterativeLoopN", "IterativeLoopAdvanced"},
+  {nullptr, "MHLinear", "MHTransform"},
+  {nullptr, "MHJacNL", "MHBilinear"},
+  {nullptr, "DummyFrequencies", "FrequencySpectrum"},
+  {nullptr, "PostQuantity", "Quantity"},
+  {nullptr, "OnCut", "OnSection"},
+  {nullptr, "Store", "StoreInRegister"},
+  {nullptr, "CrossProduct", "Cross"},
+  {nullptr, "ACos", "Acos"},
+  {nullptr, "ASin", "Asin"},
+  {nullptr, "N2S", "NameToString"},
+  {nullptr, "S2N", "StringToName"},
+  {nullptr, "Barrier", "MPI_Barrier"},
+  {nullptr, "SetCommSelf", "MPI_SetCommSelf"},
+  {nullptr, "SetCommWorld", "MPI_SetCommWorld"},
+  {nullptr, "BroadcastFields", "MPI_BroadcastFields"},
+  {nullptr, "BroadcastVariables", "MPI_BroadcastVariables"},
+  {nullptr, "GatherVariables", "MPI_GatherVariables"},
+  {nullptr, "ScatterVariables", "MPI_ScatterVariables"},
+  {nullptr, "CopyDofs", "CopyDegreesOfFreedom"},
+  {nullptr, "CopyRHS", "CopyRightHandSide"},
+  {nullptr, "GetNormRHS", "GetNormRightHandSide"},
+  {nullptr, "GenerateRHSGroup", "GenerateRightHandSideGroup"},
+  {nullptr, "GenerateRHSGroupCumulative", "GenerateRightHandSideGroupCumulative"},
+  {(const void *)PostQuantityTerm_EvaluationType, "Local", "Term"},
+  {(const void *)PostQuantityTerm_EvaluationType, "Integral { Type Global }",
+   "a support in the Print, e.g. q[group]"},
+  {(const void *)DefineQuantity_Type, "LocalQuantity", "Local"},
+  {(const void *)DefineQuantity_Type, "GlobalQuantity", "Global"},
+  {(const void *)DefineQuantity_Type, "IntegralQuantity", "Integral"},
+  {(const void *)Operator_Type, "Rot", "Curl"},
+  {(const void *)Operator_Type, "RotInv", "CurlInv"},
+  {(const void *)DefineSystem_Type, "RealValue", "Real"},
+  {(const void *)DefineSystem_Type, "ComplexValue", "Complex"},
+  {(const void *)Operation_Type, "GenerateRHS", "GenerateRightHandSide"},
+  {(const void *)Operation_Type, "GenerateRHSCumulative", "GenerateRightHandSideCumulative"},
+  {(const void *)Operation_Type, "SetRHSAsSolution", "SetRightHandSideAsSolution"},
+  {(const void *)Operation_Type, "SetSolutionAsRHS", "SetSolutionAsRightHandSide"},
+  {(const void *)Operation_Type, "SwapSolutionAndRHS", "SwapSolutionAndRightHandSide"},
+  {(const void *)Current_Value, "Iter", "Iteration"},
+  {(const void *)Current_Value, "NLIteration", "Iteration"},
+  {(const void *)Current_Value, "NLResidual", "Residual"},
+  {(const void *)Current_Value, "Eigenvalue", "EigenvalueReal"},
+  {(const void *)Current_Value, "ReOmega", "EigenvalueReal"},
+  {(const void *)Current_Value, "wr", "EigenvalueReal"},
+  {(const void *)Current_Value, "ImOmega", "EigenvalueImag"},
+  {(const void *)Current_Value, "wi", "EigenvalueImag"},
+  {(const void *)Current_Value, "TimeImag", "EigenvalueImag"},
+  {(const void *)Current_Value, "U", "X"},
+  {(const void *)Current_Value, "V", "Y"},
+  {(const void *)Current_Value, "W", "Z"},
+  {(const void *)Current_Value, "US", "XS"},
+  {(const void *)Current_Value, "VS", "YS"},
+  {(const void *)Current_Value, "WS", "ZS"},
+  {(const void *)Current_Value, "QP", "QuadraturePointIndex"},
+  {(const void *)Current_Value, "KSPIts", "KSPIterations"},
+  {(const void *)PostSubOperation_Format, "HarmonicToTimeTable", "TimeTable"},
+  {(const void *)PostSubOperation_Format, "NX", "Unv"},
+  {(const void *)Equation_SubType, "MutualAndSelf", "SelfAndMutual"},
+  {(const void *)Mesh_Format, "gmsh", "Gmsh"},
+  {(const void *)F_Function, "Normalized", "Unit"},
+  {(const void *)F_Function, "F_Cos_wt_p", "Cos_wt_p"},
+  {(const void *)F_Function, "F_Sin_wt_p", "Sin_wt_p"},
+  {(const void *)F_Function, "F_Period", "Period"},
+  {(const void *)F_Function, "CoordX", "X"},
+  {(const void *)F_Function, "CoordY", "Y"},
+  {(const void *)F_Function, "CoordZ", "Z"},
+  {(const void *)F_Function, "CoordXYZ", "XYZ"},
+  {(const void *)F_Function, "CpuTime", "GetCpuTime"},
+  {(const void *)F_Function, "Memory", "GetMemory"},
+  {nullptr, nullptr, nullptr}};
+
 #undef CAST
 
 #endif

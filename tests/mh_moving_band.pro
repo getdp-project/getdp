@@ -85,9 +85,9 @@ Formulation {
   { Name MagDyn; Type FemEquation;
     Quantity { { Name a; Type Local; NameOfSpace Hcurl_a; } }
     Equation {
-      Galerkin { [ nu[] * Dof{d a}, {d a} ];
+      Integral { [ nu[] * Dof{d a}, {d a} ];
         In Domain; Jacobian Vol; Integration Int; }
-      Galerkin { [ -js[], {a} ];
+      Integral { [ -js[], {a} ];
         In Coils; Jacobian Vol; Integration Int; }
     }
   }
@@ -159,7 +159,7 @@ PostProcessing {
   For i In {0:3}
     { Name MagDyn~{i}; NameOfFormulation MagDyn; NameOfSystem A~{i};
       Quantity {
-        { Name a; Value { Local { [ CompZ[{a}] ]; In Domain; Jacobian Vol; } } }
+        { Name a; Value { Term { [ CompZ[{a}] ]; In Domain; Jacobian Vol; } } }
         // the magnetic energy (the sum over the harmonics)
         { Name w; Value { Integral { [ nu[] * SquNorm[{d a}] / 2 ];
               In Domain_noMB; Jacobian Vol; Integration Int; } } }

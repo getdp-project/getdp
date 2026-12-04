@@ -70,8 +70,8 @@ Formulation {
   { Name js_to_hs; Type FemEquation;
     Quantity { { Name hs; Type Local; NameOfSpace hs_space; } }
     Equation {
-      Galerkin { [ Dof{d hs}, {d hs} ]; In Strand_1; Jacobian Vol; Integration Int; }
-      Galerkin { [ -Vector[0, 0, Ic0 / SurfaceArea[]], {d hs} ];
+      Integral { [ Dof{d hs}, {d hs} ]; In Strand_1; Jacobian Vol; Integration Int; }
+      Integral { [ -Vector[0, 0, Ic0 / SurfaceArea[]], {d hs} ];
         In Strand_1; Jacobian Vol; Integration Int; }
     }
   }
@@ -99,7 +99,7 @@ Resolution {
 PostProcessing {
   { Name Cut; NameOfFormulation js_to_hs;
     Quantity {
-      { Name hs; Value { Local { [ {hs} ]; In Omega; Jacobian Vol; } } }
+      { Name hs; Value { Term { [ {hs} ]; In Omega; Jacobian Vol; } } }
       // hs outside strand 1, on the side of the cut: zero if the current of
       // the cut is missing
       { Name hs_out; Value { Integral { [ Norm[{hs}] ];

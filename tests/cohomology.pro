@@ -182,9 +182,9 @@ Formulation {
       { Name V2; Type Global; NameOfSpace HSpace[Voltage2]; }
     }
     Equation {
-      Galerkin { DtDof[ mu[] * Dof{t}, {t} ];
+      Integral { DtDof[ mu[] * Dof{t}, {t} ];
         In Omega; Integration Int; Jacobian Vol; }
-      Galerkin { [ 1 / sigma[] * Dof{d t}, {d t} ];
+      Integral { [ 1 / sigma[] * Dof{d t}, {d t} ];
         In Conductors; Integration Int; Jacobian Vol; }
       GlobalTerm { [ Dof{V1}, {I1} ]; In Cut1TO; }
       GlobalTerm { [ Dof{V2}, {I2} ]; In Cut2TO; }
@@ -200,15 +200,15 @@ Formulation {
       { Name V2; Type Global; NameOfSpace ESpace[Voltage2]; }
     }
     Equation {
-      Galerkin { [ 1 / mu[] * Dof{d a}, {d a} ];
+      Integral { [ 1 / mu[] * Dof{d a}, {d a} ];
         In Omega; Integration Int; Jacobian Vol; }
-      Galerkin { DtDof[ sigma[] * Dof{a}, {a} ];
+      Integral { DtDof[ sigma[] * Dof{a}, {a} ];
         In Conductors; Integration Int; Jacobian Vol; }
-      Galerkin { [ sigma[] * Dof{e}, {a} ];
+      Integral { [ sigma[] * Dof{e}, {a} ];
         In Conductors; Integration Int; Jacobian Vol; }
-      Galerkin { DtDof[ sigma[] * Dof{a}, {e} ];
+      Integral { DtDof[ sigma[] * Dof{a}, {e} ];
         In Conductors; Integration Int; Jacobian Vol; }
-      Galerkin { [ sigma[] * Dof{e}, {e} ];
+      Integral { [ sigma[] * Dof{e}, {e} ];
         In Conductors; Integration Int; Jacobian Vol; }
       GlobalTerm { [ -Dof{I1}, {V1} ]; In Cut1AV; }
       GlobalTerm { [ -Dof{I2}, {V2} ]; In Cut2AV; }
@@ -219,7 +219,7 @@ Formulation {
 Resolution {
   { Name TOmega;
     System {
-      { Name A; NameOfFormulation TOmega; Type ComplexValue; Frequency Freq; }
+      { Name A; NameOfFormulation TOmega; Type Complex; Frequency Freq; }
     }
     Operation {
       // with the real-valued PETSc, the complex system is solved in its real
@@ -231,7 +231,7 @@ Resolution {
   }
   { Name Av;
     System {
-      { Name A; NameOfFormulation Av; Type ComplexValue; Frequency Freq; }
+      { Name A; NameOfFormulation Av; Type Complex; Frequency Freq; }
     }
     Operation { Generate[A]; Solve[A]; SaveSolution[A]; }
   }
@@ -240,7 +240,7 @@ Resolution {
 PostProcessing {
   { Name TOmega; NameOfFormulation TOmega;
     Quantity {
-      { Name b; Value { Local { [ mu[] * {t} ]; In Omega; Jacobian Vol; } } }
+      { Name b; Value { Term { [ mu[] * {t} ]; In Omega; Jacobian Vol; } } }
       // time average of the losses
       { Name P; Value { Integral { [ 0.5 / sigma[] * SquNorm[{d t}] ];
             In Tube; Integration Int; Jacobian Vol; } } }
@@ -251,7 +251,7 @@ PostProcessing {
   }
   { Name Av; NameOfFormulation Av;
     Quantity {
-      { Name b; Value { Local { [ {d a} ]; In Omega; Jacobian Vol; } } }
+      { Name b; Value { Term { [ {d a} ]; In Omega; Jacobian Vol; } } }
       { Name P; Value { Integral {
             [ 0.5 * sigma[] * SquNorm[Dt[{a}] + {e}] ];
             In Tube; Integration Int; Jacobian Vol; } } }

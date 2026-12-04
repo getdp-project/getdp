@@ -47,16 +47,16 @@ Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
     Equation {
-      Galerkin { [ MHTransform[ h[{d u}] ]{16}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { JacNL [ MHBilinear[ dhdb[{d u}] ]{16, 0} * Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { DtDof [ sigma * Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -src[], {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ MHTransform[ h[{d u}] ]{16}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { JacNL [ MHBilinear[ dhdb[{d u}] ]{16, 0} * Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { DtDof [ sigma * Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -src[], {u} ]; In Omega; Jacobian Vol; Integration I; }
     }
   }
 }
 Resolution {
   { Name R;
-    System { { Name A; NameOfFormulation F; Type ComplexValue; Frequency {Freq, 3*Freq}; } }
+    System { { Name A; NameOfFormulation F; Type Complex; Frequency {Freq, 3*Freq}; } }
     Operation {
       InitSolution[A];
       IterativeLoop[30, 1e-8, 1] { GenerateJac[A]; SolveJac[A]; }

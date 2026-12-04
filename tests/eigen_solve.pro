@@ -48,8 +48,8 @@ Formulation {
       { Name u; Type Local; NameOfSpace H; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian J; Integration I; }
-      Galerkin { DtDtDof[ Dof{u}, {u} ]; In Domain; Jacobian J; Integration I; }
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian J; Integration I; }
+      Integral { DtDtDof[ Dof{u}, {u} ]; In Domain; Jacobian J; Integration I; }
     }
   }
 }
@@ -91,8 +91,8 @@ Resolution {
 PostProcessing {
   { Name P; NameOfFormulation F;
     Quantity {
-      { Name w; Value { Local { [ $EigenvalueReal ]; In Domain; Jacobian J; } } }
-      { Name t; Value { Local { [ $Time ]; In Domain; Jacobian J; } } }
+      { Name w; Value { Term { [ $EigenvalueReal ]; In Domain; Jacobian J; } } }
+      { Name t; Value { Term { [ $Time ]; In Domain; Jacobian J; } } }
     }
   }
 }

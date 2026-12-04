@@ -78,13 +78,13 @@ Formulation {
       EndIf
     }
     Equation {
-      Galerkin { [ nu[] * Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ nu[] * Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
       If(Space == 0)
-        Galerkin { [ -1, {u} ]; In Domain; Jacobian Vol; Integration Int; }
+        Integral { [ -1, {u} ]; In Domain; Jacobian Vol; Integration Int; }
       Else
-        Galerkin { [ -j[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+        Integral { [ -j[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
       EndIf
     }
   }

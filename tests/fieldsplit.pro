@@ -104,9 +104,9 @@ Formulation {
       { Name Q; Type Global; NameOfSpace H_v [Q]; }
     }
     Equation {
-      Galerkin { [ Dof{d v}, {d v} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d v}, {d v} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ -f[], {v} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {v} ]; In Domain; Jacobian Vol; Integration Int; }
       GlobalTerm { [ -Dof{Q}, {V} ]; In Right; }
     }
   }

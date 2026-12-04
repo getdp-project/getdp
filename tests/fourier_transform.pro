@@ -84,8 +84,8 @@ Formulation {
     { Name Projection~{i}; Type FemEquation;
       Quantity { { Name u; Type Local; NameOfSpace H~{i}; } }
       Equation {
-        Galerkin { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
-        Galerkin { [ -g[] * Cos[w * $Time + phi], {u} ];
+        Integral { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
+        Integral { [ -g[] * Cos[w * $Time + phi], {u} ];
           In Domain; Jacobian Vol; Integration Int; }
       }
     }
@@ -118,7 +118,7 @@ PostProcessing {
     Quantity {
       { Name uMean; Value { Integral { [ {u} ];
             In Domain; Jacobian Vol; Integration Int; } } }
-      { Name steinmetz; Value { Local {
+      { Name steinmetz; Value { Term {
             [ FourierSteinmetz[{u}, 0, N * T * (1 + 1e-9), 3, 1, 2] ];
             In Domain; Jacobian Vol; } } }
     }
@@ -131,7 +131,7 @@ PostProcessing {
             In Domain; Jacobian Vol; Integration Int; } } }
       { Name n; Value { Integral { [ SquNorm[{u}] ];
             In Domain; Jacobian Vol; Integration Int; } } }
-      { Name u; Value { Local { [ {u} ]; In Domain; Jacobian Vol; } } }
+      { Name u; Value { Term { [ {u} ]; In Domain; Jacobian Vol; } } }
     }
   }
 }

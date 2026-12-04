@@ -127,7 +127,7 @@ Function {
 
   NbTurns = 1000;
 
-  // The built-in function "F_Sin_wt_p[]{2 * Pi * f, 0}" will be interpreted as
+  // The built-in function "Sin_wt_p[]{2 * Pi * f, 0}" will be interpreted as
   // "Sin[2 * Pi * f * $Time]" in the time domain, where "$Time" denotes the
   // current value of time, and as "Complex[0, -1]" in the frequency domain.
   //
@@ -136,7 +136,7 @@ Function {
   // -1] = -i" is the phasor of "sin(omega t)" under the convention "x(t) = Re[X
   // exp(i omega t)]" (indeed, "sin(omega t) = Re[-i exp(i omega t)]").
   js[ CoilRight ] = Vector[0, 0, -NbTurns * Current / (dxCoil * dyCoil)] *
-    F_Sin_wt_p[]{2 * Pi * f, 0};
+    Sin_wt_p[]{2 * Pi * f, 0};
 
   // Coefficient for computing electromagnetic power: 1 for time-domain
   // (instantaneous) power or for RMS phasors, 1/2 for peak-valued phasors:

@@ -59,11 +59,11 @@ Formulation {
       { Name phi; Type Local; NameOfSpace L2; }
     }
     Equation {
-      Galerkin { [ Dof{q}, {q} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -Dof{phi}, {d q} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ phiex[] * n[], {q} ]; In Bnd; Jacobian Sur; Integration I; }
-      Galerkin { [ Dof{d q}, {phi} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -f[], {phi} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ Dof{q}, {q} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -Dof{phi}, {d q} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ phiex[] * n[], {q} ]; In Bnd; Jacobian Sur; Integration I; }
+      Integral { [ Dof{d q}, {phi} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -f[], {phi} ]; In Omega; Jacobian Vol; Integration I; }
     }
   }
 }

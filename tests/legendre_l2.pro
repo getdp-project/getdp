@@ -13,8 +13,8 @@ Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace L2; } }
     Equation {
-      Galerkin { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -uex[], {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -uex[], {u} ]; In Omega; Jacobian Vol; Integration I; }
     }
   }
 }

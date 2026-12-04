@@ -269,9 +269,9 @@ Function {
   EndIf
   If(!Flag_ParkTransformation)
     If(!Flag_ConstantSource)
-      IA[] = F_Sin_wt_p[]{2*Pi*Freq, pA} ;
-      IB[] = F_Sin_wt_p[]{2*Pi*Freq, pB} ;
-      IC[] = F_Sin_wt_p[]{2*Pi*Freq, pC} ;
+      IA[] = Sin_wt_p[]{2*Pi*Freq, pA} ;
+      IB[] = Sin_wt_p[]{2*Pi*Freq, pB} ;
+      IC[] = Sin_wt_p[]{2*Pi*Freq, pC} ;
     EndIf
     If(Flag_ConstantSource)
       IA[] = 1. ;
@@ -524,42 +524,42 @@ Formulation {
       { Name Iz ; Type Global ; NameOfSpace Hregion_Z [Iz] ; }
     }
     Equation {
-      Galerkin { [ nu[{d a}] * Dof{d a}  , {d a} ] ;
+      Integral { [ nu[{d a}] * Dof{d a}  , {d a} ] ;
         In Domain ; Jacobian Vol ; Integration I1 ; }
-      Galerkin { JacNL [ dhdb_NL[{d a}] * Dof{d a} , {d a} ] ;
+      Integral { JacNL [ dhdb_NL[{d a}] * Dof{d a} , {d a} ] ;
         In DomainNL ; Jacobian Vol ; Integration I1 ; }
 
       // DO NOT REMOVE!!!
       // Keeping track of Dofs in auxiliar line of MB if Symmetry==1
-      Galerkin {  [  0*Dof{d a} , {d a} ]  ;
+      Integral {  [  0*Dof{d a} , {d a} ]  ;
         In Rotor_Bnd_MBaux; Jacobian Sur; Integration I1; }
 
-      Galerkin { [ -nu[] * br[] , {d a} ] ;
+      Integral { [ -nu[] * br[] , {d a} ] ;
         In DomainM ; Jacobian Vol ; Integration I1 ; }
 
-      Galerkin { DtDof[ sigma[] * Dof{a} , {a} ] ;
+      Integral { DtDof[ sigma[] * Dof{a} , {a} ] ;
         In DomainC ; Jacobian Vol ; Integration I1 ; }
-      Galerkin { [ sigma[] * Dof{ur}, {a} ] ;
+      Integral { [ sigma[] * Dof{ur}, {a} ] ;
         In DomainC ; Jacobian Vol ; Integration I1 ; }
 
-      Galerkin { [ -sigma[] * (Velocity[] *^ Dof{d a}) , {a} ] ;
+      Integral { [ -sigma[] * (Velocity[] *^ Dof{d a}) , {a} ] ;
         In DomainV ; Jacobian Vol ; Integration I1 ; }
 
-      Galerkin { [ -js[] , {a} ] ;
+      Integral { [ -js[] , {a} ] ;
         In DomainS ; Jacobian Vol ; Integration I1 ; }
 
-      Galerkin { DtDof[ sigma[] * Dof{a} , {ur} ] ;
+      Integral { DtDof[ sigma[] * Dof{a} , {ur} ] ;
         In DomainC ; Jacobian Vol ; Integration I1 ; }
-      Galerkin { [ sigma[] * Dof{ur} , {ur} ] ;
+      Integral { [ sigma[] * Dof{ur} , {ur} ] ;
         In DomainC ; Jacobian Vol ; Integration I1 ; }
       GlobalTerm { [ Dof{I} , {U} ] ; In DomainC ; }
 
-      Galerkin { [ -NbWires[]/SurfCoil[] * Dof{ir} , {a} ] ;
+      Integral { [ -NbWires[]/SurfCoil[] * Dof{ir} , {a} ] ;
         In DomainB ; Jacobian Vol ; Integration I1 ; }
-      Galerkin { DtDof [ AxialLength * NbWires[]/SurfCoil[] * Dof{a} , {ir} ] ;
+      Integral { DtDof [ AxialLength * NbWires[]/SurfCoil[] * Dof{a} , {ir} ] ;
         In DomainB ; Jacobian Vol ; Integration I1 ; }
       GlobalTerm { [ Dof{Ub}/SymmetryFactor , {Ib} ] ; In DomainB ; }
-      Galerkin { [ Rb[]/SurfCoil[]* Dof{ir} , {ir} ] ;
+      Integral { [ Rb[]/SurfCoil[]* Dof{ir} , {ir} ] ;
         In DomainB ; Jacobian Vol ; Integration I1 ; } // Resistance term
 
       // GlobalTerm { [ Resistance[]  * Dof{Ib} , {Ib} ] ; In DomainB ; }
@@ -618,7 +618,7 @@ Resolution {
   { Name Analysis ;
     System {
       If(Flag_AnalysisType==2)
-        { Name A ; NameOfFormulation MagStaDyn_a_2D ; Type ComplexValue ; Frequency Freq ; }
+        { Name A ; NameOfFormulation MagStaDyn_a_2D ; Type Complex ; Frequency Freq ; }
       EndIf
       If(Flag_AnalysisType<2)
         { Name A ; NameOfFormulation MagStaDyn_a_2D ; }
@@ -750,7 +750,7 @@ Resolution {
 PostProcessing {
 
   { Name MagStaDyn_a_2D ; NameOfFormulation MagStaDyn_a_2D ;
-   PostQuantity {
+   Quantity {
      { Name a  ; Value { Term { [ {a} ] ; In Domain ; Jacobian Vol ; } } }
      { Name az ; Value { Term { [ CompZ[{a}] ] ; In Domain ; Jacobian Vol ; } } }
 
@@ -815,7 +815,7 @@ PostProcessing {
        // Force computation by Virtual Works
        Value {
          Integral {
-           Type Global ; [ 0.5 * nu[] * VirtualWork [{d a}] * AxialLength ];
+           [ 0.5 * nu[] * VirtualWork [{d a}] * AxialLength ];
            In ElementsOf[Rotor_Airgap, OnOneSideOf Rotor_Bnd_MB];
 	   Jacobian Vol ; Integration I1 ; }
        }
@@ -823,8 +823,7 @@ PostProcessing {
 
      { Name Torque_vw ; Value {
 	 // Torque computation via Virtual Works
-         Integral { Type Global ;
-           [ CompZ[ 0.5 * nu[] * XYZ[] /\ VirtualWork[{d a}] ] * AxialLength ];
+         Integral { [ CompZ[ 0.5 * nu[] * XYZ[] /\ VirtualWork[{d a}] ] * AxialLength ];
            In ElementsOf[Rotor_Airgap, OnOneSideOf Rotor_Bnd_MB];
 	   Jacobian Vol ; Integration I1 ; }
        }
@@ -893,26 +892,26 @@ PostProcessing {
      }
 
      { Name RotorPosition_deg ;
-       Value { Term { Type Global; [ RotorPosition_deg[] ] ; In DomainDummy ; } } }
+       Value { Term { [ RotorPosition_deg[] ] ; In DomainDummy ; } } }
      { Name Theta_Park_deg ;
-       Value { Term { Type Global; [ Theta_Park_deg[] ] ; In DomainDummy ; } } }
+       Value { Term { [ Theta_Park_deg[] ] ; In DomainDummy ; } } }
      { Name IA  ;
-       Value { Term { Type Global; [ IA[] ] ; In DomainDummy ; } } }
+       Value { Term { [ IA[] ] ; In DomainDummy ; } } }
      { Name IB  ;
-       Value { Term { Type Global; [ IB[] ] ; In DomainDummy ; } } }
+       Value { Term { [ IB[] ] ; In DomainDummy ; } } }
      { Name IC  ;
-       Value { Term { Type Global; [ IC[] ] ; In DomainDummy ; } } }
+       Value { Term { [ IC[] ] ; In DomainDummy ; } } }
      { Name Flux_d  ;
-       Value { Term { Type Global; [ CompX[Flux_dq0[]] ] ; In DomainDummy ; } } }
+       Value { Term { [ CompX[Flux_dq0[]] ] ; In DomainDummy ; } } }
      { Name Flux_q  ;
-       Value { Term { Type Global; [ CompY[Flux_dq0[]] ] ; In DomainDummy ; } } }
+       Value { Term { [ CompY[Flux_dq0[]] ] ; In DomainDummy ; } } }
      { Name Flux_0  ;
-       Value { Term { Type Global; [ CompZ[Flux_dq0[]] ] ; In DomainDummy ; } } }
+       Value { Term { [ CompZ[Flux_dq0[]] ] ; In DomainDummy ; } } }
    }
  }
 
  { Name Mechanical ; NameOfFormulation Mechanical ;
-   PostQuantity {
+   Quantity {
      { Name P ; Value { Term { [ {P} ]  ; In DomainKin ; } } } // Position [rad]
      { Name Pdeg ; Value { Term { [ {P}*180/Pi ]  ; In DomainKin ; } } } // Position [deg]
      { Name V ; Value { Term { [ {V} ]  ; In DomainKin ; } } } // Velocity [rad/s]

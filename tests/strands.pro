@@ -80,8 +80,8 @@ For i In {1:N}
     { Name js_to_hs~{i}; Type FemEquation;
       Quantity { { Name hs; Type Local; NameOfSpace hs_space~{i}; } }
       Equation {
-        Galerkin { [ Dof{d hs}, {d hs} ]; In Strand~{i}; Jacobian Vol; Integration Int; }
-        Galerkin { [ -Vector[0, 0, I[] / SurfaceArea[]], {d hs} ];
+        Integral { [ Dof{d hs}, {d hs} ]; In Strand~{i}; Jacobian Vol; Integration Int; }
+        Integral { [ -Vector[0, 0, I[] / SurfaceArea[]], {d hs} ];
           In Strand~{i}; Jacobian Vol; Integration Int; }
       }
     }
@@ -123,7 +123,7 @@ Formulation {
       { Name Vs; Type Global; NameOfSpace h_space[Vs]; }
     }
     Equation {
-      Galerkin { [ mu0 * Dof{h}, {h} ]; In Omega; Jacobian Vol; Integration Int; }
+      Integral { [ mu0 * Dof{h}, {h} ]; In Omega; Jacobian Vol; Integration Int; }
       GlobalTerm { [ Dof{Vs}, {Is} ]; In Strands; }
     }
   }
@@ -149,7 +149,7 @@ Resolution {
 PostProcessing {
   { Name Strands; NameOfFormulation Strands;
     Quantity {
-      { Name h; Value { Local { [ {h} ]; In Omega; Jacobian Vol; } } }
+      { Name h; Value { Term { [ {h} ]; In Omega; Jacobian Vol; } } }
       { Name energy; Value { Integral { [ mu0 / 2 * SquNorm[{h}] ];
             In Omega; Jacobian Vol; Integration Int; } } }
       { Name Vs; Value { Term { [ {Vs} ]; In Strands; } } }
@@ -157,7 +157,7 @@ PostProcessing {
   }
   { Name Cut; NameOfFormulation js_to_hs_1;
     Quantity {
-      { Name hs; Value { Local { [ {hs} ]; In Omega; Jacobian Vol; } } }
+      { Name hs; Value { Term { [ {hs} ]; In Omega; Jacobian Vol; } } }
       // the circulation of hs around strand 1 is the current: hs is not zero
       // in the air and the other strands, on the side of the cut
       { Name hs_out; Value { Integral { [ Norm[{hs}] ];

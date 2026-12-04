@@ -77,9 +77,9 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
   // - div(k(u) grad(u)) = f, whose Jacobian has the term dk(u) grad(u) du
@@ -88,11 +88,11 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ k[{u}] * Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ k[{u}] * Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { JacNL [ dk[{u}] * {d u} * Dof{u}, {d u} ]; In Domain;
+      Integral { JacNL [ dk[{u}] * {d u} * Dof{u}, {d u} ]; In Domain;
         Jacobian Vol; Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
 }

@@ -496,6 +496,12 @@ extern std::map<std::string, std::vector<double> > CommandLineNumbers;
 extern std::map<std::string, std::vector<std::string> > CommandLineStrings;
 extern std::map<std::string, std::vector<double> > GetDPNumbers;
 extern std::map<std::string, std::vector<std::string> > GetDPStrings;
+
+// The older names that a problem uses (a keyword of ProParser.l if Table is
+// NULL, or the name of an entry of a table of ProDefines.h): recorded by the
+// lexer and the lookups of ProDefine.cpp, listed after the problem is read
+void Pro_NoteOlderName(const void *Table, const char *Name);
+std::string Pro_OlderNamesUsed();
 extern std::map<std::string, std::map<int, std::vector<double> > >
   GetDPNumbersMap;
 

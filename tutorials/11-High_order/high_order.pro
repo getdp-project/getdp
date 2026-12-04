@@ -372,7 +372,7 @@ PostProcessing {
         }
       }
       { Name error;
-        Value { Term { Type Global; [ Sqrt[$error2 / $norm2] ]; In Vol_Wav; } }
+        Value { Term { [ Sqrt[$error2 / $norm2] ]; In Vol_Wav; } }
       }
     }
   }

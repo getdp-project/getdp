@@ -376,6 +376,12 @@ void Read_ProblemStructure(const char *name)
 
 void Finalize_ProblemStructure()
 {
+  // the older names that the problem uses (still accepted)
+  std::string older = Pro_OlderNamesUsed();
+  if(older.size())
+    Message::Info("Older names used: %s; see \"Older names\" in the manual",
+                  older.c_str());
+
   for(unsigned int i = 0; i < openFiles.size(); i++) fclose(openFiles[i]);
   openFiles.clear();
   MacroManager::Instance()->clear();

@@ -104,9 +104,9 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
   // a second system on the same function space, to transfer the solution to
@@ -115,7 +115,7 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
   // - Laplacian(v) + v = u, with u given by the field stored from the solution
@@ -125,10 +125,10 @@ Formulation {
       { Name v; Type Local; NameOfSpace H_u; }
     }
     Equation {
-      Galerkin { [ Dof{d v}, {d v} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d v}, {d v} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ Dof{v}, {v} ]; In Domain; Jacobian Vol; Integration Int; }
-      Galerkin { [ -ScalarField[XYZ[]]{10}, {v} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{v}, {v} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -ScalarField[XYZ[]]{10}, {v} ]; In Domain; Jacobian Vol;
         Integration Int; }
     }
   }
@@ -138,10 +138,10 @@ Formulation {
       { Name u; Type Local; NameOfSpace H_u_periodic; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+      Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Galerkin { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
-      Galerkin { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ Dof{u}, {u} ]; In Domain; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }
 }

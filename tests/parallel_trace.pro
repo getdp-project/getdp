@@ -44,14 +44,14 @@ Formulation {
       { Name ut; Type Local; NameOfSpace H; }
     }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -f[], {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -(Trace[Dof{d ut}, OmegaBnd] * n[]), {u} ];
+      Integral { [ Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -f[], {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -(Trace[Dof{d ut}, OmegaBnd] * n[]), {u} ];
         In Bnd; Jacobian Sur; Integration I; }
-      Galerkin { [ 100 * Dof{u}, {u} ]; In Bnd; Jacobian Sur; Integration I; }
-      Galerkin { [ -100 * uex[], {u} ]; In Bnd; Jacobian Sur; Integration I; }
-      Galerkin { [ 5 * Trace[Dof{d ut}, OmegaMid] * Vector[0, 0, 1], {u} ];
+      Integral { [ 100 * Dof{u}, {u} ]; In Bnd; Jacobian Sur; Integration I; }
+      Integral { [ -100 * uex[], {u} ]; In Bnd; Jacobian Sur; Integration I; }
+      Integral { [ 5 * Trace[Dof{d ut}, OmegaMid] * Vector[0, 0, 1], {u} ];
         In Mid; Jacobian Sur; Integration I; }
     }
   }

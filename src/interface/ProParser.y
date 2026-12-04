@@ -120,6 +120,9 @@ static struct ConstraintInFS           ConstraintInFS_S;
 static char *Legendre_Name = NULL;
 static double Legendre_Order = -1.;
 static int Legendre_Auto = 0;
+// whether the Type of a post-processing value is given (Type Global in an
+// Integral is an older form of the support of the Print, see OlderNames)
+static bool PostQuantityTerm_TypeGiven = false;
 static std::set<std::string> Legendre_Empty;
 static int Flag_EntityType = 0;
 static void Add_LegendreBasisFunctions();
@@ -7107,6 +7110,11 @@ SubPostQuantities :
         PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod();
       if(PostQuantityTerm_S.IntegrationMethodIndex < 0)
         PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0);
+      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
+         PostQuantityTerm_TypeGiven &&
+         PostQuantityTerm_S.Type == GLOBALQUANTITY)
+        Pro_NoteOlderName(PostQuantityTerm_EvaluationType,
+                          "Integral { Type Global }");
       List_Add($$ = $1, &PostQuantityTerm_S);
     }
 
@@ -7125,6 +7133,11 @@ SubPostQuantities :
       if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
          PostQuantityTerm_S.IntegrationMethodIndex < 0)
         PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0);
+      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
+         PostQuantityTerm_TypeGiven &&
+         PostQuantityTerm_S.Type == GLOBALQUANTITY)
+        Pro_NoteOlderName(PostQuantityTerm_EvaluationType,
+                          "Integral { Type Global }");
       List_Add($$ = $1, &PostQuantityTerm_S);
     }
 
@@ -7136,6 +7149,7 @@ SubPostQuantity :
     // none
     {
       PostQuantityTerm_S.Type = 0;
+      PostQuantityTerm_TypeGiven = false;
       PostQuantityTerm_S.TypeTimeDerivative = NODT_;
       PostQuantityTerm_S.WholeQuantity = NULL;
       PostQuantityTerm_S.InIndex = -1;
@@ -7186,6 +7200,7 @@ SubPostQuantityTerm :
 
  | tType tSTRING tEND
    { // force the Type
+     PostQuantityTerm_TypeGiven = true;
      PostQuantityTerm_S.Type =
        Get_DefineForString(DefineQuantity_Type, $2, &FlagError);
      if(FlagError){
@@ -10656,6 +10671,31 @@ AppendOrNot :
   ;
 
 %%
+
+// The older names used by the problem (indices in OlderNames), see
+// Pro_NoteOlderName and Pro_OlderNamesUsed
+static std::set<int> OlderNamesUsed;
+
+void Pro_NoteOlderName(const void *Table, const char *Name)
+{
+  for(int i = 0; OlderNames[i].Older; i++)
+    if(OlderNames[i].Table == Table && !strcmp(OlderNames[i].Older, Name)) {
+      OlderNamesUsed.insert(i);
+      return;
+    }
+}
+
+std::string Pro_OlderNamesUsed()
+{
+  std::string s;
+  for(int i : OlderNamesUsed) {
+    const char *dollar = (OlderNames[i].Table == (const void *)Current_Value) ?
+                           "$" : "";
+    s += std::string(s.empty() ? "" : ", ") + dollar + OlderNames[i].Older +
+         " (now " + dollar + OlderNames[i].Name + ")";
+  }
+  return s;
+}
 
 // This is a hack... Bison redefines 'const' if !__cplusplus and !__STDC__
 #ifdef const

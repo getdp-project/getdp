@@ -6,6 +6,7 @@
 #include <string.h>
 #include "ProData.h"
 #include "ProDefine.h"
+#include "ProParser.h"
 #include "Message.h"
 
 // Get String, Define, Function, Pointer
@@ -16,6 +17,7 @@ int Get_DefineForString(const struct StringXDefine SXD[], const char *string,
   int i = 0, define;
 
   while((SXD[i].string != NULL) && (strcmp(SXD[i].string, string))) i++;
+  if(SXD[i].string) Pro_NoteOlderName(SXD, string); // (see OlderNames)
   define = SXD[i].define;
   *FlagError = (SXD[i].string == NULL) ? 1 : 0;
 
@@ -28,6 +30,7 @@ int Get_Define1NbrForString(const struct StringXDefine1Nbr SXD[],
   int i = 0, define;
 
   while((SXD[i].string != NULL) && (strcmp(SXD[i].string, string))) i++;
+  if(SXD[i].string) Pro_NoteOlderName(SXD, string); // (see OlderNames)
   define = SXD[i].define;
   *Nbr1 = SXD[i].Nbr1;
   *FlagError = (SXD[i].string == NULL) ? 1 : 0;
@@ -41,6 +44,7 @@ void Get_PointerForString(const struct StringXPointer SXF[], const char *string,
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Pointer = SXF[i].Pointer;
   *FlagError = (SXF[i].string == NULL) ? 1 : 0;
 }
@@ -54,6 +58,7 @@ void Get_3Function3NbrForString(const struct StringX3Function3Nbr SXF[],
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Function1 = SXF[i].Function1;
   *Function2 = SXF[i].Function2;
   *Function3 = SXF[i].Function3;
@@ -70,6 +75,7 @@ void Get_Function2NbrForString(const struct StringXFunction2Nbr SXF[],
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Function = SXF[i].Function;
   *Nbr1 = SXF[i].Nbr1;
   *Nbr2 = SXF[i].Nbr2;

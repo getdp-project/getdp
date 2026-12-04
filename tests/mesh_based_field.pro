@@ -19,8 +19,8 @@ Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
     Equation {
-      Galerkin { [ Dof{u}, {u} ]; In Omega; }
-      Galerkin { [ -f[], {u} ]; In Omega; }
+      Integral { [ Dof{u}, {u} ]; In Omega; }
+      Integral { [ -f[], {u} ]; In Omega; }
     }
   }
 }

@@ -175,7 +175,7 @@ Constraint {
 
   { Name Voltage_Cir ;
     Case {
-      { Region E_in; Value Voltage; TimeFunction F_Cos_wt_p[]{2 * Pi * f, 0}; }
+      { Region E_in; Value Voltage; TimeFunction Cos_wt_p[]{2 * Pi * f, 0}; }
     }
   }
 

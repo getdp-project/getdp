@@ -316,22 +316,22 @@ Reading the first column of the table above from top to bottom
 illustrates GetDP's working philosophy and characteristic flow of
 operations, from group definitions to results visualization. The
 decomposition shown in the figure highlights the separation between the
-objects that define the solution method — which can be isolated into a
-``black box'' or ``template'' (bottom, hatched) — and those that define
+objects that define the solution method---which can be isolated into a
+``black box'' or ``template'' (bottom, hatched)---and those that define
 the data specific to a given problem (top).
 
 At the heart of every problem definition structure lie the formulations
 (@code{Formulation}) and the function spaces
 (@code{FunctionSpace}). Formulations define the systems of equations to
 be assembled and solved; function spaces collect the quantities involved
-in those formulations — functions, vector and covector fields, whether
+in those formulations---functions, vector and covector fields, whether
 known or unknown.
 
 Each object in a problem definition structure must be defined before
 being referenced by another. An ordering that always respects this
 dependency is the following: first come the objects describing
-problem-specific data — geometry, physical properties and boundary
-conditions (@code{Group}, @code{Function}, @code{Constraint}) — then
+problem-specific data---geometry, physical properties and boundary
+conditions (@code{Group}, @code{Function}, @code{Constraint})---then
 those describing the solution method, such as unknowns, equations and
 related objects (@code{Jacobian}, @code{Integration},
 @code{FunctionSpace}, @code{Formulation}, @code{Resolution},
@@ -611,7 +611,7 @@ then defines them all, as with the @code{-all-dofs} option, and says so in an
 information message. This is the case for a moving band, integral quantities,
 quantities evaluated at given coordinates or on another mesh, the
 @code{CopyDegreesOfFreedom}, @code{FourierTransform}, @code{DeformMesh} and
-@code{SetCommSelf} operations, and, in the post-operations that are run, the
+@code{MPI_SetCommSelf} operations, and, in the post-operations that are run, the
 @code{SingleProcess} option and the @code{Print} operations that store their
 result (other than the value at a point or on a region, the minimum or
 maximum of a @code{Print} on the elements written by the first process, or a
@@ -788,6 +788,7 @@ A syntax index is provided at the end of this reference manual
 * PostProcessing::
 * PostOperation::
 * Comments and scripting features::
+* Older names::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -934,7 +935,7 @@ are also used:
   StrFind[ @var{expression-char}, @var{expression-char} ] |
   StrCmp[ @var{expression-char}, @var{expression-char} ] |
   StrLen[ @var{expression-char} ] |
-  StringToName[ @var{expression-char} ] | S2N[ @var{expression-char} ] |
+  StringToName[ @var{expression-char} ] |
   Exists[ @var{string} ] | FileExists[ @var{string} ] | GroupExists[ @var{string} ] |
   GetForced[ @var{string} ] | NbrRegions [ @var{string} ] |
   GetNumber[ @var{expression-char} <, @var{expression-cst}> ]
@@ -1125,9 +1126,9 @@ Character expressions are defined as follows:
   UpperCase [ @var{expression-char} ] |
   Sprintf [ @var{expression-char} ] |
   Sprintf[ @var{expression-char}, @var{expression-cst-list} ] |
-  NameToString ( @var{string} ) | N2S ( @var{string} ) |
+  NameToString ( @var{string} ) |
   GetString[ @var{expression-char} <, @var{expression-char},> ] |
-  Date | CurrentDirectory | CurrentDir |
+  Date | CurrentDirectory |
   AbsolutePath [ @var{expression-char} ] |
   DirName [ @var{expression-char} ] |
   OnelabAction
@@ -1151,7 +1152,7 @@ string that can contain floating point formatting characters: @code{%e},
 string.  @code{GetString} retrieves the value of a ONELAB string
 variable (the optional second argument specifies the default value
 returned if the variable does not exist).  @code{Date} returns the
-current date. @code{CurrentDirectory} and @code{CurrentDir} return the
+current date. @code{CurrentDirectory} returns the
 directory of the @code{.pro} file. @code{AbsolutePath} returns the
 absolute path of a file. @code{DirName} returns the directory of a
 file. @code{OnelabAction} returns the current ONELAB action
@@ -1405,9 +1406,9 @@ Number of the current time step in a time stepping algorithm.
 When a breakpoint is hit in @code{TimeLoopAdaptive}, this is the number of
 the current breakpoint; otherwise (when @code{$Time} does not correspond to
 a breakpoint) the value is -1.
-@item $Iteration, $NLIteration
+@item $Iteration
 Current iteration in a nonlinear loop.
-@item $Residual, $NLResidual
+@item $Residual
 Current residual in a nonlinear loop.
 @item $EigenvalueReal
 Real part of the current eigenvalue: in the post-processing, the eigenvalue
@@ -1631,7 +1632,6 @@ Exterior derivative (d): applied to a @var{p}-form, gives a (@var{p+1})-form.
 Gradient: applied to a scalar field, gives a vector.
 
 @item Curl
-@itemx Rot
 Curl: applied to a vector field, gives a vector.
 
 @item Div
@@ -1779,7 +1779,7 @@ are nodes, edges, facets, volumes, groups of nodes, tree edges, tree
 facets, @dots{} taken from given regions.
 
 Region groups split further into elementary and global
-groups. Elementary groups refer to single regions — for instance, the
+groups. Elementary groups refer to single regions---for instance, the
 physical regions on which piecewise-defined functions or constraints are
 imposed. Global groups refer to sets of regions on which a given
 treatment is performed, such as a domain of integration or the support
@@ -2256,7 +2256,7 @@ Trace; @var{expression} must be a tensor.
 
 The first parameter represents the angular frequency and the second
 represents the phase. If the type of the current system is @code{Real},
-@code{F_Cos_wt_p[]@{w,p@}} is identical to @code{Cos[w*$Time+p]}. If the
+@code{Cos_wt_p[]@{w,p@}} is identical to @code{Cos[w*$Time+p]}. If the
 type of the current system is @code{Complex}, it is identical to
 @code{Complex[Cos[p],Sin[p]]}.
 
@@ -2265,7 +2265,7 @@ type of the current system is @code{Complex}, it is identical to
 
 The first parameter represents the angular frequency and the second
 represents the phase. If the type of the current system is @code{Real},
-@code{F_Sin_wt_p[]@{w,p@}} is identical to @code{Sin[w*$Time+p]}. If the
+@code{Sin_wt_p[]@{w,p@}} is identical to @code{Sin[w*$Time+p]}. If the
 type of the current system is @code{Complex}, it is identical to
 @code{Complex[Sin[p],-Cos[p]]}.
 
@@ -3742,7 +3742,7 @@ Numerical or analytical integration methods can be referenced in
 integral terms. Each method comes with its own options: the number of
 quadrature points, transformations for singular integrations, and so
 on. Multiple integration methods can also be declared together, the
-choice between them being made according to a criterion — for example,
+choice between them being made according to a criterion---for example,
 the proximity between source and computation points in integral
 formulations.
 
@@ -4029,7 +4029,7 @@ Finite element method formulation (all methods of moments, integral methods).
 @ftable @code
 
 @item Integral
-Integral of Galerkin or Petrov-Galerkin type.
+Integral of Galerkin or Petrov-Galerkin type. (Older name: @code{Galerkin}.)
 
 @end ftable
 
@@ -4049,7 +4049,7 @@ the @code{NameOfSpace @var{function-space-id}}.
 
 @item Integral
 Integral quantity obtained by the integration of a
-@code{LocalQuantity} before its use in an @code{Equation} term.
+local quantity before its use in an @code{Equation} term.
 
 @end ftable
 
@@ -4821,7 +4821,7 @@ Delete a file.
 
 Rename a file.
 
-@item CreateDir | CreateDirectory
+@item CreateDir
 @code{[@var{expression-char}]}
 
 Create a directory.
@@ -4981,7 +4981,7 @@ Broadcast all runtime variables over MPI.
 @tindex NameOfSystem
 @tindex Quantity
 @tindex Value
-@tindex Local
+@tindex Term
 @tindex Integral
 @tindex In
 @tindex Integration
@@ -4991,7 +4991,7 @@ Broadcast all runtime variables over MPI.
 @vindex @var{post-quantity-id}
 @vindex @var{post-quantity-type}
 @vindex @var{post-value}
-@vindex @var{local-value}
+@vindex @var{term-value}
 @vindex @var{integral-value}
 
 Building on the quantities defined in a @code{Formulation}, the
@@ -5023,10 +5023,11 @@ PostProcessing @{
   @var{string} ~ @{ @var{expression-cst} @}
 
 @var{post-value}:
-  Local @{ @var{local-value} @} | Integral @{ @var{integral-value} @}
+  Term @{ @var{term-value} @} | Integral @{ @var{integral-value} @}
 
-@var{local-value}:
-  [ @var{expression} ]; In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
+@var{term-value}:
+  [ @var{expression} ]; < In @var{group-def}; >
+  < Jacobian @var{jacobian-id} | Auto; >
 
 @var{integral-value}:
   [ @var{expression} ]; < In @var{group-def}; >
@@ -5069,10 +5070,21 @@ the @code{Quantity} field of @var{formulation-id} is associated.
 @var{post-value}:
 @ftable @code
 
-@item Local
-@{ @var{local-value} @}
+@item Term
+@{ @var{term-value} @}
 
-To compute a local quantity.
+To evaluate the expression where the quantity is printed: at a point, or in a
+region (see ``What to print, and how'' in @ref{PostOperation}). (Older name:
+@code{Local}.)
+
+The expression is evaluated according to the quantities that it uses: a
+@code{Term} of a local quantity (a field, e.g. @code{@{u@}}) is evaluated at
+a point, in the element that contains it; a @code{Term} of a global quantity
+(e.g. the voltage @code{@{U@}} of an electrode) is evaluated in a region, the
+region of the element or the region printed. A @code{Term} cannot use both
+kinds of quantities: such an expression has to be split into two
+@code{Term}s. An expression without quantity (e.g. a constant, or a function
+of the coordinates) is evaluated at a point or in a region alike.
 
 @item Integral
 @{ @var{integral-value} @}
@@ -5113,22 +5125,10 @@ quantity is printed @code{OnRegion} or @code{OnGlobal}).
 
 The @code{PostOperation} object is the bridge between GetDP's results
 and the outside world. It performs elementary operations on
-@code{PostProcessing} quantities — plotting on a region, taking a
-section on a user-defined plane, and so on — and writes the results in
+@code{PostProcessing} quantities---plotting on a region, taking a
+section on a user-defined plane, and so on---and writes the results in
 several file formats.
 
-@example
-PostOperation @{
-  @{ < Append < @var{expression-cst} >; >
-    Name @var{post-operation-id}; NameOfPostProcessing @var{post-processing-id};
-    < Hidden @var{expression-cst}; >
-    < Format @var{post-operation-fmt}; >
-    < TimeValue @var{expression-cst-list}; > < TimeImagValue @var{expression-cst-list}; >
-    < LastTimeStepOnly < @var{expression-cst} >; >
-    < OverrideTimeStepValue @var{expression-cst}; >
-    < NoMesh @var{expression-cst}; > < AppendToExistingFile @var{expression-cst}; >
-    < ResampleTime[@var{expression-cst}, @var{expression-cst}, @var{expression-cst}]; >
-    < AppendTimeStepToFileName < @var{expression-cst} >; >
 @subheading What to print, and how
 
 @cindex Post-operation, values per region
@@ -5211,6 +5211,18 @@ electrodes, whatever the order of the two values.
 
 @subheading Syntax
 
+@example
+PostOperation @{
+  @{ < Append < @var{expression-cst} >; >
+    Name @var{post-operation-id}; NameOfPostProcessing @var{post-processing-id};
+    < Hidden @var{expression-cst}; >
+    < Format @var{post-operation-fmt}; >
+    < TimeValue @var{expression-cst-list}; > < TimeImagValue @var{expression-cst-list}; >
+    < LastTimeStepOnly < @var{expression-cst} >; >
+    < OverrideTimeStepValue @var{expression-cst}; >
+    < NoMesh @var{expression-cst}; > < AppendToExistingFile @var{expression-cst}; >
+    < ResampleTime[@var{expression-cst}, @var{expression-cst}, @var{expression-cst}]; >
+    < AppendTimeStepToFileName < @var{expression-cst} >; >
     < SingleProcess < @var{expression-cst} >; >
     Operation @{
       < @var{post-operation-op}; > @dots{}
@@ -5543,8 +5555,7 @@ the processes, which GetDP then defines (as with @code{-all-dofs}). Given for
 a @code{PostOperation}, it applies to all its operations, and
 @code{SingleProcess 0} excludes one of them. Do not use it in a
 @code{PostOperation} used for error estimation in @code{TimeLoopAdaptive} or
-@code{IterativeLoopAdvanced}. (@code{Distributed} is a former name of this
-option.)
+@code{IterativeLoopAdvanced}.
 
 @item AppendExpressionToFileName
 @var{expression}
@@ -5818,7 +5829,7 @@ column.
 @c Comments and scripting features
 @c -------------------------------------------------------------------------
 
-@node Comments and scripting features,  , PostOperation, GetDP problem definition language
+@node Comments and scripting features, Older names, PostOperation, GetDP problem definition language
 @section Comments and scripting features
 
 @cindex Comments
@@ -5961,6 +5972,115 @@ Variable equal to the level of nesting of a body in an
 @item Parse [ @var{expression-char} ];
 Parse the given string.
 @end ftable
+
+@c -------------------------------------------------------------------------
+@c Older names
+@c -------------------------------------------------------------------------
+
+@node Older names,  , Comments and scripting features, GetDP problem definition language
+@section Older names
+
+@cindex Older names
+@cindex Synonyms
+@cindex Deprecated names
+
+Over the years, some keywords, functions and other names of the problem
+definition language were given new names. The older names are still
+accepted, and mean exactly the same, but the new names should be used in new
+problem definitions, and are the only ones this manual uses. When a problem
+uses older names, GetDP lists them, with the names to use instead, in an
+information message once the problem is read.
+
+@multitable @columnfractions .45 .55
+@headitem Older name @tab Name to use
+@item @emph{Keywords} @tab
+@item @code{Galerkin} @tab @code{Integral}
+@item @code{Distributed} @tab @code{SingleProcess}
+@item @code{Const} @tab @code{Constant}
+@item @code{DefineVariable} @tab @code{DefineConstant}
+@item @code{CreateDirectory} @tab @code{CreateDir}
+@item @code{CurrentDir} @tab @code{CurrentDirectory}
+@item @code{DeformeMesh} @tab @code{DeformMesh}
+@item @code{IterativeLoopN} @tab @code{IterativeLoopAdvanced}
+@item @code{MHLinear} @tab @code{MHTransform}
+@item @code{MHJacNL} @tab @code{MHBilinear}
+@item @code{DummyFrequencies} @tab @code{FrequencySpectrum}
+@item @code{PostQuantity} @tab @code{Quantity}
+@item @code{OnCut} @tab @code{OnSection}
+@item @code{Store} @tab @code{StoreInRegister}
+@item @code{CrossProduct} @tab @code{Cross}
+@item @code{ACos} @tab @code{Acos}
+@item @code{ASin} @tab @code{Asin}
+@item @code{N2S} @tab @code{NameToString}
+@item @code{S2N} @tab @code{StringToName}
+@item @code{Barrier} @tab @code{MPI_Barrier}
+@item @code{SetCommSelf} @tab @code{MPI_SetCommSelf}
+@item @code{SetCommWorld} @tab @code{MPI_SetCommWorld}
+@item @code{BroadcastFields} @tab @code{MPI_BroadcastFields}
+@item @code{BroadcastVariables} @tab @code{MPI_BroadcastVariables}
+@item @code{GatherVariables} @tab @code{MPI_GatherVariables}
+@item @code{ScatterVariables} @tab @code{MPI_ScatterVariables}
+@item @code{CopyDofs} @tab @code{CopyDegreesOfFreedom}
+@item @code{CopyRHS} @tab @code{CopyRightHandSide}
+@item @code{GetNormRHS} @tab @code{GetNormRightHandSide}
+@item @code{GenerateRHSGroup} @tab @code{GenerateRightHandSideGroup}
+@item @code{GenerateRHSGroupCumulative} @tab @code{GenerateRightHandSideGroupCumulative}
+@item @emph{Types of quantities (@code{Formulation})} @tab
+@item @code{LocalQuantity} @tab @code{Local}
+@item @code{GlobalQuantity} @tab @code{Global}
+@item @code{IntegralQuantity} @tab @code{Integral}
+@item @emph{Types of systems (@code{Resolution})} @tab
+@item @code{RealValue} @tab @code{Real}
+@item @code{ComplexValue} @tab @code{Complex}
+@item @emph{Operations} @tab
+@item @code{GenerateRHS} @tab @code{GenerateRightHandSide}
+@item @code{GenerateRHSCumulative} @tab @code{GenerateRightHandSideCumulative}
+@item @code{SetRHSAsSolution} @tab @code{SetRightHandSideAsSolution}
+@item @code{SetSolutionAsRHS} @tab @code{SetSolutionAsRightHandSide}
+@item @code{SwapSolutionAndRHS} @tab @code{SwapSolutionAndRightHandSide}
+@item @emph{Operators} @tab
+@item @code{Rot} @tab @code{Curl}
+@item @code{RotInv} @tab @code{CurlInv}
+@item @emph{Subtypes of equation terms} @tab
+@item @code{MutualAndSelf} @tab @code{SelfAndMutual}
+@item @emph{Post-processing values} @tab
+@item @code{Local} @tab @code{Term}
+@item @code{Integral @{ Type Global @}} @tab a support in the @code{Print}, e.g. @code{@var{post-quantity-id}[@var{group-def}]}
+@item @emph{Formats of @code{Print}} @tab
+@item @code{HarmonicToTimeTable} @tab @code{TimeTable}
+@item @code{NX} @tab @code{Unv}
+@item @emph{Functions} @tab
+@item @code{Normalized} @tab @code{Unit}
+@item @code{F_Cos_wt_p} @tab @code{Cos_wt_p}
+@item @code{F_Sin_wt_p} @tab @code{Sin_wt_p}
+@item @code{F_Period} @tab @code{Period}
+@item @code{CoordX} @tab @code{X}
+@item @code{CoordY} @tab @code{Y}
+@item @code{CoordZ} @tab @code{Z}
+@item @code{CoordXYZ} @tab @code{XYZ}
+@item @code{CpuTime} @tab @code{GetCpuTime}
+@item @code{Memory} @tab @code{GetMemory}
+@item @emph{Current values} @tab
+@item @code{$Iter} @tab @code{$Iteration}
+@item @code{$NLIteration} @tab @code{$Iteration}
+@item @code{$NLResidual} @tab @code{$Residual}
+@item @code{$Eigenvalue} @tab @code{$EigenvalueReal}
+@item @code{$ReOmega} @tab @code{$EigenvalueReal}
+@item @code{$wr} @tab @code{$EigenvalueReal}
+@item @code{$ImOmega} @tab @code{$EigenvalueImag}
+@item @code{$wi} @tab @code{$EigenvalueImag}
+@item @code{$TimeImag} @tab @code{$EigenvalueImag}
+@item @code{$U} @tab @code{$X}
+@item @code{$V} @tab @code{$Y}
+@item @code{$W} @tab @code{$Z}
+@item @code{$US} @tab @code{$XS}
+@item @code{$VS} @tab @code{$YS}
+@item @code{$WS} @tab @code{$ZS}
+@item @code{$QP} @tab @code{$QuadraturePointIndex}
+@item @code{$KSPIts} @tab @code{$KSPIterations}
+@item @emph{Mesh formats} @tab
+@item @code{gmsh} @tab @code{Gmsh}
+@end multitable
 
 @c =========================================================================
 @c Internal file Formats

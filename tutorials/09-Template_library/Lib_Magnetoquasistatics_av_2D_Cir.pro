@@ -313,7 +313,7 @@ Resolution {
     System {
       { Name A; NameOfFormulation Magnetoquasistatics_av_2D;
         If(AnalysisType == 2)
-          Type ComplexValue; Frequency Freq;
+          Type Complex; Frequency Freq;
         EndIf
       }
     }

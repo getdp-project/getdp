@@ -67,10 +67,10 @@ Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
     Equation {
-      Galerkin { [ Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -f[], {u} ]; In Omega; Jacobian Vol; Integration I; }
-      Galerkin { [ -n[] * gu[], {u} ]; In Bnd; Jacobian Sur; Integration I; }
+      Integral { [ Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -f[], {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -n[] * gu[], {u} ]; In Bnd; Jacobian Sur; Integration I; }
     }
   }
 }
