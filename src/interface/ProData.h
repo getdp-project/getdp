@@ -1813,6 +1813,8 @@ struct Options {
   bool Arpack = false;
   // whether the network computations are cached to disk (-cache)
   bool NetworkCache = false;
+  // whether the overlap of the mesh partitions (gmsh -overlap) is read
+  bool MeshOverlap = false;
 
   // --- Output
 
@@ -2192,6 +2194,8 @@ struct Geo_Node {
 struct Geo_Element {
   int Num;
   int Type, Region, ElementaryRegion, Partition;
+  bool IsGhost = false; // true if element in overlap
+  bool IsPartitionInterface = false; // true if element on partition interface
   int NbrNodes, *NumNodes;
   int NbrEdges, *NumEdges;
   int NbrFacets, *NumFacets;
