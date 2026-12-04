@@ -166,9 +166,11 @@ int fcmp_Dof(const void *a, const void *b)
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile)
 {
+  static int lastId = 0;
   int Index;
 
   DofData_P->Num = Num;
+  DofData_P->Id = ++lastId;
 
   DofData_P->ResolutionIndex = ResolutionIndex;
   DofData_P->SystemIndex = SystemIndex;

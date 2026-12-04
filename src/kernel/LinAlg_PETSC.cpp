@@ -643,8 +643,9 @@ struct gGhosts {
   std::vector<PetscInt> key; // what it was built for (see _getGhosts)
 };
 
-// the ghosts of the vectors of each system
-static std::map<struct DofData *, gGhosts *> _ghosts;
+// the ghosts of the vectors of each system, by DofData Id (a DofData can be
+// copied, and a new one allocated where a freed one was)
+static std::map<int, gGhosts *> _ghosts;
 
 static void _releaseGhosts(gGhosts *g)
 {
@@ -670,7 +671,7 @@ static gGhosts *_getGhosts(struct DofData *D, Vec V)
   List_T *dofs = D->DofList;
   if(!dofs && D->DofTree) dofs = Tree2List(D->DofTree);
   std::vector<PetscInt> key = {n, lo, hi, (PetscInt)List_Nbr(dofs)};
-  auto it = _ghosts.find(D);
+  auto it = _ghosts.find(D->Id);
   int same = (it != _ghosts.end() && it->second->key == key), all = same;
   MPI_Allreduce(&same, &all, 1, MPI_INT, MPI_MIN, PetscObjectComm((PetscObject)V));
   if(!all) {
@@ -698,10 +699,10 @@ static gGhosts *_getGhosts(struct DofData *D, Vec V)
     if(g->all) g->num.clear();
     Message::Debug("Vectors of %d entries: %d owned and %d from other ranks",
                    (int)n, (int)(hi - lo), (int)(g->all ? n - (hi - lo) : g->num.size()));
-    _ghosts[D] = g;
+    _ghosts[D->Id] = g;
   }
   if(dofs != D->DofList) List_Delete(dofs);
-  gGhosts *g = _ghosts[D];
+  gGhosts *g = _ghosts[D->Id];
   g->users++;
   return g;
 }

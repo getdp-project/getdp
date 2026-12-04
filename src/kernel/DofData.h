@@ -135,6 +135,9 @@ struct CorrectionSolutions {
 
 struct DofData {
   int Num;
+  // unique in the run and kept by the copies of the struct (unlike its address
+  // and Num): identifies the system, e.g. for the ghosts of its vectors
+  int Id;
 
   int ResolutionIndex, SystemIndex;
   int GeoDataIndex;
