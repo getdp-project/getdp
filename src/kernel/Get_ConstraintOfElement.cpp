@@ -198,6 +198,30 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
   Current.Element = old;
 }
 
+// Whether a constraint is one of a global quantity: a constraint on the
+// quantity, or on the basis function of an alias of the same kind of entities
+// (as in Treatment_ConstraintForElement), which all the ranks must find
+static bool
+IsConstraintOfGlobalQuantity(struct ConstraintInFS *Constraint_P,
+                             struct GlobalQuantity *GlobalQuantity_P,
+                             struct FunctionSpace *FunctionSpace_P)
+{
+  if(Constraint_P->QuantityType == GLOBALQUANTITY)
+    return List_Pointer(FunctionSpace_P->GlobalQuantity,
+                        Constraint_P->ReferenceIndex) == GlobalQuantity_P;
+  if(Constraint_P->QuantityType != LOCALQUANTITY ||
+     GlobalQuantity_P->Type != ALIASOF ||
+     Constraint_P->ReferenceIndex != GlobalQuantity_P->ReferenceIndex)
+    return false;
+  struct BasisFunction *BasisFunction_P = (struct BasisFunction *)List_Pointer(
+    FunctionSpace_P->BasisFunction, GlobalQuantity_P->ReferenceIndex);
+  struct Group *Group_P = (struct Group *)List_Pointer(
+    Problem_S.Group, Constraint_P->EntityIndex);
+  struct Group *GroupBF_P = (struct Group *)List_Pointer(
+    Problem_S.Group, BasisFunction_P->EntityIndex);
+  return Group_P->FunctionType == GroupBF_P->FunctionType;
+}
+
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                                    struct FunctionSpace *FunctionSpace_P,
                                    struct QuantityStorage *QuantityStorage_P)
@@ -207,7 +231,6 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
   struct ConstraintInFS *Constraint_P;
   struct ConstraintPerRegion *ConstraintPerRegion_P;
   struct Group *GroupEntity_Pr;
-  struct GlobalQuantity *GlobalQuantity_Pr;
 
   QuantityStorage_P->BasisFunction[0].Constraint = NONE;
 
@@ -221,7 +244,8 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
       (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
     ConstraintPerRegion_P = Constraint_P->ConstraintPerRegion;
 
-    if(Constraint_P->QuantityType == GLOBALQUANTITY) {
+    if(Constraint_P->QuantityType == GLOBALQUANTITY ||
+       Constraint_P->QuantityType == LOCALQUANTITY) {
       switch(ConstraintPerRegion_P->Type) {
       case ASSIGN:
       case INIT:
@@ -230,10 +254,8 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
       case CST_LINK:
       case CST_LINKCPLX:
 
-        GlobalQuantity_Pr = (struct GlobalQuantity *)List_Pointer(
-          FunctionSpace_P->GlobalQuantity, Constraint_P->ReferenceIndex);
-
-        if(GlobalQuantity_Pr == GlobalQuantity_P) {
+        if(IsConstraintOfGlobalQuantity(Constraint_P, GlobalQuantity_P,
+                                        FunctionSpace_P)) {
           GroupEntity_Pr = (struct Group *)List_Pointer(
             Problem_S.Group, Constraint_P->EntityIndex);
 
