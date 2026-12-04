@@ -53,7 +53,8 @@ static void Pre_DefineDof(struct QuantityStorageBasisFunction *BF,
     break;
   case ASSIGN:
     Dof_DefineAssignFixedDof(BF->CodeBasisFunction, BF->CodeEntity,
-                             Current.NbrHar, BF->Value, BF->TimeFunctionIndex);
+                             Current.NbrHar, BF->Value, BF->TimeFunctionIndex,
+                             Partition);
     break;
   case INIT:
     Dof_DefineInitFixedDof(BF->CodeBasisFunction, BF->CodeEntity,

@@ -537,6 +537,7 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
     Treatment_Formulation(Formulation_P);
   }
 
+  Dof_ShareNonLocalFixedDofs();
   Dof_InitDofType(DofData_P); // (for this DofData only)
 
   Run.Status = Save_TreatmentStatus;
