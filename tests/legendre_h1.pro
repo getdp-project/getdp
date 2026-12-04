@@ -1,6 +1,8 @@
 // (grad u, grad v) + (u, v) = (f, v) + <n . grad u, v>, with a known u, in H1
-// of order p
-DefineConstant[ p = 2, dim = 2, node = 0 ];
+// of order p; with perp 1 (dim 2), the same problem with the functions
+// (0, 0, u) of H(curl) (BF_PerpendicularHcurlLegendre, Form1P), whose curl,
+// grad u /\ z, has the norm of grad u: the errors are those of H1
+DefineConstant[ p = 2, dim = 2, node = 0, perp = 0 ];
 Include "legendre_common.pro";
 Function {
   If(per == 2 && dim == 2)
@@ -33,6 +35,7 @@ Function {
     f[] = 7*uex[];
   EndIf
 }
+If(!perp)
 FunctionSpace {
   { Name H; Type Form0;
     BasisFunction {
@@ -63,6 +66,22 @@ FunctionSpace {
     }
   }
 }
+Else
+FunctionSpace {
+  { Name H; Type Form1P;
+    BasisFunction {
+      { Name s; NameOfCoef u; Function BF_PerpendicularHcurlLegendre; Order p;
+        Support Dom; Entity Auto; }
+    }
+    Constraint {
+      If(link)
+        { NameOfCoef u; EntityType Auto; NameOfConstraint Periodic; }
+      EndIf
+    }
+  }
+}
+EndIf
+If(!perp)
 Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
@@ -74,6 +93,19 @@ Formulation {
     }
   }
 }
+Else
+Formulation {
+  { Name F; Type FemEquation;
+    Quantity { { Name u; Type Local; NameOfSpace H; } }
+    Equation {
+      Integral { [ Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -f[] * Vector[0, 0, 1], {u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ -(n[] * gu[]) * Vector[0, 0, 1], {u} ]; In Bnd; Jacobian Sur; Integration I; }
+    }
+  }
+}
+EndIf
 Resolution {
   { Name R; System { { Name A; NameOfFormulation F; } }
     Operation { Generate[A]; Solve[A]; SaveSolution[A]; } }
@@ -81,8 +113,13 @@ Resolution {
 PostProcessing {
   { Name P; NameOfFormulation F;
     Quantity {
-      { Name eu; Value { Integral { [ SquNorm[{u} - uex[]] ]; In Omega; Jacobian Vol; Integration I; } } }
-      { Name ed; Value { Integral { [ SquNorm[{d u} - gu[]] ]; In Omega; Jacobian Vol; Integration I; } } }
+      If(!perp)
+        { Name eu; Value { Integral { [ SquNorm[{u} - uex[]] ]; In Omega; Jacobian Vol; Integration I; } } }
+        { Name ed; Value { Integral { [ SquNorm[{d u} - gu[]] ]; In Omega; Jacobian Vol; Integration I; } } }
+      Else
+        { Name eu; Value { Integral { [ SquNorm[{u} - Vector[0, 0, uex[]]] ]; In Omega; Jacobian Vol; Integration I; } } }
+        { Name ed; Value { Integral { [ SquNorm[{d u} - (gu[] /\ Vector[0, 0, 1])] ]; In Omega; Jacobian Vol; Integration I; } } }
+      EndIf
     }
   }
 }
