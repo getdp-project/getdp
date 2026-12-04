@@ -216,8 +216,9 @@ struct DofData {
   std::vector<int> NonLocalEquations; // equ nums of non-local equations
   std::vector<int> PartitionSplit; // equ num starting each partition
 
-  // with rank-local Dofs, the fixed Dofs of the non-local basis functions that
-  // this rank has defined (their keys), see Dof_ShareNonLocalFixedDofs
+  // with rank-local Dofs, the fixed Dofs (Assign, AssignFromResolution) of
+  // the non-local basis functions that this rank has defined (their keys), see
+  // Dof_ShareNonLocalFixedDofs
   std::vector<struct Dof> NonLocalFixedDofs;
 };
 
@@ -276,7 +277,8 @@ void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
 void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
                             double *Val2, int PartitionOrNonLocal = 0);
 void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
-                              int Index_TimeFunction);
+                              int Index_TimeFunction,
+                              int PartitionOrNonLocal = 0);
 void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
                             int PartitionOrNonLocal = 0);
 void Dof_DefineLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);

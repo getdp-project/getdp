@@ -62,7 +62,7 @@ static void Pre_DefineDof(struct QuantityStorageBasisFunction *BF,
     break;
   case ASSIGNFROMRESOLUTION:
     Dof_DefineAssignSolveDof(BF->CodeBasisFunction, BF->CodeEntity,
-                             Current.NbrHar, BF->TimeFunctionIndex);
+                             Current.NbrHar, BF->TimeFunctionIndex, Partition);
     break;
   case INITFROMRESOLUTION:
     Dof_DefineInitSolveDof(BF->CodeBasisFunction, BF->CodeEntity,

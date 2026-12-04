@@ -1683,12 +1683,20 @@ void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
 
 // A fixed value given by another resolution (AssignFromResolution)
 void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
-                              int Index_TimeFunction)
+                              int Index_TimeFunction, int PartitionOrNonLocal)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
     Dof.Type = DOF_FIXED_SOLVE;
+    // (set by TransferSolution; zero until then)
+    LinAlg_ZeroScalar(&Dof.Val);
+    LinAlg_ZeroScalar(&Dof.Val2);
     Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
     Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+    // as in Dof_DefineAssignFixedDof: the ranks that lack a non-local Dof get
+    // it (still waiting for its value) when the Dofs are numbered, so that
+    // TransferSolution gives them its value too
+    if(PartitionOrNonLocal < 0 && Dof_UseLocalDofs())
+      Current.DofData->NonLocalFixedDofs.push_back(Dof);
   });
 }
 
@@ -2226,7 +2234,10 @@ struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
 // current of a cohomology cut, fixed by Assign) has not defined it, but it
 // needs it to evaluate the basis function on the other elements of its
 // support. Done when the Dofs are numbered, and after each update of the
-// constraints, which is only done by the ranks that have defined them.
+// constraints, which is only done by the ranks that have defined them. A Dof
+// fixed by AssignFromResolution is shared without its value (numbering comes
+// before the pre-resolutions): the ranks that lack it get it waiting, and
+// TransferSolution gives it its value on all the ranks.
 void Dof_ShareNonLocalFixedDofs()
 {
 #if defined(HAVE_MPI)

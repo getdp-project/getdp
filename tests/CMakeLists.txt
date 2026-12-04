@@ -189,6 +189,10 @@ endforeach()
 getdp_test(NAME strands GMSH "strands.geo -2"
            GETDP "strands.pro -solve Strands -pos Strands")
 getdp_test(NAME strands_cut GMSH "strands.geo -2" GETDP "strands.pro -solve Cut")
+# the same cut, with its current given by a pre-resolution
+# (AssignFromResolution, see strands_from_resolution.pro)
+getdp_test(NAME strands_from_resolution GMSH "strands.geo -2"
+           GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut -pos Cut")
 
 # an assembly limited to a group before the assembly of the whole system (see
 # search.pro)
