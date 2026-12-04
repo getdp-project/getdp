@@ -27,7 +27,12 @@ changes and which is now real (.res format 1.2; $TimeImag, $ReOmega, $ImOmega,
 $wr and $wi are now aliases of the eigenvalue); SLEPc is the default eigensolver
 when GetDP is built with both SLEPc and Arpack (-arpack to use Arpack); the
 Distance function returns a signed distance; renamed IterativeLoopN[] as
-IterativeLoopAdvanced[]; the Python interpreter is only started if a Python
+IterativeLoopAdvanced[]; iterative solvers chosen from the basis functions of
+the unknowns (-getdp_solver auto: BoomerAMG, AMS with its discrete gradient, or
+a block preconditioner with both), inexact Newton (LinearSolverTolerance in
+IterativeLoopAdvanced), preconditioners kept while they work
+(-getdp_reuse_preconditioner) and direct solver if an iterative one fails
+(-getdp_fallback_direct); the Python interpreter is only started if a Python
 function is used; removed the deprecated combination of two quantities in Print
 (e.g. Print[e/n[Vol], ...]: use registers instead), the old adaptation (Print
 options Adapt, Target and Value, Format Adaptation) and the experimental OpenMP

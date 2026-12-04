@@ -195,6 +195,22 @@ void Operation_IterativeLoopAdvanced
   InitLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
                       LEPostOpNames_L, PostOpSolutionPrevious_L);
 
+  // the tolerance of the iterative linear solvers of the iterations (see
+  // LinAlg_Solve), restored at the end for an enclosing loop
+  int saveNbrTol = Run.NbrLinearSolverTolerance;
+  double saveTol[2] = {Run.LinearSolverTolerance[0],
+                       Run.LinearSolverTolerance[1]};
+  int saveLoop = Run.LinearSolverToleranceLoop;
+  if(Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance) {
+    Run.NbrLinearSolverTolerance =
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance;
+    for(int i = 0; i < 2; i++)
+      Run.LinearSolverTolerance[i] =
+        Operation_P->Case.IterativeLoop.LinearSolverTolerance[i];
+    static int loops = 0;
+    Run.LinearSolverToleranceLoop = ++loops;
+  }
+
   // Iterative loop
   Save_Iteration = Current.Iteration;
 
@@ -294,6 +310,10 @@ void Operation_IterativeLoopAdvanced
   }
   Current.Iteration = Save_Iteration;
   Run.IterativeLoopAdvanced = 0;
+  Run.NbrLinearSolverTolerance = saveNbrTol;
+  Run.LinearSolverTolerance[0] = saveTol[0];
+  Run.LinearSolverTolerance[1] = saveTol[1];
+  Run.LinearSolverToleranceLoop = saveLoop;
 
   // Finally destroy vectors and delete Lists
 

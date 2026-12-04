@@ -10,6 +10,7 @@
 //
 
 #include <math.h>
+#include <cmath>
 #include <complex>
 #include <climits>
 #include <map>
@@ -31,12 +32,23 @@
 #include <slepc.h>
 #endif
 
-// FIXME: this dependency should be removed
-#include "ProData.h"
+// The problem, which this interface knows on purpose:
+// - DofData.h (and through it ProData.h): a matrix or a vector keeps its
+//   system (see LinAlg.h), which gives the distribution of its rows over the
+//   ranks, the dummy Dofs, the non-local equations and the ghosts of the
+//   vectors; the solves report to Current (KSP iterations, convergence) and
+//   read Run (adaptive time loop, LinearSolverTolerance); the fields of
+//   fieldsplit are the types of the Dofs, named by the coefficients of the
+//   function spaces (Problem_S);
+// - GeoData.h: AMS needs the mesh edges of the edge unknowns, their nodes and
+//   the coordinates of the nodes (_getAMSEdges, _numberAMSNodes, _setupAMS);
+// - ExtendedGroup.h: the tree of -getdp_ams_tree_group (_getTreeEdges);
+// - BF.h: -getdp_solver auto chooses the preconditioners from the basis
+//   functions of the unknowns (_kindOfDofType).
 #include "DofData.h"
 #include "GeoData.h"
-#include "TreeUtils.h"
 #include "ExtendedGroup.h"
+#include "BF.h"
 
 #if defined(HAVE_PETSC)
 
@@ -2789,6 +2801,54 @@ _typesOfUnknowns(struct DofData *D, Mat A,
   return types;
 }
 
+// Whether -getdp_solver auto is set (e.g. by SetGlobalSolverOptions): an
+// iterative solver chosen from the basis functions of the unknowns (see
+// _autoSolver). It needs hypre, which PETSc only has in real arithmetic.
+static bool _autoSolverOn()
+{
+  char s[64];
+  PetscBool set = PETSC_FALSE;
+  _try(PetscOptionsGetString(NULL, NULL, "-getdp_solver", s, sizeof(s), &set));
+  if(!set || strcmp(s, "auto")) return false;
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
+  return true;
+#else
+  static bool warned = false;
+  if(!warned)
+    Message::Warning("-getdp_solver auto needs PETSc with hypre in real "
+                     "arithmetic: using the default solver");
+  warned = true;
+  return false;
+#endif
+}
+
+// The kind of the unknowns of a type of Dofs for -getdp_solver auto: those of
+// nodal basis functions (BF_Node, or BF_GradNode, e.g. the scalar potential of
+// h-phi formulations) get BoomerAMG, those of lowest order edge basis functions
+// (BF_Edge) get AMS, and the others (global quantities, other basis functions)
+// a direct solver
+enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE };
+static DofKind _kindOfDofType(int numType)
+{
+  for(int i = 0; i < List_Nbr(Problem_S.FunctionSpace); i++) {
+    struct FunctionSpace *fs =
+      (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, i);
+    for(int j = 0; j < List_Nbr(fs->BasisFunction); j++) {
+      struct BasisFunction *bf =
+        (struct BasisFunction *)List_Pointer(fs->BasisFunction, j);
+      int n = bf->SubFunction ? List_Nbr(bf->SubFunction) : 1;
+      if(numType < bf->Num || numType >= bf->Num + n) continue;
+      if(bf->SubFunction) return DOF_KIND_OTHER;
+      if(bf->Function == (void (*)())BF_Node ||
+         bf->Function == (void (*)())BF_GradNode)
+        return DOF_KIND_NODE;
+      if(bf->Function == (void (*)())BF_Edge) return DOF_KIND_EDGE;
+      return DOF_KIND_OTHER;
+    }
+  }
+  return DOF_KIND_OTHER;
+}
+
 // A field of the fieldsplit preconditioner: a name and its types of Dofs
 struct DofField {
   std::string name;
@@ -2800,7 +2860,10 @@ struct DofField {
 // _namesOfDofTypes); with -getdp_fieldsplit_fields name1,name2,..., only the
 // types with these names have a field of their own, the unknowns of all the
 // other types making a last field named "rest" (e.g. the global quantities and
-// the unknowns of circuits, whose blocks alone can be singular)
+// the unknowns of circuits, whose blocks alone can be singular). With
+// -getdp_solver auto and no -getdp_fieldsplit_fields, the nodal and edge
+// unknowns have their own fields, and the others make "rest" (see
+// _kindOfDofType).
 static std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
 {
   std::vector<std::string> names = _namesOfDofTypes(types);
@@ -2810,6 +2873,21 @@ static std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
   _try(PetscOptionsGetStringArray(NULL, NULL,
                                   "-getdp_fieldsplit_fields", keep, &nkeep,
                                   &set));
+  std::vector<std::string> kept;
+  if(set) {
+    for(PetscInt k = 0; k < nkeep; k++) {
+      if(std::find(names.begin(), names.end(), keep[k]) == names.end())
+        Message::Warning("No unknowns '%s' for -getdp_fieldsplit_fields",
+                         keep[k]);
+      kept.push_back(keep[k]);
+      _try(PetscFree(keep[k]));
+    }
+  }
+  else if(_autoSolverOn()) {
+    for(std::size_t i = 0; i < types.size(); i++)
+      if(_kindOfDofType(types[i]) != DOF_KIND_OTHER) kept.push_back(names[i]);
+    set = (kept.size() < types.size()) ? PETSC_TRUE : PETSC_FALSE;
+  }
   std::vector<DofField> fields;
   if(!set) {
     for(std::size_t i = 0; i < types.size(); i++)
@@ -2818,17 +2896,10 @@ static std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
   }
   DofField rest = {"rest", {}};
   for(std::size_t i = 0; i < types.size(); i++) {
-    bool own = false;
-    for(PetscInt k = 0; k < nkeep && !own; k++) own = (names[i] == keep[k]);
-    if(own)
+    if(std::find(kept.begin(), kept.end(), names[i]) != kept.end())
       fields.push_back({names[i], {types[i]}});
     else
       rest.types.push_back(types[i]);
-  }
-  for(PetscInt k = 0; k < nkeep; k++) {
-    if(std::find(names.begin(), names.end(), keep[k]) == names.end())
-      Message::Warning("No unknowns '%s' for -getdp_fieldsplit_fields", keep[k]);
-    _try(PetscFree(keep[k]));
   }
   if(rest.types.size()) fields.push_back(rest);
   return fields;
@@ -2961,6 +3032,193 @@ static bool _report(KSP ksp)
   return !failed;
 }
 
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
+// Sets the option name to value in the database, unless it is already set
+static void _setDefaultOption(const std::string &name, const std::string &value)
+{
+  PetscBool set = PETSC_FALSE;
+  _try(PetscOptionsHasName(NULL, NULL, name.c_str(), &set));
+  if(!set) _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
+}
+
+// The options of BoomerAMG with the given prefix for -getdp_solver auto: HMIS
+// coarsening with extended+i interpolation and aggressive coarsening, whose
+// setup is much cheaper than that of the default (Falgout) coarsening in 3D
+static void _setBoomerAMGOptions(const std::string &prefix)
+{
+  _setDefaultOption(prefix + "pc_hypre_boomeramg_coarsen_type", "HMIS");
+  _setDefaultOption(prefix + "pc_hypre_boomeramg_interp_type", "ext+i");
+  _setDefaultOption(prefix + "pc_hypre_boomeramg_P_max", "4");
+  _setDefaultOption(prefix + "pc_hypre_boomeramg_agg_nl", "1");
+  _setDefaultOption(prefix + "pc_hypre_boomeramg_strong_threshold", "0.5");
+}
+
+// With -getdp_solver auto, sets up the new solver ksp of the matrix A from the
+// kinds of its unknowns (see _kindOfDofType): BoomerAMG if they are all nodal,
+// AMS if they are all edge unknowns, and otherwise a multiplicative fieldsplit
+// with BoomerAMG and AMS on the nodal and edge fields and a direct solver on
+// the rest (see _fieldsOfTypes), in right-preconditioned GMRES (whose residual
+// is the true residual) with a relative tolerance of 1e-8 (see also
+// LinearSolverTolerance in IterativeLoopAdvanced); a system without nodal or
+// edge unknowns keeps the direct solver. These are defaults: the options of
+// the database (e.g. -ksp_rtol, -fieldsplit_he_pc_type) are applied after.
+static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
+{
+  std::map<int, std::vector<PetscInt> > rows;
+  std::vector<int> types = _typesOfUnknowns(D, A, rows);
+  int nnode = 0, nedge = 0;
+  for(int t : types) {
+    DofKind k = _kindOfDofType(t);
+    if(k == DOF_KIND_NODE) nnode++;
+    if(k == DOF_KIND_EDGE) nedge++;
+  }
+  if(!nnode && !nedge) return;
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+  _try(KSPSetType(ksp, KSPGMRES));
+  _try(KSPGMRESSetRestart(ksp, 100));
+  _try(KSPSetPCSide(ksp, PC_RIGHT));
+  _try(KSPSetTolerances(ksp, 1e-8, PETSC_CURRENT, PETSC_CURRENT, 1000));
+  if(types.size() == 1) {
+    _try(PCSetType(pc, PCHYPRE));
+    _try(PCHYPRESetType(pc, nnode ? "boomeramg" : "ams"));
+    if(nnode) _setBoomerAMGOptions("-");
+    return;
+  }
+  _try(PCSetType(pc, PCFIELDSPLIT));
+  _try(PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE));
+  std::vector<DofField> fields = _fieldsOfTypes(types);
+  for(auto &field : fields) {
+    std::string p = "-fieldsplit_" + field.name + "_";
+    _setDefaultOption(p + "ksp_type", "preonly");
+    DofKind k = (field.types.size() == 1) ? _kindOfDofType(field.types[0]) :
+                                            DOF_KIND_OTHER;
+    if(k == DOF_KIND_OTHER) {
+      _setDefaultOption(p + "pc_type", "lu");
+#if defined(PETSC_HAVE_MUMPS)
+      _setDefaultOption(p + "pc_factor_mat_solver_type", "mumps");
+#endif
+      continue;
+    }
+    _setDefaultOption(p + "pc_type", "hypre");
+    _setDefaultOption(p + "pc_hypre_type", k == DOF_KIND_NODE ? "boomeramg" :
+                                                                "ams");
+    if(k == DOF_KIND_NODE) _setBoomerAMGOptions(p);
+  }
+}
+#endif
+
+// Inexact Newton: in an IterativeLoopAdvanced with LinearSolverTolerance, the
+// relative tolerance of the linear solves is fixed, or adaptive between a
+// maximum and a minimum: the maximum for the first solve of the loop, then
+// 0.9 (|b_k| / |b_k-1|)^2, safeguarded by 0.9 eta_k-1^2 if this is above 0.1
+// (S. C. Eisenstat and H. F. Walker, Choosing the forcing terms in an inexact
+// Newton method, SIAM J. Sci. Comput. 17, 1996, choice 2), where b is the
+// right-hand side, i.e. the residual for SolveJac
+static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
+{
+  if(!Run.IterativeLoopAdvanced || !Run.NbrLinearSolverTolerance) return;
+  double eta = Run.LinearSolverTolerance[0];
+  if(Run.NbrLinearSolverTolerance == 2) {
+    struct State {
+      int loop = 0;
+      double norm = 0., eta = 0.;
+    };
+    static std::map<gSolver *, State> states;
+    State &st = states[Solver];
+    PetscReal norm;
+    _try(VecNorm(b, NORM_2, &norm));
+    if(st.loop == Run.LinearSolverToleranceLoop && norm == st.norm)
+      eta = st.eta; // the same solve, done again (see _solve)
+    else if(st.loop == Run.LinearSolverToleranceLoop && st.norm > 0. &&
+            std::isfinite(norm) && std::isfinite(st.norm)) {
+      const double gamma = 0.9, alpha = 2.;
+      eta = gamma * pow(norm / st.norm, alpha);
+      double safe = gamma * pow(st.eta, alpha);
+      if(safe > 0.1) eta = std::max(eta, safe);
+      eta = std::min(eta, Run.LinearSolverTolerance[0]);
+      eta = std::max(eta, Run.LinearSolverTolerance[1]);
+      if(!std::isfinite(eta)) eta = Run.LinearSolverTolerance[0];
+    }
+    st.loop = Run.LinearSolverToleranceLoop;
+    st.norm = norm;
+    st.eta = eta;
+  }
+  _try(KSPSetTolerances(ksp, eta, PETSC_CURRENT, PETSC_CURRENT,
+                        PETSC_CURRENT));
+  Message::Info("Linear solver relative tolerance %g", eta);
+}
+
+// With -getdp_reuse_preconditioner <factor>, the preconditioner of a solver is
+// kept for the next solves (with new matrices) as long as their convergence
+// rate (the digits of the residual gained per iteration, which does not depend
+// on the tolerance) is at least that of the solve that followed its setup
+// divided by factor; it is set up again for the solve after one that converged
+// more slowly, and at once for a solve that does not converge with it. The
+// state of each solver (Solver->ksp[i]):
+struct PreconditionerReuse {
+  double rate = 0.; // of the solve after the last setup (0: none yet)
+  bool setUpAgain = false; // for the next solve
+};
+
+// The digits of the residual gained per iteration by the last solve of ksp
+static double _convergenceRate(KSP ksp, Vec b)
+{
+  PetscInt its;
+  PetscReal r, nb;
+  _try(KSPGetIterationNumber(ksp, &its));
+  _try(KSPGetResidualNorm(ksp, &r));
+  _try(VecNorm(b, NORM_2, &nb));
+  if(its < 1 || !(nb > 0.)) return 0.;
+  double digits = (r > 0.) ? log10(nb / r) : 16.;
+  return std::max(digits, 0.) / its;
+}
+static std::map<KSP *, PreconditionerReuse> _reuse;
+
+static double _reuseFactor()
+{
+  PetscReal factor = 0.;
+  _try(PetscOptionsGetReal(NULL, NULL, "-getdp_reuse_preconditioner", &factor,
+                           NULL));
+  return factor;
+}
+
+// Whether ksp is a direct solver
+static bool _isDirect(KSP ksp)
+{
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+  PetscBool preonly, lu, cholesky;
+  _try(PetscObjectTypeCompare((PetscObject)ksp, KSPPREONLY, &preonly));
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCLU, &lu));
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCCHOLESKY, &cholesky));
+  return preonly && (lu || cholesky);
+}
+
+// With -getdp_fallback_direct, a solve with an iterative solver that does not
+// converge is done again with a direct solver (MUMPS if PETSc has it), whose
+// options have the prefix getdp_fallback_ (e.g. -getdp_fallback_pc_type
+// cholesky); returns false if it failed as well
+static bool _solveDirect(gMatrix *A, gVector *B, gVector *X)
+{
+  KSP ksp;
+  _try(KSPCreate(MyComm, &ksp));
+  _try(KSPSetOperators(ksp, A->M, A->M));
+  _try(KSPSetOptionsPrefix(ksp, "getdp_fallback_"));
+  _try(KSPSetType(ksp, KSPPREONLY));
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+  _try(PCSetType(pc, PCLU));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
+#endif
+  _try(KSPSetFromOptions(ksp));
+  _try(KSPSolve(ksp, B->V, X->V));
+  bool ok = _report(ksp) && Current.KSPConvergedReason >= 0;
+  _try(KSPDestroy(&ksp));
+  return ok;
+}
+
 static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                    int precond, int kspIndex)
 {
@@ -2989,22 +3247,34 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(kspIndex != 0) Message::Info("Using solver index %d", kspIndex);
 
   KSP &ksp = Solver->ksp[kspIndex];
+  // whether the preconditioner of the previous solve is kept for this new
+  // matrix (see _reuseFactor)
+  double reuseFactor = _reuseFactor();
+  PreconditionerReuse &reuse = _reuse[&ksp];
+  bool keep = (reuseFactor > 0. && ksp && precond && reuse.rate > 0. &&
+               !reuse.setUpAgain);
 #if defined(PETSC_HAVE_HYPRE)
   // hypre's AMS does not free the data of its previous setup when it is set up
   // again, for a new matrix: a solver that uses it is created again instead
-  if(ksp && precond && _usesAMS(ksp)) _try(KSPDestroy(&ksp));
+  if(ksp && precond && !keep && _usesAMS(ksp)) _try(KSPDestroy(&ksp));
 #endif
   bool reused = false; // the matrix the KSP was set up with is used again
-  if(!ksp)
+  if(!ksp) {
     _createKSP(&ksp, A->M);
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
+    if(_autoSolverOn()) _autoSolver(A->D, ksp, A->M);
+#endif
+  }
   else
-    reused = _setOperators(ksp, A->M, precond);
+    reused = _setOperators(ksp, A->M, keep ? 0 : precond);
+  if(keep) Message::Info("Keeping the preconditioner of the previous solve");
   PC pc;
   _try(KSPGetPC(ksp, &pc));
 
   // override the default options with the ones from the option database (if
   // any)
   _try(KSPSetFromOptions(ksp));
+  _setLinearSolverTolerance(ksp, Solver, B->V);
   _setFields(A->D, pc, A->M);
 
 #if defined(PETSC_HAVE_HYPRE)
@@ -3040,7 +3310,47 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(_isHypre(pc)) _gaugeOnTreeForAMS(pc, X);
 #endif
 
-  if(!_report(ksp)) {
+  bool ok = _report(ksp);
+  bool converged = ok && Current.KSPConvergedReason >= 0;
+
+  if(reuseFactor > 0. && precond) {
+    double rate = converged ? _convergenceRate(ksp, B->V) : 0.;
+    if(!keep) { // the preconditioner was set up for this solve
+      reuse.rate = rate;
+      reuse.setUpAgain = false;
+    }
+    else if(!converged) {
+      // the solve is done again with a new preconditioner
+      Message::Info("Solving again with a new preconditioner");
+      reuse.setUpAgain = true;
+      _try(KSPDestroy(&ksp));
+      ksp = NULL;
+      _solve(A, B, Solver, X, precond, kspIndex);
+      return;
+    }
+    else if(rate * reuseFactor < reuse.rate)
+      reuse.setUpAgain = true;
+  }
+
+  PetscBool fallback = PETSC_FALSE;
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_fallback_direct", &fallback,
+                           NULL));
+  if(!converged && fallback && !_isDirect(ksp)) {
+    if(MyComm == PETSC_COMM_SELF || !Message::GetCommRank())
+      Message::Warning("Solving again with a direct solver");
+    if(!ok) { // (see below)
+      _try(KSPDestroy(&ksp));
+      ksp = NULL;
+    }
+    reuse.setUpAgain = true;
+    ok = _solveDirect(A, B, X);
+    _fillseq(X);
+    if(!ok && Run.InTimeLoopAdaptive)
+      Message::SetLastPETScError(PETSC_ERR_NOT_CONVERGED);
+    return;
+  }
+
+  if(!ok) {
     // A solver that failed is not used again: e.g. PETSc skips the numerical
     // factorizations of MUMPS as long as MUMPS reports an error, i.e. until a
     // new symbolic factorization. If the failed solve reused the matrix of a

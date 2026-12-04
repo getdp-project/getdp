@@ -354,7 +354,7 @@ struct doubleXstring{
 %token      tTimeLoopTheta tTimeLoopNewmark tTimeLoopRungeKutta tTimeLoopAdaptive
 %token        tTime0 tTimeMax tTheta
 %token        tBeta tGamma
-%token      tIterativeLoop tIterativeLoopAdvanced tIterativeLinearSolver
+%token      tIterativeLoop tIterativeLoopAdvanced tLinearSolverTolerance tIterativeLinearSolver
 %token      tNbrMaxIteration tRelaxationFactor
 %token      tIterativeTimeReduction
 %token        tSetCommSelf tSetCommWorld tBarrier
@@ -6572,6 +6572,7 @@ IterativeLoopDefinitions :
         List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = NULL;
       Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = NULL;
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 0;
     }
 
   | IterativeLoopDefinitions tDefineSystem '{' IterativeLoopSystems '}'
@@ -6582,6 +6583,23 @@ IterativeLoopDefinitions :
   | IterativeLoopDefinitions tPostOperation '{' IterativeLoopPOs '}'
     {
       Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = $4;
+    }
+
+  | IterativeLoopDefinitions tLinearSolverTolerance '{' FExpr '}'
+    {
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 1;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $4;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $4;
+    }
+
+  | IterativeLoopDefinitions tLinearSolverTolerance '{' FExpr ',' FExpr '}'
+    {
+      if($4 < $6)
+        vyyerror(0, "LinearSolverTolerance: the maximum (%g) is smaller than "
+                 "the minimum (%g)", $4, $6);
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 2;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $4;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $6;
     }
 
  ;

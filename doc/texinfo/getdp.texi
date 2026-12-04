@@ -698,6 +698,34 @@ are @code{h} on the edges of the conductors and @code{phi} on the nodes of the
 air.
 @end itemize
 
+With @code{-getdp_solver auto} (e.g. in @code{SetGlobalSolverOptions}, and if
+PETSc has hypre in real arithmetic) GetDP chooses such a solver from the basis
+functions of the unknowns: BoomerAMG with the options above if they are all
+nodal (@code{BF_Node}, or @code{BF_GradNode} as for the scalar potential of an
+h-phi formulation), AMS if they are all lowest order edge unknowns
+(@code{BF_Edge}), and otherwise the multiplicative block preconditioner
+@code{-pc_type fieldsplit} with BoomerAMG and AMS on the nodal and edge fields
+and a direct solver on the other unknowns (global quantities, other basis
+functions), which make the field @code{rest}; the Krylov solver is GMRES with
+right preconditioning, whose convergence test is then on the true residual,
+and a relative tolerance of @code{1e-8}. A system without nodal or edge
+unknowns keeps the direct solver. These are defaults, which the PETSc options
+given explicitly replace (e.g. @code{-ksp_rtol 1e-10} or
+@code{-fieldsplit_h_pc_type lu}). In a Newton iteration the tolerance of the
+linear solves can follow the decrease of the residual (see
+@code{LinearSolverTolerance} in @code{IterativeLoopAdvanced}). Two other
+options help with iterative solvers in nonlinear and time-dependent problems:
+with @code{-getdp_reuse_preconditioner @var{factor}} the preconditioner is
+kept for the next solves (with new matrices) as long as their convergence
+rate (the digits of the residual gained per iteration) is at least that of the
+solve that followed its setup divided by @var{factor} (e.g. 2), a solve that
+does not converge with it being done again with a new one (this pays off when
+the matrices change little between solves, but not in a strongly nonlinear
+problem whose Jacobian changes much from one Newton iteration to the next, nor
+when the setup is cheap, as with the options of @code{-getdp_solver auto}), and with @code{-getdp_fallback_direct} a solve that does not converge is
+done again with a direct solver (MUMPS if PETSc has it, with the options of
+prefix @code{-getdp_fallback_}).
+
 The script @file{utils/misc/scaling.py} runs a model problem
 (@file{tests/scaling.pro}) on several numbers of processes with these solvers,
 and prints the time spent in each phase of the computation and the memory
@@ -4222,7 +4250,9 @@ multiple times.
 @code{[@var{char-expression}]}
 
 Set global PETSc solver options (with the same syntax as PETSc options
-specified on the command line, e.g. @code{"-ksp_type gmres -pc_type ilu"}).
+specified on the command line, e.g. @code{"-ksp_type gmres -pc_type ilu"}),
+including those of GetDP (e.g. @code{"-getdp_solver auto"}: see
+@ref{GetDP command-line interface}).
 
 @item GenerateJac
 @code{[@var{system-id}]}
@@ -4665,7 +4695,8 @@ and the relaxation factor (multiplies the iterative correction
 System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},
 @var{assessed-object} @var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},
-@var{norm-type}@} ... @} ]}@*
+@var{norm-type}@} ... @} |@*
+LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} ]}@*
 @{ @var{resolution-op} @}
 
 Similar to @code{IterativeLoop[]} but lets the tolerances and the type
@@ -4702,6 +4733,19 @@ choices for @var{norm-type} are: @code{L1Norm, MeanL1Norm, L2Norm,
 MeanL2Norm, LinfNorm}. @code{MeanL1Norm} and @code{MeanL2Norm}
 correspond to @code{L1Norm} and @code{L2Norm} divided by the number of
 quantities of interest, respectively.
+
+With @code{LinearSolverTolerance} the relative tolerance of the iterative
+linear solvers of the iterations is set by the loop (inexact Newton method):
+with one value it is fixed, and with two values (a maximum and a minimum) it
+follows the decrease of the residual: the maximum for the first solve, then
+@code{0.9 (|r_k| / |r_k-1|)^2} (where @code{r_k} is the right-hand side of the
+@var{k}-th solve, i.e. the residual for @code{SolveJac}), but at least
+@code{0.9 eta_k-1^2} if this is larger than @code{0.1} (Eisenstat and Walker,
+1996), kept between the minimum and the maximum. The linear solves of the
+first iterations are then cheaper (e.g. @code{LinearSolverTolerance @{ 1e-1,
+1e-8 @}}), as long as the convergence of the loop is tested on the residual or
+the solution, and not on the iterations of the linear solver. A direct solver
+is not affected.
 
 This operation was called @code{IterativeLoopN[]} in earlier versions of
 GetDP. The old name is deprecated and kept only for backward

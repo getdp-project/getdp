@@ -311,6 +311,7 @@ LastTimeStepOnly             return tLastTimeStepOnly;
 LevelInclude                 return tLevelInclude;
 LevelTest                    return tLevelTest;
 LinSpace                     return tLinSpace;
+LinearSolverTolerance        return tLinearSolverTolerance;
 List                         return tList;
 ListAlt                      return tListAlt;
 ListFromFile                 return tListFromFile;

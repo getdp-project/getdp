@@ -1216,6 +1216,11 @@ struct Operation {
       List_T *IterativeLoopSystems_L;
       List_T *IterativeLoopPOs_L;
       List_T *Operation;
+      // IterativeLoopAdvanced: the relative tolerance of the iterative linear
+      // solvers (LinearSolverTolerance), fixed (1 value) or adaptive between a
+      // maximum and a minimum (2 values), or none (0 values)
+      int NbrLinearSolverTolerance;
+      double LinearSolverTolerance[2];
     } IterativeLoop;
     struct {
       double Criterion, DivisionCoefficient;
@@ -1914,6 +1919,12 @@ struct RunState {
   // set while the operations of an IterativeLoopN are performed: SolveJac
   // then leaves the measure of the error to the loop
   int IterativeLoopAdvanced = 0;
+  // the LinearSolverTolerance of the running IterativeLoopAdvanced (see
+  // struct Operation), and the number of the loops started so far (each solve
+  // of a new loop starts again from the maximum tolerance)
+  int NbrLinearSolverTolerance = 0;
+  double LinearSolverTolerance[2] = {0., 0.};
+  int LinearSolverToleranceLoop = 0;
   // the solutions of the post-operations that measure the error of
   // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
   // index of the one that is being computed (-1 if none)
