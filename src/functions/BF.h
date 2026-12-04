@@ -313,8 +313,9 @@ void BF_DivWire(BF_ARG);
 struct BasisFunction;
 
 // whether Name is the name of a space (BF_H1Legendre, BF_HcurlLegendre,
-// BF_HdivLegendre, BF_L2Legendre) or of its derivative (BF_GradH1Legendre,
-// BF_CurlHcurlLegendre, BF_DivHdivLegendre)
+// BF_HdivLegendre, BF_L2Legendre, BF_PerpendicularHcurlLegendre) or of its
+// derivative (BF_GradH1Legendre, BF_CurlHcurlLegendre, BF_DivHdivLegendre,
+// BF_CurlPerpendicularHcurlLegendre)
 bool BF_IsLegendreSpace(const char *Name);
 
 // Whether the basis function of the given name (BF_Region, BF_GroupOfEdges...)

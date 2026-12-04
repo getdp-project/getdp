@@ -25,6 +25,12 @@
 // functions of lowest order (the nodal functions of H1, the Whitney functions
 // of H(curl) and H(div)) and the other functions are set to zero.
 //
+// BF_PerpendicularHcurlLegendre (p >= 1) gives the functions (0, 0, N) of
+// H(curl) of a 2D problem (Form1P), with N the functions of H1 of order p,
+// as BF_PerpendicularEdge from BF_Node, and BF_CurlPerpendicularHcurlLegendre
+// their curl, grad N /\ z (Form2P); they are borne by the nodes, edges and
+// facets, as the functions of H1, and have their order.
+//
 // A basis function of GetDP is one function per entity (node, edge, facet or
 // volume), whereas the number of functions per entity grows with the order:
 // such a basis function stands for one basis function per function of an
@@ -40,6 +46,7 @@
 //   BF_HcurlLegendre_E<k>, BF_HcurlLegendre_F<k>, BF_HcurlLegendre_V<k>
 //   BF_HdivLegendre_F<k>, BF_HdivLegendre_V<k>
 //   BF_L2Legendre_V<k>     k-th function of an element (Entity VolumesOf)
+//   BF_PerpendicularHcurlLegendre_N0, _E<k>, _F<k>
 //
 // (or BF_H1Legendre_E_<k>, etc., as given by BF_H1Legendre_E~{k} in a loop).
 // The triangular and quadrangular facets do not bear the same number of
@@ -702,28 +709,52 @@ namespace {
 
   // A basis function does not know which function it is: each function used
   // in the problem (a space or its derivative, a type of entity and a
-  // position) is given one of a set of functions with the signature of the
-  // basis functions
+  // position, and whether it is a perpendicular function) is given one of a
+  // set of functions with the signature of the basis functions
   struct Slot {
     Space space;
     int derivative, type, position;
+    // the perpendicular functions of H(curl), (0, 0, N), with N a function of
+    // H1 (space is then H1)
+    bool perpendicular;
   };
   std::vector<Slot> slots;
   std::unordered_set<void (*)()> usedFunctions;
 
-  template <int I> void BF(BF_ARG)
+  void evaluate(const Slot &s, BF_ARG)
   {
-    const Slot &s = slots[I];
+    const int nc = s.perpendicular ? 3 : numComponents[s.space][s.derivative];
     Family *family = getFamily(s.space, getShape(Element->Type));
     if(!family) {
-      for(int i = 0; i < numComponents[s.space][s.derivative]; i++)
-        Value[i] = 0.;
+      for(int i = 0; i < nc; i++) Value[i] = 0.;
       Message::Error("Unknown type of Element in the basis of %s",
                      spaceName[s.space][0]);
       return;
     }
+    if(!s.perpendicular) {
+      family->evaluate(Element, s.type, s.position, NumEntity, u, v, w,
+                       s.derivative, Value);
+      return;
+    }
+    // as BF_PerpendicularEdge and BF_CurlPerpendicularEdge: the function N of
+    // H1 along z, (0, 0, N), and its curl, grad N /\ z = (dN/dv, -dN/du, 0)
+    double f[3] = {0., 0., 0.};
     family->evaluate(Element, s.type, s.position, NumEntity, u, v, w,
-                     s.derivative, Value);
+                     s.derivative, f);
+    if(s.derivative) {
+      Value[0] = f[1];
+      Value[1] = -f[0];
+      Value[2] = 0.;
+    }
+    else {
+      Value[0] = Value[1] = 0.;
+      Value[2] = f[0];
+    }
+  }
+
+  template <int I> void BF(BF_ARG)
+  {
+    evaluate(slots[I], Element, NumEntity, u, v, w, Value);
   }
 
   typedef void (*BF_Pointer)(BF_ARG);
@@ -735,12 +766,14 @@ namespace {
     return table;
   }
 
-  void (*getFunction(Space space, int derivative, int type, int position))()
+  void (*getFunction(Space space, int derivative, int type, int position,
+                     bool perpendicular))()
   {
     std::size_t i = 0;
     for(; i < slots.size(); i++)
       if(slots[i].space == space && slots[i].derivative == derivative &&
-         slots[i].type == type && slots[i].position == position)
+         slots[i].type == type && slots[i].position == position &&
+         slots[i].perpendicular == perpendicular)
         break;
     if(i == slots.size()) {
       if(i == MAX_FUNCTIONS) {
@@ -748,7 +781,7 @@ namespace {
                        MAX_FUNCTIONS);
         return nullptr;
       }
-      slots.push_back({space, derivative, type, position});
+      slots.push_back({space, derivative, type, position, perpendicular});
     }
     void (*f)() =
       (void (*)())getTable(std::make_index_sequence<MAX_FUNCTIONS>())[i];
@@ -798,18 +831,21 @@ namespace {
 
   // Set the function at the given position on the entities of the given type,
   // borne by the elements of the given types (the order of the function is
-  // that on the given shape, with numNodes nodes per facet)
+  // that on the given shape, with numNodes nodes per facet); a perpendicular
+  // function (of H1, along z) has the order of the function of H1
   bool setFunction(Space space, int derivative, int type, int position,
                    int elementType, int entityFilter, int shape, int numNodes,
-                   struct BasisFunction *bf)
+                   bool perpendicular, struct BasisFunction *bf)
   {
     Family *family = getFamily(space, shape);
     bool kernel = false;
     int order = family ? family->order(type, numNodes, position, kernel) : -1;
     if(order < 0) return false;
-    void (*f)() = getFunction(space, 0, type, position);
+    void (*f)() = getFunction(space, 0, type, position, perpendicular);
     // L2 has no derivative: the function itself, as BF_Volume
-    void (*df)() = (space == L2) ? f : getFunction(space, 1, type, position);
+    void (*df)() = (space == L2) ?
+                     f :
+                     getFunction(space, 1, type, position, perpendicular);
     if(!f || !df) return false;
     bf->Function = derivative ? df : f;
     bf->dFunction = (space == L2) ? f : derivative ? (void (*)())BF_Zero : df;
@@ -945,14 +981,22 @@ unsigned long long BF_GetLegendreOrientation(struct Element *Element)
 #endif
 }
 
-// the names of the spaces: the space and whether it is the derivative
+// the names of the spaces: the space, whether it is the derivative, and
+// whether it is made of the perpendicular functions (0, 0, N) of H(curl),
+// with N in H1 (as BF_PerpendicularEdge from BF_Node)
 static const struct {
   const char *name;
   int space, derivative;
-} legendreNames[] = {{"BF_H1Legendre", 0, 0},    {"BF_GradH1Legendre", 0, 1},
-                     {"BF_HcurlLegendre", 1, 0}, {"BF_CurlHcurlLegendre", 1, 1},
-                     {"BF_HdivLegendre", 2, 0},  {"BF_DivHdivLegendre", 2, 1},
-                     {"BF_L2Legendre", 3, 0}};
+  bool perpendicular;
+} legendreNames[] = {{"BF_H1Legendre", 0, 0, false},
+                     {"BF_GradH1Legendre", 0, 1, false},
+                     {"BF_HcurlLegendre", 1, 0, false},
+                     {"BF_CurlHcurlLegendre", 1, 1, false},
+                     {"BF_HdivLegendre", 2, 0, false},
+                     {"BF_DivHdivLegendre", 2, 1, false},
+                     {"BF_L2Legendre", 3, 0, false},
+                     {"BF_PerpendicularHcurlLegendre", 0, 0, true},
+                     {"BF_CurlPerpendicularHcurlLegendre", 0, 1, true}};
 
 bool BF_IsLegendreSpace(const char *Name)
 {
@@ -966,10 +1010,12 @@ bool BF_GetLegendreSpace(const char *Name, int Order, int EntityType,
 {
   Functions.clear();
   int sp = -1, derivative = 0;
+  bool perpendicular = false;
   for(auto &n : legendreNames) {
     if(!strcmp(Name, n.name)) {
       sp = n.space;
       derivative = n.derivative;
+      perpendicular = n.perpendicular;
     }
   }
   if(sp < 0 || EntityType < 0 || EntityType > 3) return false;
@@ -1040,7 +1086,8 @@ bool BF_GetLegendreSpace(const char *Name, int Order, int EntityType,
     if(num > 1) entityFilter = ENTITYFILTER_NONE;
     struct BasisFunction bf;
     if(!setFunction(space, derivative, type, position, elementType,
-                    entityFilter, first->shape, first->numNodes, &bf)) {
+                    entityFilter, first->shape, first->numNodes, perpendicular,
+                    &bf)) {
       Message::Error("No function at position %d for '%s' of order %d",
                      position, Name, Order);
       return false;
@@ -1050,6 +1097,7 @@ bool BF_GetLegendreSpace(const char *Name, int Order, int EntityType,
   return true;
 #else
   (void)derivative;
+  (void)perpendicular;
   (void)Order;
   Message::Error("'%s' requires the HierarchicalBasis module of Gmsh", Name);
   return false;
@@ -1060,12 +1108,14 @@ bool BF_GetLegendre(const char *Name, struct BasisFunction *Function)
 {
   const char *s = nullptr;
   int sp = 0, derivative = 0;
+  bool perpendicular = false;
   for(auto &n : legendreNames) {
     size_t l = strlen(n.name);
     if(!strncmp(Name, n.name, l) && Name[l] == '_') {
       s = Name + l + 1;
       sp = n.space;
       derivative = n.derivative;
+      perpendicular = n.perpendicular;
     }
   }
   if(!s) return false;
@@ -1146,7 +1196,7 @@ bool BF_GetLegendre(const char *Name, struct BasisFunction *Function)
     shape = TET;
   }
   if(!setFunction(space, derivative, type, position, elementType, entityFilter,
-                  shape, (tag == QUA) ? 4 : 3, Function)) {
+                  shape, (tag == QUA) ? 4 : 3, perpendicular, Function)) {
     Message::Error("No function '%s' up to order %d", Name, MAX_ORDER);
     return false;
   }
@@ -1154,6 +1204,7 @@ bool BF_GetLegendre(const char *Name, struct BasisFunction *Function)
 #else
   (void)sp;
   (void)derivative;
+  (void)perpendicular;
   (void)position;
   Message::Error("'%s' requires the HierarchicalBasis module of Gmsh", Name);
   return false;
