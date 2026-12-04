@@ -165,15 +165,21 @@ endif()
 
 # the global basis functions of the cuts that Gmsh computes (Cohomology), in
 # the T-Omega and A-v formulations (the latter with a tree gauge), with the
-# current or the voltage of the coil imposed (see cohomology.pro)
+# current or the voltage of the coil imposed, on the global quantities or on the
+# coefficients of the basis functions (see cohomology.pro)
 foreach(r TOmega Av)
   foreach(v 0 1)
-    set(name cohomology_${r})
-    if(v)
-      set(name ${name}_voltage)
-    endif()
-    getdp_test(NAME ${name} GMSH "cohomology.geo -3"
-               GETDP "cohomology.pro -setnumber voltage ${v} -solve ${r} -pos ${r}")
+    foreach(c 0 1)
+      set(name cohomology_${r})
+      if(v)
+        set(name ${name}_voltage)
+      endif()
+      if(c)
+        set(name ${name}_coef)
+      endif()
+      getdp_test(NAME ${name} GMSH "cohomology.geo -3"
+                 GETDP "cohomology.pro -setnumber voltage ${v} -setnumber coef ${c} -solve ${r} -pos ${r}")
+    endforeach()
   endforeach()
 endforeach()
 

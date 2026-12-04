@@ -17,11 +17,18 @@
    current: the global equation of the coil is then coupled with the fields, its
    current being an unknown.
 
+   With -setnumber coef 1 the same constraints are written on the coefficients
+   of the basis functions of the cuts (NameOfCoef I1 in T-Omega, V1 and V2 in
+   A-v) instead of on the global quantities that are their aliases (Current1,
+   Voltage1, Voltage2): the results must be the same, also in parallel, where
+   the A-v runs used to stop ("the ranks have numbered different associated
+   Dofs") or to give infinite currents.
+
    The potentials phi and v are only defined up to a constant (in the air for
    phi, in the tube for v), which is fixed at one point so that the systems are
    not singular. */
 
-DefineConstant[ voltage = 0 ];
+DefineConstant[ voltage = 0, coef = 0 ];
 
 Group {
   Coil = Region[1000];
@@ -108,8 +115,13 @@ FunctionSpace {
     }
     Constraint {
       { NameOfCoef phi; EntityType NodesOf; NameOfConstraint PotentialTO; }
-      { NameOfCoef Current1; EntityType GroupsOfEdgesOf;
-        NameOfConstraint CurrentTO; }
+      If(coef)
+        { NameOfCoef I1; EntityType GroupsOfEdgesOf;
+          NameOfConstraint CurrentTO; }
+      Else
+        { NameOfCoef Current1; EntityType GroupsOfEdgesOf;
+          NameOfConstraint CurrentTO; }
+      EndIf
       { NameOfCoef Voltage1; EntityType GroupsOfEdgesOf;
         NameOfConstraint VoltageTO; }
       { NameOfCoef Voltage2; EntityType GroupsOfEdgesOf;
@@ -145,10 +157,17 @@ FunctionSpace {
       { NameOfCoef v; EntityType NodesOf; NameOfConstraint PotentialAV; }
       { NameOfCoef Current1; EntityType GroupsOfEdgesOf;
         NameOfConstraint CurrentAV; }
-      { NameOfCoef Voltage1; EntityType GroupsOfEdgesOf;
-        NameOfConstraint VoltageAV; }
-      { NameOfCoef Voltage2; EntityType GroupsOfEdgesOf;
-        NameOfConstraint VoltageAV; }
+      If(coef)
+        { NameOfCoef V1; EntityType GroupsOfEdgesOf;
+          NameOfConstraint VoltageAV; }
+        { NameOfCoef V2; EntityType GroupsOfEdgesOf;
+          NameOfConstraint VoltageAV; }
+      Else
+        { NameOfCoef Voltage1; EntityType GroupsOfEdgesOf;
+          NameOfConstraint VoltageAV; }
+        { NameOfCoef Voltage2; EntityType GroupsOfEdgesOf;
+          NameOfConstraint VoltageAV; }
+      EndIf
     }
   }
 }

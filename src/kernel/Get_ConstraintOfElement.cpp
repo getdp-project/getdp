@@ -198,9 +198,25 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
   Current.Element = old;
 }
 
-// Whether a constraint is one of a global quantity: a constraint on the
-// quantity, or on the basis function of an alias of the same kind of entities
-// (as in Treatment_ConstraintForElement), which all the ranks must find
+// Whether a constraint of a function space applies to one of its global
+// quantities. A global quantity of type AliasOf is the coefficient of a basis
+// function under another name, e.g.
+//
+//   BasisFunction {
+//     { Name sc; NameOfCoef I1; Function BF_GroupOfEdges;
+//       Support Omega; Entity GroupsOfEdgesOf[Cut]; } }
+//   GlobalQuantity {
+//     { Name Current; Type AliasOf; NameOfCoef I1; }
+//     { Name Voltage; Type AssociatedWith; NameOfCoef I1; } }
+//
+// so that the current can be imposed in two equivalent ways: on the global
+// quantity ({ NameOfCoef Current; ... }) or on the coefficient itself
+// ({ NameOfCoef I1; ... }). Treatment_ConstraintForElement, for the local
+// terms (Galerkin), finds both; this function, for the global terms
+// (GlobalTerm), must find both too. Otherwise, in parallel with rank-local
+// Dofs, a rank that assembles the global term of the cut but none of its local
+// terms takes the current as unknown while the other ranks take it as fixed,
+// and the ranks number the voltage, its associated unknown, differently.
 static bool
 IsConstraintOfGlobalQuantity(struct ConstraintInFS *Constraint_P,
                              struct GlobalQuantity *GlobalQuantity_P,
@@ -213,89 +229,74 @@ IsConstraintOfGlobalQuantity(struct ConstraintInFS *Constraint_P,
      GlobalQuantity_P->Type != ALIASOF ||
      Constraint_P->ReferenceIndex != GlobalQuantity_P->ReferenceIndex)
     return false;
+  // The constraint on the coefficient gives the entities of the basis
+  // function, here GroupsOfEdgesOf[Cut], i.e. the region of the cut, which is
+  // what the global term compares with. A constraint on other entities of the
+  // same region, e.g. EdgesOf[Cut], lists the same region but constrains the
+  // edges, not the global quantity: the kinds of entities must match.
   struct BasisFunction *BasisFunction_P = (struct BasisFunction *)List_Pointer(
     FunctionSpace_P->BasisFunction, GlobalQuantity_P->ReferenceIndex);
-  struct Group *Group_P = (struct Group *)List_Pointer(
-    Problem_S.Group, Constraint_P->EntityIndex);
-  struct Group *GroupBF_P = (struct Group *)List_Pointer(
-    Problem_S.Group, BasisFunction_P->EntityIndex);
+  struct Group *Group_P =
+    (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+  struct Group *GroupBF_P =
+    (struct Group *)List_Pointer(Problem_S.Group, BasisFunction_P->EntityIndex);
   return Group_P->FunctionType == GroupBF_P->FunctionType;
 }
 
+// The constraint of a global quantity in the region of a global term, for
+// the assembly of that term: QuantityStorage_P->BasisFunction[0] is the global
+// quantity, and its CodeEntity the region. The first constraint of the function
+// space that applies to the quantity (IsConstraintOfGlobalQuantity) and lists
+// the region is taken, with what it needs: its value (Assign, Init), the
+// region it links to (Link), or the resolution its value comes from
+// (AssignFromResolution, InitFromResolution).
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                                    struct FunctionSpace *FunctionSpace_P,
                                    struct QuantityStorage *QuantityStorage_P)
 {
-  int Nbr_Constraint, i_Constraint;
-  List_T *Constraint_L;
-  struct ConstraintInFS *Constraint_P;
-  struct ConstraintPerRegion *ConstraintPerRegion_P;
-  struct Group *GroupEntity_Pr;
+  struct QuantityStorageBasisFunction *BF_P =
+    &QuantityStorage_P->BasisFunction[0];
 
-  QuantityStorage_P->BasisFunction[0].Constraint = NONE;
+  BF_P->Constraint = NONE;
 
-  Constraint_L = FunctionSpace_P->Constraint;
-  Nbr_Constraint = List_Nbr(Constraint_L);
-
-  for(i_Constraint = 0; i_Constraint < Nbr_Constraint &&
-                        !QuantityStorage_P->BasisFunction[0].Constraint;
+  const int Nbr_Constraint = List_Nbr(FunctionSpace_P->Constraint);
+  for(int i_Constraint = 0; i_Constraint < Nbr_Constraint && !BF_P->Constraint;
       i_Constraint++) {
-    Constraint_P =
-      (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
-    ConstraintPerRegion_P = Constraint_P->ConstraintPerRegion;
+    struct ConstraintInFS *Constraint_P = (struct ConstraintInFS *)List_Pointer(
+      FunctionSpace_P->Constraint, i_Constraint);
+    const int Type = Constraint_P->ConstraintPerRegion->Type;
 
-    if(Constraint_P->QuantityType == GLOBALQUANTITY ||
-       Constraint_P->QuantityType == LOCALQUANTITY) {
-      switch(ConstraintPerRegion_P->Type) {
-      case ASSIGN:
-      case INIT:
-      case ASSIGNFROMRESOLUTION:
-      case INITFROMRESOLUTION:
-      case CST_LINK:
-      case CST_LINKCPLX:
+    if(Type != ASSIGN && Type != INIT && Type != ASSIGNFROMRESOLUTION &&
+       Type != INITFROMRESOLUTION && Type != CST_LINK && Type != CST_LINKCPLX) {
+      Message::Error("Unknown type of Constraint");
+      continue;
+    }
 
-        if(IsConstraintOfGlobalQuantity(Constraint_P, GlobalQuantity_P,
-                                        FunctionSpace_P)) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
+    if(!IsConstraintOfGlobalQuantity(Constraint_P, GlobalQuantity_P,
+                                     FunctionSpace_P))
+      continue;
+    struct Group *GroupEntity_P =
+      (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+    if(!List_Search(GroupEntity_P->InitialList, &BF_P->CodeEntity, fcmp_int))
+      continue;
 
-          if(List_Search(GroupEntity_Pr->InitialList,
-                         &QuantityStorage_P->BasisFunction[0].CodeEntity,
-                         fcmp_int)) {
-            QuantityStorage_P->BasisFunction[0].Constraint =
-              ConstraintPerRegion_P->Type;
+    BF_P->Constraint = Type;
 
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              Get_ValueForConstraint(
-                Constraint_P, QuantityStorage_P->BasisFunction[0].Value,
-                QuantityStorage_P->BasisFunction[0].Value2,
-                &QuantityStorage_P->BasisFunction[0].TimeFunctionIndex);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              Get_LinkForConstraint(
-                Constraint_P, QuantityStorage_P->BasisFunction[0].CodeEntity,
-                &QuantityStorage_P->BasisFunction[0].CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[0].BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[0].Value);
-              if(QuantityStorage_P->BasisFunction[0].CodeEntity ==
-                 QuantityStorage_P->BasisFunction[0].CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[0].Constraint = NONE;
-              // Code linked with itself not allowed
-            }
-            else
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &QuantityStorage_P->BasisFunction[0].TimeFunctionIndex);
-          }
-        }
-        break; // ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION
-
-      default: Message::Error("Unknown type of Constraint"); break;
-      }
-    } // if (GLOBALQUANTITY) ...
-  } // for i_Constraint ...
+    if(Type == ASSIGN || Type == INIT) {
+      Get_ValueForConstraint(Constraint_P, BF_P->Value, BF_P->Value2,
+                             &BF_P->TimeFunctionIndex);
+    }
+    else if(Type == CST_LINK || Type == CST_LINKCPLX) {
+      Get_LinkForConstraint(Constraint_P, BF_P->CodeEntity,
+                            &BF_P->CodeEntity_Link,
+                            BF_P->BasisFunction->Orient, BF_P->Value);
+      // a region linked with itself is not constrained
+      if(BF_P->CodeEntity == BF_P->CodeEntity_Link) BF_P->Constraint = NONE;
+    }
+    else {
+      Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
+    }
+  }
 }
 
 void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
