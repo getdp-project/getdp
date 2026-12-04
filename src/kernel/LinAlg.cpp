@@ -27,6 +27,11 @@ void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
 void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m) { err; }
 void LinAlg_RecreateMatrix(gMatrix *M, int n, int m) { err; }
 void LinAlg_StartElementCache() {}
+bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac)
+{ return false; }
+void LinAlg_EndSubdomainMatrix() {}
+bool LinAlg_AssemblesSubdomainMatrix() { return false; }
+void LinAlg_SubdomainMatrixOnly(bool only) {}
 void LinAlg_FlushElementCache() {}
 void LinAlg_DestroySolver(gSolver *Solver) { err; }
 void LinAlg_DestroyVector(gVector *V) { err; }

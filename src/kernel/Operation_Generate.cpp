@@ -409,7 +409,15 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   LinAlg_UpdateGhosts();
 
   Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
+  // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
+  // matrix is generated
+  const bool whole = !Flag_Separate && !Flag_Cumulative && !Run.AddMHMoving &&
+                     !DofData_P->Flag_RHS && !DofData_P->Flag_Only &&
+                     !DofData_P->Flag_ListOfRHS;
+  LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
+                              Flag_Jac ? &DofData_P->Jac : NULL);
   Assemble_System(DefineSystem_P, DofData_P0);
+  LinAlg_EndSubdomainMatrix();
   if(Flag_Separate) {
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues =
@@ -437,7 +445,12 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   LinAlg_ZeroVector(&DofData_P->b);
   if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
 
+  // (see Generate_System)
+  LinAlg_StartSubdomainMatrix(DofData_P,
+                              DofData_P->Flag_Only ? NULL : &DofData_P->A,
+                              Flag_Jac ? &DofData_P->Jac : NULL);
   Assemble_System(DefineSystem_P, DofData_P0);
+  LinAlg_EndSubdomainMatrix();
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);

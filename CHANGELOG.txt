@@ -50,8 +50,9 @@ the unknowns (-getdp_solver auto: BoomerAMG, AMS with its discrete gradient, or
 a block preconditioner with both), inexact Newton (LinearSolverTolerance in
 IterativeLoopAdvanced), preconditioners kept while they work
 (-getdp_reuse_preconditioner) and direct solver if an iterative one fails
-(-getdp_fallback_direct); domain decomposition preconditioners (PCASM, first
-level of PCHPDDM) on the mesh partitions extended by their overlap (gmsh -part
+(-getdp_fallback_direct); domain decomposition preconditioners (PCASM, and
+PCHPDDM with the GenEO coarse space from the local Neumann matrices assembled
+with the system) on the mesh partitions extended by their overlap (gmsh -part
 n -overlap k, -getdp_mesh_overlap; the subdomains are saved in the .pre file,
 $SubdomainDofs); the Python interpreter is only started if a Python
 function is used; removed the deprecated combination of two quantities in Print

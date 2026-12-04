@@ -586,6 +586,34 @@ static bool IsElementOfAnElementOfThisRank(int i_Element)
   return contains[i_Element];
 }
 
+// Whether the element is in the subdomain of the rank, with the overlap of the
+// mesh partitions, without being in its partition: an element of the overlap
+// of its partition, or an element of lower dimension in an element of the
+// subdomain (e.g. on a boundary in the overlap, or in the partition but in
+// another one).
+static bool IsElementInSubdomainOnly(int i_Element)
+{
+  static struct GeoData *geo = NULL;
+  static std::vector<char> in;
+  if(!Current.GeoData->Overlap) return false;
+  int n = Geo_GetNbrGeoElements();
+  if(geo != Current.GeoData || (int)in.size() != n) {
+    geo = Current.GeoData;
+    in.assign(n, 0);
+    auto own = [](int e) {
+      return Dof_IsPartitionOfThisRank(Geo_GetGeoElement(e)->Partition);
+    };
+    for(int e = 0; e < n; e++)
+      if(Geo_IsElementInOverlapOfThisRank(e)) in[e] = 1;
+    Geo_ForEachElementContaining(Current.GeoData, [&](int lower, int top) {
+      if(!own(lower) && (own(top) || Geo_IsElementInOverlapOfThisRank(top)))
+        in[lower] = 1;
+      return true;
+    });
+  }
+  return in[i_Element];
+}
+
 // Whether this rank treats an element. In parallel each element is assembled
 // by one rank, the one of its partition, which adds all its contributions
 // (see Dof_IsPartitionOfThisRank). With rank-local Dofs this applies to all
@@ -597,7 +625,7 @@ static bool IsElementOfAnElementOfThisRank(int i_Element)
 // exception: all the ranks define their Dofs and update their constraints (not
 // their matrices), since a Dof of one rank can be linked to a Dof anywhere on
 // these regions. So do the elements that contain an element of lower dimension
-// of the partition of the rank, and those of the overlap of its partition, with
+// of the partition of the rank, and the other elements of its subdomain, with
 // the overlap of the mesh partitions (see Dof_SetSubdomainElement).
 static bool IsElementOfThisRank(int i_Element)
 {
@@ -609,7 +637,7 @@ static bool IsElementOfThisRank(int i_Element)
   return localDofs && Run.Status != STATUS_CAL &&
          (IsElementOnLinkRegion(i_Element) ||
           IsElementOfAnElementOfThisRank(i_Element) ||
-          Geo_IsElementInOverlapOfThisRank(i_Element));
+          IsElementInSubdomainOnly(i_Element));
 }
 
 // The matrices of GenerateSeparate are created when a first term is assembled
@@ -745,6 +773,8 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   const bool subdomains = Run.Status == STATUS_PRE && Opt.MeshOverlap &&
                           Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
+  const bool subdomainMatrix =
+    Run.Status == STATUS_CAL && LinAlg_AssemblesSubdomainMatrix();
 
   Init_TermsOfElements(Formulation_P);
 
@@ -788,8 +818,15 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     const std::vector<int> &termsOfRegion =
       Get_TermsOfRegion(Formulation_P, Element.Region);
 
+    // (the elements of the subdomain of the rank that it does not assemble are
+    // only treated for its local matrix, see LinAlg_StartSubdomainMatrix)
+    bool subdomainOnly = false;
     if(oneRankPerElement) {
-      if(!IsElementOfThisRank(i_Element)) continue;
+      if(!IsElementOfThisRank(i_Element)) {
+        if(!subdomainMatrix || !IsElementInSubdomainOnly(i_Element)) continue;
+        subdomainOnly = true;
+        LinAlg_SubdomainMatrixOnly(true);
+      }
       Run.AddAllRows = true;
     }
 
@@ -797,7 +834,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     if(subdomains)
       Dof_SetSubdomainElement(
         Dof_IsPartitionOfThisRank(Element.GeoElement->Partition) ||
-        Geo_IsElementInOverlapOfThisRank(i_Element));
+        IsElementInSubdomainOnly(i_Element));
 
     // the entries added to the vectors by the terms of this element are
     // accumulated, and inserted together after the last term; so are the
@@ -817,6 +854,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
+    if(subdomainOnly) LinAlg_SubdomainMatrixOnly(false);
 
     Message::ProgressMeter(
       i_Order + 1, Nbr_Element,

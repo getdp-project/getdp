@@ -408,16 +408,17 @@ getdp_test(NAME parallel_overlap_separate MPI_ONLY
            GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
            GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -pre Solve ${overlap_asm}"
                  "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -cal ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
-# the same subdomains for PCHPDDM (one level), which needs the HPDDM library
-# of SLEPc (no limit on the iterations: the serial run uses another
-# preconditioner)
+# PCHPDDM on the same subdomains, with the GenEO coarse space from the local
+# Neumann matrices assembled with the system, on the periodic problem (16 and 20
+# iterations on 2 and 3 ranks, instead of 26 and 46 with PCASM); PCHPDDM needs
+# the HPDDM library of SLEPc (in serial, PCHPDDM is a direct solver)
 if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
   get_filename_component(slepc_lib_dir "${SLEPC_LIB}" DIRECTORY)
   file(GLOB hpddm_lib "${slepc_lib_dir}/libhpddm_petsc.*")
   if(hpddm_lib)
-    getdp_test(NAME parallel_overlap_hpddm MPI_ONLY
-               GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
-               GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -solve Solve -pc_type hpddm -pc_hpddm_coarse_sub_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc}")
+    getdp_test(NAME parallel_overlap_geneo MPI_ONLY
+               GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
+               GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 24 -ksp_error_if_not_converged")
   endif()
 endif()
 # the scaling benchmark (see utils/misc/scaling.py), with the default direct

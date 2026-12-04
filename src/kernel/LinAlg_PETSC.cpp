@@ -125,11 +125,13 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
 }
 
 static void _clearGhosts();
+static void _clearSubdomainMatrices();
 
 void LinAlg_FinalizeSolver()
 {
   if(SolverInitialized) {
     _clearGhosts();
+    _clearSubdomainMatrices();
 #if defined(HAVE_SLEPC)
     SlepcFinalize();
 #endif
@@ -374,8 +376,47 @@ static void _dropAssembly(Mat M)
   _lastMat = NULL;
 }
 
+// The local (Neumann) matrix of the subdomain of this rank, while it is
+// assembled (see LinAlg_StartSubdomainMatrix): the matrices whose entries it
+// gets (A, and Jac if not NULL; A is NULL if none is assembled), whether the
+// entries only go to it (the elements of the subdomain that the rank does not
+// assemble), the global equations of the subdomain (sorted) and the rows of
+// the matrix, by position in them.
+static struct {
+  struct DofData *D = nullptr;
+  gMatrix *A = nullptr, *Jac = nullptr;
+  bool only = false;
+  std::vector<PetscInt> rows;
+  _Storage local;
+} _sub;
+
+// the position of the global equation i in the subdomain (-1 if not in it)
+static PetscInt _subdomainIndex(PetscInt i)
+{
+  auto it = std::lower_bound(_sub.rows.begin(), _sub.rows.end(), i);
+  return (it == _sub.rows.end() || *it != i) ? -1 : it - _sub.rows.begin();
+}
+
+static bool _isSubdomainSource(gMatrix *M)
+{
+  return _sub.A && (M == _sub.A || M == _sub.Jac);
+}
+
+// adds the entry (i, j) of M to the local matrix if M is one of its sources;
+// returns false if the entry must not be added to M itself
+static bool _addInSubdomain(gMatrix *M, PetscInt i, PetscInt j, PetscScalar v)
+{
+  if(!_sub.A) return true;
+  if(_isSubdomainSource(M)) {
+    PetscInt li = _subdomainIndex(i), lj = _subdomainIndex(j);
+    if(li >= 0 && lj >= 0) _sub.local.add(li, lj, v);
+  }
+  return !_sub.only;
+}
+
 static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
 {
+  if(!_addInSubdomain(M, i, j, v)) return;
   if(!M->D->NonLocalEquations.empty() && Dof_IsNonLocalEquation(M->D, i))
     _getAssembly(M->M).nonLocalRows[i][j] += v;
   else
@@ -571,6 +612,7 @@ static void _dropVecBuf(Vec V)
 
 static void _addInVector(Vec V, PetscInt i, PetscScalar v)
 {
+  if(_sub.only) return; // (see _sub)
   if(!_elementCache) {
     _try(VecSetValues(V, 1, &i, &v, ADD_VALUES));
     return;
@@ -1557,6 +1599,25 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
       _addInMatrix(M, i, cols[k], v[k]);
     }
     return;
+  }
+  if(_sub.A) {
+    if(_isSubdomainSource(M)) {
+      // (the positions of sorted columns are sorted)
+      PetscInt li = _subdomainIndex(i);
+      static std::vector<PetscInt> lc;
+      static std::vector<PetscScalar> lv;
+      lc.clear();
+      lv.clear();
+      for(int k = 0; k < n && li >= 0; k++) {
+        PetscInt lj = _subdomainIndex(c[k]);
+        if(lj < 0) continue;
+        lc.push_back(lj);
+        lv.push_back(v[k]);
+      }
+      if(!lc.empty())
+        _sub.local.row(li).addSorted(lc.size(), lc.data(), lv.data());
+    }
+    if(_sub.only) return;
   }
   _Assembly &A = _getAssembly(M->M);
   if(A.previous && _addInPrevious(A, i, n, c.data(), v.data())) return;
@@ -3171,21 +3232,155 @@ static void _setDefaultOption(const std::string &name, const std::string &value)
   if(!set) _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
 }
 
+// The rows of the subdomain of this rank, with -getdp_mesh_overlap: its own
+// rows [lo, hi) of the matrix of n rows of the system D and the unknowns of the
+// elements of its subdomain (see Dof_GetSubdomainEquations), sorted.
+// Collective; false on all the ranks if one of them has not recorded its
+// subdomain (the Dofs of the subdomains are recorded by the pre-processing,
+// and read from the .pre file by a run on the same number of ranks).
+static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
+                              PetscInt hi, MPI_Comm comm,
+                              std::vector<PetscInt> &rows)
+{
+  int recorded = !D->SubdomainDofs.empty();
+  MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN, comm);
+  if(!recorded) return false;
+  std::vector<int> equ;
+  Dof_GetSubdomainEquations(D, equ);
+  rows.clear();
+  rows.reserve(equ.size() + hi - lo);
+  for(PetscInt i = lo; i < hi; i++) rows.push_back(i);
+  for(int e : equ)
+    if(e >= 0 && e < n && (e < lo || e >= hi)) rows.push_back(e);
+  std::sort(rows.begin(), rows.end());
+  return true;
+}
+
+// The local (Neumann) matrices of the subdomains, by DofData Id: the matrix of
+// the last complete generation of the system, on the rows of its subdomain
+// (is), the system matrix it goes with (A, or Jac with a Jacobian matrix) and
+// its generation number (see _subdomainMatrixChanged)
+struct _SubdomainMatrix {
+  Mat N = NULL;
+  IS is = NULL;
+  gMatrix *of = nullptr;
+  int generation = 0;
+};
+static std::map<int, _SubdomainMatrix> _subdomainMatrices;
+
+static void _dropSubdomainMatrix(int id)
+{
+  auto it = _subdomainMatrices.find(id);
+  if(it == _subdomainMatrices.end()) return;
+  if(it->second.N) _try(MatDestroy(&it->second.N));
+  if(it->second.is) _try(ISDestroy(&it->second.is));
+  it->second.of = nullptr;
+}
+
+static void _clearSubdomainMatrices()
+{
+  for(auto &m : _subdomainMatrices) _dropSubdomainMatrix(m.first);
+  _subdomainMatrices.clear();
+}
+
+// GenEO (the coarse space of PCHPDDM from local generalized eigenproblems) needs
+// the matrix of each subdomain with natural (Neumann) conditions on its
+// artificial boundary: the contributions of the elements of the subdomain
+// only, not the matrix of the system restricted to its rows. It is assembled
+// with the system, without an assembly of its own: the rank adds the entries
+// of its elements to it as it adds them to the system matrix, and treats the
+// elements of the rest of its subdomain (the overlap, and the elements of
+// lower dimension in the subdomain, e.g. on a boundary with a Robin term) for
+// it only (see Treatment_LocalTerms). The fixed Dofs are not in it, and the
+// links are followed as for the system matrix. The global terms only add the
+// rows that the rank owns, as for the system.
+//
+// It is only assembled for PCHPDDM with -getdp_mesh_overlap (-pc_type hpddm,
+// without prefix), by the generations that build the whole matrix (not
+// GenerateSeparate, GenerateOnly, cumulative or right-hand side generations:
+// they forget the previous one, A being NULL).
+bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac)
+{
+  _sub.A = nullptr;
+  if(!Opt.MeshOverlap || _isSequential() || !D) return false;
+  _dropSubdomainMatrix(D->Id);
+  if(!A) return false;
+  char type[64] = "";
+  PetscBool set = PETSC_FALSE;
+  _try(PetscOptionsGetString(NULL, NULL, "-pc_type", type, sizeof(type), &set));
+  if(!set || strcmp(type, PCHPDDM)) return false;
+  PetscInt n, lo, hi;
+  _try(MatGetSize(A->M, &n, NULL));
+  _try(MatGetOwnershipRange(A->M, &lo, &hi));
+  if(D->NbrDof != n ||
+     !_getSubdomainRows(D, n, lo, hi, PetscObjectComm((PetscObject)A->M),
+                        _sub.rows))
+    return false;
+  _sub.D = D;
+  _sub.A = A;
+  _sub.Jac = Jac;
+  _sub.only = false;
+  _sub.local = _Storage(0, (PetscInt)_sub.rows.size());
+  return true;
+}
+
+bool LinAlg_AssemblesSubdomainMatrix() { return _sub.A != nullptr; }
+
+void LinAlg_SubdomainMatrixOnly(bool only) { _sub.only = only; }
+
+void LinAlg_EndSubdomainMatrix()
+{
+  if(!_sub.A) return;
+  const PetscInt n = (PetscInt)_sub.rows.size();
+  std::vector<PetscInt> nnz(n + 1, 0);
+  for(PetscInt i = 0; i < n; i++)
+    nnz[i] = (PetscInt)_sub.local.row(i).cols().size();
+  _SubdomainMatrix &m = _subdomainMatrices[_sub.D->Id];
+  _try(MatCreateSeqAIJ(PETSC_COMM_SELF, n, n, 0, nnz.data(), &m.N));
+  for(PetscInt i = 0; i < n; i++) _setRow(m.N, i, _sub.local.row(i));
+  _try(MatAssemblyBegin(m.N, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(m.N, MAT_FINAL_ASSEMBLY));
+  _try(ISCreateGeneral(PETSC_COMM_SELF, n, _sub.rows.data(), PETSC_COPY_VALUES,
+                       &m.is));
+  m.of = _sub.Jac ? _sub.Jac : _sub.A;
+  m.generation++;
+  _sub.A = _sub.Jac = nullptr;
+  _sub.only = false;
+  _sub.local = _Storage();
+  std::vector<PetscInt>().swap(_sub.rows);
+}
+
+// the generation of the local matrix used by the preconditioner of each
+// solver (by the address of its KSP in gSolver)
+static std::map<KSP *, int> _subdomainMatrixOfKSP;
+
+// whether the preconditioner of the solver ksp uses the local matrix of an
+// older generation of the system of A: it must then be set up anew, with the
+// new one (PCHPDDM gets its local matrices before its setup)
+static bool _subdomainMatrixChanged(KSP *ksp, gMatrix *A)
+{
+  auto k = _subdomainMatrixOfKSP.find(ksp);
+  if(k == _subdomainMatrixOfKSP.end()) return false;
+  auto m = _subdomainMatrices.find(A->D->Id);
+  return m == _subdomainMatrices.end() || m->second.generation != k->second;
+}
+
 // With -getdp_mesh_overlap, the subdomain of each rank for the domain
 // decomposition preconditioners PCASM and PCHPDDM is its mesh partition
 // extended by the overlap of the mesh partitions (gmsh -part n -overlap k),
 // i.e. layers of elements, instead of rows added algebraically from the graph
-// of the matrix: the unknowns of the elements of the subdomain (see
-// Dof_GetSubdomainEquations) and the rows that the rank owns. PCASM gets it as
-// its single local subdomain, the owned rows being the non-overlapping part
-// (for the restricted variant, the default), without algebraic overlap
-// (unless -pc_asm_overlap is given); PCHPDDM as the subdomain of its first
-// level (PCHPDDMSetAuxiliaryMat without auxiliary matrix, i.e. without coarse
-// space: the algebraic coarse spaces of PCHPDDM, e.g. with
-// -pc_hpddm_harmonic_overlap, build their own subdomains and ignore it).
-// Done once for a preconditioner.
-static void _setMeshOverlapSubdomains(struct DofData *D, PC pc, Mat A)
+// of the matrix (see _getSubdomainRows). PCASM gets it as its single local
+// subdomain, the owned rows being the non-overlapping part (for the restricted
+// variant, the default), without algebraic overlap (unless -pc_asm_overlap is
+// given); PCHPDDM as the subdomain of its first level, with its local Neumann
+// matrix if it was assembled with A (see LinAlg_StartSubdomainMatrix), which
+// gives the GenEO coarse space of -pc_hpddm_levels_1_eps_nev, and otherwise
+// without coarse space (the algebraic coarse spaces of PCHPDDM, e.g. with
+// -pc_hpddm_harmonic_overlap, build their own subdomains and ignore it). Done
+// once for a preconditioner.
+static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
 {
+  struct DofData *D = A->D;
   if(!Opt.MeshOverlap || _isSequential() || !D) return;
   PetscBool asm_ = PETSC_FALSE, hpddm = PETSC_FALSE;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCASM, &asm_));
@@ -3196,33 +3391,21 @@ static void _setMeshOverlapSubdomains(struct DofData *D, PC pc, Mat A)
   if(done) return;
 
   PetscInt n, lo, hi;
-  _try(MatGetSize(A, &n, NULL));
-  _try(MatGetOwnershipRange(A, &lo, &hi));
+  _try(MatGetSize(A->M, &n, NULL));
+  _try(MatGetOwnershipRange(A->M, &lo, &hi));
   if(D->NbrDof != n) {
     Message::Warning("No subdomains from the mesh overlap for a matrix that is "
                      "not that of the unknowns of its system");
     return;
   }
-  // (the Dofs of the subdomains are recorded by the pre-processing, and read
-  // from the .pre file by a run on the same number of ranks)
-  int recorded = !D->SubdomainDofs.empty();
-  MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN,
-                PetscObjectComm((PetscObject)pc));
-  if(!recorded) {
+  std::vector<PetscInt> rows;
+  if(!_getSubdomainRows(D, n, lo, hi, PetscObjectComm((PetscObject)pc), rows)) {
     if(!Message::GetCommRank())
       Message::Warning("No subdomains from the mesh overlap: the "
                        "pre-processing was done without -getdp_mesh_overlap, "
                        "or on another number of ranks");
     return;
   }
-  std::vector<int> equ;
-  Dof_GetSubdomainEquations(D, equ);
-  std::vector<PetscInt> rows;
-  rows.reserve(equ.size() + hi - lo);
-  for(PetscInt i = lo; i < hi; i++) rows.push_back(i);
-  for(int e : equ)
-    if(e >= 0 && e < n && (e < lo || e >= hi)) rows.push_back(e);
-  std::sort(rows.begin(), rows.end());
   long long count[2] = {(long long)rows.size(), (long long)(hi - lo)};
   MPI_Allreduce(MPI_IN_PLACE, count, 2, MPI_LONG_LONG, MPI_SUM,
                 PetscObjectComm((PetscObject)pc));
@@ -3250,7 +3433,21 @@ static void _setMeshOverlapSubdomains(struct DofData *D, PC pc, Mat A)
   else {
     // (without it the PC of the first level ignores the subdomain)
     _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
-    _try(PCHPDDMSetAuxiliaryMat(pc, is, NULL, NULL, NULL));
+    auto m = _subdomainMatrices.find(D->Id);
+    // (the elements of a rank whose subdomain is empty can make an empty
+    // local matrix: all the ranks must agree)
+    int neumann = (m != _subdomainMatrices.end() && m->second.N &&
+                   m->second.of == A);
+    MPI_Allreduce(MPI_IN_PLACE, &neumann, 1, MPI_INT, MPI_MIN,
+                  PetscObjectComm((PetscObject)pc));
+    if(neumann) {
+      Message::Info("Local Neumann matrices of the subdomains for GenEO");
+      _try(PCHPDDMSetAuxiliaryMat(pc, m->second.is, m->second.N, NULL, NULL));
+      _try(PCHPDDMHasNeumannMat(pc, PETSC_TRUE));
+      _subdomainMatrixOfKSP[ksp] = m->second.generation;
+    }
+    else
+      _try(PCHPDDMSetAuxiliaryMat(pc, is, NULL, NULL, NULL));
   }
 #endif
   // (kept with the preconditioner, which marks it as done)
@@ -3506,6 +3703,11 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   // again, for a new matrix: a solver that uses it is created again instead
   if(ksp && precond && !keep && _usesAMS(ksp)) _try(KSPDestroy(&ksp));
 #endif
+  // so does PCHPDDM with the local matrices of the subdomains
+  if(ksp && precond && !keep && _subdomainMatrixChanged(&ksp, A)) {
+    _try(KSPDestroy(&ksp));
+    _subdomainMatrixOfKSP.erase(&ksp);
+  }
   bool reused = false; // the matrix the KSP was set up with is used again
   if(!ksp) {
     _createKSP(&ksp, A->M);
@@ -3524,7 +3726,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   _try(KSPSetFromOptions(ksp));
   _setLinearSolverTolerance(ksp, Solver, B->V);
   _setFields(A->D, pc, A->M);
-  _setMeshOverlapSubdomains(A->D, pc, A->M);
+  _setMeshOverlapSubdomains(A, &ksp, pc);
 
 #if defined(PETSC_HAVE_HYPRE)
   if(_needsAMSSetup(pc))

@@ -740,11 +740,22 @@ involve. This is usually a much better subdomain for edge elements than the
 algebraic overlap. PCASM gets it as its local subdomain (restricted additive
 Schwarz by default, without algebraic overlap unless @code{-pc_asm_overlap} is
 given), e.g. @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
--getdp_mesh_overlap}; PCHPDDM as the subdomain of its first level, currently
-without coarse space (its options then have the prefix
-@code{-pc_hpddm_coarse_}, e.g. @code{-pc_hpddm_coarse_sub_pc_type lu}: its
-algebraic coarse spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build
-their own subdomains). The option must be given on the command line, in the
+-getdp_mesh_overlap}. PCHPDDM gets it as the subdomain of its first level,
+with the matrix of the subdomain with natural (Neumann) conditions on its
+artificial boundary, which GetDP assembles with the system (from the elements
+of the subdomain only, including those of the overlap and the elements of
+lower dimension in it, e.g. with a boundary term; the system matrix is not
+changed): this gives the GenEO coarse space, built from local generalized
+eigenproblems, for symmetric positive (semi-)definite problems, e.g.
+@code{-ksp_type gmres -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu
+-pc_hpddm_levels_1_eps_nev 20 -pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}
+(PCHPDDM loads the library of HPDDM of SLEPc, which can need
+@code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib}). The local matrices are only
+assembled with @code{-pc_type hpddm} (when the system is generated, without
+GenerateSeparate or GenerateOnly). Without them PCHPDDM has a single level,
+whose options have the prefix @code{-pc_hpddm_coarse_} (its algebraic coarse
+spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build their own
+subdomains). The option must be given on the command line, in the
 file of @code{-solver} or in @file{~/.petscrc} (not in
 @code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
 processes define the degrees of freedom of its elements in the
