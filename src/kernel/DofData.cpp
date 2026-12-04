@@ -2261,6 +2261,70 @@ void Dof_ShareNonLocalFixedDofs()
 #endif
 }
 
+// In parallel, with the overlap of the mesh partitions (Opt.MeshOverlap), the
+// subdomain of a rank is its partition extended by its overlap: the elements of
+// other partitions around it (see GeoData.Overlap). The rank defines the Dofs
+// of its overlap elements in the pre-processing, as those of its partition
+// (see IsElementOfThisRank in Treatment_Formulation.cpp): they get their
+// numbers from the ranks that own them, and are ghosts of the vectors of the
+// rank. The Dofs of the elements of the subdomain are recorded as they are
+// defined, as a rank also has Dofs that are not in its subdomain (those of the
+// regions of the Link constraints and of the global quantities, which all the
+// ranks define).
+static bool SubdomainElement = false;
+
+void Dof_SetSubdomainElement(bool in) { SubdomainElement = in; }
+
+void Dof_AddSubdomainDof(int D1, int D2)
+{
+  if(!SubdomainElement) return;
+  std::vector<std::pair<int, int> > &dofs = Current.DofData->SubdomainDofs;
+  // (the Dofs of an element are those of its neighbors: remove the duplicates
+  // as they pile up)
+  static std::size_t unique = 0;
+  if(dofs.size() < unique) unique = 0;
+  if(dofs.size() > 2 * unique + 1024) {
+    std::sort(dofs.begin(), dofs.end());
+    dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
+    unique = dofs.size();
+  }
+  dofs.push_back({D1, D2});
+}
+
+// The equations (starting at 0) of the unknowns of the subdomain of this rank:
+// those of the Dofs of its elements that are unknowns (or the associated
+// unknowns of fixed Dofs) or that are linked to unknowns, through the whole
+// chain of the Link constraints (e.g. a corner linked twice by periodicity);
+// fixed Dofs are not in it. The rows owned by the rank are not added here.
+void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
+{
+  equ.clear();
+  std::vector<std::pair<int, int> > &dofs = DofData_P->SubdomainDofs;
+  std::sort(dofs.begin(), dofs.end());
+  dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
+  for(auto &d : dofs) {
+    for(int k = 0; k < DofData_P->NbrHar; k += gSCALAR_SIZE) {
+      struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, d.first, d.second, k);
+      for(int chain = 0; Dof_P && chain < 100 &&
+                         (Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX);
+          chain++)
+        Dof_P = Dof_P->Case.Link.Dof;
+      if(!Dof_P) continue;
+      switch(Dof_P->Type) {
+      case DOF_UNKNOWN:
+      case DOF_UNKNOWN_INIT: equ.push_back(Dof_P->Case.Unknown.NumDof - 1); break;
+      case DOF_FIXEDWITHASSOCIATE:
+      case DOF_FIXEDWITHASSOCIATE_SOLVE:
+        equ.push_back(Dof_P->Case.FixedAssociate.NumDof - 1);
+        break;
+      default: break;
+      }
+    }
+  }
+  std::sort(equ.begin(), equ.end());
+  equ.erase(std::unique(equ.begin(), equ.end()), equ.end());
+}
+
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2)
 {

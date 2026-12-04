@@ -3163,6 +3163,102 @@ static bool _usesAMS(KSP ksp)
 }
 #endif
 
+// Sets the option name to value in the database, unless it is already set
+static void _setDefaultOption(const std::string &name, const std::string &value)
+{
+  PetscBool set = PETSC_FALSE;
+  _try(PetscOptionsHasName(NULL, NULL, name.c_str(), &set));
+  if(!set) _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
+}
+
+// With -getdp_mesh_overlap, the subdomain of each rank for the domain
+// decomposition preconditioners PCASM and PCHPDDM is its mesh partition
+// extended by the overlap of the mesh partitions (gmsh -part n -overlap k),
+// i.e. layers of elements, instead of rows added algebraically from the graph
+// of the matrix: the unknowns of the elements of the subdomain (see
+// Dof_GetSubdomainEquations) and the rows that the rank owns. PCASM gets it as
+// its single local subdomain, the owned rows being the non-overlapping part
+// (for the restricted variant, the default), without algebraic overlap
+// (unless -pc_asm_overlap is given); PCHPDDM as the subdomain of its first
+// level (PCHPDDMSetAuxiliaryMat without auxiliary matrix, i.e. without coarse
+// space: the algebraic coarse spaces of PCHPDDM, e.g. with
+// -pc_hpddm_harmonic_overlap, build their own subdomains and ignore it).
+// Done once for a preconditioner.
+static void _setMeshOverlapSubdomains(struct DofData *D, PC pc, Mat A)
+{
+  if(!Opt.MeshOverlap || _isSequential() || !D) return;
+  PetscBool asm_ = PETSC_FALSE, hpddm = PETSC_FALSE;
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCASM, &asm_));
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCHPDDM, &hpddm));
+  if(!asm_ && !hpddm) return;
+  PetscObject done = NULL;
+  _try(PetscObjectQuery((PetscObject)pc, "getdp_mesh_overlap", &done));
+  if(done) return;
+
+  PetscInt n, lo, hi;
+  _try(MatGetSize(A, &n, NULL));
+  _try(MatGetOwnershipRange(A, &lo, &hi));
+  if(D->NbrDof != n) {
+    Message::Warning("No subdomains from the mesh overlap for a matrix that is "
+                     "not that of the unknowns of its system");
+    return;
+  }
+  // (the Dofs of the subdomains are recorded by the pre-processing, not read
+  // from the .pre file)
+  int recorded = !D->SubdomainDofs.empty();
+  MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN,
+                PetscObjectComm((PetscObject)pc));
+  if(!recorded) {
+    if(!Message::GetCommRank())
+      Message::Warning("No subdomains from the mesh overlap: they need the "
+                       "pre-processing in the same run (-solve, not -pre then "
+                       "-cal)");
+    return;
+  }
+  std::vector<int> equ;
+  Dof_GetSubdomainEquations(D, equ);
+  std::vector<PetscInt> rows;
+  rows.reserve(equ.size() + hi - lo);
+  for(PetscInt i = lo; i < hi; i++) rows.push_back(i);
+  for(int e : equ)
+    if(e >= 0 && e < n && (e < lo || e >= hi)) rows.push_back(e);
+  std::sort(rows.begin(), rows.end());
+  long long count[2] = {(long long)rows.size(), (long long)(hi - lo)};
+  MPI_Allreduce(MPI_IN_PLACE, count, 2, MPI_LONG_LONG, MPI_SUM,
+                PetscObjectComm((PetscObject)pc));
+  Message::Info("Subdomains from the mesh overlap: %lld rows (%g times the "
+                "%lld unknowns)", count[0], (double)count[0] / count[1],
+                count[1]);
+
+  IS is;
+  _try(ISCreateGeneral(PETSC_COMM_SELF, rows.size(), rows.data(),
+                       PETSC_COPY_VALUES, &is));
+  const char *p = NULL;
+  _try(PCGetOptionsPrefix(pc, &p));
+  const std::string prefix = std::string("-") + (p ? p : "");
+  if(asm_) {
+    IS own;
+    _try(ISCreateStride(PETSC_COMM_SELF, hi - lo, lo, 1, &own));
+    _try(PCASMSetLocalSubdomains(pc, 1, &is, &own));
+    _try(ISDestroy(&own));
+    PetscBool set = PETSC_FALSE;
+    _try(PetscOptionsHasName(NULL, NULL, (prefix + "pc_asm_overlap").c_str(),
+                             &set));
+    if(!set) _try(PCASMSetOverlap(pc, 0));
+  }
+#if defined(PETSC_HAVE_HPDDM)
+  else {
+    // (without it the PC of the first level ignores the subdomain)
+    _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
+    _try(PCHPDDMSetAuxiliaryMat(pc, is, NULL, NULL, NULL));
+  }
+#endif
+  // (kept with the preconditioner, which marks it as done)
+  _try(PetscObjectCompose((PetscObject)pc, "getdp_mesh_overlap",
+                          (PetscObject)is));
+  _try(ISDestroy(&is));
+}
+
 // Reports the iterations and the convergence of the last solve with ksp, and
 // returns false if the solver failed. An iterative solver that did not converge
 // (in the maximum number of iterations, or because the residual grew too much)
@@ -3193,14 +3289,6 @@ static bool _report(KSP ksp)
 }
 
 #if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
-// Sets the option name to value in the database, unless it is already set
-static void _setDefaultOption(const std::string &name, const std::string &value)
-{
-  PetscBool set = PETSC_FALSE;
-  _try(PetscOptionsHasName(NULL, NULL, name.c_str(), &set));
-  if(!set) _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
-}
-
 // The options of BoomerAMG with the given prefix for -getdp_solver auto: HMIS
 // coarsening with extended+i interpolation and aggressive coarsening, whose
 // setup is much cheaper than that of the default (Falgout) coarsening in 3D
@@ -3436,6 +3524,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   _try(KSPSetFromOptions(ksp));
   _setLinearSolverTolerance(ksp, Solver, B->V);
   _setFields(A->D, pc, A->M);
+  _setMeshOverlapSubdomains(A->D, pc, A->M);
 
 #if defined(PETSC_HAVE_HYPRE)
   if(_needsAMSSetup(pc))

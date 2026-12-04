@@ -139,6 +139,7 @@ void Pre_TermOfFemEquation(struct Element *Element,
         (QuantityStorageEqu_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
         (BF->BasisFunction && BF->BasisFunction->ExtendedSupport);
       Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, true);
+      Dof_AddSubdomainDof(BF->CodeBasisFunction, BF->CodeEntity);
     }
   }
 
@@ -153,6 +154,7 @@ void Pre_TermOfFemEquation(struct Element *Element,
         (QuantityStorageDof_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
         (BF->BasisFunction && BF->BasisFunction->ExtendedSupport);
       Pre_DefineDof(BF, NonLocal ? -1 : Element->GeoElement->Partition, false);
+      Dof_AddSubdomainDof(BF->CodeBasisFunction, BF->CodeEntity);
     }
   }
 }

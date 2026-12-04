@@ -597,7 +597,8 @@ static bool IsElementOfAnElementOfThisRank(int i_Element)
 // exception: all the ranks define their Dofs and update their constraints (not
 // their matrices), since a Dof of one rank can be linked to a Dof anywhere on
 // these regions. So do the elements that contain an element of lower dimension
-// of the partition of the rank.
+// of the partition of the rank, and those of the overlap of its partition, with
+// the overlap of the mesh partitions (see Dof_SetSubdomainElement).
 static bool IsElementOfThisRank(int i_Element)
 {
   const bool localDofs = Dof_UseLocalDofs();
@@ -607,7 +608,8 @@ static bool IsElementOfThisRank(int i_Element)
     return true;
   return localDofs && Run.Status != STATUS_CAL &&
          (IsElementOnLinkRegion(i_Element) ||
-          IsElementOfAnElementOfThisRank(i_Element));
+          IsElementOfAnElementOfThisRank(i_Element) ||
+          Geo_IsElementInOverlapOfThisRank(i_Element));
 }
 
 // The matrices of GenerateSeparate are created when a first term is assembled
@@ -740,6 +742,10 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   if(parallelAssembly && Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Init_SeparateMatricesOfAllRanks(Formulation_P);
 
+  const bool subdomains = Run.Status == STATUS_PRE && Opt.MeshOverlap &&
+                          Message::GetCommSize() > 1 &&
+                          Message::GetIsCommWorld();
+
   Init_TermsOfElements(Formulation_P);
 
   struct Element Element;
@@ -787,6 +793,12 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
       Run.AddAllRows = true;
     }
 
+    // the Dofs of the subdomain of the rank (see Dof_GetSubdomainEquations)
+    if(subdomains)
+      Dof_SetSubdomainElement(
+        Dof_IsPartitionOfThisRank(Element.GeoElement->Partition) ||
+        Geo_IsElementInOverlapOfThisRank(i_Element));
+
     // the entries added to the vectors by the terms of this element are
     // accumulated, and inserted together after the last term; so are the
     // elementary matrices with the same equations and Dofs
@@ -812,6 +824,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     if(Message::GetErrorCount()) break;
   }
   Run.AddAllRows = false;
+  Dof_SetSubdomainElement(false);
 }
 
 // 3. Global terms

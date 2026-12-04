@@ -220,6 +220,11 @@ struct DofData {
   // the non-local basis functions that this rank has defined (their keys), see
   // Dof_ShareNonLocalFixedDofs
   std::vector<struct Dof> NonLocalFixedDofs;
+
+  // in parallel with the overlap of the mesh partitions (Opt.MeshOverlap), the
+  // Dofs (basis function, entity) of the elements of the partition of this
+  // rank and of its overlap, its subdomain (see Dof_GetSubdomainEquations)
+  std::vector<std::pair<int, int> > SubdomainDofs;
 };
 
 int fcmp_Dof(const void *a, const void *b);
@@ -300,6 +305,14 @@ void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P);
 void Dof_NumberUnknownDof(void);
 
 void Dof_ShareNonLocalFixedDofs();
+
+// The subdomain of a rank, for the domain decomposition preconditioners: the
+// pre-processing records the Dofs of the elements of its subdomain (between
+// Dof_SetSubdomainElement(true) and (false)), and the equations of their
+// unknowns are given by Dof_GetSubdomainEquations
+void Dof_SetSubdomainElement(bool in);
+void Dof_AddSubdomainDof(int D1, int D2);
+void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ);
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2);
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);
