@@ -130,6 +130,11 @@ void Pre_TermOfFemEquation(struct Element *Element,
     for(i = 0; i < QuantityStorageEqu_P->NbrElementaryBasisFunction; i++) {
       struct QuantityStorageBasisFunction *BF =
         &QuantityStorageEqu_P->BasisFunction[i];
+      // With rank-local Dofs, a Dof belongs to the partition of the element,
+      // unless its function is not confined to a few elements: an integral
+      // quantity, or a function of a region, of a global quantity or of a
+      // group of entities (a cut, BF_Global...; BF_HasExtendedSupport). Such
+      // a non-local Dof (-1) is used by elements of many partitions.
       bool NonLocal =
         (QuantityStorageEqu_P->DefineQuantity->Type == INTEGRALQUANTITY) ||
         (BF->BasisFunction && BF->BasisFunction->ExtendedSupport);

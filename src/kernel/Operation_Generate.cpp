@@ -537,6 +537,8 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
     Treatment_Formulation(Formulation_P);
   }
 
+  // only the ranks that define a non-local fixed Dof have updated its value
+  // above: the others get it from them (else they keep the old one)
   Dof_ShareNonLocalFixedDofs();
   Dof_InitDofType(DofData_P); // (for this DofData only)
 

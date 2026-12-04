@@ -166,7 +166,7 @@ int fcmp_Dof(const void *a, const void *b)
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile)
 {
-  static int lastId = 0;
+  static int lastId = 0; // (see DofData::Id)
   int Index;
 
   DofData_P->Num = Num;
@@ -1655,6 +1655,11 @@ void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
     LinAlg_SetScalar(&Dof.Val, &Val[k]);
     Dof.Case.FixedAssociate.TimeFunctionIndex = Index_TimeFunction + 1;
     Dof_AddTimeFunctionIndex(Index_TimeFunction + 1);
+    // A non-local fixed Dof (e.g. the current of a cut) is only defined by
+    // the ranks with elements in its equations, but the ranks with other
+    // elements of its support need its value too: keep its key, to send the
+    // value (Dof_ShareNonLocalFixedDofs). Once per Dof: setFixed is only
+    // called when the Dof is created or turns from unknown to fixed.
     if(PartitionOrNonLocal < 0 && Dof_UseLocalDofs())
       Current.DofData->NonLocalFixedDofs.push_back(Dof);
   };
@@ -2071,6 +2076,7 @@ static void Dof_NumberUnknownDofLocal(void)
 
   Dof_ShareGlobalDofs();
   UnnumberedLocalDofs.clear();
+  // the ranks that lack a non-local fixed Dof get it here, with its value
   Dof_ShareNonLocalFixedDofs();
 
   Current.DofData->NbrDof = split.back();
@@ -2236,7 +2242,7 @@ void Dof_ShareNonLocalFixedDofs()
       Dof_P->Val = d.Val;
       Dof_P->Val2 = d.Val2;
     }
-    else { // (only when the Dofs are numbered, with the tree)
+    else { // missing: only at numbering time (UpdateConstraint adds none)
       Dof_Add(D, &d);
       Dof_AddTimeFunctionIndex(d.Case.FixedAssociate.TimeFunctionIndex);
     }

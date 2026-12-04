@@ -135,8 +135,11 @@ struct CorrectionSolutions {
 
 struct DofData {
   int Num;
-  // unique in the run and kept by the copies of the struct (unlike its address
-  // and Num): identifies the system, e.g. for the ghosts of its vectors
+  // Unique in the run, and kept by the copies of the struct: identifies the
+  // system where its address cannot, as a new DofData can be allocated where
+  // a freed one was (e.g. that of a pre-resolution). The ghosts of its vectors
+  // are found by it (LinAlg_PETSC.cpp): by address, the new system got the
+  // ghosts of the old one ("value of unknown not available").
   int Id;
 
   int ResolutionIndex, SystemIndex;
