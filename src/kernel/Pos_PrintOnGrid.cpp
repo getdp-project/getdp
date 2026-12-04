@@ -264,6 +264,10 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
 
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 
+  // (the Integrals of Type Global of the quantity, by all the ranks at once)
+  Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                             PSO_P->SingleProcess, PSO_P->TimeStep_L);
+
   if(Integrated) {
     Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
                                PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,

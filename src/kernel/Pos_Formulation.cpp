@@ -190,9 +190,13 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
   return NbTimeStep;
 }
 
+static int Pos_TimeStepIndex = -1;
+int Pos_GetTimeStepIndex() { return Pos_TimeStepIndex; }
+
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 {
   int TimeStepIndex, k, Num_Solution;
+  Pos_TimeStepIndex = Index_TimeStep;
 
   List_Read(TimeStep_L, Index_TimeStep, &TimeStepIndex);
 

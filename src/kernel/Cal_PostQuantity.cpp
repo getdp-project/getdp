@@ -12,6 +12,7 @@
 #include "GeoData.h"
 #include "Get_DofOfElement.h"
 #include "Cal_Quantity.h"
+#include "Cal_PostQuantity.h"
 #include "Cal_GalerkinTermOfFemEquation.h"
 #include "Cal_Value.h"
 #include "Get_Geometry.h"
@@ -268,6 +269,46 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
   Cal_AddValue(Value, &TermValue, Value);
 }
 
+// A Term evaluated in the current region (Current.Region), with the Dofs of
+// its global quantities in that region; its value is added to Value
+static void Pos_TermInRegion(struct DefineQuantity *DefineQuantity_P0,
+                             struct QuantityStorage *QuantityStorage_P0,
+                             struct PostQuantityTerm *PostQuantityTerm_P,
+                             struct Element *ElementEmpty, struct Value *Value)
+{
+  for(int k = 0; k < PostQuantityTerm_P->NbrQuantityIndex; k++) {
+    int Index_DefineQuantity = PostQuantityTerm_P->QuantityIndexTable[k];
+    struct DefineQuantity *DefineQuantity_P =
+      DefineQuantity_P0 + Index_DefineQuantity;
+    struct QuantityStorage *QuantityStorage_P =
+      QuantityStorage_P0 + Index_DefineQuantity;
+
+    if(QuantityStorage_P->BasisFunctionsFor != Current.Region) {
+      QuantityStorage_P->BasisFunctionsFor = Current.Region;
+      struct FunctionSpace *FunctionSpace_P;
+      QuantityStorage_P->FunctionSpace = FunctionSpace_P =
+        (struct FunctionSpace *)List_Pointer(
+          Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
+      struct GlobalQuantity *GlobalQuantity_P =
+        (struct GlobalQuantity *)List_Pointer(
+          QuantityStorage_P->FunctionSpace->GlobalQuantity,
+          *(int *)List_Pointer(DefineQuantity_P->IndexInFunctionSpace, 0));
+
+      if(DefineQuantity_P->Type == GLOBALQUANTITY)
+        Get_DofOfRegion(Current.Region, GlobalQuantity_P, FunctionSpace_P,
+                        QuantityStorage_P);
+    }
+  }
+
+  struct Value TermValue;
+  Cal_WholeQuantity(Current.Element = ElementEmpty, QuantityStorage_P0,
+                    PostQuantityTerm_P->WholeQuantity, Current.u = 0.,
+                    Current.v = 0., Current.w = 0., -1, -1, &TermValue);
+
+  Value->Type = TermValue.Type;
+  Cal_AddValue(Value, &TermValue, Value);
+}
+
 void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                         struct DefineQuantity *DefineQuantity_P0,
                         struct QuantityStorage *QuantityStorage_P0,
@@ -276,14 +317,6 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                         List_T *Support_L, struct Value *Value,
                         int Type_InRegion, bool partitioned)
 {
-  struct DefineQuantity *DefineQuantity_P;
-  struct QuantityStorage *QuantityStorage_P;
-  struct FunctionSpace *FunctionSpace_P;
-  struct GlobalQuantity *GlobalQuantity_P;
-  struct Value TermValue;
-
-  int k, Index_DefineQuantity;
-
   int Nbr_Element, i_Element;
   struct Element Element;
   int Type_Quantity;
@@ -295,34 +328,11 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
   for(int i = 0; i < List_Nbr(Support_L); i++)
     Support_S.insert(*(int*)List_Pointer(Support_L, i));
 
+  // (a term without In applies everywhere)
   if(PostQuantityTerm_P->EvaluationType == LOCAL &&
-     InRegion_S.find(Current.Region) != InRegion_S.end()) {
-    for(k = 0; k < PostQuantityTerm_P->NbrQuantityIndex; k++) {
-      Index_DefineQuantity = PostQuantityTerm_P->QuantityIndexTable[k];
-      DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
-      QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
-
-      if(QuantityStorage_P->BasisFunctionsFor != Current.Region) {
-        QuantityStorage_P->BasisFunctionsFor = Current.Region;
-        QuantityStorage_P->FunctionSpace = FunctionSpace_P =
-          (struct FunctionSpace *)List_Pointer(
-            Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
-        GlobalQuantity_P = (struct GlobalQuantity *)List_Pointer(
-          QuantityStorage_P->FunctionSpace->GlobalQuantity,
-          *(int *)List_Pointer(DefineQuantity_P->IndexInFunctionSpace, 0));
-
-        if(DefineQuantity_P->Type == GLOBALQUANTITY)
-          Get_DofOfRegion(Current.Region, GlobalQuantity_P, FunctionSpace_P,
-                          QuantityStorage_P);
-      }
-    }
-
-    Cal_WholeQuantity(Current.Element = ElementEmpty, QuantityStorage_P0,
-                      PostQuantityTerm_P->WholeQuantity, Current.u = 0.,
-                      Current.v = 0., Current.w = 0., -1, -1, &TermValue);
-
-    Value->Type = TermValue.Type;
-    Cal_AddValue(Value, &TermValue, Value);
+     (!InRegion_L || InRegion_S.find(Current.Region) != InRegion_S.end())) {
+    Pos_TermInRegion(DefineQuantity_P0, QuantityStorage_P0, PostQuantityTerm_P,
+                     ElementEmpty, Value);
   } // if LOCAL && ...
 
   else if(PostQuantityTerm_P->EvaluationType == INTEGRAL) {
@@ -363,8 +373,10 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     Cal_ZeroValue(&Integral);
     Integral.Type = SCALAR;
 
-    // (local quantities, which are integrated here)
+    // (local quantities, which are integrated here; the loop sets the region
+    // of each element, which is put back after it, for the other terms)
     Type_Quantity = LOCALQUANTITY;
+    const int Region_Before = Current.Region;
     for(std::size_t i = 0; i < elements.size(); i++) {
       i_Element = elements[i];
       if(i_Element < 0) break;
@@ -399,6 +411,7 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                                     &Integral);
       }
     } // for i_Element ...
+    Current.Region = Region_Before;
 
     // A rank without any element of the support still has the default
     // scalar zero: the type is the one of the ranks that have some (the types
@@ -423,12 +436,188 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
   } // if INTEGRAL ...
 }
 
+// A term of a value per region: Print OnRegion (in the region r of the
+// element, which has no element), or OnGlobal (r is NO_REGION). The term is
+// computed over the regions it applies to: those of its In group, within the
+// support of the Print (q[S]) if there is one, and within r with OnRegion.
+//
+//   - An Integral is integrated over the elements of these regions.
+//   - A Term is evaluated in each of these regions, and the values are summed
+//     (for a global quantity, e.g. the voltages of several electrodes). A Term
+//     without In is evaluated once (in r with OnRegion).
+//
+// So a quantity with an Integral and a Term printed OnGlobal is the integral
+// plus the sum of the term over its regions, whatever the order of the terms.
+// In parallel the integrals are summed over the ranks, not the terms, which
+// every rank evaluates (it has the global quantities).
+static void Pos_TermOverRegions(struct PostQuantity *PostQuantity_P,
+                                struct DefineQuantity *DefineQuantity_P0,
+                                struct QuantityStorage *QuantityStorage_P0,
+                                struct PostQuantityTerm *PostQuantityTerm_P,
+                                struct Element *Element, List_T *InRegion_L,
+                                List_T *Support_L, int Type_InRegion,
+                                bool partitioned, struct Value *Value)
+{
+  int r = Element->Region;
+  const bool onRegion = (r != NO_REGION);
+
+  if(PostQuantityTerm_P->EvaluationType == INTEGRAL) {
+    if(!InRegion_L && !Support_L) {
+      Message::Error("Integral without In in PostProcessing Quantity '%s': "
+                     "give the region to integrate over, with In or with "
+                     "the support of the Print (%s[group])",
+                     PostQuantity_P->Name, PostQuantity_P->Name);
+      return;
+    }
+    // with OnRegion, the support is r (within S)
+    List_T *OneRegion_L = nullptr;
+    if(onRegion) {
+      OneRegion_L = List_Create(1, 1, sizeof(int));
+      if(!Support_L || List_Search(Support_L, &r, fcmp_int))
+        List_Add(OneRegion_L, &r);
+    }
+    Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
+                       PostQuantityTerm_P, Element, InRegion_L,
+                       onRegion ? OneRegion_L : Support_L, Value,
+                       Type_InRegion, partitioned);
+    if(OneRegion_L) List_Delete(OneRegion_L);
+    return;
+  }
+
+  // a Term of a field (a local quantity) has no value in a region
+  if(PostQuantityTerm_P->Type == LOCALQUANTITY &&
+     PostQuantityTerm_P->NbrQuantityIndex > 0) {
+    Message::Error("PostProcessing Quantity '%s' has a Term of a local "
+                   "quantity, which has no value per region: print it "
+                   "OnElementsOf or OnPoint, or integrate it (Integral)",
+                   PostQuantity_P->Name);
+    return;
+  }
+
+  // the regions of the term
+  std::vector<int> regions;
+  if(InRegion_L) {
+    for(int i = 0; i < List_Nbr(InRegion_L); i++) {
+      int q = *(int *)List_Pointer(InRegion_L, i);
+      if(Support_L && !List_Search(Support_L, &q, fcmp_int)) continue;
+      if(onRegion && q != r) continue;
+      regions.push_back(q);
+    }
+  }
+  else
+    regions.push_back(r); // (evaluated once)
+
+  const int Region_Before = Current.Region, SubRegion_Before = Current.SubRegion;
+  for(int q : regions) {
+    Current.Region = q;
+    // (the entity of a global quantity, unless the term gives a SubRegion)
+    if(PostQuantityTerm_P->SubRegion < 0) Current.SubRegion = q;
+    Pos_TermInRegion(DefineQuantity_P0, QuantityStorage_P0, PostQuantityTerm_P,
+                     Element, Value);
+  }
+  Current.Region = Region_Before;
+  Current.SubRegion = SubRegion_Before;
+}
+
+// Whether the integrals (Pos_GlobalQuantity) are computed by all the ranks
+// together, each one on the elements of its partition, and summed: when the
+// mesh is partitioned with a partition for each rank (with rank-local Dofs, a
+// rank only has the Dofs of its partition), unless the Print is done by a
+// single rank (SingleProcess, or the first rank alone)
+static bool Pos_IntegratesByPartition(bool singleProcess)
+{
+  bool partitioned = Dof_HasRankPartitions();
+#if !defined(HAVE_MPI)
+  partitioned = false;
+#endif
+  if(Dof_UseLocalDofs()) partitioned = !Run.PostOnRootOnly;
+  if(singleProcess) partitioned = false;
+  return partitioned;
+}
+
+// The In group of a term: its list of regions (or of elements, with
+// ElementsOf) and its type
+static List_T *Pos_InRegionsOfTerm(struct PostQuantityTerm *PostQuantityTerm_P,
+                                   int *Type_InRegion)
+{
+  struct Group *Group_P =
+    (PostQuantityTerm_P->InIndex < 0) ?
+      NULL :
+      (struct Group *)List_Pointer(Problem_S.Group, PostQuantityTerm_P->InIndex);
+  *Type_InRegion = Group_P ? Group_P->FunctionType : REGION;
+  if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
+    if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
+    return Group_P->ExtendedList;
+  }
+  return Group_P ? Group_P->InitialList : NULL;
+}
+
+// An Integral of Type Global is a single value, the integral over its whole In
+// group, also when the quantity is evaluated element by element (a field
+// Print). It is computed for each time step of the Print before the Print
+// evaluates the quantity (Cal_PrepareGlobalIntegrals), by all the ranks at once:
+// during the evaluation, each rank only evaluates its own elements, so that the
+// ranks would not compute the integral together; and it would be computed for
+// each element.
+static struct PostQuantity *GlobalIntegrals_Quantity = NULL;
+static std::map<std::pair<int, int>, struct Value> GlobalIntegrals; // (term, step)
+
+static bool Pos_IsGlobalIntegral(struct PostQuantityTerm *PostQuantityTerm_P)
+{
+  return PostQuantityTerm_P->EvaluationType == INTEGRAL &&
+         PostQuantityTerm_P->Type == GLOBALQUANTITY;
+}
+
+void Cal_PrepareGlobalIntegrals(struct PostQuantity *PostQuantity_P,
+                                struct DefineQuantity *DefineQuantity_P0,
+                                struct QuantityStorage *QuantityStorage_P0,
+                                bool singleProcess, List_T *TimeStep_L)
+{
+  Cal_ClearGlobalIntegrals();
+  std::vector<int> terms;
+  for(int i = 0; i < List_Nbr(PostQuantity_P->PostQuantityTerm); i++)
+    if(Pos_IsGlobalIntegral(
+         (struct PostQuantityTerm *)List_Pointer(PostQuantity_P->PostQuantityTerm, i)))
+      terms.push_back(i);
+  if(terms.empty()) return;
+
+  GlobalIntegrals_Quantity = PostQuantity_P;
+  const bool partitioned = Pos_IntegratesByPartition(singleProcess);
+  struct Element Element;
+  Element.GeoElement = NULL;
+  Element.Num = NO_ELEMENT;
+  Element.Type = -1;
+  Element.Region = NO_REGION;
+  for(int iTime = 0; iTime < List_Nbr(TimeStep_L); iTime++) {
+    Pos_InitAllSolutions(TimeStep_L, iTime);
+    for(int i : terms) {
+      struct PostQuantityTerm PostQuantityTerm;
+      List_Read(PostQuantity_P->PostQuantityTerm, i, &PostQuantityTerm);
+      int Type_InRegion;
+      List_T *InRegion_L = Pos_InRegionsOfTerm(&PostQuantityTerm, &Type_InRegion);
+      struct Value Value;
+      Cal_ZeroValue(&Value);
+      Value.Type = SCALAR;
+      Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
+                         &PostQuantityTerm, &Element, InRegion_L, NULL, &Value,
+                         Type_InRegion, partitioned);
+      GlobalIntegrals[std::make_pair(i, iTime)] = Value;
+    }
+  }
+}
+
+void Cal_ClearGlobalIntegrals()
+{
+  GlobalIntegrals_Quantity = NULL;
+  GlobalIntegrals.clear();
+}
+
 void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                       struct DefineQuantity *DefineQuantity_P0,
                       struct QuantityStorage *QuantityStorage_P0,
                       bool singleProcess,
                       List_T *Support_L, struct Element *Element, double u,
-                      double v, double w, struct Value *Value)
+                      double v, double w, struct Value *Value, bool PerRegion)
 {
   struct PostQuantityTerm PostQuantityTerm;
 
@@ -445,21 +634,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
   Cal_ZeroValue(Value);
   Value->Type = SCALAR;
 
-  // checking if the mesh is partitioned. If so, we are parallelising
-  // globalQuantity post-processing (see Pos_GlobalQuantity). TO DO: parallelise
-  // other quantities as well?
-  // (only if the Dofs are numbered by mesh partition, with one partition for
-  // each rank)
-  bool partitioned = Dof_HasRankPartitions();
-#if !defined(HAVE_MPI)
-  partitioned = false;
-#endif
-  if(Dof_UseLocalDofs()) partitioned = !Run.PostOnRootOnly;
-  if(singleProcess) {
-    // the sub-operation is done by a single rank (SingleProcess), which
-    // integrates over the whole region
-    partitioned = false;
-  }
+  const bool partitioned = Pos_IntegratesByPartition(singleProcess);
 
   // Loop on PostQuantity Terms
   // ... with sum of results if common supports (In ...)
@@ -491,6 +666,19 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
       if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
       InRegion_L = Group_P->ExtendedList;
+    }
+
+    // A value per region (Print OnRegion, OnGlobal, or a quantity integrated
+    // over a support): the term is computed over its regions (see
+    // Pos_TermOverRegions). Not for the integral quantities, nor for a Term on
+    // elements given one by one (In ElementsOf).
+    if(PerRegion && PostQuantityTerm.Type != INTEGRALQUANTITY &&
+       !(PostQuantityTerm.EvaluationType == LOCAL &&
+         Type_InRegion == ELEMENTSOF)) {
+      Pos_TermOverRegions(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
+                          &PostQuantityTerm, Element, InRegion_L, Support_L,
+                          Type_InRegion, partitioned, Value);
+      continue;
     }
 
     if(!Support_L)
@@ -530,6 +718,17 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     // Global quantities
 
+    else if(Type_Quantity == GLOBALQUANTITY && Element->Num != NO_ELEMENT &&
+            Pos_IsGlobalIntegral(&PostQuantityTerm) &&
+            GlobalIntegrals_Quantity == PostQuantity_P &&
+            GlobalIntegrals.count(std::make_pair(i_PQT, Pos_GetTimeStepIndex()))) {
+      // (an Integral of Type Global, computed before the Print)
+      struct Value &Integral =
+        GlobalIntegrals[std::make_pair(i_PQT, Pos_GetTimeStepIndex())];
+      Value->Type = Integral.Type;
+      Cal_AddValue(Value, &Integral, Value);
+    }
+
     else if(Type_Quantity == GLOBALQUANTITY) {
       Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                          &PostQuantityTerm, Element, InRegion_L, Support_L,
@@ -555,12 +754,16 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
   NbrTimeStep = List_Nbr(TimeStep_L);
   *Values = (struct Value *)Malloc(NbrTimeStep * sizeof(struct Value));
 
+  // (one value for the whole support, as with Print OnGlobal)
+  Element.GeoElement = NULL;
   Element.Num = NO_ELEMENT;
+  Element.Type = -1;
+  Element.Region = NO_REGION;
 
   for(i = 0; i < NbrTimeStep; i++) {
     Pos_InitAllSolutions(TimeStep_L, i);
 
     Cal_PostQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0, false,
-                     Support_L, &Element, 0, 0, 0, &(*Values)[i]);
+                     Support_L, &Element, 0, 0, 0, &(*Values)[i], true);
   }
 }

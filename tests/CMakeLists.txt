@@ -236,6 +236,11 @@ if(HAVE_GMSH)
              GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
 endif()
 
+# the values per region of a post-processing (Print OnRegion and OnGlobal),
+# with Integral and Term values, in any order (see post_regions.pro)
+getdp_test(NAME post_regions GMSH "post_regions.geo -2"
+           GETDP "post_regions.pro -msh post_regions.msh -solve Check")
+
 # automatic Jacobian and integration: the default of the terms, 'Jacobian
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
 getdp_test(NAME auto GMSH "parallel.geo -2"

@@ -209,6 +209,10 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
 
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 
+  // (the Integrals of Type Global of the quantity, by all the ranks at once)
+  Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                             PSO_P->SingleProcess, PSO_P->TimeStep_L);
+
   // (see Pos_Parallel.cpp)
   const bool gather = (View.PrintMode == POS_MODE_GATHERED);
   const int phase = gather ? View.GatherPhase : POS_EVALUATE_AND_WRITE;

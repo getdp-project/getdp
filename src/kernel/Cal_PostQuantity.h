@@ -8,12 +8,27 @@
 
 #include "ProData.h"
 
+// PerRegion: the quantity is computed as a value per region (Print OnRegion
+// on regions, OnGlobal, a quantity integrated over a support), in the region
+// of Element, which has no element (NO_REGION for OnGlobal); otherwise it is
+// evaluated in Element (no element: a point outside the mesh or the
+// partition, where it is zero)
 void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                       struct DefineQuantity *DefineQuantity_P0,
                       struct QuantityStorage *QuantityStorage_P0,
                       bool singleProcess,
                       List_T *Support_L, struct Element *Element, double u,
-                      double v, double w, struct Value *Value);
+                      double v, double w, struct Value *Value,
+                      bool PerRegion = false);
+
+// The Integrals of Type Global of a quantity, computed for each time step of
+// a Print by all the ranks together before the Print evaluates the quantity
+// element by element (see Cal_PostQuantity.cpp), and cleared after the Print
+void Cal_PrepareGlobalIntegrals(struct PostQuantity *PostQuantity_P,
+                                struct DefineQuantity *DefineQuantity_P0,
+                                struct QuantityStorage *QuantityStorage_P0,
+                                bool singleProcess, List_T *TimeStep_L);
+void Cal_ClearGlobalIntegrals();
 
 void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 List_T *TimeStep_L,

@@ -373,6 +373,10 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 
+  // (the Integrals of Type Global of the quantity, by all the ranks at once)
+  Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                             PSO_P->SingleProcess, PSO_P->TimeStep_L);
+
   // Print the header
 
   NbrGeo = Geo_GetNbrGeoElements();
@@ -504,10 +508,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
         for(iTime = 0; iTime < NbrTimeStep; iTime++) {
           for(iNode = 0; iNode < PE->NbrNodes; iNode++)
             Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
-          if(!Store)
-            Format_PostElement(PSO_P, PSO_P->Iso, 0, Pos_StepValue(), iTime,
-                               NbrTimeStep, Current.NbrHar,
-                               PSO_P->HarmonicToTime, NULL, PE);
+          // (also for the minimum and the maximum, if stored)
+          minMaxAndFormat(PE, iTime);
         }
       }
       else { // a local value

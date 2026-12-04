@@ -5029,7 +5029,7 @@ PostProcessing @{
   [ @var{expression} ]; In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
 
 @var{integral-value}:
-  [ @var{expression} ]; In @var{group-def};
+  [ @var{expression} ]; < In @var{group-def}; >
   < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
   < Jacobian @var{jacobian-id} | Auto; >
 @end example
@@ -5047,14 +5047,14 @@ the @code{Append} @code{Quantity} level is automatically 1 if omitted.
 Fixing the @code{Append} @code{Quantity} level to @var{-n} suppresses
 the @var{n} most recently defined @code{Quantity}s before appending.
 @item
-The quantity defined with @var{integral-value} is piecewise defined over
-the elements of the mesh of @var{group-def}, and takes, in each element,
+A value applies to the regions of its @code{In} group, or everywhere if it
+has none. The quantity defined with @var{integral-value} is piecewise defined
+over the elements of the mesh of @var{group-def}, and takes, in each element,
 the value of the integration of @var{expression} over this element. The
-global integral of @var{expression} over a whole region (being either
-@var{group-def} or a subset of @var{group-def}) has to be defined in the
-@code{PostOperation} with the
-@code{@var{post-quantity-id}[@var{group-def}]} command
-(@pxref{PostOperation}).
+integral over a region, or over the regions of @var{group-def}, is computed by
+the @code{Print} of the quantity (@code{OnRegion} or @code{OnGlobal},
+possibly with a support @code{@var{post-quantity-id}[@var{group-def}]}): see
+``What to print, and how'' in @ref{PostOperation}.
 @item
 If @code{NameOfSystem @var{system-id}} is not given, the system is
 automatically selected as the one to which the first quantity listed in
@@ -5077,7 +5077,8 @@ To compute a local quantity.
 @item Integral
 @{ @var{integral-value} @}
 
-To integrate the expression over each element.
+To integrate the expression over each element (and over regions, when the
+quantity is printed @code{OnRegion} or @code{OnGlobal}).
 
 @end ftable
 
@@ -5128,6 +5129,88 @@ PostOperation @{
     < NoMesh @var{expression-cst}; > < AppendToExistingFile @var{expression-cst}; >
     < ResampleTime[@var{expression-cst}, @var{expression-cst}, @var{expression-cst}]; >
     < AppendTimeStepToFileName < @var{expression-cst} >; >
+@subheading What to print, and how
+
+@cindex Post-operation, values per region
+@cindex Values per region
+
+A @code{Print} computes either a field or values per region, depending on
+its @var{print-support} (see below):
+
+@itemize @bullet
+@item
+@strong{A field}, to visualize it or to sample it at given points:
+@code{OnElementsOf}, @code{OnGrid}, @code{OnSection}, @code{OnPoint},
+@code{OnLine}, @code{OnPlane} and @code{OnBox}. A @code{Term} is evaluated
+at each point; an @code{Integral} gives, in each element, the integral over
+that element.
+
+@item
+@strong{Values per region}: @code{OnRegion @var{group-def}} gives one value
+for each region of @var{group-def}, and @code{OnGlobal} a single value.
+Each value of the quantity is computed over the regions it applies to: the
+regions of its @code{In} group, within the support of the quantity
+(@code{@var{post-quantity-id}[@var{group-def}]}) if one is given, and
+within the region with @code{OnRegion}. An @code{Integral} value is
+integrated over these regions. A @code{Term} is evaluated in each of these
+regions (e.g. a global quantity, such as the voltage of an electrode), and the
+values are summed; a @code{Term} without @code{In} (e.g. a constant) is
+evaluated once. A @code{Term} of a field (e.g. @code{@{u@}}) has no value in
+a region: it is an error.
+@end itemize
+
+@noindent Typical uses:
+
+@table @asis
+@item A field, to view it or sample it
+@example
+Print[ u, OnElementsOf Omega ];
+Print[ u, OnPoint @{x, y, z@} ];
+@end example
+
+@item A value per region, e.g. the voltage of each electrode (a global quantity)
+@example
+Print[ U, OnRegion Electrodes ];
+@end example
+With @code{Format RegionValue}, their sum is printed as well.
+
+@item An integral, e.g. the losses in the conductors
+@example
+Print[ P[Conductors], OnGlobal ];
+@end example
+Without the support (@code{Print[ P, OnGlobal ]}), the integral is over the
+@code{In} group of @code{P}.
+
+@item The same integral, region by region
+@example
+Print[ P, OnRegion Conductors ];
+@end example
+
+@item The integral in each element, as a field
+@example
+Print[ P, OnElementsOf Conductors ];
+@end example
+
+@item A total shown on elements, e.g. the torque on the elements of the air gap
+@example
+Print[ T[AirGap], OnElementsOf AirGap ];
+@end example
+Each element shows the integral over the support @code{AirGap}.
+
+@item A total that adds integrals and global quantities
+@example
+@{ Name Total; Value @{
+    Integral @{ [ w[] ]; In Omega; Jacobian Vol; Integration I; @}
+    Term @{ [ @{U@} ]; In Electrodes; @} @} @}
+@dots{}
+Print[ Total, OnGlobal ];
+@end example
+The value is the integral over @code{Omega} plus the sum of @code{U} over the
+electrodes, whatever the order of the two values.
+@end table
+
+@subheading Syntax
+
     < SingleProcess < @var{expression-cst} >; >
     Operation @{
       < @var{post-operation-op}; > @dots{}
@@ -5189,9 +5272,13 @@ The @code{ResampleTime} option allows equidistant resampling of the time steps b
 spline interpolation. The parameters are: start time, stop time, time step.
 @item
 The optional argument @code{[@var{group-def}]} of the @var{post-quantity-id}
-can only be used when this quantity has been defined as an
-@var{integral-value} (@pxref{PostProcessing}). In this case, the sum of all
-elementary integrals is performed over the region @var{group-def}.
+gives the support of the quantity: its values are computed over the regions of
+their @code{In} group that are in @var{group-def}. With @code{OnRegion} and
+@code{OnGlobal}, the integrals (@var{integral-value}) are thus summed over the
+elements of these regions, and the other values summed over these regions
+(see ``What to print, and how'' above); with the other print supports, the
+single value that @code{OnGlobal} would give is printed on each element or
+point.
 @end enumerate
 
 @cindex Post-operation, types
@@ -5212,10 +5299,16 @@ stage.
 @item OnRegion
 @var{group-def}
 
-To compute a global quantity associated with the region @var{group-def}.
+To compute one value of the quantity for each region of @var{group-def}: its
+@code{Term}s are evaluated in the region, its @code{Integral} values
+integrated over the region (within the support of the quantity, if any), see
+``What to print, and how'' above.
 
 @item OnGlobal
-To compute a global integral quantity, with no associated region.
+To compute a single value of the quantity: its @code{Integral} values are
+integrated over the regions of their @code{In} group (within the support of
+the quantity, if any), and its @code{Term}s summed over these
+regions, see ``What to print, and how'' above.
 
 @item OnSection
 @{ @{ @var{expression-cst-list} @} @{ @var{expression-cst-list} @} @{ @var{expression-cst-list} @} @}

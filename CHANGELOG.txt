@@ -16,6 +16,17 @@ in the Gmsh model if needed, by mesh partition in parallel
 (StoreInMeshBasedField is then done by all the processes); improved support for
 high-order meshes; added support for 2nd order edge elements on quadrangles,
 hexahedra, prisms and pyramids, and for 2nd order nodal elements on pyramids;
+the values per region of a post-processing (Print OnRegion and OnGlobal) are
+computed over the regions of each term (its In group, within the support
+q[group] and the region of OnRegion): a Term is evaluated in each of these
+regions and summed (it was evaluated in a single, arbitrary region, and never
+without In), and an Integral is given region by region with OnRegion (it was
+zero), see "What to print, and how" in the manual;
+a total shown on elements is given by the support of the Print
+(Print[q[group], OnElementsOf ...]); an Integral { Type Global } printed on
+elements no longer stops the run in parallel (it is computed once for each time
+step, by all the processes), and StoreMinInRegister and StoreMaxInRegister also
+work with a support;
 faster search of the element that contains a point; new operation (ReadTable),
 post-operation option (SingleProcess), current variable ($KSPConvergedReason),
 integration type (Collocation) and built-in functions (GetRank, ValueFromMap,

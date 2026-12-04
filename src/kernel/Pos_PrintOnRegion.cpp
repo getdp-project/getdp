@@ -80,15 +80,22 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   Region_L = Group_P ? Group_P->InitialList : NULL;
   Group_FunctionType = Group_P ? Group_P->FunctionType : REGION;
 
-  if(!Support_L && List_Nbr(PQ_P->PostQuantityTerm) &&
-     (((struct PostQuantityTerm *)List_Pointer(PQ_P->PostQuantityTerm, 0))
-          ->Type == LOCALQUANTITY &&
-      ((struct PostQuantityTerm *)List_Pointer(PQ_P->PostQuantityTerm, 0))
-          ->EvaluationType == LOCAL)) {
+  // A quantity whose first term is a Term of a local quantity is evaluated at
+  // the nodes of a group of nodes (OnRegion NodesOf), but has no value in a
+  // region (a Term without quantity, a constant, has one: see
+  // Pos_TermOverRegions)
+  struct PostQuantityTerm *First_P =
+    List_Nbr(PQ_P->PostQuantityTerm) ?
+      (struct PostQuantityTerm *)List_Pointer(PQ_P->PostQuantityTerm, 0) :
+      NULL;
+  if(!Support_L && First_P && First_P->Type == LOCALQUANTITY &&
+     First_P->EvaluationType == LOCAL &&
+     (Group_FunctionType != REGION || First_P->NbrQuantityIndex > 0)) {
     if(Group_FunctionType == REGION) {
-      Message::Error(
-        "Print OnRegion not valid for PostProcessing Quantity '%s'",
-        PQ_P->Name);
+      Message::Error("PostProcessing Quantity '%s' has a Term of a local "
+                     "quantity, which has no value per region: print it "
+                     "OnElementsOf or OnPoint, or integrate it (Integral)",
+                     PQ_P->Name);
       return;
     }
     else
@@ -96,6 +103,12 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   }
   else
     Type_Evaluation = GLOBAL;
+
+  // (at the nodes of a group of nodes, the quantity is evaluated in elements:
+  // the Integrals of Type Global, by all the ranks at once)
+  if(Type_Evaluation == LOCAL)
+    Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                               PSO_P->SingleProcess, PSO_P->TimeStep_L);
 
   if(Region_L) {
     if(Group_P->FunctionType == REGION) {
@@ -175,9 +188,10 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
       Current.x = Current.y = Current.z = 0.;
 
       if(Type_Evaluation == GLOBAL) {
+        // (a value per region, except in the nodes of a group of nodes)
         Cal_PostQuantity(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                          PSO_P->SingleProcess, Support_L, &Element, 0., 0., 0.,
-                         &Value);
+                         &Value, Group_FunctionType == REGION);
       }
       else {
         if(Group_FunctionType == NODESOF)
@@ -292,7 +306,8 @@ void Pos_PrintWithArgument(struct PostQuantity *PQ_P,
     Current.x = Current.y = Current.z = 0.;
 
     Cal_PostQuantity(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
-                     PSO_P->SingleProcess, NULL, &Element, 0., 0., 0., &Value);
+                     PSO_P->SingleProcess, NULL, &Element, 0., 0., 0., &Value,
+                     true);
 
     Format_PostValue(PQ_P, PSO_P, PSO_P->Format, PSO_P->Comma, REGION, 0, x, 1,
                      0, 0, 1, Current.NbrHar, PSO_P->HarmonicToTime,
