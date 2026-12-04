@@ -118,6 +118,10 @@ bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
              (TypeTimeDerivative == JACNL_)   ? 4 :
                                                 0;
   if(!type) return false;
+  // the RAS/ORAS passes record or redirect each entry in Dof_AssembleInMat
+  if(Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION ||
+     Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN)
+    return false;
   if(Current.NbrHar != 1 && !(Current.NbrHar == 2 && gSCALAR_SIZE == 2))
     return false;
   struct DofData *D = Current.DofData;

@@ -293,6 +293,7 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
     Message::ResetProgressMeter();
     for(iGeo = 0; evaluate && iGeo < NbGeoElement; iGeo++) {
       Element.GeoElement = Geo_GetGeoElement(iGeo);
+      if(Element.GeoElement->IsGhost) continue;
       if(gather && !Dof_IsPartitionOfThisRank(Element.GeoElement->Partition))
         continue;
       Element.Num = Element.GeoElement->Num;

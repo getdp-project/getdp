@@ -79,6 +79,7 @@ double Message::_startTime = 0.;
 std::map<std::string, double> Message::_timers;
 std::map<std::string, double> Message::_cpuOpTime;
 std::map<std::string, double> Message::_wallOpTime;
+std::map<std::string, double> Message::_wallOpMin;
 std::map<std::string, int> Message::_cpuOpCount;
 std::string Message::_cpuOpLastKey;
 double Message::_cpuOpLastCpu = 0.;
@@ -753,15 +754,19 @@ void Message::PrintOperationCpuSummary()
 #if defined(HAVE_PETSC)
   if(_commSize > 1 && _isCommWorld) {
     // reduce across ranks (assumes identical keys everywhere): CPU summed
-    // (total work), Wall maxed (critical path)
+    // (total work), Wall maxed (critical path) and minned - a phase whose min
+    // is far below its max is not doing that work, it is a collective
+    // absorbing the load imbalance built up by the phases before it
     for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
         it != _cpuOpTime.end(); it++) {
       double cpuIn = it->second, wallIn = _wallOpTime[it->first];
-      double cpuOut = 0., wallOut = 0.;
+      double cpuOut = 0., wallOut = 0., wallMin = 0.;
       MPI_Reduce(&cpuIn, &cpuOut, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
       MPI_Reduce(&wallIn, &wallOut, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+      MPI_Reduce(&wallIn, &wallMin, 1, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
       it->second = cpuOut;
       _wallOpTime[it->first] = wallOut;
+      _wallOpMin[it->first] = wallMin;
     }
   }
 #endif
@@ -769,6 +774,7 @@ void Message::PrintOperationCpuSummary()
   if(_commRank && _isCommWorld) { // only rank 0 prints
     _cpuOpTime.clear();
     _wallOpTime.clear();
+    _wallOpMin.clear();
     _cpuOpCount.clear();
     return;
   }
@@ -777,12 +783,19 @@ void Message::PrintOperationCpuSummary()
 
   Direct("Cumulative performance summary:");
   for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
-      it != _cpuOpTime.end(); it++)
-    Direct("  %-24s %d calls, CPU = %gs, Wall = %gs", it->first.c_str(),
-        _cpuOpCount[it->first], it->second, _wallOpTime[it->first]);
+      it != _cpuOpTime.end(); it++) {
+    if(_commSize > 1 && _isCommWorld)
+      Direct("  %-24s %d calls, CPU = %gs, Wall = %gs [min %gs over ranks]",
+             it->first.c_str(), _cpuOpCount[it->first], it->second,
+             _wallOpTime[it->first], _wallOpMin[it->first]);
+    else
+      Direct("  %-24s %d calls, CPU = %gs, Wall = %gs", it->first.c_str(),
+             _cpuOpCount[it->first], it->second, _wallOpTime[it->first]);
+  }
 
   _cpuOpTime.clear();
   _wallOpTime.clear();
+  _wallOpMin.clear();
   _cpuOpCount.clear();
 }
 

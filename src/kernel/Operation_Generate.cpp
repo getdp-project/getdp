@@ -7,6 +7,8 @@
 //   Johan Gyselinck
 //   Ruth Sabariego
 
+#include <map>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -19,6 +21,7 @@
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
 #include "Message.h"
+
 
 // The operations that generate (assemble) the systems.
 
@@ -385,6 +388,125 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
   if(Flag_Jac) LinAlg_AssembleMatrix(&DofData_P->Jac);
 }
 
+// RAS: records the dofs of the rank's elements, overlap included (Rᵢ), and the
+// partition of unity (Dᵢ); with -ras_oras, also assembles the local Neumann
+// matrix (AiNeumann) and the interface mass matrix (MInterface)
+static void Generate_RAS(struct DefineSystem *DefineSystem_P,
+                         struct DofData *DofData_P, struct DofData *DofData_P0)
+{
+  if(!Opt.RAS) return;
+
+  int old = Run.TypeAssembly;
+  if(DofData_P->RestrictionDofs->empty()) {
+    Run.TypeAssembly = ASSEMBLY_RAS_RESTRICTION;
+    Assemble_System(DefineSystem_P, DofData_P0);
+    Run.TypeAssembly = old;
+    Dof_ComputeRestrictionWeights(DofData_P);
+  }
+
+#if defined(HAVE_PETSC)
+  extern Mat *ORAS_LocalMatrix;
+  extern Mat *ORAS_InterfaceMatrix;
+  extern std::map<int, int> *ORAS_LocalDofIndex;
+  if(!Opt.ORAS) return;
+
+  Message::Info("Computing local Neumann re-assembly (ORAS)");
+  Run.TypeAssembly = ASSEMBLY_LOCAL_NEUMANN;
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    struct Formulation *Formulation_P = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation);
+    Init_DofDataInDefineQuantity(DefineSystem_P, DofData_P0, Formulation_P);
+
+    std::vector<PetscInt> idx;
+    std::map<int, int> localIndex;
+    Dof_ComputeRestrictionLocalIndex(DofData_P, idx, &localIndex);
+    PetscInt n = (PetscInt)idx.size();
+
+    // no preallocation: PETSc assembles in a hash table and builds the exact
+    // pattern at the final assembly (an n x n guess overflows PetscInt), so
+    // there must be no intermediate assembly
+    Mat *mats[2] = {&DofData_P->AiNeumann, &DofData_P->MInterface};
+    for(Mat *M : mats) {
+      if(*M) MatDestroy(M);
+      MatCreate(PETSC_COMM_SELF, M);
+      MatSetSizes(*M, n, n, n, n);
+      MatSetType(*M, MATSEQAIJ);
+      MatSetUp(*M);
+    }
+
+    // zero diagonal: some non-local dofs (e.g. a current coupled only to its
+    // voltage) get no diagonal entry, which would stop the LU factorization
+    for(PetscInt i = 0; i < n; i++) {
+      PetscScalar d = 0.;
+      MatSetValues(DofData_P->AiNeumann, 1, &i, 1, &i, &d, ADD_VALUES);
+    }
+
+    ORAS_LocalMatrix = &DofData_P->AiNeumann;
+    ORAS_InterfaceMatrix = &DofData_P->MInterface;
+    ORAS_LocalDofIndex = &localIndex;
+    Treatment_Formulation(Formulation_P);
+    ORAS_LocalMatrix = NULL;
+    ORAS_InterfaceMatrix = NULL;
+    ORAS_LocalDofIndex = NULL;
+
+    MatAssemblyBegin(DofData_P->AiNeumann, MAT_FINAL_ASSEMBLY);
+    MatAssemblyEnd(DofData_P->AiNeumann, MAT_FINAL_ASSEMBLY);
+    MatAssemblyBegin(DofData_P->MInterface, MAT_FINAL_ASSEMBLY);
+    MatAssemblyEnd(DofData_P->MInterface, MAT_FINAL_ASSEMBLY);
+
+    if(0) { // DEBUG: dump AiNeumann/MInterface/isR/InterfaceDofs/dof
+      // coordinates for oras_check_neumann.py, flip to if(1) to reuse
+      int rank = Message::GetCommRank();
+      char fname[256];
+      snprintf(fname, sizeof(fname), "oras_debug_AiNeumann_rank%d.m", rank);
+      PetscViewer fdN;
+      PetscViewerASCIIOpen(PETSC_COMM_SELF, fname, &fdN);
+      PetscViewerPushFormat(fdN, PETSC_VIEWER_ASCII_MATLAB);
+      PetscObjectSetName((PetscObject)DofData_P->AiNeumann, "AiNeumann");
+      MatView(DofData_P->AiNeumann, fdN);
+      PetscViewerDestroy(&fdN);
+
+      snprintf(fname, sizeof(fname), "oras_debug_MInterface_rank%d.m", rank);
+      PetscViewer fdM;
+      PetscViewerASCIIOpen(PETSC_COMM_SELF, fname, &fdM);
+      PetscViewerPushFormat(fdM, PETSC_VIEWER_ASCII_MATLAB);
+      PetscObjectSetName((PetscObject)DofData_P->MInterface, "MInterface");
+      MatView(DofData_P->MInterface, fdM);
+      PetscViewerDestroy(&fdM);
+
+      snprintf(fname, sizeof(fname), "oras_debug_isR_rank%d.txt", rank);
+      FILE *fIsR = fopen(fname, "w");
+      for(auto d : idx) fprintf(fIsR, "%d\n", (int)d);
+      fclose(fIsR);
+
+      snprintf(fname, sizeof(fname), "oras_debug_interfacedofs_rank%d.txt",
+               rank);
+      FILE *fItf = fopen(fname, "w");
+      for(auto d : *DofData_P->InterfaceDofs) fprintf(fItf, "%d\n", d);
+      fclose(fItf);
+
+      snprintf(fname, sizeof(fname), "oras_debug_dofinfo_rank%d.txt", rank);
+      FILE *fDi = fopen(fname, "w");
+      int NbrAnyDof = List_Nbr(DofData_P->DofList);
+      for(int iDof = 0; iDof < NbrAnyDof; iDof++) {
+        struct Dof *Dof_P =
+          (struct Dof *)List_Pointer(DofData_P->DofList, iDof);
+        if(Dof_P->Type != DOF_UNKNOWN) continue;
+        struct Geo_Node *Node_P = Geo_GetGeoNodeOfNum(Dof_P->Entity);
+        if(!Node_P) continue;
+        fprintf(fDi, "%d %d %.10g %.10g %.10g\n",
+                Dof_P->Case.Unknown.NumDof - 1, Dof_P->Entity, Node_P->x,
+                Node_P->y, Node_P->z);
+      }
+      fclose(fDi);
+    }
+  }
+  Run.TypeAssembly = old;
+#endif
+}
+
 // Generates the system of DofData_P, which must be the current one: in the
 // matrices of GenerateSeparate (Flag_Separate) or in the system, and in the
 // Jacobian matrix (Flag_Jac); with Flag_Cumulative the terms are added to the
@@ -407,6 +529,8 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   // update the entries that the ranks read from each other before the
   // assembly reads them (all ranks are here)
   LinAlg_UpdateGhosts();
+
+  Generate_RAS(DefineSystem_P, DofData_P, DofData_P0);
 
   Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
   Assemble_System(DefineSystem_P, DofData_P0);

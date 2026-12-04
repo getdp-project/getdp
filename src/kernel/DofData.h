@@ -7,6 +7,8 @@
 #define DOFDATA_H
 
 #include <vector>
+#include <set>
+#include <map>
 #include "ListUtils.h"
 #include "TreeUtils.h"
 #include "LinAlg.h"
@@ -209,7 +211,34 @@ struct DofData {
 
   std::vector<int> NonLocalEquations; // equ nums of non-local equations
   std::vector<int> PartitionSplit; // equ num starting each partition
+
+  // RAS: all dofs associated with this rank, overlap included (plus the
+  // non-local dofs, see Dof_ComputeRestrictionWeights)
+  std::set<int> *RestrictionDofs;
+  // D_i diagonal (RAS partition of unity), in the same sorted order as
+  // *RestrictionDofs
+  std::vector<double> *RestrictionWeights;
+  // ORAS: dofs that sit on this rank's Gamma_i, recorded during the RAS
+  // restriction pass in Treatment_LocalTerms (Treatment_Formulation.cpp)
+  std::set<int> *InterfaceDofs;
+#if defined(HAVE_PETSC)
+  // ORAS: local Neumann matrix of the rank's own elements and mass matrix of
+  // Gamma_i, built in Operation_Generate.cpp; RAS_SetUp uses AiNeumann +
+  // alpha * MInterface
+  Mat AiNeumann;
+  Mat MInterface;
+#endif
 };
+
+#if defined(HAVE_PETSC)
+// ORAS: single source of truth for RestrictionDofs' local ordering, shared by
+// Operation_Generate.cpp (AiNeumann) and LinAlg_PETSC.cpp (RAS_SetUp's isR) so
+// both index the same dof into the same local row/col
+void Dof_ComputeRestrictionLocalIndex(struct DofData *DofData_P,
+                                      std::vector<PetscInt> &idx,
+                                      std::map<int, int> *posOf = nullptr);
+#endif
+void Dof_ComputeRestrictionWeights(struct DofData *DofData_P);
 
 int fcmp_Dof(const void *a, const void *b);
 

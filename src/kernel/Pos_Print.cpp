@@ -138,6 +138,7 @@ void Pos_PrintGroup(struct PostSubOperation *PSO_P)
   Message::ResetProgressMeter();
   for(iGeo = 0; iGeo < NbrGeo; iGeo++) {
     GeoElement = Geo_GetGeoElement(iGeo);
+    if(GeoElement->IsGhost) continue;
     if(List_Search(Region_L, &GeoElement->Region, fcmp_int)) {
       Geo_GetNodesCoordinates(GeoElement->NbrNodes, GeoElement->NumNodes, x, y,
                               z);

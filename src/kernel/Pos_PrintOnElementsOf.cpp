@@ -436,6 +436,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     Message::ResetProgressMeter();
     for(iGeo = 0; iGeo < NbrGeo; iGeo += incGeo) {
       Element.GeoElement = Geo_GetGeoElement(iGeo);
+      if(Element.GeoElement->IsGhost) continue;
       if(Pos_IsInGroup(Group_P, Element.GeoElement)) {
         Fill_PostElement(Element.GeoElement, PostElement_L, iGeo, Depth,
                          PSO_P->Skin, DecomposeInSimplex, 0, PSO_P->Gauss);
@@ -478,6 +479,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     else {
       List_Reset(PostElement_L);
       Element.GeoElement = Geo_GetGeoElement(iGeo);
+      if(Element.GeoElement->IsGhost) continue;
       // a view evaluated by all the ranks, gathered on the first rank or
       // stored by each rank: each rank evaluates its mesh partition
       if((mode == POS_MODE_ALL_RANKS_WRITE || gather || byPartition) &&

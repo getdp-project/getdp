@@ -356,6 +356,19 @@ getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
            GMSH "transfo.geo -3 -bin"
                 "transfo.msh -part 3 -part_split -part_ghosts -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
            GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
+# the restricted additive Schwarz preconditioner on a mesh partitioned by Gmsh
+# with an overlap, with its three partitions of unity, and the optimized one
+# with a coarse space (the run without MPI solves without it)
+if(HAVE_PETSC)
+  set(ras_mesh "parallel.geo -2 -part 3 -overlap 1 -save_all -o ras.msh")
+  set(ras_run "parallel.pro -msh ras.msh -solve Laplace -pos Elements")
+  foreach(opt ras ras_multiplicity ras_identity)
+    getdp_test(NAME parallel_${opt} MPI_ONLY RANKS "3" GMSH "${ras_mesh}"
+               GETDP "${ras_run} -${opt} -ksp_rtol 1e-12")
+  endforeach()
+  getdp_test(NAME parallel_oras MPI_ONLY RANKS "3" GMSH "${ras_mesh}"
+             GETDP "${ras_run} -ras_multiplicity -ras_oras 10 -ras_coarse -ksp_rtol 1e-12")
+endif()
 # the scaling benchmark (see utils/misc/scaling.py), with the default direct
 # solver and, if PETSc has hypre, with the AMS preconditioner for edge elements
 getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"

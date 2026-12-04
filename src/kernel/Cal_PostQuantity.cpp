@@ -351,6 +351,8 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     if(elements.empty()) {
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
         struct Geo_Element *ge = Geo_GetGeoElement(i_Element);
+        // overlap (RAS) copies of elements would be integrated twice
+        if(ge->IsGhost) continue;
         int key = (Type_InRegion == ELEMENTSOF) ? ge->Num : ge->Region;
         if((!InRegion_L || InRegion_S.find(key) != InRegion_S.end()) &&
            (!Support_L || Support_S.find(ge->Region) != Support_S.end()))

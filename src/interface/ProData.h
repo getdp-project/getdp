@@ -35,6 +35,18 @@
 
 #define ASSEMBLY_AGGREGATE 1
 #define ASSEMBLY_SEPARATE 2
+// RAS: pass recording the Dofs of the elements of each rank (overlap included)
+// in DofData::RestrictionDofs, without assembling anything
+#define ASSEMBLY_RAS_RESTRICTION 3
+// ORAS: re-assembly restricted to the elements of the rank, redirected by
+// Dof_AssembleInMat into a local matrix (see ORAS_LocalMatrix in DofData.cpp)
+#define ASSEMBLY_LOCAL_NEUMANN 4
+
+// Opt.RAS values (-ras/-ras_multiplicity/-ras_identity): the partition of
+// unity Dᵢ used by the RAS PCSHELL (see LinAlg_PETSC.cpp)
+#define RAS_BINARY 1
+#define RAS_MULTIPLICITY 2
+#define RAS_IDENTITY 3
 
 // Value
 
@@ -1809,6 +1821,17 @@ struct Options {
   bool Arpack = false;
   // whether the network computations are cached to disk (-cache)
   bool NetworkCache = false;
+  // the restricted additive Schwarz preconditioner on a mesh partitioned with
+  // overlap: its partition of unity (RAS_BINARY, RAS_MULTIPLICITY or
+  // RAS_IDENTITY: -ras, -ras_multiplicity, -ras_identity; 0 if not used)
+  int RAS = 0;
+  // optimized RAS, with local Robin problems of parameter ORASAlpha (-ras_oras)
+  bool ORAS = false;
+  double ORASAlpha = 0.;
+  // RAS with a coarse space (-ras_coarse), and rebuilt at each solve
+  // (-ras_no_reuse)
+  bool RASCoarse = false;
+  bool RASNoReuse = false;
 
   // --- Output
 
@@ -2183,6 +2206,8 @@ struct Geo_Node {
 struct Geo_Element {
   int Num;
   int Type, Region, ElementaryRegion, Partition;
+  bool IsGhost = false; // true if element in overlap
+  bool IsPartitionInterface = false; // true if element on partition interface
   int NbrNodes, *NumNodes;
   int NbrEdges, *NumEdges;
   int NbrFacets, *NumFacets;

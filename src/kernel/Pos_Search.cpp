@@ -256,6 +256,7 @@ static void Init_ElementSearch(struct GeoData *GeoData)
     S->NbrOfDim[dim] = 0;
     for(int iElm = 0; iElm < NbrGeoElements; iElm++) {
       Element.GeoElement = Geo_GetGeoElement(iElm);
+      if(Element.GeoElement->IsGhost) continue;
       Element.Num = Element.GeoElement->Num;
       Element.Type = Element.GeoElement->Type;
       Current.Region = Element.Region = Element.GeoElement->Region;

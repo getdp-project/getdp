@@ -18,10 +18,12 @@
 #include "Pre_TermOfFemEquation.h"
 #include "Cal_GalerkinTermOfFemEquation.h"
 #include "Cal_GlobalTermOfFemEquation.h"
+#include "Cal_InterfaceMassMatrixORAS.h"
 #include "Cal_AssembleTerm.h"
 #include "Generate_Network.h"
 #include "ExtendedGroup.h"
 #include "Message.h"
+
 
 // Cal_FemGlobalEquation
 
@@ -794,7 +796,17 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     const std::vector<int> &termsOfRegion =
       Get_TermsOfRegion(Formulation_P, Element.Region);
 
-    if(oneRankPerElement) {
+    // RAS: ghost (overlap) elements duplicate elements of other partitions;
+    // only the pre-processing and the RAS passes, which treat the elements of
+    // the rank's partition, ghosts included, see them
+    const bool rasPass = Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION ||
+                         Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN;
+    if(Element.GeoElement->IsGhost && !rasPass && Run.Status != STATUS_PRE)
+      continue;
+    if(rasPass) {
+      if(Element.GeoElement->Partition != Message::GetCommRank() + 1) continue;
+    }
+    else if(oneRankPerElement) {
       if(!IsElementOfThisRank(i_Element)) continue;
       Run.AddAllRows = true;
     }
@@ -815,12 +827,67 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
         treatTerm(i_EquTerm);
     }
 
+    // ORAS: Gamma_i elements are Region == 0 (no Group), so they never reach
+    // the terms above; resolve their dofs by faking Element.Region - any
+    // region in the Support gives the same nodal dof
+    if(Opt.ORAS && Element.GeoElement->IsPartitionInterface &&
+       Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION) {
+      int Nbr_DefineQuantity = List_Nbr(Formulation_P->DefineQuantity);
+      for(int i = 0; i < Nbr_DefineQuantity; i++) {
+        struct DefineQuantity *DefineQuantity_Pi = DefineQuantity_P0 + i;
+        if(DefineQuantity_Pi->Type != LOCALQUANTITY) continue;
+        struct QuantityStorage *QuantityStorage_Pi = QuantityStorage_P0 + i;
+        struct FunctionSpace *FunctionSpace_Pi =
+          QuantityStorage_Pi->FunctionSpace;
+        if(!FunctionSpace_Pi || !List_Nbr(FunctionSpace_Pi->BasisFunction))
+          continue;
+
+        struct BasisFunction *BasisFunction_P0i =
+          (struct BasisFunction *)List_Pointer(FunctionSpace_Pi->BasisFunction,
+                                               0);
+        struct Group *GroupSupport_Pi = (struct Group *)List_Pointer(
+          Problem_S.Group, BasisFunction_P0i->SupportIndex);
+        if(GroupSupport_Pi->Type != REGIONLIST ||
+           !List_Nbr(GroupSupport_Pi->InitialList))
+          continue; // ELEMENTLIST supports can't be faked this way; skip
+        List_Read(GroupSupport_Pi->InitialList, 0, &Element.Region);
+
+        Get_DofOfElement(&Element, FunctionSpace_Pi, QuantityStorage_Pi,
+                         DefineQuantity_Pi->IndexInFunctionSpace);
+
+        for(int j = 0; j < QuantityStorage_Pi->NbrElementaryBasisFunction;
+            j++) {
+          struct Dof *Dof_P = QuantityStorage_Pi->BasisFunction[j].Dof;
+          if(Dof_P && Dof_P->Type == DOF_UNKNOWN) {
+            FunctionSpace_Pi->DofData->InterfaceDofs->insert(
+              Dof_P->Case.Unknown.NumDof - 1);
+            if(Current.NbrHar > 1 && gSCALAR_SIZE == 1)
+              FunctionSpace_Pi->DofData->InterfaceDofs->insert(
+                (Dof_P + 1)->Case.Unknown.NumDof - 1);
+          }
+        }
+      }
+    }
+
+    // ORAS Robin term: same Gamma_i elements as above, but
+    // during the local Neumann pass, accumulating the consistent facet mass
+    // matrix instead of resolving dofs (see Cal_InterfaceMassMatrixORAS)
+    if(Opt.ORAS && Element.GeoElement->IsPartitionInterface &&
+       Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN)
+      Cal_InterfaceMassMatrixORAS(&Element, QuantityStorage_P0,
+                                  List_Nbr(Formulation_P->DefineQuantity),
+                                  DefineQuantity_P0);
+
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
 
     Message::ProgressMeter(
       i_Order + 1, Nbr_Element,
-      (Run.Status == STATUS_PRE) ? "Pre-processing" : "Processing (Generate)");
+      (Run.Status == STATUS_PRE) ? "Pre-processing" :
+      (Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION) ? "Processing (RAS)" :
+      (Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN) ?
+                                   "Processing (Local Neumann)" :
+                                   "Processing (Generate)");
     if(Message::GetErrorCount()) break;
   }
   Run.AddAllRows = false;

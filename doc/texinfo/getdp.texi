@@ -490,6 +490,34 @@ processes. By default each process only defines the degrees of freedom of its
 partition of the mesh, when the problem allows it (see @ref{Running GetDP in
 parallel}).
 
+@item -ras
+@itemx -ras_multiplicity
+@itemx -ras_identity
+
+In parallel (with PETSc), preconditions the iterative solver with a custom
+restricted additive Schwarz method, on a mesh partitioned with an overlap,
+with one partition per process. The partition of unity gives each degree of
+freedom to its own partition (@code{-ras}), shares it equally between the
+partitions that contain it (@code{-ras_multiplicity}), or gives it to all of
+them (@code{-ras_identity}, additive Schwarz). Implies @code{-all-dofs} (see
+@ref{Running GetDP in parallel}).
+
+@item -ras_oras
+@var{alpha}
+
+Uses optimized restricted additive Schwarz: the local problems have Robin
+conditions of parameter @var{alpha} on the interfaces of the subdomains.
+
+@item -ras_coarse
+
+Adds a coarse space to the restricted additive Schwarz method, with one
+degree of freedom per subdomain (Nicolaides).
+
+@item -ras_no_reuse
+
+Sets up the restricted additive Schwarz preconditioner again at each solve,
+instead of keeping what does not depend on the values of the matrix.
+
 @item -bin
 
 Selects binary format for output files.
@@ -618,6 +646,22 @@ maximum of a @code{Print} on the elements written by the first process, or a
 field stored with @code{StoreInField}) or that evaluate a quantity at the
 nodes of a region. The memory used by each
 process then grows with the size of the whole problem.
+
+With the custom restricted additive Schwarz preconditioner (@code{-ras},
+@code{-ras_multiplicity} or @code{-ras_identity}), the mesh is partitioned by
+Gmsh with an overlap, in as many partitions as processes, and each process
+solves the local problem of its partition extended by the overlap with a
+direct solver (LU by default, set with the @code{-sub_} options of PETSc). The
+iterative solver is GMRES by default (@code{-ksp_type} to change it):
+
+@example
+> gmsh @var{filename}.geo -3 -part 8 -overlap 1 -save_all -o @var{filename}.msh
+> mpiexec -n 8 getdp @var{filename} -msh @var{filename}.msh -solve @var{resolution-id} -ras_multiplicity -sub_pc_factor_mat_solver_type mumps
+@end example
+
+@noindent The elements of the overlap are only used by the preconditioner:
+they are not assembled in the system nor used in the post-processing. On a
+single process the system is solved without the preconditioner.
 
 The post-processing operations are done as follows:
 

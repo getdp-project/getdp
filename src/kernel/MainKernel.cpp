@@ -26,6 +26,7 @@
 #include <gmsh/PView.h>
 #endif
 
+
 static void Info(int level, char *arg0)
 {
   switch(level) {
@@ -55,6 +56,16 @@ static void Info(int level, char *arg0)
 #if defined(HAVE_PETSC)
       "  -all-dofs                 define all the Dofs on all the ranks, instead "
       "of those of the mesh partition of each rank\n"
+      "  -ras                      custom restricted additive Schwarz "
+      "preconditioner, on a mesh partitioned with overlap (implies -all-dofs)\n"
+      "  -ras_multiplicity         same, with a partition of unity by "
+      "multiplicity\n"
+      "  -ras_identity             same, without partition of unity "
+      "(additive Schwarz)\n"
+      "  -ras_oras alpha           optimized RAS, with Robin conditions of "
+      "parameter alpha on the interfaces of the subdomains\n"
+      "  -ras_coarse               add a coarse space (Nicolaides) to RAS\n"
+      "  -ras_no_reuse             set up RAS again at each solve\n"
 #endif
       "Linear solver options:\n"
 #if defined(HAVE_PETSC)
@@ -149,6 +160,37 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       }
       else if(!strcmp(argv[i] + 1, "all-dofs")) {
         Opt.LocalDofs = false;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "ras")) {
+        Opt.RAS = RAS_BINARY;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "ras_multiplicity")) {
+        Opt.RAS = RAS_MULTIPLICITY;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "ras_identity")) {
+        Opt.RAS = RAS_IDENTITY;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "ras_oras")) {
+        i++;
+        if(i < argc && argv[i][0] != '-') {
+          Opt.ORAS = true;
+          Opt.ORASAlpha = atof(argv[i]);
+          i++;
+        }
+        else {
+          Message::Error("Missing ORAS Robin coefficient alpha");
+        }
+      }
+      else if(!strcmp(argv[i] + 1, "ras_coarse")) {
+        Opt.RASCoarse = true;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "ras_no_reuse")) {
+        Opt.RASNoReuse = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "bin")) {
@@ -470,6 +512,27 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
         sargv[(*sargc)++] = argv[i++];
       }
     }
+  }
+
+  // RAS needs all the Dofs: the overlap reaches Dofs of other partitions
+  if(Opt.RAS) Opt.LocalDofs = false;
+
+  if(Opt.ORAS && !Opt.RAS)
+    Message::Error("-ras_oras requires -ras/-ras_multiplicity/-ras_identity");
+
+  if(Opt.RASCoarse && !Opt.RAS)
+    Message::Error("-ras_coarse requires -ras/-ras_multiplicity/-ras_identity");
+
+  if(Opt.RASNoReuse && !Opt.RAS)
+    Message::Error("-ras_no_reuse requires -ras/-ras_multiplicity/"
+                   "-ras_identity");
+
+  // on a single rank the subdomain is the whole domain: the system is solved
+  // as without RAS (the overlap of the mesh is then not read)
+  if(Opt.RAS && Message::GetCommSize() == 1) {
+    Message::Info("RAS needs several ranks: solving without it");
+    Opt.RAS = 0;
+    Opt.ORAS = Opt.RASCoarse = Opt.RASNoReuse = false;
   }
 
   if(!strlen(pro)) {

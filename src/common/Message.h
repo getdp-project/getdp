@@ -47,7 +47,7 @@ private:
   static std::map<std::string, double> _timers;
   // cumulative cpu/wall time and call count per named Resolution operation
   // (for -cpu)
-  static std::map<std::string, double> _cpuOpTime, _wallOpTime;
+  static std::map<std::string, double> _cpuOpTime, _wallOpTime, _wallOpMin;
   static std::map<std::string, int> _cpuOpCount;
   static std::string _cpuOpLastKey;
   static double _cpuOpLastCpu, _cpuOpLastWall;

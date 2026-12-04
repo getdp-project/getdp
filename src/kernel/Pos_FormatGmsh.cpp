@@ -658,6 +658,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
     std::vector<Geo_Element *> *block = NULL;
     for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
       Geo_Element *e = Geo_GetGeoElement(i);
+      if(e->IsGhost) continue;
       if(!i || e->Region != lastRegion) {
         inRegion = !Region_L || List_Search(Region_L, &e->Region, fcmp_int);
         lastRegion = e->Region;

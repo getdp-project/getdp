@@ -2937,6 +2937,470 @@ static bool _report(KSP ksp)
   return !failed;
 }
 
+// RAS (restricted additive Schwarz) as a PCSHELL, from the Rᵢ and Dᵢ of
+// DofData::RestrictionDofs/RestrictionWeights (Opt.RAS, Opt.ORAS)
+
+
+struct RASContext {
+  // dof data of the operator, for Rᵢ/Dᵢ and the ORAS local matrices
+  struct DofData *D = 0;
+  // this rank's local subdomain matrix, the one actually factored: a copy of
+  // submat[0] whose nonzero pattern is guaranteed never to change
+  Mat Ai = 0;
+  // MatCreateSubMatrices' output array, kept alive between setups so later
+  // extractions reuse its communication pattern (MAT_REUSE_MATRIX)
+  Mat *submat = 0;
+  // local direct solver on Ai
+  KSP kspLocal = 0;
+  // index set for the full Rᵢ (restriction operator), including overlap
+  IS isR = 0;
+  // global<->local communication pattern (used both to restrict x and,
+  // reversed, to prolong/sum Dᵢ Aᵢ⁻¹ Rᵢ x back into y)
+  VecScatter scatterRestrict = 0;
+  // scratch local vectors: xLocal/yLocal hold Rᵢ x / Aᵢ⁻¹ Rᵢ x, wLocal holds
+  // Dᵢ's diagonal (RestrictionWeights), all in *isR's order
+  Vec xLocal = 0, yLocal = 0, wLocal = 0;
+
+  // all the above but the values of Aᵢ is kept from one setup to the next; the
+  // fingerprints force a rebuild when the operator, the dofs or the pattern
+  // change (A itself is a new Mat at each Generate)
+  bool structureDone = false;
+  PetscInt cachedMLocal = -1, cachedMGlobal = -1;
+  int cachedNbrDof = -1;
+  double cachedNnzA = -1., cachedNnzNeumann = -1., cachedNnzInterface = -1.;
+  // whether this problem needs the RAS_MULTIPLICITY zero-row correction
+  bool needsCorrection = false;
+
+  // -ras_coarse: Ered, the N x N coarse matrix E = Zᵀ A Z (one coarse dof per
+  // rank), factored redundantly on each rank; Z and AZ are kept to only
+  // update the values; coarseScatter gathers the coarse residual on all ranks
+  Mat Z = 0, AZ = 0, E = 0, Ered = 0;
+  KSP kspCoarse = 0;
+  Vec coarseRHS = 0, coarseRHSSeq = 0, coarseSolSeq = 0;
+  VecScatter coarseScatter = 0;
+};
+
+// so that -log_view breaks the setup down into subdomain-matrix extraction,
+// local factorization and the rest
+static PetscLogEvent _rasEventSetUp = 0, _rasEventSubMat = 0,
+                     _rasEventFactor = 0;
+
+static void _rasRegisterEvents()
+{
+  static bool done = false;
+  if(done) return;
+  done = true;
+  PetscLogEventRegister("RASSetUp", PC_CLASSID, &_rasEventSetUp);
+  PetscLogEventRegister("RASSubMat", PC_CLASSID, &_rasEventSubMat);
+  PetscLogEventRegister("RASLocalFact", PC_CLASSID, &_rasEventFactor);
+}
+
+static void _rasContextClear(RASContext *ctx)
+{
+  if(ctx->scatterRestrict) VecScatterDestroy(&ctx->scatterRestrict);
+  if(ctx->xLocal) VecDestroy(&ctx->xLocal);
+  if(ctx->yLocal) VecDestroy(&ctx->yLocal);
+  if(ctx->wLocal) VecDestroy(&ctx->wLocal);
+  if(ctx->kspLocal) KSPDestroy(&ctx->kspLocal);
+  if(ctx->Ai) MatDestroy(&ctx->Ai);
+  if(ctx->submat) MatDestroySubMatrices(1, &ctx->submat);
+  if(ctx->isR) ISDestroy(&ctx->isR);
+  if(ctx->coarseScatter) VecScatterDestroy(&ctx->coarseScatter);
+  if(ctx->coarseRHS) VecDestroy(&ctx->coarseRHS);
+  if(ctx->coarseRHSSeq) VecDestroy(&ctx->coarseRHSSeq);
+  if(ctx->coarseSolSeq) VecDestroy(&ctx->coarseSolSeq);
+  if(ctx->kspCoarse) KSPDestroy(&ctx->kspCoarse);
+  if(ctx->Ered) MatDestroy(&ctx->Ered);
+  if(ctx->E) MatDestroy(&ctx->E);
+  if(ctx->AZ) MatDestroy(&ctx->AZ);
+  if(ctx->Z) MatDestroy(&ctx->Z);
+  ctx->Ai = 0;
+  ctx->submat = 0;
+  ctx->kspLocal = 0;
+  ctx->isR = 0;
+  ctx->scatterRestrict = 0;
+  ctx->xLocal = ctx->yLocal = ctx->wLocal = 0;
+  ctx->Z = ctx->AZ = ctx->E = ctx->Ered = 0;
+  ctx->kspCoarse = 0;
+  ctx->coarseRHS = ctx->coarseRHSSeq = ctx->coarseSolSeq = 0;
+  ctx->coarseScatter = 0;
+  ctx->structureDone = false;
+  ctx->cachedMLocal = ctx->cachedMGlobal = -1;
+  ctx->cachedNbrDof = -1;
+  ctx->cachedNnzA = ctx->cachedNnzNeumann = ctx->cachedNnzInterface = -1.;
+  ctx->needsCorrection = false;
+}
+
+static double _rasLocalNnz(Mat M)
+{
+  if(!M) return -1.;
+  MatInfo info;
+  MatGetInfo(M, MAT_LOCAL, &info);
+  return info.nz_used;
+}
+
+// flags the rows of the (sequential) matrix that are structurally present but
+// entirely zero, in keep[] when given; returns whether there was any
+static bool _rasHasEmptyRow(Mat M, std::vector<bool> *keep)
+{
+  PetscInt m;
+  MatGetSize(M, &m, NULL);
+  if(keep) keep->assign(m, true);
+  bool found = false;
+  for(PetscInt i = 0; i < m; i++) {
+    PetscInt ncols;
+    const PetscScalar *vals;
+    MatGetRow(M, i, &ncols, NULL, &vals);
+    bool allZero = true;
+    for(PetscInt j = 0; j < ncols; j++) {
+      if(vals[j] != 0.0) { allZero = false; break; }
+    }
+    MatRestoreRow(M, i, &ncols, NULL, &vals);
+    if(allZero) {
+      found = true;
+      if(!keep) break;
+      (*keep)[i] = false;
+    }
+  }
+  return found;
+}
+
+static bool _rasStructureStale(RASContext *ctx, Mat A)
+{
+  PetscInt mLocal, mGlobal;
+  MatGetLocalSize(A, &mLocal, NULL);
+  MatGetSize(A, &mGlobal, NULL);
+
+  const char *why = 0;
+  if(Opt.RASNoReuse) why = "-ras_no_reuse";
+  else if(!ctx->structureDone) why = "first setup";
+  else if(ctx->cachedMLocal != mLocal || ctx->cachedMGlobal != mGlobal)
+    why = "operator size changed";
+  else if(ctx->cachedNbrDof != ctx->D->NbrDof)
+    why = "dof layout changed";
+  else if(ctx->cachedNnzA != _rasLocalNnz(A)) why = "A's nonzero count changed";
+  else if(Opt.ORAS &&
+          (ctx->cachedNnzNeumann != _rasLocalNnz(ctx->D->AiNeumann) ||
+           ctx->cachedNnzInterface !=
+             _rasLocalNnz(ctx->D->MInterface)))
+    why = "ORAS operands' nonzero count changed";
+  if(why) Message::Debug("RAS: rebuilding structure (%s)", why);
+  return why != 0;
+}
+
+// Builds Rᵢ (isR), Aᵢ = Rᵢ A Rᵢᵀ and its direct solver, Dᵢ and the scatter;
+// the structure is built at the first call only, the later ones (each
+// Newton iteration or time step) only refill and refactor Aᵢ
+static PetscErrorCode RAS_SetUp(PC pc)
+{
+  RASContext *ctx;
+  _try(PCShellGetContext(pc, (void **)&ctx));
+
+  _rasRegisterEvents();
+
+  Mat A;
+  _try(PCGetOperators(pc, &A, NULL));
+
+  // the decision drives collective calls (MatCreateSubMatrices, MatMatMult),
+  // so every rank has to reach the same one
+  int localStale = _rasStructureStale(ctx, A) ? 1 : 0, globalStale = 0;
+  MPI_Allreduce(&localStale, &globalStale, 1, MPI_INT, MPI_LOR, MyComm);
+  bool rebuild = (globalStale != 0);
+  if(rebuild) _rasContextClear(ctx);
+  else Message::Debug("RAS: reusing preconditioner structure");
+
+  _try(PetscLogEventBegin(_rasEventSetUp, 0, 0, 0, 0));
+
+  std::vector<double> *weights = ctx->D->RestrictionWeights;
+  // weights corrected for the zero rows of Aᵢ (see RAS_MULTIPLICITY below), if
+  // needed
+  std::vector<double> weightsMultiplicity;
+
+  std::vector<PetscInt> idx;
+  PetscInt n = 0;
+  if(rebuild) {
+    Dof_ComputeRestrictionLocalIndex(ctx->D, idx);
+    n = (PetscInt)idx.size();
+    // index set for the full Rᵢ (restriction operator) - including overlap
+    _try(ISCreateGeneral(PETSC_COMM_SELF, n, idx.data(), PETSC_COPY_VALUES,
+                         &ctx->isR));
+  }
+  else {
+    _try(ISGetLocalSize(ctx->isR, &n));
+  }
+
+  if(Opt.ORAS) {
+    // ORAS: local Neumann matrix plus alpha times the mass matrix of Gamma_i
+    // (built in Operation_Generate.cpp), which makes it nonsingular; alpha only
+    // acts here, so changing it needs no reassembly
+    if(rebuild) {
+      _try(MatDuplicate(ctx->D->AiNeumann, MAT_COPY_VALUES, &ctx->Ai));
+      _try(MatAXPY(ctx->Ai, Opt.ORASAlpha, ctx->D->MInterface,
+                  DIFFERENT_NONZERO_PATTERN));
+    }
+    else {
+      // Aᵢ has the union of both patterns, which did not change: refilled in
+      // place, without the symbolic merge of DIFFERENT_NONZERO_PATTERN
+      _try(MatZeroEntries(ctx->Ai));
+      _try(MatAXPY(ctx->Ai, 1.0, ctx->D->AiNeumann,
+                  SUBSET_NONZERO_PATTERN));
+      _try(MatAXPY(ctx->Ai, Opt.ORASAlpha, ctx->D->MInterface,
+                  SUBSET_NONZERO_PATTERN));
+    }
+  }
+  else {
+    _try(PetscLogEventBegin(_rasEventSubMat, 0, 0, 0, 0));
+    _try(MatCreateSubMatrices(A, 1, &ctx->isR, &ctx->isR,
+                              rebuild ? MAT_INITIAL_MATRIX : MAT_REUSE_MATRIX,
+                              &ctx->submat));
+    _try(PetscLogEventEnd(_rasEventSubMat, 0, 0, 0, 0));
+
+    if(Opt.RAS == RAS_MULTIPLICITY && Message::GetCommSize() > 1) {
+      // a non-local dof coupled only to others (e.g. a voltage) has a zero
+      // row in the Aᵢ of the ranks whose elements do not touch it (zero pivot);
+      // found in the assembled Aᵢ, which tells it apart from global equations
+      std::vector<bool> keep;
+      int localEmpty = _rasHasEmptyRow(ctx->submat[0], &keep) ? 1 : 0,
+          globalEmpty = 0;
+      MPI_Allreduce(&localEmpty, &globalEmpty, 1, MPI_INT, MPI_LOR, MyComm);
+
+      if(!rebuild) {
+        // whether a row is empty follows from which dofs this rank's elements
+        // test, not from the current iterate, so the corrected Rᵢ still
+        // excludes every one of them; if it doesn't, the cache is stale
+        if(globalEmpty) {
+          _try(PetscLogEventEnd(_rasEventSetUp, 0, 0, 0, 0));
+          _rasContextClear(ctx);
+          return RAS_SetUp(pc);
+        }
+      }
+      else if((ctx->needsCorrection = (globalEmpty != 0))) {
+        // drop the (rank, dof) pairs whose row is empty from this rank's
+        // Rᵢ, then recompute a corrected 1/multiplicity weight from the
+        // survivors so the partition of unity stays exact.
+        std::vector<PetscInt> idx2;
+        idx2.reserve(n);
+        std::vector<double> localMask(ctx->D->NbrDof, 0.);
+        for(PetscInt i = 0; i < n; i++) {
+          if(keep[i]) {
+            idx2.push_back(idx[i]);
+            localMask[idx[i]] = 1.;
+          }
+        }
+        std::vector<double> survivorCount(ctx->D->NbrDof);
+        MPI_Allreduce(localMask.data(), survivorCount.data(),
+                      ctx->D->NbrDof, MPI_DOUBLE, MPI_SUM, MyComm);
+
+        n = (PetscInt)idx2.size();
+        _try(ISDestroy(&ctx->isR));
+        _try(ISCreateGeneral(PETSC_COMM_SELF, n, idx2.data(),
+                             PETSC_COPY_VALUES, &ctx->isR));
+        _try(MatDestroySubMatrices(1, &ctx->submat));
+        ctx->submat = 0;
+        _try(PetscLogEventBegin(_rasEventSubMat, 0, 0, 0, 0));
+        _try(MatCreateSubMatrices(A, 1, &ctx->isR, &ctx->isR,
+                                  MAT_INITIAL_MATRIX, &ctx->submat));
+        _try(PetscLogEventEnd(_rasEventSubMat, 0, 0, 0, 0));
+
+        idx = idx2;
+        weightsMultiplicity.resize(n);
+        for(PetscInt k = 0; k < n; k++)
+          weightsMultiplicity[k] = 1. / survivorCount[idx[k]];
+        weights = &weightsMultiplicity;
+      }
+    }
+
+    // Aᵢ is a copy of the submatrix: MatCreateSubMatrices changes its nonzero
+    // state even when reused, which would redo the symbolic factorization
+    if(rebuild)
+      _try(MatDuplicate(ctx->submat[0], MAT_COPY_VALUES, &ctx->Ai));
+    else
+      _try(MatCopy(ctx->submat[0], ctx->Ai, SAME_NONZERO_PATTERN));
+  }
+
+  if(0) { // DEBUG: dump Ai for oras_check_neumann.py, flip to if(1) to reuse
+    int rank = Message::GetCommRank();
+    char fname[256];
+    snprintf(fname, sizeof(fname), "oras_debug_Ai_rank%d.m", rank);
+    PetscViewer fdAi;
+    _try(PetscViewerASCIIOpen(PETSC_COMM_SELF, fname, &fdAi));
+    _try(PetscViewerPushFormat(fdAi, PETSC_VIEWER_ASCII_MATLAB));
+    _try(PetscObjectSetName((PetscObject)ctx->Ai, "Ai"));
+    _try(MatView(ctx->Ai, fdAi));
+    _try(PetscViewerDestroy(&fdAi));
+  }
+
+  if(rebuild) {
+    _try(KSPCreate(PETSC_COMM_SELF, &ctx->kspLocal));
+    // reuse PCASM's own "sub_" option prefix convention so the same -sub_*
+    // flags (e.g. -sub_pc_factor_mat_solver_type) configure the local solve
+    _try(KSPSetOptionsPrefix(ctx->kspLocal, "sub_"));
+    _try(KSPSetType(ctx->kspLocal, KSPPREONLY));
+    PC pcLocal;
+    _try(KSPGetPC(ctx->kspLocal, &pcLocal));
+    _try(PCSetType(pcLocal, PCLU));
+    _try(KSPSetFromOptions(ctx->kspLocal));
+  }
+  // same Aᵢ refilled in place: only the numeric factorization is redone, here
+  // rather than at the first apply
+  _try(KSPSetOperators(ctx->kspLocal, ctx->Ai, ctx->Ai));
+  _try(PetscLogEventBegin(_rasEventFactor, 0, 0, 0, 0));
+  _try(KSPSetUp(ctx->kspLocal));
+  _try(PetscLogEventEnd(_rasEventFactor, 0, 0, 0, 0));
+
+  if(rebuild) {
+    _try(VecCreateSeq(PETSC_COMM_SELF, n, &ctx->xLocal));
+    _try(VecDuplicate(ctx->xLocal, &ctx->yLocal));
+    _try(VecDuplicate(ctx->xLocal, &ctx->wLocal));
+    {
+      PetscScalar *w;
+      _try(VecGetArray(ctx->wLocal, &w));
+      for(PetscInt i = 0; i < n; i++) w[i] = (*weights)[i];
+      _try(VecRestoreArray(ctx->wLocal, &w));
+    }
+
+    Vec xGlobal;
+    _try(MatCreateVecs(A, &xGlobal, NULL));
+
+    // same scatter used both ways: SCATTER_FORWARD for x (global -> local,
+    // Rᵢ), SCATTER_REVERSE for y (local -> global, Rᵢᵀ), see RAS_Apply
+    _try(VecScatterCreate(xGlobal, ctx->isR, ctx->xLocal, NULL,
+                          &ctx->scatterRestrict));
+
+    _try(VecDestroy(&xGlobal));
+  }
+
+  if(Opt.RASCoarse && Message::GetCommSize() > 1) {
+    PetscInt N = (PetscInt)Message::GetCommSize();
+    if(rebuild) {
+      // coarse space: one coarse dof per rank, Zᵢ = Rᵢᵀ Dᵢ Rᵢ 1, as the
+      // columns of an M x N matrix Z, so that E = Zᵀ A Z takes two products
+      PetscInt rank = (PetscInt)Message::GetCommRank();
+      PetscInt mLocal, mGlobal;
+      _try(MatGetLocalSize(A, &mLocal, NULL));
+      _try(MatGetSize(A, &mGlobal, NULL));
+
+      _try(MatCreate(MyComm, &ctx->Z));
+      _try(MatSetSizes(ctx->Z, mLocal, 1, mGlobal, N));
+      _try(MatSetType(ctx->Z, MATMPIAIJ));
+      _try(MatMPIAIJSetPreallocation(ctx->Z, 8, NULL, 8, NULL));
+      _try(MatSetOption(ctx->Z, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
+      for(PetscInt p = 0; p < n; p++)
+        _try(MatSetValue(ctx->Z, idx[p], rank, (*weights)[p], INSERT_VALUES));
+      _try(MatAssemblyBegin(ctx->Z, MAT_FINAL_ASSEMBLY));
+      _try(MatAssemblyEnd(ctx->Z, MAT_FINAL_ASSEMBLY));
+    }
+
+    // Z is fixed, so on later setups only E's values change: both products
+    // and the redundant copy skip their symbolic phase
+    MatReuse reuse = rebuild ? MAT_INITIAL_MATRIX : MAT_REUSE_MATRIX;
+    _try(MatMatMult(A, ctx->Z, reuse, PETSC_DEFAULT, &ctx->AZ));
+    _try(MatTransposeMatMult(ctx->Z, ctx->AZ, reuse, PETSC_DEFAULT, &ctx->E));
+
+    // the N x N coarse matrix is factored on every rank: fine for moderate
+    // numbers of ranks, very large ones would need a distributed coarse solve
+    _try(MatCreateRedundantMatrix(ctx->E, 0, PETSC_COMM_SELF, reuse,
+                                  &ctx->Ered));
+
+    if(rebuild) {
+      _try(KSPCreate(PETSC_COMM_SELF, &ctx->kspCoarse));
+      // own option prefix, same convention as the local solve's "sub_"
+      _try(KSPSetOptionsPrefix(ctx->kspCoarse, "coarse_"));
+      _try(KSPSetType(ctx->kspCoarse, KSPPREONLY));
+      PC pcCoarse;
+      _try(KSPGetPC(ctx->kspCoarse, &pcCoarse));
+      _try(PCSetType(pcCoarse, PCLU));
+      _try(KSPSetFromOptions(ctx->kspCoarse));
+    }
+    _try(KSPSetOperators(ctx->kspCoarse, ctx->Ered, ctx->Ered));
+    _try(KSPSetUp(ctx->kspCoarse));
+
+    if(rebuild) {
+      _try(VecCreateMPI(MyComm, 1, N, &ctx->coarseRHS));
+      _try(VecCreateSeq(PETSC_COMM_SELF, N, &ctx->coarseRHSSeq));
+      _try(VecDuplicate(ctx->coarseRHSSeq, &ctx->coarseSolSeq));
+      _try(VecScatterCreateToAll(ctx->coarseRHS, &ctx->coarseScatter,
+                                 NULL));
+    }
+  }
+
+  ctx->structureDone = true;
+  _try(MatGetLocalSize(A, &ctx->cachedMLocal, NULL));
+  _try(MatGetSize(A, &ctx->cachedMGlobal, NULL));
+  ctx->cachedNbrDof = ctx->D->NbrDof;
+  ctx->cachedNnzA = _rasLocalNnz(A);
+  if(Opt.ORAS) {
+    ctx->cachedNnzNeumann = _rasLocalNnz(ctx->D->AiNeumann);
+    ctx->cachedNnzInterface = _rasLocalNnz(ctx->D->MInterface);
+  }
+
+  _try(PetscLogEventEnd(_rasEventSetUp, 0, 0, 0, 0));
+  return 0;
+}
+
+// y = Rᵢᵀ Dᵢ Aᵢ⁻¹ Rᵢ x, summed implicitly across ranks by the caller's
+// (MPI-collective) vector assembly of y
+static PetscErrorCode RAS_Apply(PC pc, Vec x, Vec y)
+{
+  RASContext *ctx;
+  _try(PCShellGetContext(pc, (void **)&ctx));
+
+  _try(VecZeroEntries(y));
+
+  _try(VecScatterBegin(ctx->scatterRestrict, x, ctx->xLocal, INSERT_VALUES,
+                       SCATTER_FORWARD));
+  _try(VecScatterEnd(ctx->scatterRestrict, x, ctx->xLocal, INSERT_VALUES,
+                     SCATTER_FORWARD));
+
+  // -ras_coarse: (Zᵀr)ᵢ = Dᵢ.Rᵢr is local (Zᵢ restricted to isR is wLocal); the
+  // N values are gathered and the coarse system solved on every rank
+  PetscScalar cSolved = 0.;
+  if(Opt.RASCoarse && ctx->kspCoarse) {
+    PetscScalar cMine;
+    _try(VecDot(ctx->wLocal, ctx->xLocal, &cMine));
+    PetscInt rank = (PetscInt)Message::GetCommRank();
+    _try(VecSetValue(ctx->coarseRHS, rank, cMine, INSERT_VALUES));
+    _try(VecAssemblyBegin(ctx->coarseRHS));
+    _try(VecAssemblyEnd(ctx->coarseRHS));
+    _try(VecScatterBegin(ctx->coarseScatter, ctx->coarseRHS,
+                         ctx->coarseRHSSeq, INSERT_VALUES, SCATTER_FORWARD));
+    _try(VecScatterEnd(ctx->coarseScatter, ctx->coarseRHS, ctx->coarseRHSSeq,
+                       INSERT_VALUES, SCATTER_FORWARD));
+    _try(KSPSolve(ctx->kspCoarse, ctx->coarseRHSSeq, ctx->coarseSolSeq));
+    _try(VecGetValues(ctx->coarseSolSeq, 1, &rank, &cSolved));
+  }
+
+  _try(KSPSolve(ctx->kspLocal, ctx->xLocal, ctx->yLocal));
+
+  // Dᵢ Aᵢ⁻¹ Rᵢ x: apply Dᵢ's diagonal elementwise before prolonging
+  _try(VecPointwiseMult(ctx->yLocal, ctx->yLocal, ctx->wLocal));
+
+  // += cᵢ · Dᵢ · 1 (Nicolaides coarse correction): Zᵢ restricted to isR is
+  // wLocal itself, so this folds into the same scatter-reverse-add below as
+  // the one-level term, no second scatter needed
+  if(Opt.RASCoarse && ctx->kspCoarse) {
+    _try(VecAXPY(ctx->yLocal, cSolved, ctx->wLocal));
+  }
+
+  // y = sum of Rᵢᵀ Dᵢ Aᵢ⁻¹ Rᵢ x: the weights (0/1, 1/μⱼ or 1) make the same
+  // sum over all of Rᵢ right for the three partitions of unity
+  _try(VecScatterBegin(ctx->scatterRestrict, ctx->yLocal, y, ADD_VALUES,
+                       SCATTER_REVERSE));
+  _try(VecScatterEnd(ctx->scatterRestrict, ctx->yLocal, y, ADD_VALUES,
+                     SCATTER_REVERSE));
+
+  return 0;
+}
+
+static PetscErrorCode RAS_Destroy(PC pc)
+{
+  RASContext *ctx;
+  _try(PCShellGetContext(pc, (void **)&ctx));
+  _rasContextClear(ctx);
+  delete ctx;
+  return 0;
+}
+
 static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                    int precond, int kspIndex)
 {
@@ -2971,17 +3435,36 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(ksp && precond && _usesAMS(ksp)) _try(KSPDestroy(&ksp));
 #endif
   bool reused = false; // the matrix the KSP was set up with is used again
+  bool freshKsp = !ksp;
   if(!ksp)
     _createKSP(&ksp, A->M);
   else
     reused = _setOperators(ksp, A->M, precond);
   PC pc;
   _try(KSPGetPC(ksp, &pc));
+  // RAS is a preconditioner: GMRES by default instead of a direct solver
+  if(Opt.RAS && freshKsp) _try(KSPSetType(ksp, KSPGMRES));
 
   // override the default options with the ones from the option database (if
   // any)
   _try(KSPSetFromOptions(ksp));
   _setFields(A->D, pc, A->M);
+
+  // -ras wins over any conflicting -pc_type: the PCSHELL is installed once,
+  // and PETSc calls RAS_SetUp again whenever the operator changes
+  if(Opt.RAS && freshKsp) {
+    RASContext *ctx = new RASContext();
+    _try(PCSetType(pc, PCSHELL));
+    _try(PCShellSetContext(pc, ctx));
+    _try(PCShellSetSetUp(pc, RAS_SetUp));
+    _try(PCShellSetApply(pc, RAS_Apply));
+    _try(PCShellSetDestroy(pc, RAS_Destroy));
+  }
+  if(Opt.RAS) {
+    RASContext *ctx;
+    _try(PCShellGetContext(pc, (void **)&ctx));
+    ctx->D = A->D;
+  }
 
 #if defined(PETSC_HAVE_HYPRE)
   if(_needsAMSSetup(pc))
@@ -3004,6 +3487,17 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(_isHypre(pc)) _cleanRHSForAMS(pc, B);
 #endif
   _try(KSPSolve(ksp, B->V, X->V));
+
+  static bool localSizeReported = false;
+  if(Opt.RAS && !localSizeReported) {
+    localSizeReported = true;
+    RASContext *ctx;
+    _try(PCShellGetContext(pc, (void **)&ctx));
+    PetscInt m, n2;
+    _try(MatGetSize(ctx->Ai, &m, &n2));
+    Message::Info(-4, "%s: local subdomain size %d",
+                  Opt.ORAS ? "ORAS" : "RAS", (int)m);
+  }
 
 #if defined(PETSC_HAVE_MUMPS)
   if(stype && !strcmp(stype, "mumps")) _checkMumps(pc);

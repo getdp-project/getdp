@@ -38,6 +38,17 @@
 
 #define TWO_PI 6.2831853071795865
 
+
+#if defined(HAVE_PETSC)
+// ORAS: target of Dof_AssembleInMat's local Neumann re-assembly pass, set by
+// Operation_Generate.cpp only for that pass's duration
+Mat *ORAS_LocalMatrix = NULL;
+std::map<int, int> *ORAS_LocalDofIndex = NULL;
+// ORAS: target of Cal_InterfaceMassMatrixORAS's Gamma_i facet mass-matrix
+// scatter, set by Operation_Generate.cpp only for that pass's duration
+Mat *ORAS_InterfaceMatrix = NULL;
+#endif
+
 FILE *File_PRE = 0;
 static FILE *File_RES = 0, *File_TMP = 0;
 
@@ -217,6 +228,14 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->CorrectionSolutions.AllSolutions = NULL;
 
   DofData_P->DummyDof = NULL;
+
+  DofData_P->RestrictionDofs = new std::set<int>();
+  DofData_P->RestrictionWeights = new std::vector<double>();
+  DofData_P->InterfaceDofs = new std::set<int>();
+#if defined(HAVE_PETSC)
+  DofData_P->AiNeumann = 0;
+  DofData_P->MInterface = 0;
+#endif
 }
 
 void Dof_FreeDofData(struct DofData *DofData_P)
@@ -231,6 +250,14 @@ void Dof_FreeDofData(struct DofData *DofData_P)
   delete DofData_P->DofIndex;
   DofData_P->DofIndex = NULL;
   Free(DofData_P->DummyDof);
+
+  delete DofData_P->RestrictionDofs;
+  delete DofData_P->RestrictionWeights;
+  delete DofData_P->InterfaceDofs;
+#if defined(HAVE_PETSC)
+  if(DofData_P->AiNeumann) MatDestroy(&DofData_P->AiNeumann);
+  if(DofData_P->MInterface) MatDestroy(&DofData_P->MInterface);
+#endif
 
   if(DofData_P->Solutions) {
     for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
@@ -2151,6 +2178,157 @@ void Dof_NumberUnknownDof(void)
   Dof_InfoPartitionSplit(Current.DofData);
 }
 
+void Dof_ComputeRestrictionWeights(struct DofData *DofData_P)
+{
+  if(!Opt.RAS) return;
+
+  int rank = Message::GetCommRank();
+  auto &split = DofData_P->PartitionSplit;
+
+  // non-local dofs are not always numbered last: they are found by a scan, on
+  // all the ranks, as a non-owning rank can get one through its elements and
+  // must then give it a zero RAS_BINARY weight
+  std::set<int> NonLocalDofs;
+  int NbrAnyDof = List_Nbr(DofData_P->DofList);
+  for(int iDof = 0; iDof < NbrAnyDof; iDof++) {
+    struct Dof *Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, iDof);
+    if(Dof_P->Type == DOF_UNKNOWN &&
+       Dof_P->Case.Unknown.PartitionOrNonLocal <= 0)
+      NonLocalDofs.insert(Dof_P->Case.Unknown.NumDof - 1);
+  }
+  // Fold non-local dofs into the last rank's RestrictionDofs, unless
+  // Opt.RAS == RAS_MULTIPLICITY, in which case they are assigned to all
+  // ranks.
+  if(Message::GetCommSize() > 1 &&
+     (rank == Message::GetCommSize() - 1 || Opt.RAS == RAS_MULTIPLICITY)) {
+    for(auto dof : NonLocalDofs) DofData_P->RestrictionDofs->insert(dof);
+  }
+
+#if defined(HAVE_PETSC)
+  // μⱼ: number of ranks whose Rᵢ (overlap included) contains dof j, for the
+  // 1/μⱼ weights; dense allreduce over all the dofs (could be a sparse
+  // point-to-point exchange)
+  std::vector<int> dofMultiplicity;
+  if(Opt.RAS == RAS_MULTIPLICITY) {
+    std::vector<int> local(DofData_P->NbrDof, 0);
+    for(auto dof : *DofData_P->RestrictionDofs) local[dof] = 1;
+    dofMultiplicity.resize(DofData_P->NbrDof);
+    MPI_Allreduce(local.data(), dofMultiplicity.data(), DofData_P->NbrDof,
+                  MPI_INT, MPI_SUM, PETSC_COMM_WORLD);
+  }
+#endif
+
+  // D_i diagonal (RAS partition of unity): weight 1 for dofs this rank owns
+  // per PartitionSplit, 0 otherwise. Stored as a vector in the same sorted
+  // order as *RestrictionDofs.
+  DofData_P->RestrictionWeights->clear();
+  DofData_P->RestrictionWeights->reserve(DofData_P->RestrictionDofs->size());
+  for(auto dof : *DofData_P->RestrictionDofs) {
+    if(Opt.RAS == RAS_IDENTITY) {
+      // Dᵢ = I, every dof in IS_r (including overlap) is "owned"
+      DofData_P->RestrictionWeights->push_back(1.);
+      continue;
+    }
+#if defined(HAVE_PETSC)
+    if(Opt.RAS == RAS_MULTIPLICITY) {
+      DofData_P->RestrictionWeights->push_back(1. / dofMultiplicity[dof]);
+      continue;
+    }
+#endif
+    if(NonLocalDofs.count(dof)) {
+      // non-local dofs are owned by the last rank only (see fold-in
+      // above), regardless of their numeric position relative to
+      // PartitionSplit
+      DofData_P->RestrictionWeights->push_back(
+        (rank == Message::GetCommSize() - 1) ? 1. : 0.);
+      continue;
+    }
+    auto it = std::upper_bound(split.begin(), split.end(), dof);
+    int owner = std::min((int)(it - split.begin()) - 1,
+                         Message::GetCommSize() - 1);
+    DofData_P->RestrictionWeights->push_back(owner == rank ? 1. : 0.);
+  }
+
+#if defined(HAVE_PETSC)
+  // check of the partition of unity: the weights of all the ranks must sum up
+  // to NbrDof, otherwise dofs are missing from (or counted twice in) the Rᵢ
+  if(Message::GetCommSize() > 1) {
+    double localSum = 0.;
+    for(auto w : *DofData_P->RestrictionWeights) localSum += w;
+    double globalSum = 0.;
+    MPI_Allreduce(&localSum, &globalSum, 1, MPI_DOUBLE, MPI_SUM,
+                  PETSC_COMM_WORLD);
+    if(fabs(globalSum - DofData_P->NbrDof) > 1e-6) {
+      const char *name = (Opt.RAS == RAS_MULTIPLICITY) ? "RAS_MULTIPLICITY" :
+                         (Opt.RAS == RAS_IDENTITY)     ? "RAS_IDENTITY" :
+                                                          "RAS_BINARY";
+      Message::Warning(
+        "RAS partition-of-unity check failed for %s: sum of "
+        "RestrictionWeights over all ranks is %.6g, expected exactly "
+        "NbrDof = %d (diff = %.6g) - some dof(s) are likely missing from "
+        "(or double-counted in) every rank's RestrictionDofs",
+        name, globalSum, DofData_P->NbrDof, globalSum - DofData_P->NbrDof);
+    }
+  }
+#endif
+
+  // check: every Gamma_i dof must be in RestrictionDofs, otherwise its row and
+  // column would be missing from the local Neumann matrix of ORAS
+  if(Opt.ORAS) {
+    std::vector<int> missing;
+    for(auto dof : *DofData_P->InterfaceDofs)
+      if(!DofData_P->RestrictionDofs->count(dof)) missing.push_back(dof);
+    if(!missing.empty()) {
+      Message::Info(
+        "ORAS: %d InterfaceDofs dof(s) missing from RestrictionDofs on "
+        "rank %d (e.g. dof %d) - AiNeumann will be missing their row/col",
+        (int)missing.size(), rank, missing[0]);
+    }
+    else {
+      Message::Info("ORAS: all %lu InterfaceDofs are present in "
+                    "RestrictionDofs",
+                    DofData_P->InterfaceDofs->size());
+    }
+  }
+}
+
+#if defined(HAVE_PETSC)
+void Dof_ComputeRestrictionLocalIndex(struct DofData *DofData_P,
+                                      std::vector<PetscInt> &idx,
+                                      std::map<int, int> *posOf)
+{
+  std::set<int> *dofs = DofData_P->RestrictionDofs;
+  idx.resize(dofs->size());
+  if(posOf) posOf->clear();
+  PetscInt k = 0;
+  for(std::set<int>::iterator it = dofs->begin(); it != dofs->end();
+      it++, k++) {
+    idx[k] = (PetscInt)*it;
+    if(posOf) (*posOf)[*it] = (int)k;
+  }
+}
+#endif
+
+// RAS: records the dofs of the elements of the rank's partition (overlap
+// included) during the ASSEMBLY_RAS_RESTRICTION pass, both the rows and the
+// columns (with several fields a column may never be a row of the element)
+static void Dof_RecordRestriction(struct Dof *Equ_P, struct Dof *Dof_P,
+                                  int NbrHar)
+{
+  if(!Current.Element || !Current.Element->GeoElement ||
+     Current.Element->GeoElement->Partition != Message::GetCommRank() + 1)
+    return;
+  std::set<int> *dofs = Current.DofData->RestrictionDofs;
+  dofs->insert(Equ_P->Case.Unknown.NumDof - 1);
+  if(Dof_P && Dof_P->Type == DOF_UNKNOWN)
+    dofs->insert(Dof_P->Case.Unknown.NumDof - 1);
+  if(NbrHar > 1 && gSCALAR_SIZE == 1) {
+    dofs->insert((Equ_P + 1)->Case.Unknown.NumDof - 1);
+    if(Dof_P && Dof_P->Type == DOF_UNKNOWN)
+      dofs->insert((Dof_P + 1)->Case.Unknown.NumDof - 1);
+  }
+}
+
 // The Dof associated with a fixed Dof of a global quantity (e.g. the current
 // of a region whose voltage is imposed): the fixed Dof (E1, E2), whose
 // equation would otherwise be dropped, gets an equation of its own, for the
@@ -2308,6 +2486,57 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
     switch(Dof_P->Type) {
     case DOF_UNKNOWN:
       if(Current.DofData->Flag_RHS) break;
+      if(Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION) {
+        Dof_RecordRestriction(Equ_P, Dof_P, NbrHar);
+        break;
+      }
+#if defined(HAVE_PETSC)
+      if(Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN) {
+        // ORAS values-only pass: redirect into the local scratch matrix
+        // instead of the real global Mat
+        if(!ORAS_LocalMatrix || !ORAS_LocalDofIndex) break;
+        auto itEqu = ORAS_LocalDofIndex->find(Equ_P->Case.Unknown.NumDof - 1);
+        auto itDof = ORAS_LocalDofIndex->find(Dof_P->Case.Unknown.NumDof - 1);
+        if(itEqu == ORAS_LocalDofIndex->end() ||
+           itDof == ORAS_LocalDofIndex->end())
+          break;
+#if defined(PETSC_USE_COMPLEX)
+        // one Dof already holds the full complex value
+        PetscScalar v =
+          (NbrHar == 1) ? (PetscScalar)Val[0] : Val[0] + PETSC_i * Val[1];
+        MatSetValue(*ORAS_LocalMatrix, itEqu->second, itDof->second, v,
+                    ADD_VALUES);
+#else
+        if(NbrHar == 1) {
+          MatSetValue(*ORAS_LocalMatrix, itEqu->second, itDof->second, Val[0],
+                      ADD_VALUES);
+          break;
+        }
+        // real 2x2-block embedding of Val[0]+i*Val[1], same convention as
+        // LinAlg_AddComplexInMatrix's real branch
+        auto itEqu2 =
+          ORAS_LocalDofIndex->find((Equ_P + 1)->Case.Unknown.NumDof - 1);
+        auto itDof2 =
+          ORAS_LocalDofIndex->find((Dof_P + 1)->Case.Unknown.NumDof - 1);
+        if(itEqu2 == ORAS_LocalDofIndex->end() ||
+           itDof2 == ORAS_LocalDofIndex->end())
+          break;
+        if(Val[0]) {
+          MatSetValue(*ORAS_LocalMatrix, itEqu->second, itDof->second, Val[0],
+                      ADD_VALUES);
+          MatSetValue(*ORAS_LocalMatrix, itEqu2->second, itDof2->second,
+                      Val[0], ADD_VALUES);
+        }
+        if(Val[1]) {
+          MatSetValue(*ORAS_LocalMatrix, itEqu->second, itDof2->second,
+                      -Val[1], ADD_VALUES);
+          MatSetValue(*ORAS_LocalMatrix, itEqu2->second, itDof->second,
+                      Val[1], ADD_VALUES);
+        }
+#endif
+        break;
+      }
+#endif
       if(NbrHar == 1) {
         LinAlg_AddDoubleInMatrix(Val[0], Mat, Equ_P->Case.Unknown.NumDof - 1,
                                  Dof_P->Case.Unknown.NumDof - 1);
@@ -2322,6 +2551,13 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
 
     case DOF_FIXED:
     case DOF_FIXEDWITHASSOCIATE:
+      // RAS/ORAS passes assemble no right-hand side (the restriction pass
+      // records the row, as Dof_AssembleInVec does)
+      if(Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION) {
+        Dof_RecordRestriction(Equ_P, NULL, NbrHar);
+        break;
+      }
+      if(Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN) break;
       if(Vec) {
         if(NbrHar == 1) {
           if(Val[0]) {
@@ -2581,6 +2817,15 @@ void Dof_AssembleInVec(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   gScalar tmp;
   double valtmp[2];
   double a, b, c, d;
+
+  // RAS/ORAS passes assemble no right-hand side; the restriction pass records
+  // the row
+  if(Run.TypeAssembly == ASSEMBLY_LOCAL_NEUMANN) return;
+  if(Run.TypeAssembly == ASSEMBLY_RAS_RESTRICTION) {
+    if(Equ_P->Type == DOF_UNKNOWN || Equ_P->Type == DOF_FIXEDWITHASSOCIATE)
+      Dof_RecordRestriction(Equ_P, NULL, NbrHar);
+    return;
+  }
 
   switch(Equ_P->Type) {
   case DOF_UNKNOWN:
