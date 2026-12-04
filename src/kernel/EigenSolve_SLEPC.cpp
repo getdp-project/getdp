@@ -7,7 +7,9 @@
 //   Guillaume Demesy
 
 #include <math.h>
+#include <algorithm>
 #include <complex>
+#include <vector>
 #include "GetDPConfig.h"
 
 #if defined(HAVE_SLEPC)
@@ -124,9 +126,75 @@ static void _storeVector(Vec xr, Vec xi, gVector *x)
   if(xi) _try(VecRestoreArrayRead(xi, &tmpi));
 }
 
+// With PETSc in real arithmetic, the matrices of a complex system (NbrHar == 2)
+// are those of the real system of twice its size, each complex entry c being
+// the 2x2 block [Re c, -Im c; Im c, Re c]. That system has the eigenvalues of
+// the complex one and their conjugates (those of the conjugate system): each
+// real eigenvalue comes twice, and each complex one with a spurious conjugate.
+// SLEPc is thus asked for twice the eigenpairs, and _storeEigenVectors keeps
+// one eigenvector of the complex system per eigenpair (see _realToComplex).
+static bool _realified()
+{
+#if defined(PETSC_USE_COMPLEX)
+  return false;
+#else
+  return Current.NbrHar == 2;
+#endif
+}
+
+#if !defined(PETSC_USE_COMPLEX)
+typedef std::vector<std::complex<double> > LocalComplexVec;
+
+// For an eigenvector w = xr + i xi of the real system, whose entries 2k and
+// 2k+1 are a_k and b_k, the eigenvector of the complex system (of the same
+// eigenvalue) is z = a + i b, entry by entry; z is zero if the eigenvalue is
+// a spurious one (of the conjugate system). The pairs 2k, 2k+1 are on the same
+// rank (see _storeVector).
+static void _realToComplex(Vec xr, Vec xi, LocalComplexVec &z)
+{
+  PetscInt lo, hi;
+  _try(VecGetOwnershipRange(xr, &lo, &hi));
+  const PetscScalar *r, *i;
+  _try(VecGetArrayRead(xr, &r));
+  _try(VecGetArrayRead(xi, &i));
+  z.resize((hi - lo) / 2);
+  for(PetscInt k = 0; k < (PetscInt)z.size(); k++) {
+    std::complex<double> a(r[2 * k], i[2 * k]), b(r[2 * k + 1], i[2 * k + 1]);
+    z[k] = a + std::complex<double>(0., 1.) * b;
+  }
+  _try(VecRestoreArrayRead(xr, &r));
+  _try(VecRestoreArrayRead(xi, &i));
+}
+
+// (u, v) = sum of conj(u_k) v_k over all the ranks
+static std::complex<double> _dot(const LocalComplexVec &u,
+                                 const LocalComplexVec &v)
+{
+  std::complex<double> s = 0.;
+  for(std::size_t k = 0; k < u.size(); k++) s += std::conj(u[k]) * v[k];
+  double in[2] = {s.real(), s.imag()}, out[2];
+  MPI_Allreduce(in, out, 2, MPI_DOUBLE, MPI_SUM, PETSC_COMM_WORLD);
+  return std::complex<double>(out[0], out[1]);
+}
+
+// Copies z, laid out as the vector xr of _realToComplex, in a solution vector
+static void _storeComplexVector(const LocalComplexVec &z, Vec xr, gVector *x)
+{
+  PetscInt lo, hi;
+  _try(VecGetOwnershipRange(xr, &lo, &hi));
+  for(PetscInt k = 0; k < (PetscInt)z.size(); k++) {
+    PetscInt l[2] = {lo + 2 * k, lo + 2 * k + 1};
+    PetscScalar v[2] = {z[k].real(), z[k].imag()};
+    _try(VecSetValues(x->V, 2, l, v, INSERT_VALUES));
+  }
+}
+#endif
+
+// Stores the eigenvectors of the nconv eigenpairs computed by SLEPc, at most
+// numWanted of them (all if 0), those for which the filter expression is true.
 static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS eps,
                                PEP pep, NEP nep,
-                               int filterExpressionIndex)
+                               int filterExpressionIndex, PetscInt numWanted = 0)
 {
   if(nconv <= 0) return;
 
@@ -144,7 +212,15 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
 
   Message::Info("               %-24s%-24s%-12s", "Re", "Im", "Relative error");
   bool newsol = false;
+  PetscInt numStored = 0;
+#if !defined(PETSC_USE_COMPLEX)
+  // the eigenvalues kept (realified system), each with an eigenvector made
+  // orthonormal to those kept before for the same eigenvalue
+  std::vector<std::complex<double> > keptValues;
+  std::vector<LocalComplexVec> keptVectors;
+#endif
   for(int i = 0; i < nconv; i++) {
+    if(numWanted && numStored >= numWanted) break;
     PetscScalar kr = 0., ki = 0.;
     PetscReal error = 0.;
     if(eps) {
@@ -164,6 +240,41 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     PetscReal re = PetscRealPart(kr), im = PetscImaginaryPart(kr);
 #else
     PetscReal re = kr, im = ki;
+    LocalComplexVec z;
+    if(_realified()) {
+      _realToComplex(xr, xi, z);
+      PetscReal nr, ni;
+      _try(VecNorm(xr, NORM_2, &nr));
+      _try(VecNorm(xi, NORM_2, &ni));
+      double nz2 = _dot(z, z).real(), nw2 = nr * nr + ni * ni;
+      // |z|^2 is between |w|^2 and 2 |w|^2 for an eigenvalue of the complex
+      // system, 0 for a spurious one
+      if(nz2 < 1e-6 * nw2) {
+        Message::Debug("Skipping spurious eigenvalue %g + i * %g", re, im);
+        continue;
+      }
+      // the second copy of an eigenvalue: z is then in the span of the
+      // eigenvectors kept for it
+      std::complex<double> lambda(re, im);
+      LocalComplexVec r = z;
+      for(std::size_t j = 0; j < keptValues.size(); j++) {
+        if(std::abs(keptValues[j] - lambda) >
+           1e-3 * std::max(std::abs(lambda), std::abs(keptValues[j])))
+          continue;
+        std::complex<double> c = _dot(keptVectors[j], r);
+        for(std::size_t k = 0; k < r.size(); k++)
+          r[k] -= c * keptVectors[j][k];
+      }
+      double nr2 = _dot(r, r).real();
+      if(nr2 < 1e-4 * nz2) {
+        Message::Debug("Skipping second copy of eigenvalue %g + i * %g", re,
+                       im);
+        continue;
+      }
+      for(std::size_t k = 0; k < r.size(); k++) r[k] /= sqrt(nr2);
+      keptValues.push_back(lambda);
+      keptVectors.push_back(r);
+    }
 #endif
     double ore = 0, oim = 0;
     if(eps) {
@@ -243,8 +354,14 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;
     DofData_P->CurrentSolution->SolutionExist = 1;
 
-    _storeVector(xr, xi, &DofData_P->CurrentSolution->x);
+#if !defined(PETSC_USE_COMPLEX)
+    if(_realified())
+      _storeComplexVector(z, xr, &DofData_P->CurrentSolution->x);
+    else
+#endif
+      _storeVector(xr, xi, &DofData_P->CurrentSolution->x);
     LinAlg_AssembleVector(&DofData_P->CurrentSolution->x);
+    numStored++;
 
     // SLEPc returns eigenvectors normalized in L-2 norm. Renormalize them in
     // L-infty norm so that the absolute value of the largest element is 1
@@ -363,6 +480,10 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
   _try(EPSGetDimensions(eps, &nev, NULL, NULL));
+  // twice the eigenpairs of a complex system in real arithmetic (see
+  // _realified)
+  if(_realified())
+    _try(EPSSetDimensions(eps, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -391,11 +512,12 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
 
   // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > nev) nconv = nev;
+  if(nconv > (_realified() ? 2 * nev : nev))
+    nconv = _realified() ? 2 * nev : nev;
 
   // print eigenvalues and store eigenvectors in DofData
   _storeEigenVectors(DofData_P, nconv, eps, NULL, NULL,
-                     filterExpressionIndex);
+                     filterExpressionIndex, nev);
 
   _try(EPSDestroy(&eps));
 }
@@ -462,6 +584,10 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
   _try(PEPGetDimensions(pep, &nev, NULL, NULL));
+  // twice the eigenpairs of a complex system in real arithmetic (see
+  // _realified)
+  if(_realified())
+    _try(PEPSetDimensions(pep, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -489,11 +615,12 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
 
   // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > nev) nconv = nev;
+  if(nconv > (_realified() ? 2 * nev : nev))
+    nconv = _realified() ? 2 * nev : nev;
 
   // print eigenvalues and store eigenvectors in DofData
   _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
-                     filterExpressionIndex);
+                     filterExpressionIndex, nev);
 
   _try(PEPDestroy(&pep));
 }
@@ -565,6 +692,10 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   // print info
   PetscInt nev;
   _try(PEPGetDimensions(pep, &nev, NULL, NULL));
+  // twice the eigenpairs of a complex system in real arithmetic (see
+  // _realified)
+  if(_realified())
+    _try(PEPSetDimensions(pep, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
   PetscInt maxit;
@@ -594,11 +725,12 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
 
   // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > nev) nconv = nev;
+  if(nconv > (_realified() ? 2 * nev : nev))
+    nconv = _realified() ? 2 * nev : nev;
 
   // print eigenvalues and store eigenvectors in DofData
   _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
-                     filterExpressionIndex);
+                     filterExpressionIndex, nev);
 
   _try(PEPDestroy(&pep));
 }

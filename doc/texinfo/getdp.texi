@@ -4601,7 +4601,11 @@ a solution with its eigenvalue (@code{$EigenvalueReal},
 @code{$EigenvalueImag}), at the current time (@code{$Time}); in the
 post-processing, the eigenvalue takes the place of the time of the step (in
 the tables, in the time values of the views, and for @code{TimeValue} and
-@code{TimeImagValue}).
+@code{TimeImagValue}). With PETSc in real arithmetic, a complex system
+(@code{Type Complex}) is solved as the real system of twice its size, which
+also has the conjugates of the eigenvalues: SLEPc then computes twice the
+requested number of eigenpairs, and one eigenvector is kept for each eigenvalue
+of the complex system (the spectral shift is then real).
 
 @item Lanczos
 @code{[@var{system-id}, @var{expression-cst}, @{ @var{expression-cst-list} @} , @var{expression-cst}]}
