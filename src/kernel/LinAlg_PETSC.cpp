@@ -3203,16 +3203,16 @@ static void _setMeshOverlapSubdomains(struct DofData *D, PC pc, Mat A)
                      "not that of the unknowns of its system");
     return;
   }
-  // (the Dofs of the subdomains are recorded by the pre-processing, not read
-  // from the .pre file)
+  // (the Dofs of the subdomains are recorded by the pre-processing, and read
+  // from the .pre file by a run on the same number of ranks)
   int recorded = !D->SubdomainDofs.empty();
   MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN,
                 PetscObjectComm((PetscObject)pc));
   if(!recorded) {
     if(!Message::GetCommRank())
-      Message::Warning("No subdomains from the mesh overlap: they need the "
-                       "pre-processing in the same run (-solve, not -pre then "
-                       "-cal)");
+      Message::Warning("No subdomains from the mesh overlap: the "
+                       "pre-processing was done without -getdp_mesh_overlap, "
+                       "or on another number of ranks");
     return;
   }
   std::vector<int> equ;

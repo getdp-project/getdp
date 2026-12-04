@@ -669,10 +669,55 @@ static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
 
 static void Dof_WriteDofPRE(void *a, void *b);
 
+// the Dofs of the subdomain of a rank (see Dof_AddSubdomainDof), sorted and
+// each one once
+static void Dof_SortSubdomainDofs(struct DofData *DofData_P)
+{
+  std::vector<std::pair<int, int> > &dofs = DofData_P->SubdomainDofs;
+  std::sort(dofs.begin(), dofs.end());
+  dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
+}
+
+// The Dofs of the subdomain of each rank, with the overlap of the mesh
+// partitions, are written after the Dofs of a system ($SubdomainDofs: the rank,
+// the number of ranks and the number of Dofs, then their basis function and
+// entity), for a later run on the same number of ranks (-cal after -pre): each
+// rank in its section, or the first rank for all the ranks if it writes the
+// whole file (-all-dofs)
+static void Dof_WriteSubdomainDofsPRE(int rank, const int *pairs, int n)
+{
+  Dof_PrintfPRE("$SubdomainDofs\n%d %d %d%s\n", rank, Message::GetCommSize(), n,
+                Dof_BinaryPRE ? " binary" : "");
+  if(Dof_BinaryPRE) {
+    SectionPRE.append((const char *)pairs, 2 * n * sizeof(int));
+    Dof_PrintfPRE("\n");
+  }
+  else
+    for(int i = 0; i < n; i++)
+      Dof_PrintfPRE("%d %d\n", pairs[2 * i], pairs[2 * i + 1]);
+  Dof_PrintfPRE("$EndSubdomainDofs\n");
+}
+
 void Dof_WriteFilePRE(struct DofData *DofData_P)
 {
   // each rank writes its Dofs, or the rank that writes the file writes them all
   const bool byRank = Dof_SectionsByRankPRE();
+
+  // (as pairs, gathered on the first rank if it writes them all)
+  std::vector<int> subdomain, sizes;
+  const bool subdomains = Opt.MeshOverlap && Message::GetCommSize() > 1 &&
+                          Message::GetIsCommWorld();
+  if(subdomains) {
+    Dof_SortSubdomainDofs(DofData_P);
+    for(auto &d : DofData_P->SubdomainDofs)
+      subdomain.insert(subdomain.end(), {d.first, d.second});
+    sizes.push_back((int)DofData_P->SubdomainDofs.size());
+    if(!byRank) {
+      Message::Gather(sizes, false);
+      Message::Gather(subdomain, false);
+    }
+  }
+
   if(!byRank && Message::GetIsCommWorld() && Message::GetCommRank()) return;
 
   int i, Nbr_Index;
@@ -724,6 +769,14 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
     }
   }
   if(Dof_BinaryPRE) Dof_PrintfPRE("\n");
+  if(subdomains) {
+    if(byRank)
+      Dof_WriteSubdomainDofsPRE(Message::GetCommRank(), subdomain.data(),
+                                sizes[0]);
+    else
+      for(std::size_t r = 0, k = 0; r < sizes.size(); k += 2 * sizes[r++])
+        Dof_WriteSubdomainDofsPRE(r, subdomain.data() + k, sizes[r]);
+  }
   Dof_PrintfPRE("$EndDofData\n");
   Dof_WriteSectionPRE(byRank);
 }
@@ -964,12 +1017,38 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
     }
   }
 
-  do {
+  // (up to $EndDofData, reading the Dofs of the subdomain of this rank, see
+  // Dof_WriteSubdomainDofsPRE)
+  while(1) {
     if(!fgets(String, sizeof(String), File_PRE) || feof(File_PRE)) {
       Message::Error("Premature end of file");
       return false;
     }
-  } while(String[0] != '$');
+    if(String[0] != '$' || !strncmp(&String[1], "EndSubdomainDofs", 16))
+      continue;
+    if(strncmp(&String[1], "SubdomainDofs", 13)) break;
+    int rank, np, n;
+    if(!fgets(String, sizeof(String), File_PRE) ||
+       sscanf(String, "%d %d %d", &rank, &np, &n) != 3) {
+      Message::Error("Could not read the Dofs of a subdomain");
+      return false;
+    }
+    std::vector<int> pairs(2 * n);
+    bool ok = true;
+    if(strstr(String, "binary"))
+      ok = (int)fread(pairs.data(), sizeof(int), 2 * n, File_PRE) == 2 * n;
+    else
+      for(int k = 0; k < 2 * n && ok; k++)
+        ok = fscanf(File_PRE, "%d", &pairs[k]) == 1;
+    if(!ok) {
+      Message::Error("Could not read the Dofs of a subdomain");
+      return false;
+    }
+    if(rank != Message::GetCommRank() || np != Message::GetCommSize()) continue;
+    DofData_P->SubdomainDofs.clear();
+    for(int k = 0; k < n; k++)
+      DofData_P->SubdomainDofs.push_back({pairs[2 * k], pairs[2 * k + 1]});
+  }
   return true;
 }
 
@@ -2299,10 +2378,8 @@ void Dof_AddSubdomainDof(int D1, int D2)
 void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
 {
   equ.clear();
-  std::vector<std::pair<int, int> > &dofs = DofData_P->SubdomainDofs;
-  std::sort(dofs.begin(), dofs.end());
-  dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
-  for(auto &d : dofs) {
+  Dof_SortSubdomainDofs(DofData_P);
+  for(auto &d : DofData_P->SubdomainDofs) {
     for(int k = 0; k < DofData_P->NbrHar; k += gSCALAR_SIZE) {
       struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, d.first, d.second, k);
       for(int chain = 0; Dof_P && chain < 100 &&

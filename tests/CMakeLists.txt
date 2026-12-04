@@ -403,6 +403,11 @@ getdp_test(NAME parallel_overlap_all_dofs MPI_ONLY
 getdp_test(NAME parallel_overlap_edges MPI_ONLY
            GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
            GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -solve Solve ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
+# the subdomains saved in the .pre file and read by a later run
+getdp_test(NAME parallel_overlap_separate MPI_ONLY
+           GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
+           GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -pre Solve ${overlap_asm}"
+                 "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -cal ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
 # the same subdomains for PCHPDDM (one level), which needs the HPDDM library
 # of SLEPc (no limit on the iterations: the serial run uses another
 # preconditioner)

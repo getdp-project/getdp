@@ -748,8 +748,8 @@ their own subdomains). The option must be given on the command line, in the
 file of @code{-solver} or in @file{~/.petscrc} (not in
 @code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
 processes define the degrees of freedom of its elements in the
-pre-processing, which must be done in the same run (@code{-solve}, not
-@code{-pre} then @code{-cal}).
+pre-processing (with @code{-pre} then @code{-cal}, both runs need the option
+and the same number of processes; @pxref{File pre}).
 
 The script @file{utils/misc/scaling.py} runs a model problem
 (@file{tests/scaling.pro}) on several numbers of processes with these solvers,
@@ -6164,6 +6164,12 @@ $DofData /* #@var{dofdata-number} */
 @var{number-of-any-dof} @var{number-of-dof}
 @var{dof-basis-function-number} @var{dof-entity} @var{dof-harmonic} @var{dof-type} @var{dof-data}
 @dots{}
+$SubdomainDofs
+@var{process} @var{number-of-processes} @var{number-of-subdomain-dofs}
+@var{dof-basis-function-number} @var{dof-entity}
+@dots{}
+$EndSubdomainDofs
+@dots{}
 $EndDofData
 @dots{}
 @end example
@@ -6214,6 +6220,18 @@ associated basis function, entity and harmonic numbers, i.e.,
 @var{dof-basis-function-number}, @var{dof-entity} and @var{dof-harmonic}.
 @item
 @var{nnz} is not used at the moment.
+@item
+The @code{$SubdomainDofs} fields are only written in a parallel run with
+@code{-getdp_mesh_overlap} (@pxref{Running GetDP in parallel}): for each
+process (numbered from 0, out of @var{number-of-processes}), the degrees of
+freedom of the elements of its subdomain (its mesh partition and the overlap of
+the partition), by their basis function and entity (all their harmonics). Each
+process writes its own in its @code{$DofData} fields, or the process that
+writes the file writes those of all the processes. A later run with
+@code{-getdp_mesh_overlap} on the same number of processes reads them to build
+the subdomains of the domain decomposition preconditioners. With
+@code{-bin}, the pairs of integers are written in binary after the line of
+@var{number-of-subdomain-dofs}, which then ends with @code{binary}.
 @end enumerate
 
 
