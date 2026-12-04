@@ -272,7 +272,8 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
     struct Dof *Dof;
   };
 
-  // Liste des Regions auxquelles on associe des Equations de Type 'Network'
+  // the list of the regions with which equations of type 'Network' are
+  // associated
 
   RegionIndex_L = List_Create(50, 50, sizeof(int));
 

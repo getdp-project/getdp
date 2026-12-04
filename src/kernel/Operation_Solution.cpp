@@ -39,8 +39,8 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
       break;
     case TIME_NEWMARK: index = List_Nbr(DofData_P->Solutions) - 4; break;
     default:
-      // FIXME: when doing a handmade loop in the pro file - we (@julien.dular
-      // :-) should clearly introduce a parameter for this.
+      // FIXME: when doing a handmade loop in the pro file - we should clearly
+      // introduce a parameter for this.
       index = List_Nbr(DofData_P->Solutions) - (Run.ExtrapolationOrder + 10);
       break;
     }
@@ -439,7 +439,7 @@ void Operation_CreateSolution(struct Resolution *Resolution_P,
   LinAlg_ZeroVector(&Solution_S.x);
   {
     int ts = Operation_P->Case.CreateSolution.CopyFromTimeStep;
-    if(ts >= 0) { // FIXME Inno: maybe better to search for the actual
+    if(ts >= 0) { // FIXME: maybe better to search for the actual
                   // timestep instead of assuming we provide an index
       if(ts < List_Nbr(DofData_P->Solutions)) {
         LinAlg_CopyVector(
@@ -502,8 +502,8 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
     Init_Solution(&Solution_S, DofData_P);
 
     // The last solution, if any, initializes the current one.  Otherwise a
-    // null solution is used.  a revoir qd les conditions initiales
-    // multiples seront mieux traitees
+    // null solution is used.  To be revised when multiple initial conditions
+    // are better handled
     if(List_Nbr(DofData_P->Solutions)) {
       LinAlg_CopyVector(
         &((struct Solution *)List_Pointer(
@@ -591,7 +591,6 @@ Operation_SaveSolutionWithEntityNum(struct Resolution *Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
   strcpy(ResName, Opt.Name.c_str());
-  // strcat(ResName, ".txt") ;
   {
     int num = Operation_P->Case.SaveSolutionWithEntityNum.GroupIndex;
     Group *g = 0;

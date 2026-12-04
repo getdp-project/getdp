@@ -155,24 +155,15 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
         Val0_E = (Val0_Ref - v_k * Val0_Dof) * v_ke;
 
         Val_S = Val1_E + (Val1_E - Val0_E) / Current.DTime / (TWO_PI * v_fz);
-        // fprintf(FilePWM, "%.16g %g %g", Current.Time, Val1_E, Val_S) ;
         Val_S += Val1_Ref;
         if(Val_S > v_sat)
           Val_S = v_sat;
         else if(Val_S < -v_sat)
           Val_S = -v_sat;
-        // fprintf(FilePWM, " %g %g\n", Val_S,
-        // ((struct Expression *)
-        // List_Pointer(Problem_S.Expression, ChangeOfState_P->FlagIndex))
-        // ->Case.Constant
-        // ) ;
-        //
-        // fflush(FilePWM) ;
         break;
       }
-      // else if (Type_Analyse == 999 && i_COS > 0) break ;
 
-      // Calcul valeurs ...
+      // compute the values
 
       for(i = 0; i < Nbr_Region; i++) {
         List_Read(Region_L, i, &Num_Region);
@@ -259,7 +250,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
         val1[i] = Val1_Dof;
       } // for i -> Nbr_Region ...
 
-      // Analyse valeurs ...
+      // analyse the values
 
       switch(Type_Analyse) {
       case COMPARE_CHANGE:
@@ -293,7 +284,7 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
                 break;
               }
             }
-          } // Attention: test a affiner ... choix du Criterion ...
+          } // FIXME: test to refine (choice of Criterion)
           break;
 
         case CHANGEOFSTATE_CHANGEREFERENCE:
@@ -336,14 +327,14 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       case COMPARE_CONVERGENCE:
         Cal_SolutionErrorX(Nbr_Region, val1, val0, &MeanError);
         if(MeanError > 1.e-8) *Type_ChangeOfState = !CHANGEOFSTATE_NOCHANGE;
-        break; // critere a revoir, avant 1.e-14
+        break; // FIXME: criterion to revise (was 1.e-14)
       }
 
       if(*Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE) break;
     } // if Nbr_Region > 0 ...
   } // for i_COS ...
 
-  // Attention: d e b u g  (fprintf)
+  // debug output
 
   if((Type_Analyse == COMPARE_CHANGE &&
       (*Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE || !Flag_First)) ||
@@ -415,12 +406,12 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
     return;
   }
 
-  Time_LimitHi = Current.Time; // Sera initialise correctement par apres.
-  Type_LimitHi = Type_ChangeOfState; // Mais boin, c'est pour la rigueur
+  Time_LimitHi = Current.Time; // properly initialized later
+  Type_LimitHi = Type_ChangeOfState;
 
-  // Recherche de l'intervalle de temps [Time_LimitLo, Time_LimitHi] < Criterion
-  // sur lequel un changement d'etat de grandeurs globales specifiees a lieu
-  // (e.g. utilisation pour les circuits avec diodes et thyristors)
+  // Search for the time interval [Time_LimitLo, Time_LimitHi] < Criterion in
+  // which a change of state of the given global quantities occurs (e.g. for
+  // circuits with diodes and thyristors)
 
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeTimeReduction.NbrMaxIteration;
@@ -447,13 +438,13 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           LinAlg_DestroyVector(&Solution_P->x);
           Free(Solution_P->TimeFunctionValues);
           Solution_P->SolutionExist = 0;
-          List_Pop(Current.DofData->Solutions); // Attention: a changer !
+          List_Pop(Current.DofData->Solutions); // FIXME: to be changed
         }
 
         if(Flag_TimeLimLo == TIMELO_NEW) {
-          // Recalcul en Time_LimitLo
-          // Attention: a changer... plutot recuperer solution en
-          // Time_LimitLo...
+          // recompute at Time_LimitLo
+          // FIXME: to be changed, the solution at Time_LimitLo should rather
+          // be retrieved
           Message::Debug("==> Re-calculation at Time_LimitLo ... (%.16g)",
                          Time_LimitLo);
           Current.Time = Time_LimitLo;
@@ -487,8 +478,6 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           Expression_P = (struct Expression *)List_Pointer(Problem_S.Expression,
                                                            abs(FlagIndex));
           Expression_P->Case.Constant = (FlagIndex > 0) ? 1. : 0.;
-          // Expression_P->Case.Constant =
-          // (double)(!((int)Expression_P->Case.Constant)) ;
           Message::Debug("===> Flag -> %g", Expression_P->Case.Constant);
         }
 
@@ -511,7 +500,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                                     &Type_ChangeOfState, &FlagIndex, 0);
         } while((Flag_TimeLimLo == TIMELO_NEW && i == 1) ||
                 (Type_ChangeOfState != CHANGEOFSTATE_NOCHANGE && i < 9));
-        // Attention: critere (NbrMax 9) a revoir
+        // FIXME: criterion (at most 9 iterations) to revise
 
         Treatment_Operation(
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
@@ -520,7 +509,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
         Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
                                   &FlagIndex, 1);
 
-        if(Operation_P->Case.IterativeTimeReduction.Flag) { // Attention: Test
+        if(Operation_P->Case.IterativeTimeReduction.Flag) {
           Message::Debug("=====> Theta = %g -> 1.", Current.Theta);
           Run.NextThetaFixed = 1;
           Current.Theta = 1.;
@@ -539,7 +528,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
       if(Type_ChangeOfState == CHANGEOFSTATE_NOCHANGE) DTime0 += DTime1;
       DTime1 /= Operation_P->Case.IterativeTimeReduction.DivisionCoefficient;
     }
-    else { // Technique de Pkp ... "un peu trop prudente"
+    else { // Pkp's technique ("a bit too cautious")
       if(Type_ChangeOfState == CHANGEOFSTATE_NOCHANGE)
         DTime0 += DTime1;
       else
@@ -556,7 +545,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
     LinAlg_DestroyVector(&Solution_P->x);
     Free(Solution_P->TimeFunctionValues);
     Solution_P->SolutionExist = 0;
-    List_Pop(Current.DofData->Solutions); // Attention: a changer !
+    List_Pop(Current.DofData->Solutions); // FIXME: to be changed
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.Operation,

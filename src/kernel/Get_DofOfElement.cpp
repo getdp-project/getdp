@@ -234,8 +234,6 @@ void Get_DofOfElement(struct Element *Element,
   } // for i ...
 }
 
-// Get_GroupsOfElementaryEntitiesOfElement
-
 // Accumulate one occurrence of the element's local entity 'i' (0-based), with
 // orientation 'sign', into group 'j'.
 //
@@ -697,7 +695,7 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
         Num_AssociateBasisFunction;
 
       if(Run.Status == STATUS_PRE ||
-         Run.Status == STATUS_CST) // Contrainte associee ?
+         Run.Status == STATUS_CST) // associated constraint?
         Treatment_ConstraintForRegion(GlobalQuantity_P, FunctionSpace_P,
                                       QuantityStorage_P);
       QuantityStorage_P->NbrElementaryBasisFunction = 1;

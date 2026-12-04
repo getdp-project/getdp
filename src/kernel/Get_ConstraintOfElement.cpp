@@ -237,13 +237,9 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
           GroupEntity_Pr = (struct Group *)List_Pointer(
             Problem_S.Group, Constraint_P->EntityIndex);
 
-          if( // (GroupEntity_Pr->FunctionType ==
-              // ((struct Group *)List_Pointer(Problem_S.Group,
-              // BasisFunction_P->EntityIndex))
-              // ->FunctionType)  &&
-            List_Search(GroupEntity_Pr->InitialList,
-                        &QuantityStorage_P->BasisFunction[0].CodeEntity,
-                        fcmp_int)) {
+          if(List_Search(GroupEntity_Pr->InitialList,
+                         &QuantityStorage_P->BasisFunction[0].CodeEntity,
+                         fcmp_int)) {
             QuantityStorage_P->BasisFunction[0].Constraint =
               ConstraintPerRegion_P->Type;
 

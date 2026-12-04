@@ -97,7 +97,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
        !PSO_P->FileOut)
       break;
     if(View.Stream && !Format_GmshMeshBased(PSO_P)) {
-      if(Opt.Binary) { // bricolage
+      if(Opt.Binary) { // hack
         fprintf(View.Stream, "$View /* %s */\n", name);
         // old binary format does not support names with whitespace:
         for(std::size_t i = 0; i < strlen(name); i++) {
@@ -334,7 +334,7 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                         PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);
       if(!PSO_P->FileOut || Format_GmshMeshBased(PSO_P) || Opt.Binary) break;
     }
-    if(Format_GmshMeshBased(PSO_P) || Opt.Binary) { // bricolage
+    if(Format_GmshMeshBased(PSO_P) || Opt.Binary) { // hack
       Gmsh_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
                         HarmonicToTime, PE->Type, Num_Element, PE->NbrNodes,
                         PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);

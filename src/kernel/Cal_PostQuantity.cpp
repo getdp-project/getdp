@@ -22,8 +22,6 @@
 #include "Message.h"
 #include "DofData.h"
 
-// Pos_LocalOrIntegralQuantity
-
 static MessageOnce Warning_NoJacobian;
 
 void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
@@ -441,7 +439,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
   int i_PQT, Type_Quantity, Type_InRegion;
   struct Group *Group_P; // For generating extended group
 
-  // mettre tout a zero: on ne connait pas a priori le type de retour
+  // set everything to zero: the return type is not known a priori
   // (default type and value returned if Type_Quantity == -1)
 
   Cal_ZeroValue(Value);
@@ -468,10 +466,6 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
   for(i_PQT = 0; i_PQT < List_Nbr(PostQuantity_P->PostQuantityTerm); i_PQT++) {
     List_Read(PostQuantity_P->PostQuantityTerm, i_PQT, &PostQuantityTerm);
-
-    // InRegion_L = (PostQuantityTerm.InIndex < 0)?  NULL :
-    //   ((struct Group *)List_Pointer(Problem_S.Group,
-    //                 PostQuantityTerm.InIndex))->InitialList ;
 
     Group_P =
       (PostQuantityTerm.InIndex < 0) ?
@@ -506,10 +500,6 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     if(InRegion_L) {
       if(Element->Num != NO_ELEMENT) {
-        // not correct for ElementsOf (i.e. ELEMENTLIST)
-        // if (!List_Search(InRegion_L, &Element->Region, fcmp_int)) {
-        //   Type_Quantity = -1 ;
-        // }
         if(!((Group_P->Type != ELEMENTLIST &&
               List_Search(Group_P->InitialList, &Element->Region, fcmp_int)) ||
              (Group_P->Type == ELEMENTLIST &&

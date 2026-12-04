@@ -122,11 +122,10 @@ void *Get_RealProductFunction_Type1xType2xType1(int Type1, int Type2)
   }
 }
 
-// Case = 1 : MHTransform       NbrPoints (samples per smallest period) is
-// given,
-//                              NbrPointsX (samples per fundamental period) is
-// derived Case = 2 : MHBilinear           NbrPoints given,  NbrPointsX derived
-// Case = 3 : HarmonicToTime    NbrPointsX given,  NbrPoints derived
+// Case = 1 : MHTransform     NbrPoints (samples per smallest period) given,
+//                            NbrPointsX (samples per fundamental period) derived
+// Case = 2 : MHBilinear      NbrPoints given, NbrPointsX derived
+// Case = 3 : HarmonicToTime  NbrPointsX given, NbrPoints derived
 
 void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
                      double ****HH_P, double **t_P, double **w_P)
@@ -168,11 +167,6 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
       MinPuls = std::min(Val_Pulsation[iPul], MinPuls);
       MaxPuls = std::max(Val_Pulsation[iPul], MaxPuls);
     }
-    // // Ruth: Previous implementation
-    // if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] < MinPuls)
-    //   MinPuls = Val_Pulsation[iPul] ;
-    // if (Val_Pulsation[iPul] &&  Val_Pulsation[iPul] > MaxPuls)
-    //   MaxPuls = Val_Pulsation[iPul] ;
   }
 
   if(Case != 3)
@@ -222,20 +216,7 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
     }
   }
 
-  // for (iHar = 0 ; iHar < NbrHar ; iHar++)
-  //   for (jHar = iHar ; jHar < NbrHar ; jHar++){
-  //     sum = 0.;
-  //     for (iTime = 0 ; iTime < NbrPointsX ; iTime++)
-  //   sum += w[iTime] * H[iTime][iHar] * H[iTime][jHar] ;
-  //       sum -= (iHar==jHar)? 1. : 0. ;
-  //       printf("iHar %d jHar %d sum %e\n", iHar, jHar, sum);
-  //   }
-
   if(Case == 2) {
-    // if(Current.DofData->Flag_Init[0] < 2)
-    //   Message::Error("Jacobian system not initialized (missing
-    //   GenerateJac?)");
-
     HH = (double ***)Malloc(sizeof(double **) * NbrPointsX);
     for(iTime = 0; iTime < NbrPointsX; iTime++) {
       HH[iTime] = (double **)Malloc(sizeof(double *) * NbrHar);
@@ -301,14 +282,8 @@ void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
   time = (A + 1)->Val[0];
 
   for(iHar = 0; iHar < Current.NbrHar / 2; iHar++) {
-    // if (Current.DofData->Val_Pulsation [iHar]){
     H[2 * iHar] = cos(Current.DofData->Val_Pulsation[iHar] * time);
     H[2 * iHar + 1] = -sin(Current.DofData->Val_Pulsation[iHar] * time);
-    // }
-    // else {
-    //   H[2*iHar  ] = 0.5 ;
-    //   H[2*iHar+1] = 0 ;
-    // }
   }
 
   nVal = NbrValues_Type(A->Type);
@@ -471,7 +446,6 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
   struct Expression *Expression_P;
   struct Dof *Dofi, *Dofj;
 
-  // double one = 1.0 ;
   int iPul, ZeroHarmonic, DcHarmonic;
   double E_D[NBR_MAX_HARMONIC][NBR_MAX_HARMONIC][MAX_DIM];
 

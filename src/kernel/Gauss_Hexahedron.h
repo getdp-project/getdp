@@ -3,7 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-// 6 integration points (DHATT ET TOUZOT, page 299): exact for the
+// 6 integration points (DHATT AND TOUZOT, page 299): exact for the
 // polynomials of total degree 3, and of degree 1 in each variable
 
 // degree 3 rule: sqrt(1/6), sqrt(2/3), sqrt(1/2), sqrt(1/3) and 4/3
@@ -47,7 +47,7 @@ static const double phex14[14] = {wb, wb, wb, wb, wb, wb, wc,
 #undef wb
 #undef wc
 
-// 34 integration points (DHATT ET TOUZOT, page 299): exact for the
+// 34 integration points (DHATT AND TOUZOT, page 299): exact for the
 // polynomials of total degree 7, and of degree 3 in each variable
 
 static const double xhex34[34] = {0.9317379298946291,

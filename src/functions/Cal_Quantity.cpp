@@ -1119,7 +1119,7 @@ void Cal_WholeQuantity(struct Element *Element,
                             DofValue, NbrArguments, ExpressionName,
                             &Stack[0][Index], &Multi[Index]);
 
-      if(Current.NbrHar < Save_NbrHar) // ne plus a completer ...??
+      if(Current.NbrHar < Save_NbrHar) // nothing more to complete ...??
         Cal_SetZeroHarmonicValue(&Stack[0][Index], Save_NbrHar);
 
       Current.NbrHar = Save_NbrHar;
@@ -1261,16 +1261,12 @@ void Cal_BroadcastValueInVariable(const char *name, int rootRank)
 
   if(commrank == rootRank) {
     value = values[name];
-    // Message::Warning("Rank %d: Broadcasting variable '%s' with value (type:
-    // %d): ", commrank, name, value.Type);
   }
   MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
   MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank,
             MPI_COMM_WORLD);
 
   if(commrank != rootRank) {
-    // Message::Warning("Rank %d: Receiving variable '%s' with value (type: %d):
-    // ", commrank, name, value.Type);
     if(value.Type) {
       Cal_StoreInVariable(&value, name);
     }
@@ -1286,15 +1282,11 @@ void Cal_BroadcastValueInRegister(int registerIndex, int rootRank)
 
   if(commrank == rootRank) {
     Cal_GetValueSavedInRegister(&value, registerIndex);
-    // Message::Warning("Rank %d: Broadcasting register %d with value (type:
-    // %d): ", commrank, registerIndex, value.Type);
   }
   MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
   MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank, MPI_COMM_WORLD);
 
   if(commrank != rootRank) {
-    // Message::Warning("Rank %d: Receiving register %d with value (type: %d):
-    // ", commrank, registerIndex, value.Type);
     if(value.Type) {
       Cal_StoreInRegister(&value, registerIndex);
     }

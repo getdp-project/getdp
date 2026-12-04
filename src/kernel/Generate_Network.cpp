@@ -150,15 +150,6 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   Message::Info("... end Welsh algorithm");
 
-  // printf ("\nMatNode transformed:\n\n") ;
-  // for (i=0 ; i<n ; i++) {
-  //   for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", MatA[i][j]) ;
-  //   printf("\n") ;
-  // }
-  // printf("\nIndex columns (the first %d columns define a tree in the
-  // graph)\n", n) ; for (j=0 ; j<Nbr_Branch ; j++)  printf ("%2d ", Num_col[j])
-  // ; printf("\n\n") ;
-
   // Matrix Loop - Branch
 
   for(int i = 0; i < Nbr_Loop; i++) {

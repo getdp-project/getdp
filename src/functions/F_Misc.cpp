@@ -381,7 +381,7 @@ void F_VirtualWork(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_VirtualWork'");
 
-  Current.flagAssDiag = 1; // +++prov
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -396,7 +396,6 @@ void F_VirtualWork(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -452,7 +451,7 @@ void F_NodeForceDensity(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_NodeForceDensity'");
 
-  Current.flagAssDiag = 1; // +++prov
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -522,7 +521,6 @@ void F_NodeForceDensity(F_ARG)
   V->Val[2] = s[2];
 }
 
-// Blex added 25/04/14 update 06/06/14
 void F_Felec(F_ARG)
 {
   MATRIX3x3 Jac;
@@ -533,7 +531,7 @@ void F_Felec(F_ARG)
 
   if(!Current.Element) Message::Error("Uninitialized Element in 'F_Felec'");
 
-  Current.flagAssDiag = 1; // +++prov
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -548,7 +546,6 @@ void F_Felec(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -615,7 +612,6 @@ void F_dFxdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -679,7 +675,6 @@ void F_dFydux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -747,7 +742,6 @@ void F_dFzdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -814,7 +808,6 @@ void F_dFxduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -882,7 +875,6 @@ void F_dFyduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -946,7 +938,6 @@ void F_dFzduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1014,7 +1005,6 @@ void F_dFxduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1081,7 +1071,6 @@ void F_dFyduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1149,7 +1138,6 @@ void F_dFzduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1210,7 +1198,6 @@ void F_dFxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1271,7 +1258,6 @@ void F_dFydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1332,7 +1318,6 @@ void F_dFzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1393,7 +1378,6 @@ void F_dWedxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1454,7 +1438,6 @@ void F_dWedydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1515,7 +1498,6 @@ void F_dWedzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1555,7 +1537,6 @@ void F_dWedzdv(F_ARG)
   V->Val[1] = s[1];
   V->Val[2] = s[2];
 }
-// End Blex added
 
 void F_AssDiag(F_ARG)
 {
@@ -1564,7 +1545,7 @@ void F_AssDiag(F_ARG)
   if(Fct->NbrParameters == 1)
     Current.flagAssDiag = Fct->Para[0];
   else
-    Current.flagAssDiag = 2; // +++prov
+    Current.flagAssDiag = 2; // provisional
 
   V->Val[0] = 1.;
 

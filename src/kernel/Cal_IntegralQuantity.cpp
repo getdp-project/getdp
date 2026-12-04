@@ -224,7 +224,7 @@ void Cal_NumericalIntegralQuantity(struct Element *Element,
 
     Current.Region = Element->ElementSource->Region;
 
-    // Il faudrait definir le cas canonique Function[] * Dof
+    // The canonical case Function[] * Dof should be defined
 
     Cal_WholeQuantity(
       Element->ElementSource, QuantityStorage_P0,

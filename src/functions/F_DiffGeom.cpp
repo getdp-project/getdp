@@ -12,13 +12,11 @@
 #include "Cal_Value.h"
 #include "Message.h"
 
-//
 // Differential geometry operations on 3-dimensional manifold
 //
 //  The user has the responsibility that the input values are in fact
 //  coefficients of k-vector fields or differential k-forms on
 //  3-dimensional manifold in appropiate context
-//
 
 // Hodge operator of a k-form:
 //   Arguments:
@@ -30,7 +28,6 @@
 //
 //   Output:
 //      (3-k)-form coefficient vector
-//
 void F_Hodge(F_ARG)
 {
   int k;
@@ -78,7 +75,6 @@ void F_Hodge(F_ARG)
 //
 //   Output:
 //      scalar
-//
 void F_InnerProduct(F_ARG)
 {
   int k;
@@ -130,7 +126,6 @@ void F_InnerProduct(F_ARG)
 //
 //   Output:
 //      k-vector coefficient vector
-//
 void F_Sharp(F_ARG)
 {
   if((A->Type != SCALAR && A->Type != VECTOR) ||
@@ -155,7 +150,6 @@ void F_Sharp(F_ARG)
 //
 //   Output:
 //      k-form coefficient vector
-//
 void F_Flat(F_ARG)
 {
   int k;
@@ -196,7 +190,6 @@ void F_Flat(F_ARG)
 //
 //   Output:
 //      (k1+k2)-form or (k1+k2)-vector coefficient vector
-//
 void F_WedgeProduct(F_ARG)
 {
   int k1, k2;
@@ -240,7 +233,6 @@ void F_TensorProduct(F_ARG)
 //
 //   Output:
 //      (k-1)-form coefficient vector
-//
 void F_InteriorProduct(F_ARG)
 {
   int k;
@@ -275,7 +267,6 @@ void F_InteriorProduct(F_ARG)
 //
 //   Output:
 //      k-form coefficient vector
-//
 void F_PullBack(F_ARG)
 {
   if((A->Type != SCALAR && A->Type != VECTOR) ||
@@ -300,7 +291,6 @@ void F_PullBack(F_ARG)
 //
 //   Output:
 //      metric tensor coefficient matrix
-//
 void F_PullBackMetric(F_ARG)
 {
   struct Value *S;
@@ -328,7 +318,6 @@ void F_PullBackMetric(F_ARG)
 //
 //   Output:
 //      k-form coefficient vector
-//
 void F_InvPullBack(F_ARG)
 {
   if((A->Type != SCALAR && A->Type != VECTOR) ||
@@ -354,7 +343,6 @@ void F_InvPullBack(F_ARG)
 //
 //   Output:
 //      k-vector coefficient vector
-//
 void F_PushForward(F_ARG)
 {
   int k;
@@ -398,7 +386,6 @@ void F_PushForward(F_ARG)
 //
 //   Output:
 //      k-vector coefficient vector
-//
 void F_InvPushForward(F_ARG)
 {
   if((A->Type != SCALAR && A->Type != VECTOR) ||

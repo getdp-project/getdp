@@ -164,7 +164,7 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w == 1) {
       switch(NumFacet) {
       case 1:
@@ -325,7 +325,7 @@ void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w == 1) { *s = 0.; }
     else {
       switch(NumFacet) {

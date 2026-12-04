@@ -137,7 +137,6 @@ const struct StringXDefine Element_Type[] = {
   {"Pyramid2", PYRAMID_2},
   {"Pyramid2_13N", PYRAMID_2_13N},
   {"Pyramid3", PYRAMID_3},
-  // {"Pyramid4", PYRAMID_4},
   {NULL, TRIANGLE}};
 
 const struct StringXDefine GlobalQuantity_Type[] = {
@@ -281,11 +280,11 @@ const struct StringXPointer Current_Value[] = {
   {"NLIteration", &Current.Iteration},
   {"Residual", &Current.Residual},
   {"NLResidual", &Current.Residual},
-  {"RelaxFac", &Current.RelaxFac}, //+++
-  {"ResidualN", &Current.ResidualN}, //+++
-  {"Residual_Iter1", &Current.Residual_Iter1}, //+++
-  {"NbrTestedFac", &Current.NbrTestedFac}, //+++
-  {"SolveJacAdaptFailed", &Current.SolveJacAdaptFailed}, //+++
+  {"RelaxFac", &Current.RelaxFac},
+  {"ResidualN", &Current.ResidualN},
+  {"Residual_Iter1", &Current.Residual_Iter1},
+  {"NbrTestedFac", &Current.NbrTestedFac},
+  {"SolveJacAdaptFailed", &Current.SolveJacAdaptFailed},
   {"Eigenvalue", &Current.EigenvalueReal},
   {"EigenvalueReal", &Current.EigenvalueReal},
   {"EigenvalueImag", &Current.EigenvalueImag},
@@ -426,7 +425,6 @@ const struct DefineXFunction FunctionForGauss[] = {
   {PYRAMID_2, (CAST)Gauss_Pyramid},
   {PYRAMID_2_13N, (CAST)Gauss_Pyramid},
   {PYRAMID_3, (CAST)Gauss_Pyramid},
-// {PYRAMID_4, (CAST)Gauss_Pyramid},
 #else
   {POINT_ELEMENT, NULL},
   {LINE, NULL},
@@ -460,7 +458,6 @@ const struct DefineXFunction FunctionForGauss[] = {
   {PYRAMID_2, NULL},
   {PYRAMID_2_13N, NULL},
   {PYRAMID_3, NULL},
-// {PYRAMID_4, NULL},
 #endif
   {0, 0}};
 
@@ -508,7 +505,6 @@ const struct DefineXFunction FunctionForGaussLegendre[] = {
   {PYRAMID_2, (CAST)Gauss_Pyramid},
   {PYRAMID_2_13N, (CAST)Gauss_Pyramid},
   {PYRAMID_3, (CAST)Gauss_Pyramid},
-// {PYRAMID_4, (CAST)Gauss_Pyramid},
 #else
   {POINT_ELEMENT, NULL},
   {LINE, NULL},
@@ -542,7 +538,6 @@ const struct DefineXFunction FunctionForGaussLegendre[] = {
   {PYRAMID_2, NULL},
   {PYRAMID_2_13N, NULL},
   {PYRAMID_3, NULL},
-// {PYRAMID_4, NULL},
 #endif
   {0, 0}};
 
@@ -567,7 +562,7 @@ const struct DefineXFunction FunctionForCollocation[] = {
 #define HEX                                                                    \
   HEXAHEDRON | HEXAHEDRON_2 | HEXAHEDRON_2_20N | HEXAHEDRON_3 | HEXAHEDRON_4
 #define PRI PRISM | PRISM_2 | PRISM_2_15N | PRISM_3 | PRISM_4
-#define PYR PYRAMID | PYRAMID_2 | PYRAMID_2_13N | PYRAMID_3 // | PYRAMID_4
+#define PYR PYRAMID | PYRAMID_2 | PYRAMID_2_13N | PYRAMID_3
 #define ALL POI | LIN | TRI | QUA | TET | HEX | PRI | PYR
 
 const struct StringX3Function3Nbr BF_Function[] = {

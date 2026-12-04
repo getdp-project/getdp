@@ -172,7 +172,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVol3D);
 
@@ -213,7 +213,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolSphShell3D);
 
@@ -254,7 +254,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolCylShell3D);
 
@@ -295,7 +295,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolRectShell3D);
 
@@ -324,7 +324,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolUniDirShell3D);
 
@@ -637,7 +637,7 @@ void *Get_JacobianFunctionAuto(int Type_Element, int Dimension)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4     :
+  case PYRAMID_3:
   default: return ((void *)JacobianVol3D);
   }
 }
@@ -1056,15 +1056,14 @@ double Transformation(int Dim, int Type, struct Element *Element,
     switch(Dim) {
     case DIM_2D:
       Jac->c33 = 1.;
+      // closed form of c11 c22 - c12 c21
       DetJac = f * f * (1.0 - theta);
-      // DetJac =  Jac->c11 * Jac->c22 - Jac->c12 * Jac->c21;
       break;
     case DIM_AXI: DetJac = f * f * f * (1.0 - theta); break;
     default:
+      // closed form of c11 (c22 c33 - c23 c32) - c12 (c21 c33 - c23 c31)
+      //   + c13 (c21 c32 - c22 c31)
       DetJac = f * f * f * (1.0 - theta);
-      // DetJac =  Jac->c11 * (Jac->c22 * Jac->c33 - Jac->c23*Jac->c32)
-      //         - Jac->c12 * (Jac->c21 * Jac->c33 - Jac->c23*Jac->c31)
-      //         + Jac->c13 * (Jac->c21 * Jac->c32 - Jac->c22*Jac->c31);
       break;
     }
   }
@@ -1246,7 +1245,7 @@ double JacobianVolPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-// 1D & 2D Axi (Attention, l'axe doit etre x=z=0)
+// 1D & 2D Axi (warning: the axis must be x=z=0)
 
 double JacobianVolAxi1D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1347,7 +1346,7 @@ double JacobianVolAxiPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-// 1D & 2D Axi avec transformation quadratique (Attention, l'axe doit etre
+// 1D & 2D Axi with quadratic transformation (warning: the axis must be
 // x=z=0)
 double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
 {

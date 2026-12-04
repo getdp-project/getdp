@@ -268,14 +268,6 @@ void Operation_AddVector(struct Operation *Operation_P,
   else
     Message::Error("Incompatible sizes for vector manipulation (%d, %d and %d)",
                    n1, n2, n3);
-  // DEBUG (to check the operation is ok)
-  // PetscScalar *a, *b, *c;
-  // VecGetArray(v1->V, &a);   VecGetArray(v2->V, &b);  VecGetArray(v3->V, &c);
-  // for(int i=100; i<110; i++)
-  // {
-  //   Message::Warning("%g\t%g\t%g", real(a[i]), real(b[i]), real(c[i]));
-  // }
-  // //
 }
 
 void Operation_ClearVectors(struct Operation *Operation_P,

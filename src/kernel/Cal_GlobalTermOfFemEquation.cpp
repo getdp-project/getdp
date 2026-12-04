@@ -10,8 +10,6 @@
 #include "Cal_AssembleTerm.h"
 #include "Message.h"
 
-// Cal_GlobalTermOfFemFormulation
-
 #define OFFSET                                                                 \
   (iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2
 
@@ -70,7 +68,8 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
     return;
   }
 
-  //+++ Num_Region, QuantityStorage_P0: not used any more
+  // Num_Region is not used, and QuantityStorage_P0 only for the expressions:
+  // the quantities of the equation and of the unknowns are those of the term
   QuantityStorageEqu_P = FI->QuantityStorageEqu_P;
   QuantityStorageDof_P = FI->QuantityStorageDof_P;
   if(!QuantityStorageDof_P) {

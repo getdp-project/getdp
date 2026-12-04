@@ -97,7 +97,7 @@ void Operation_SetFrequency(struct Resolution *Resolution_P,
       List_Reset(DefineSystem_P->FrequencyValue);
     else
       DefineSystem_P->FrequencyValue = List_Create(1, 1, sizeof(double));
-    // Provisoire: une seule frequence
+    // temporary: a single frequency
     Get_ValueOfExpressionByIndex(
       Operation_P->Case.SetFrequency.ExpressionIndex, NULL, 0., 0., 0.,
       &Value);
@@ -298,10 +298,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
      (Current.RelativeDifference !=
       Current.RelativeDifference)) // NaN or Inf
   {
-    // Num_Iteration = Operation_P->Case.IterativeLoop.NbrMaxIteration ;
     Run.IterativeLoopConverged = 0;
-    // Message::Info(3, "IterativeLoop did NOT converge (%d iterations,
-    // residual %g)",
     Message::Warning(
       "IterativeLoop did NOT converge (%d iterations, residual %g)",
       Num_Iteration, Current.RelativeDifference);

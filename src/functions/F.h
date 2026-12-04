@@ -11,7 +11,7 @@
 
 // Warning: the pointers A and V can be identical. You must
 // use temporary variables in your computations: you can only
-// affect to V at the very last time (when you're sure you will
+// assign V at the very last time (when you're sure you will
 // not use A anymore).
 
 #define F_ARG struct Function *Fct, struct Value *A, struct Value *V
@@ -190,13 +190,13 @@ void F_UnitVectorZ(F_ARG);
 
 // F_Coord
 
-// se basent sur le uvw courant (-> en cal)
+// based on the current uvw (-> in Cal)
 void F_CoordX(F_ARG);
 void F_CoordY(F_ARG);
 void F_CoordZ(F_ARG);
 void F_CoordXYZ(F_ARG);
 
-// se basent sur le xyz courant, i.e. les coord d'un noeud (-> en pre)
+// based on the current xyz, i.e. the coordinates of a node (-> in Pre)
 void F_aX_bY_cZ(F_ARG);
 void F_aX21_bY21_cZ21(F_ARG);
 
@@ -250,7 +250,7 @@ void F_dWedydv(F_ARG);
 void F_dWedzdv(F_ARG);
 
 void F_NodeForceDensity(F_ARG);
-void F_AssDiag(F_ARG); // pour Patrick
+void F_AssDiag(F_ARG);
 
 void F_AtIndex(F_ARG);
 
@@ -288,10 +288,10 @@ void F_VectorFromIndex(F_ARG);
 void Fi_InitValueFromIndex(F_ARG);
 void Fi_InitVectorFromIndex(F_ARG);
 
-void F_TransformTensor(F_ARG); // pour Tuan
-void F_TransformPerm(F_ARG); // pour Tuan
-void F_TransformPiezo(F_ARG); // pour Tuan
-void F_TransformPiezoT(F_ARG); // pour Tuan
+void F_TransformTensor(F_ARG);
+void F_TransformPerm(F_ARG);
+void F_TransformPiezo(F_ARG);
+void F_TransformPiezoT(F_ARG);
 
 // F_Hysteresis
 
@@ -438,7 +438,7 @@ void Fi_MHTimeIntegration(int TypePsi, int NbrTimePoint,
                           struct QuantityStorage *QuantityStorage_P0, double u,
                           double v, double w, struct Value *ValueOut);
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
-                 int NbrTimePoint, double *TimeMH); // OJO!!! int *init
+                 int NbrTimePoint, double *TimeMH); // warning: int *init
 void MHTransform(struct Element *Element,
                  struct QuantityStorage *QuantityStorage_P0, double u, double v,
                  double w, std::vector<struct Value> &MH_Inputs,

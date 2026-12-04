@@ -256,7 +256,6 @@ int Gmsh2GetDP(int Type)
   case 93: return HEXAHEDRON_4;
   case 91:
     return PRISM_4;
-    // case 119 : return PYRAMID_4;
 
   default: Message::Error("Unknown Gmsh element type %d", Type); return -1;
   }
@@ -303,7 +302,6 @@ int GetDP2Gmsh(int Type)
   case HEXAHEDRON_4: return 93;
   case PRISM_4:
     return 91;
-    // case PYRAMID_4     : return 119;
 
   default: Message::Error("Unknown GetDP element type %d", Type); return -1;
   }

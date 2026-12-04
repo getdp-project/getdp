@@ -1869,7 +1869,6 @@ static void _zitsol(gMatrix *A, gVector *B, gVector *X)
   MatInfo info;
   _try(MatGetInfo(A->M, MAT_LOCAL, &info));
   int nnz = info.nz_used;
-  // int n = info.rows_local;
   PetscInt n;
   _try(VecGetLocalSize(B->V, &n));
 

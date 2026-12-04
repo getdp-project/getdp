@@ -853,8 +853,9 @@ void Sort_PostElement_Connectivity(List_T *PostElement_L)
 
   // u[0] = 1 if the element is in the ordered list, with natural orientation
   //       -1 if the element is in the ordered list, but with opposite
-  // orientation 0 if the element is not in the list v[0] = relative index (to
-  // the first element) in the ordered list
+  //          orientation
+  //        0 if the element is not in the list
+  // v[0] = relative index (to the first element) in the ordered list
 
   for(ii = 0; ii < NbrPost; ii++) {
     PE = *(struct PostElement **)List_Pointer(PostElement_L, ii);

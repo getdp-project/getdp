@@ -18,8 +18,6 @@
 
 #define SQU(a) ((a) * (a))
 
-// MovingBand2D
-
 struct ThreeInt {
   int Int1, Int2, Int3;
 };
@@ -432,7 +430,6 @@ void Mesh_MovingBand2D(struct Group *Group_P)
       n[2] = NumNodes2[b1_p3[i]];
       List_Put(GeoData->Elements, index, &Geo_Element);
     }
-    // printf("Tr1 %d : %d %d %d \n",MB->StartNumTr+i, n[0], n[1], n[2]);
   }
 
   for(int i = 0; i < MB->ntr2; i++) {

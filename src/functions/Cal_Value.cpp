@@ -21,7 +21,7 @@
 
 // Warning: the pointers V1 and R or V2 and R can be identical. You must
 // use temporary variables in your computations: you can only
-// affect to R at the very last time (when you're sure you will
+// assign R at the very last time (when you're sure you will
 // not use V1 or V2 any more).
 
 static double a0;
@@ -118,14 +118,8 @@ void Cal_CopyValue(struct Value *V1, struct Value *R)
 
 // R <- 0
 
-// static double VALUE_ZERO [NBR_MAX_HARMONIC * MAX_DIM] =
-//  {0.,0.,0., 0.,0.,0.,
-//   0.,0.,0., 0.,0.,0.,
-//   0.,0.,0., 0.,0.,0.} ;
-
 void Cal_ZeroValue(struct Value *R)
 {
-  // memcpy(R->Val, VALUE_ZERO, Current.NbrHar*MAX_DIM*sizeof(double));
   for(int i = 0; i < Current.NbrHar * MAX_DIM; i++) R->Val[i] = 0.;
 }
 
@@ -1325,7 +1319,7 @@ void Cal_ProductValue(struct Value *V1, struct Value *V2, struct Value *R)
     R->Type = TENSOR;
   }
 
-  // a faire: differents tenseurs entre eux
+  // TODO: products of different tensor types
 
   else {
     Message::Error("Product of non adapted quantities: %s * %s",

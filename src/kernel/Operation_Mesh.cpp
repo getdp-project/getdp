@@ -43,7 +43,7 @@ void Operation_MeshMovingBand2D(struct Resolution *Resolution_P,
                                 struct Resolution *Resolution2_P,
                                 struct DofData *DofData2_P0)
 {
-  if(Message::GetVerbosity() == 10) // +++
+  if(Message::GetVerbosity() == 10)
     Message::Info("MeshMovingBand2D");
   Mesh_MovingBand2D((struct Group *)List_Pointer(
     Problem_S.Group, Operation_P->Case.Mesh_MovingBand2D.GroupIndex));

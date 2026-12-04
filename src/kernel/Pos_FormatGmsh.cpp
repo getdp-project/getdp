@@ -112,7 +112,7 @@ void Gmsh_ResetStaticLists()
 
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
-  if(Opt.Binary) { // bricolage: should use Format instead
+  if(Opt.Binary) { // hack: should use Format instead
     View.T2D.push_back(x);
     View.T2D.push_back(y);
     View.T2D.push_back(style);
@@ -127,7 +127,7 @@ void Gmsh_StringStart(int Format, double x, double y, double style)
 void Gmsh_StringAdd(int Format, int first, char *text)
 {
   int i;
-  if(Opt.Binary) { // bricolage: should use Format instead
+  if(Opt.Binary) { // hack: should use Format instead
     for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
   else if(View.Stream) {
@@ -138,7 +138,7 @@ void Gmsh_StringAdd(int Format, int first, char *text)
 
 void Gmsh_StringEnd(int Format)
 {
-  if(Opt.Binary) { // bricolage: should use Format instead
+  if(Opt.Binary) { // hack: should use Format instead
   }
   else if(View.Stream) {
     fprintf(View.Stream, "};\n");
@@ -980,7 +980,7 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
     }
     if(Gmsh_InterpolationScheme(PSO_P)) Gmsh_WriteInterpolationScheme(PSO_P);
   }
-  else if(View.Stream && Opt.Binary) { // bricolage
+  else if(View.Stream && Opt.Binary) { // hack
     fprintf(View.Stream, "$PostFormat /* Gmsh 1.2, %s */\n",
             Opt.Binary ? "binary" : "ascii");
     fprintf(View.Stream, "1.2 %d %d\n", Opt.Binary, (int)sizeof(double));
@@ -1129,7 +1129,7 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
       Message::WriteParallelSections(View.Stream, View.FileName,
                                      View.GmshBuffer);
   }
-  else if(View.Stream && Opt.Binary) { // bricolage
+  else if(View.Stream && Opt.Binary) { // hack
     fprintf(View.Stream, "%d ", List_Nbr(View.TimeValues));
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++)

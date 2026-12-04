@@ -176,13 +176,6 @@ void F_DiamondPhase(F_ARG)
   x = A->Val[0];
   y = A->Val[1];
 
-  // if(x < 0 &&){
-  //   phase = -x;
-  //   V-Val[0] = phase;
-  //   V->Type = SCALAR;
-  //   return;
-  // }
-
   x = -x; // just a temp investigation
   // partition up the space into a couple of pieces
 
@@ -191,14 +184,6 @@ void F_DiamondPhase(F_ARG)
     V->Type = SCALAR;
     return;
   }
-
-  // if( x <= 0 && (y>=-1 && y<=0) )
-  // {
-  //   phase = -y-1 + (-x+(-y-1));
-  //   V->Val[0] = phase;
-  //   V->Type = SCALAR;
-  //   return;
-  // }
 
   // check to see if the point is in the cone made by the x-corner
   xtrans = x + 1;
@@ -235,18 +220,10 @@ void F_DiamondPhase(F_ARG)
 
   // the point must be in one of the two reflections caused by the
   // sides facing the incoming wave
-  // xtrans = x;
-  // ytrans = y;
   if(y < 0) {
-    // xtrans = (x+y+1)/2;
-    // ytrans = (xtrans)-1;
-    // phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(y-ytrans,2.0)  );
     phase = -x + (-y + (x - 1));
   }
   else {
-    // xtrans = (1+x-y)/2;
-    // ytrans = xtrans-1;
-    // phase = xtrans + sqrt( pow(x-xtrans,2.0) + pow(-y-ytrans,2.0)  );
     phase = -x + (y - (1 - x));
   }
 

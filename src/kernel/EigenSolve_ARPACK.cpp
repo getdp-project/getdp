@@ -337,7 +337,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     nev = n - 2;
   }
 
-  tol = eigenpar.prec; // 1.e-4;
+  tol = eigenpar.prec;
   // Stopping criteria: the relative accuracy of the Ritz value
   // is considered acceptable if BOUNDS(I) .LE. TOL*ABS(RITZ(I))
   // where ABS(RITZ(I)) is the magnitude when RITZ(I) is complex.

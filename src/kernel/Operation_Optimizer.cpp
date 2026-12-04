@@ -66,21 +66,6 @@ static void CreateMatrix(Mat &Matrix, PetscInt nbrows, PetscInt nbcols)
 static void UpdateMatrixRowFromVector(double *myvecvals, int vecsize,
                                       PetscInt row, Mat &Matrix)
 {
-  // Count the number of nonzero elements in the vector:
-  // int numnonzero = 0;
-  // for (int i = 0; i < vecsize; i++){if (myvecvals[i] != 0){numnonzero++;}}
-
-  // Get the adresses and values of the nonzeros:
-  // int nonzeroadresses[numnonzero];
-  // double nonzerovalues[numnonzero];
-  // int index = 0;
-  // for (int i = 0; i < vecsize; i++){
-  //    if (myvecvals[i] != 0){
-  //        nonzeroadresses[index] = i;
-  //        nonzerovalues[index] = myvecvals[i];
-  //        index++;
-  //    }
-  //}
   int nonzeroadresses[vecsize];
   PetscScalar nonzerovalues[vecsize];
   for(int i = 0; i < vecsize; i++) {
@@ -92,9 +77,6 @@ static void UpdateMatrixRowFromVector(double *myvecvals, int vecsize,
   PetscInt row_vec[1] = {row};
   MatSetValues(Matrix, 1, row_vec, vecsize, nonzeroadresses, nonzerovalues,
                INSERT_VALUES);
-
-  //  MatSetValues(Matrix,1,row_vec,numnonzero,nonzeroadresses,nonzerovalues,
-  //    INSERT_VALUES);
 }
 
 static void AssembleMatrix(const Mat &Matrix)
@@ -191,8 +173,6 @@ public:
     Message::Info("Optimizer algorithm: %s", algorithm.c_str());
     Message::Info("Optimizer Number of design variables: %i", nvar);
     Message::Info("Optimizer Number of constraints %i", mcon);
-    // VecView(LowerBounds, PETSC_VIEWER_STDOUT_WORLD);
-    // VecView(UpperBounds, PETSC_VIEWER_STDOUT_WORLD);
   }
 };
 
@@ -211,7 +191,6 @@ static void UpdateCurrentPointList(const std::string &name, const Vec &data)
       GetValueVector(datav, ii, data);
       for(unsigned int i = 0; i < it->second.size(); i++) {
         it->second[i] = datav;
-        // printf("%g ", it->second[i]);
       }
       ii++;
     }
@@ -224,7 +203,6 @@ static void UpdateCurrentPointList(const std::string &name, const Vec &data)
       for(unsigned int i = 0; i < its->second.size(); i++) {
         GetValueVector(datav, i, data);
         its->second[i] = datav;
-        // printf("%g ", its->second[i]);
       }
     }
     else {
@@ -244,11 +222,6 @@ static void UpdateVecFromInput(const std::string &type, const std::string &name,
     for(std::map<int, std::vector<double> >::iterator it = itv->second.begin();
         it != itv->second.end(); it++) {
       UpdateVector(it->second[0], idGlobal + ii, vv);
-      // printf("  ele %d: ", it->first);
-      // for(unsigned int i = 0; i < it->second.size(); i++){
-      // printf("%g ", it->second[i]);
-      // }
-      // printf("\n");
       ii++;
     }
   }
@@ -278,13 +251,7 @@ static void UpdateMatFromInput(const std::string &type, const std::string &name,
     int ii = 0;
     for(std::map<int, std::vector<double> >::iterator it = itv->second.begin();
         it != itv->second.end(); it++) {
-      // UpdateVector(it->second[0], idGlobal+ii, vv);
       myvecvals[ii] = it->second[0];
-      // printf("  ele %d: ", it->first);
-      // for(unsigned int i = 0; i < it->second.size(); i++){
-      //     printf("%g ", it->second[i]);
-      // }
-      // printf("\n");
       ii++;
     }
     UpdateMatrixRowFromVector(myvecvals, itv->second.size(), idGlobal, vv);
@@ -297,9 +264,7 @@ static void UpdateMatFromInput(const std::string &type, const std::string &name,
       printf(" - scalar variable %s \n", type.c_str());
       for(unsigned int i = 0; i < its->second.size(); i++) {
         myvecvals[i] = its->second[i];
-        // printf("%g ", its->second[i]);
       }
-      // printf("\n");
       UpdateMatrixRowFromVector(myvecvals, its->second.size(), idGlobal, vv);
     }
     else {
@@ -323,19 +288,16 @@ void Operation_OptimizerInitialize(struct Operation *Operation_P)
 
 void Operation_OptimizerUpdate(struct Operation *Operation_P)
 {
-  // subProblem->nvar
   printf("Opti update:\n");
 
   // Update the vectors
 
   UpdateVecFromInput("currentPoint", context->currentPoint, context->xval_pt);
   AssembleVector(context->xval_pt);
-  // VecView(context->xval_pt, PETSC_VIEWER_STDOUT_WORLD);
 
   UpdateVecFromInput("objectiveSensitivity", context->objectiveSensitivity,
                      context->GradOfObjective);
   AssembleVector(context->GradOfObjective);
-  // VecView(context->GradOfObjective, PETSC_VIEWER_STDOUT_WORLD);
 
   // FIXME: constraints are not in the same order as they have been declared
   // => Maybe their sensitivity are in a different order => mix
@@ -344,7 +306,6 @@ void Operation_OptimizerUpdate(struct Operation *Operation_P)
                        context->Constraints, i);
   }
   AssembleVector(context->Constraints);
-  // VecView(context->Constraints, PETSC_VIEWER_STDOUT_WORLD);
 
   for(unsigned int i = 0; i < context->constraintsSensitivity.size(); i++) {
     UpdateMatFromInput("constraint sensitivity",
@@ -352,13 +313,11 @@ void Operation_OptimizerUpdate(struct Operation *Operation_P)
                        context->GradOfConstraints, i);
   }
   AssembleMatrix(context->GradOfConstraints);
-  // MatView(context->GradOfConstraints, PETSC_VIEWER_STDOUT_WORLD);
 
   // Call the optimizer to update the current point
   context->subProblemSolver->UpdateCurrentPoint(
     context->xval_pt, context->GradOfObjective, context->Constraints,
     context->GradOfConstraints);
-  // VecView(context->xval_pt, PETSC_VIEWER_STDOUT_WORLD);
 
   Value v;
   v.Type = SCALAR;

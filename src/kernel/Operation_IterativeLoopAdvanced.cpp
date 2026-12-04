@@ -243,7 +243,7 @@ void Operation_IterativeLoopAdvanced
     if(Current.RelaxFac == 0)
       // SolveJacAdapt has not been called
       // ==> Copy the default RelaxationFactor in RelaxFac
-      Current.RelaxFac = Current.RelaxationFactor; // +++
+      Current.RelaxFac = Current.RelaxationFactor;
 
     if(Operation_TakeBreak()) {
       Message::Info("Flag Break detected. Aborting IterativeLoop");

@@ -299,7 +299,6 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
                               &DofData_P->dx);
       Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x, 0,
                         &MeanError);
-      // LinAlg_VectorNorm2(&DofData_P->dx, &MeanError);
       Message::Info("Mean error: %.3e", MeanError);
     }
   }
@@ -455,7 +454,6 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
   LinAlg_DestroyVector(&x_Save);
 }
 
-// -->  EigenSolve
 void Operation_EigenSolve(struct Resolution *Resolution_P,
                           struct Operation *Operation_P,
                           struct DofData *DofData_P0,
@@ -481,7 +479,6 @@ void Operation_EigenSolve(struct Resolution *Resolution_P,
              DofData2_P0);
 }
 
-// -->  EigenSolveJac
 void Operation_EigenSolveJac(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,

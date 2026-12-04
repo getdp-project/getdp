@@ -89,7 +89,7 @@ void BF_dRegionX(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[1] = s[2] = 0.;
-  s[0] = 1.; // Patrick (a finaliser)
+  s[0] = 1.; // TODO: to be finalized
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -101,7 +101,7 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[0] = s[2] = 0.;
-  s[1] = 1.; // Patrick (a finaliser)
+  s[1] = 1.; // TODO: to be finalized
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -112,7 +112,7 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
 void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
-  // Patrick (a finaliser)
+  // TODO: to be finalized
   // s[0] = s[1] = 0. ;  s[2] = 1. ;
   s[0] = s[2] = 0.;
   s[1] = -1.;

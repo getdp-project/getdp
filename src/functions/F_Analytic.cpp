@@ -382,9 +382,9 @@ void F_RCS_SphPhi(F_ARG)
 // (1,0,0). Returns the scattered electric field anywhere outside the sphere
 // (From Balanis, Advanced Engineering Electromagnetics, sec 11.8, p. 660)
 //
-// Warning This is probably wring :-)
+// Warning: this is probably wrong
 
-// diffraction onde plane par une sphere diectrique en -iwt
+// plane wave diffraction by a dielectric sphere, -iwt convention
 void F_ElectricFieldDielectricSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -680,7 +680,7 @@ void F_ElectricFieldDielectricSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// diffraction onde plane par une sphere PEC en -iwt
+// plane wave diffraction by a PEC sphere, -iwt convention
 void F_ElectricFieldPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -822,7 +822,7 @@ void F_ElectricFieldPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// calcul la solution exact de OSRC sur la sphere
+// exact OSRC solution on the sphere
 void F_ExactOsrcSolutionPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -966,7 +966,7 @@ void F_ExactOsrcSolutionPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// returne n /\ H en -iwt
+// returns n /\ H, -iwt convention
 void F_CurrentPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -1082,7 +1082,7 @@ void F_CurrentPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// version avec +iwt
+// version with the +iwt convention
 // Scattering by a perfectly conducting sphere of radius R, under plane wave
 // incidence pol*e^{ik \alpha\dot\r}, with alpha = (0,0,-1) and pol =
 // (1,0,0). Returns surface current (From Harrington, Time-harmonic
@@ -2535,7 +2535,6 @@ void F_Xnm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Xnm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Xnm's");
@@ -2597,7 +2596,6 @@ void F_Ynm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Ynm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Ynm's");
@@ -2609,8 +2607,6 @@ void F_Ynm(F_ARG)
   phi = atan2(-y, -x) + M_PI;
 
   pnm_costheta = sph_pnm(n, m, costheta);
-  // unm_costheta  = sph_unm(n,m,costheta);
-  // snm_costheta  = sph_snm(n,m,costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);
 
@@ -2660,7 +2656,6 @@ void F_Znm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Znm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Znm's");
@@ -2735,7 +2730,6 @@ void F_Mnm(F_ARG)
   theta = acos(costheta);
   phi = atan2(-y, -x) + M_PI;
 
-  // pnm_costheta  = sph_pnm(n,m,costheta);
   sph_unm_snm(n, m, costheta, &unm_costheta, &snm_costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);

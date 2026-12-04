@@ -48,16 +48,10 @@ void F_TanhC2(F_ARG)
 
   double denom = SQU(cosh(A->Val[0]) * cos(A->Val[MAX_DIM])) +
                  SQU(sinh(A->Val[0]) * sin(A->Val[MAX_DIM]));
-  // printf("arg=%g  cosh(arg)=%g\n", A->Val[0], cosh(A->Val[0]));
 
   V->Val[0] = sinh(A->Val[0]) * cosh(A->Val[0]) / denom;
   V->Val[MAX_DIM] = sin(A->Val[MAX_DIM]) * cos(A->Val[MAX_DIM]) / denom;
   V->Type = SCALAR;
-
-  // printf("numer_real=%g, numer_imag=%g, denom = %g\n",
-  // sinh(A->Val[0])*cosh(A->Val[0]) ,
-  // sin(A->Val[MAX_DIM])*cos(A->Val[MAX_DIM]),
-  // denom);
 }
 
 // General Tensor Functions
@@ -997,7 +991,7 @@ void F_SquDyadicProduct(F_ARG)
   V->Val[4] = t23;
   V->Val[5] = t33;
 
-  // Attention : a revoir
+  // Warning: to be revised
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = V->Val[MAX_DIM + 1] = V->Val[MAX_DIM + 2] =
       V->Val[MAX_DIM + 3] = V->Val[MAX_DIM + 4] = V->Val[MAX_DIM + 5] = 0.;

@@ -39,9 +39,7 @@ static int CompareValue(const Value *valA_P, const Value *valB_P)
 {
   double cmp = 0, VecLengthSquA, VecLengthSquB;
 
-  // if (Current.NbrHar != 1)
-  //   Message::Error("Cannot compare multi-harmonic values");
-  //  -> we compare the real part in this case
+  // with several harmonics, the real parts are compared
 
   switch(valA_P->Type) {
   case SCALAR: cmp = valA_P->Val[0] - valB_P->Val[0]; break;
@@ -102,7 +100,6 @@ static void EvalMinMax(struct PostElement *PE_P, struct ValMinMax *ValueMin_P,
 struct xyzv {
   double x, y, z;
   struct Value v;
-  // int nbvals; for time domain -> malloc Value *v...
   int nboccurences;
 };
 

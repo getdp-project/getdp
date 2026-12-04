@@ -681,7 +681,6 @@ void F_CellSize(F_ARG)
                fabs(DetJac);
     break;
   case QUADRANGLE:
-    //    Message::Warning("Function CellSize not ready for QUADRANGLE") ;
     Vol = 4. * JacobianSur3D(Current.Element, &Jac);
     cellSize = sqrt(Vol);
     break;
@@ -824,8 +823,6 @@ void F_ProjectPointOnEllipse(F_ARG)
 
   x = ELLIPSE_PARAMETERS[0] * cos(t);
   y = ELLIPSE_PARAMETERS[1] * sin(t);
-
-  // printf("SL(%g,%g,0,%g,%g,0){1,1};\n", A->Val[0], A->Val[1], x, y);
 
   for(k = 0; k < Current.NbrHar; k++) {
     V->Val[MAX_DIM * k] = 0.;

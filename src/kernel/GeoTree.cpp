@@ -28,8 +28,6 @@ static void Geo_ChangeTreeIndex(void *a, void *b)
     ((struct EntityInTree *)a)->Index = Tree_NewIndex;
 }
 
-// Geo_GenerateEdgesOfTree
-
 static bool testEdgeAlignedWith(double *x, double *y, double *z,
                                 const int *Entity_P, int SuppListType2)
 {
@@ -633,8 +631,6 @@ void Geo_GenerateEdgesOfTreeOverRanks(List_T *InitialList,
   for(int num : tree) List_Add(*ExtendedList, &num);
 }
 #endif
-
-// Geo_GenerateFacetsOfTree
 
 static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
                                         List_T *ExtendedList,

@@ -129,7 +129,7 @@ static int PointInRefElement(struct Element *Element, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4 :
+  case PYRAMID_3:
     if(u < (w - ONE) || u > (ONE - w) || v < (w - ONE) || v > (ONE - w) ||
        w < -ZERO || w > ONE) {
       return (0);
@@ -167,7 +167,6 @@ int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
   xyz2uvwInAnElement(Element, x, y, z, u, v, w);
 
   if(!PointInRefElement(Element, *u, *v, *w)) {
-    // Message::Info("Point was in box, but not in actual element");
     return (0);
   }
 
@@ -234,7 +233,7 @@ int DimensionOfElementType(int Type)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4 :
+  case PYRAMID_3:
     return 2;
   default: return -1;
   }
@@ -294,8 +293,8 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
                     struct Element *Element, int Dim, double x, double y,
                     double z, double *u, double *v, double *w)
 {
-  // Note: Il est garanti en sortie que les fcts de forme geometriques sont
-  // initialisees en u,v,w
+  // Note: on return, the geometric shape functions are guaranteed to be
+  // initialized at u,v,w
 
   if(!GeoData->ElementSearch) Init_ElementSearch(GeoData);
   struct ElementSearch *S = GeoData->ElementSearch;
@@ -352,7 +351,7 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   Element->Region = NO_REGION;
 }
 
-#define NR_PRECISION 1.e-6 // a comparer a l'intervalle de variation de uvw
+#define NR_PRECISION 1.e-6 // to be compared with the range of variation of uvw
 #define NR_MAX_ITER 50
 
 void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
@@ -371,7 +370,7 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
      (TETRAHEDRON | TETRAHEDRON_2 | TETRAHEDRON_3 | TETRAHEDRON_4 | HEXAHEDRON |
       HEXAHEDRON_2 | HEXAHEDRON_2_20N | HEXAHEDRON_3 | HEXAHEDRON_4 | PRISM |
       PRISM_2 | PRISM_2_15N | PRISM_3 | PRISM_4 | PYRAMID | PYRAMID_2 |
-      PYRAMID_2_13N | PYRAMID_3 )) // |PYRAMID_4
+      PYRAMID_2_13N | PYRAMID_3 ))
     ChainDim = DIM_3D;
   else if(Element->Type &
           (TRIANGLE | TRIANGLE_2 | TRIANGLE_3 | TRIANGLE_4 | QUADRANGLE |

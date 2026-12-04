@@ -6,8 +6,8 @@
 // 8 integration points from Coulomb et al., IEEE tr.mag. 32(3) May
 // 1996, p.1395: exact for the polynomials of total degree 3
 //
-// 2 plans // a la base quadrangulaire, 4 points par plan suffisant
-// pour integrer exactement nodal degre 2
+// 2 planes parallel to the quadrangular base, 4 points per plane: enough to
+// integrate exactly the nodal functions of degree 2
 //
 // cf. ../utils/pyram.c: exact for the polynomials of total degree 3
 

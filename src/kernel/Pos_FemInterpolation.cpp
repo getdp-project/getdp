@@ -15,8 +15,6 @@
 #include "Pos_Search.h"
 #include "Message.h"
 
-// Pos_FemInterpolation
-
 // Pos_FemInterpolation, at the end of this file, computes the value of a
 // quantity at a point of an element: the sum, over its basis functions, of
 // the value of the function times the value of its Dof. There is one function

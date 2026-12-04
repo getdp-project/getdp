@@ -86,7 +86,7 @@ void BF_Node_3E(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     switch(NumEntity) {
     default: Message::Error("BF_Node_3E not ready for PYRAMID");
     }

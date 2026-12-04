@@ -257,7 +257,7 @@ void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w != 1) {
       switch(NumEdge) {
       case 1:
@@ -612,7 +612,7 @@ void BF_CurlEdge(struct Element *Element, int NumEdge, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w != 1) {
       switch(NumEdge) {
       case 1:

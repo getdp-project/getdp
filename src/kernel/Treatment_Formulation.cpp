@@ -203,12 +203,6 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
               Val[k + 1] = 0.;
             }
           }
-          // Message::Info("Node: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
-          //               Num_Equ,
-          //               DofGlobal_Equ[Num_Equ].Dof->NumType,
-          //               DofGlobal_Equ[Num_Equ].Dof->Entity,
-          //               DofGlobal_P->Dof->NumType,
-          //               DofGlobal_P->Dof->Entity, Val[0] ) ;
           Cal_AssembleTerm_NeverDt(DofGlobal_Equ[Num_Equ].Dof, DofGlobal_P->Dof,
                                    Val);
         }
@@ -242,12 +236,6 @@ void Cal_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
               Val[k + 1] = 0.;
             }
           }
-          // Message::Info("Loop: eq.(%d) [%d, %d], dof [%d, %d] : %.16g\n",
-          //               Num_Equ,
-          //               DofGlobal_Equ[Num_Equ].Dof->NumType,
-          //               DofGlobal_Equ[Num_Equ].Dof->Entity,
-          //               DofGlobal_P->Dof->NumType,
-          //               DofGlobal_P->Dof->Entity, Val[0]);
           Cal_AssembleTerm_NeverDt(DofGlobal_Equ[Num_Equ].Dof, DofGlobal_P->Dof,
                                    Val);
         }

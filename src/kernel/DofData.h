@@ -116,11 +116,11 @@ struct Dof {
 // Dof.Type
 
 // definitive in preprocessing and processing
-#define DOF_UNKNOWN 1 // unknown
+#define DOF_UNKNOWN 1
 #define DOF_FIXED 2 // spatial fixed
-#define DOF_FIXEDWITHASSOCIATE 3 // associate
-#define DOF_LINK 7 // link
-#define DOF_LINKCPLX 8 // linkcplx
+#define DOF_FIXEDWITHASSOCIATE 3
+#define DOF_LINK 7
+#define DOF_LINKCPLX 8
 
 // definitive in a preprocessing
 #define DOF_UNKNOWN_INIT 5 // initial condition

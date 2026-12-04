@@ -38,8 +38,7 @@ int Get_ValueFromForm(int Form)
   }
 }
 
-// Il faudrait reorganiser les 'Current.XXX'
-// Ca devient un peu le bordel.
+// The 'Current.XXX' should be reorganized
 
 struct IntegrationCase *Get_IntegrationCase(struct Element *Element,
                                             List_T *IntegrationCase_L,

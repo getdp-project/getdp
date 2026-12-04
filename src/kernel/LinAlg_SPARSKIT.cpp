@@ -167,8 +167,8 @@ void LinAlg_ZeroMatrix(gMatrix *M)
 {
   int i;
   zero_matrix(&M->M);
-  // la routine de produit matrice vecteur est buggee s'il existe des
-  // lignes sans aucun element dans la matrice...
+  // the matrix-vector product routine is buggy if the matrix has rows
+  // without any entry
   for(i = 0; i < M->M.N; i++) add_matrix_double(&M->M, i + 1, i + 1, 0.0);
 }
 

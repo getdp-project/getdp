@@ -286,7 +286,6 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
       "GatherVariables: No known variable given to gather for rank %d",
       commrank);
   int numVar = names.size();
-  // Message::Warning("GatherVariables: number of variables= %d", numVar);
 
   // Build vectors: vnames, vtypes, vvals ...
   int vnamessize = numVar * STRING_SIZE;
@@ -307,28 +306,22 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
 
   // Prepare Gather ...
   int numVartot, *vnumVar_gathered = nullptr;
-  // int *vnamessizes; //(v1) //vnamessizes could be gathered (v1) or deduced
-  // from vnumVar_gathered and STRING_SIZE (v2)
+  // vnamessizes is deduced from vnumVar_gathered and STRING_SIZE
 
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
     vnumVar_gathered = new int[commsize];
-    // vnamessizes = new int[commsize]; // (v1)
   }
 
   if(Allgather) {
     MPI_Allreduce(&numVar, &numVartot, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
     MPI_Allgather(&numVar, 1, MPI_INT, vnumVar_gathered, 1, MPI_INT,
                   MPI_COMM_WORLD);
-    // MPI_Allgather(&vnamessize,1, MPI_INT, vnamessizes, 1, MPI_INT,
-    // MPI_COMM_WORLD); // (v1)
   }
   else {
     MPI_Reduce(&numVar, &numVartot, 1, MPI_INT, MPI_SUM,
                Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
     MPI_Gather(&numVar, 1, MPI_INT, vnumVar_gathered, 1, MPI_INT,
                Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
-    // MPI_Gather(&vnamessize,1,MPI_INT,vnamessizes,1,MPI_INT,Operation_P->Case.GatherVariables.to,MPI_COMM_WORLD);
-    // // (v1)
   }
 
   // Gather all vectors vnames in vector vnames_gathered ...
@@ -336,11 +329,11 @@ int Operation_GatherVariables(struct Resolution *Resolution_P,
   int *vnamessizes = nullptr, *vnamesdispls = nullptr;
   if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
     vnames_gathered = new char[numVartot * STRING_SIZE];
-    vnamessizes = new int[commsize]; // (v2)
+    vnamessizes = new int[commsize];
     vnamesdispls = new int[commsize];
 
-    for(int i = 0; i < commsize; i++) // (v2)
-      vnamessizes[i] = vnumVar_gathered[i] * STRING_SIZE; // (v2)
+    for(int i = 0; i < commsize; i++)
+      vnamessizes[i] = vnumVar_gathered[i] * STRING_SIZE;
 
     vnamesdispls[0] = 0;
     for(int i = 1; i < commsize; i++)
@@ -474,11 +467,6 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
              Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
   MPI_Gather(&numid, 1, MPI_INT, vnumid_gathered, 1, MPI_INT,
              Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-  // if (commrank==Operation_P->Case.ScatterVariables.from && numidtot==0){
-  //   Message::Warning("ScatterVariables: missing information on how to scatter
-  // the id numbers from root %d towards other ranks\n"
-  //                    "=> ScatterVariables cannot be applied", commrank);
-  // }
 
   // (Before Scatter): Gather all vid vectors in vid_gathered in the root rank
   int *vid_gathered = nullptr, *viddispls = nullptr;
@@ -598,7 +586,7 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
   MPI_Scatterv(vvals_toscatter, vvalssizes, vvalsdispls, MPI_DOUBLE, vvals,
                numVar * NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
                Operation_P->Case.ScatterVariables.from,
-               MPI_COMM_WORLD); // MPI_Comm comm)
+               MPI_COMM_WORLD);
   if(commrank == Operation_P->Case.ScatterVariables.from) {
     delete[] vvals_toscatter;
     delete[] vvalssizes;
@@ -608,13 +596,10 @@ int Operation_ScatterVariables(struct Resolution *Resolution_P,
   // Scatter vector vtypes_toscatter from root to vectors vtypes in each rank
   // ...
   int *vtypes = nullptr, *vtypesdispls = nullptr;
-  // int *vtypessizes, = vnumVar_toscatter which is already known at this stage
+  // vtypessizes = vnumVar_toscatter which is already known at this stage
   vtypes = new int[numVar];
   if(commrank == Operation_P->Case.ScatterVariables.from) {
-    // vtypessizes   = new int[commsize];
     vtypesdispls = new int[commsize];
-    // for(int i = 0; i < commsize; i++)
-    //   vtypessizes[i]=vnumVar_toscatter[i];
     vtypesdispls[0] = 0;
     for(int i = 1; i < commsize; i++)
       vtypesdispls[i] = vtypesdispls[i - 1] + vnumVar_toscatter[i - 1];
@@ -695,8 +680,6 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
           char key[STRING_SIZE];
           strncpy(key, names[i].c_str(), STRING_SIZE - 1);
 	  key[STRING_SIZE - 1] = '\0';
-          // Message::Warning("I am %d Sending %s from %d", commrank, key,
-          // rank);
           MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
           struct Value &v = values[key];
           MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
@@ -710,8 +693,6 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
         for(int i = 0; i < numValues; i++) {
           char key[STRING_SIZE];
           MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-          // Message::Warning("I am %d Receving %s from %d", commrank, key,
-          // rank);
           struct Value v;
           MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
           MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rank,
@@ -721,35 +702,6 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
       }
     }
   }
-
-  // if (0) {
-  // for(int rank = 0; rank < commsize; rank++){
-  //   if (Operation_P->Case.BroadcastVariables.from==-1 ||
-  //       rank==Operation_P->Case.BroadcastVariables.from ){
-  //
-  //     int numValues;
-  //     if(rank == commrank)
-  //       numValues = names.size();
-  //     MPI_Bcast(&numValues, 1, MPI_INT, rank, MPI_COMM_WORLD);
-  //
-  //     for(std::size_t i = 0; i < names.size(); i++){
-  //       char key[STRING_SIZE];
-  //       struct Value v;
-  //       if(rank == commrank){
-  //         strncpy(key, names[i].c_str(), STRING_SIZE - 1);
-  //  key[STRING_SIZE - 1] = '\0';
-  //         v = values[key];
-  //       }
-  //       MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-  //       MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
-  //       MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
-  //                 rank, MPI_COMM_WORLD);
-  //       if(rank != commrank)
-  //         values[key] = v;
-  //     }
-  //   }
-  // }
-  // } //endif(0)
 
   return 0;
 }

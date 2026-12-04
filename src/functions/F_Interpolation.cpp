@@ -55,16 +55,6 @@ void F_InterpolationLinear(F_ARG)
       V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
   }
 
-  // if (Current.NbrHar == 1)
-  //   V->Val[0] = yp ;
-  // else if (Current.NbrHar == 2) {
-  //   V->Val[0] = yp ;
-  //   V->Val[1] = 0. ;
-  // }
-  // else {
-  //   Message::Error("Function 'Interpolation' not valid for Complex");
-  // }
-
   V->Type = SCALAR;
 }
 
@@ -104,15 +94,6 @@ void F_dInterpolationLinear(F_ARG)
       V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
   }
 
-  // if (Current.NbrHar == 1)
-  //   V->Val[0] = dyp ;
-  // else if (Current.NbrHar == 2) {
-  //   V->Val[0] = dyp ;
-  //   V->Val[1] = 0. ;
-  // }
-  // else {
-  //   Message::Error("Function 'dInterpolation' not valid for Complex");
-  // }
   V->Type = SCALAR;
 }
 
@@ -156,15 +137,6 @@ void F_dInterpolationLinear2(F_ARG)
     for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
       V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
   }
-  // if (Current.NbrHar == 1)
-  //   V->Val[0] = yp ;
-  // else if (Current.NbrHar == 2) {
-  //   V->Val[0] = yp ;
-  //   V->Val[1] = 0. ;
-  // }
-  // else {
-  //   Message::Error("Function 'dInterpolation' not valid for Complex");
-  // }
 
   V->Type = SCALAR;
 }
@@ -214,16 +186,6 @@ void F_InterpolationAkima(F_ARG)
       V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
   }
 
-  // if (Current.NbrHar == 1)
-  //   V->Val[0] = yp ;
-  // else if (Current.NbrHar == 2) {
-  //   V->Val[0] = yp ;
-  //   V->Val[1] = 0. ;
-  // }
-  // else {
-  //   Message::Error("Function 'InterpolationAkima' not valid for Complex");
-  // }
-
   V->Type = SCALAR;
 }
 
@@ -268,15 +230,6 @@ void F_dInterpolationAkima(F_ARG)
     for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
       V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
   }
-  // if (Current.NbrHar == 1)
-  //   V->Val[0] = dyp ;
-  // else if (Current.NbrHar == 2) {
-  //   V->Val[0] = dyp ;
-  //   V->Val[1] = 0. ;
-  // }
-  // else {
-  //   Message::Error("Function 'dInterpolationAkima' not valid for Complex");
-  // }
   V->Type = SCALAR;
 }
 
@@ -903,9 +856,6 @@ void Fi_InitListXY2(F_ARG)
     xc[i] = 0.5 * (x[i] + x[i - 1]);
     yc[i] =
       (x[i] * y[i] - x[i - 1] * y[i - 1]) / (x[i] * x[i] - x[i - 1] * x[i - 1]);
-
-    // xc[i] = x[i] ;
-    // yc[i] = (y[i]-y[i-1]) / (x[i]-x[i-1]) ;
   }
 }
 

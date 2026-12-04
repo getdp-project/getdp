@@ -307,7 +307,6 @@ void Dof_FreeDofData(struct DofData *DofData_P)
       LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m6s, i));
     List_Delete(DofData_P->m6s);
   }
-  // nleigchange
   if(DofData_P->Flag_Init[7] == 1) {
     LinAlg_DestroyMatrix(&DofData_P->M7);
     LinAlg_DestroyVector(&DofData_P->m7);
@@ -666,8 +665,6 @@ static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
   return true;
 }
 
-// Dof_WriteFilePRE
-
 static void Dof_WriteDofPRE(void *a, void *b);
 
 void Dof_WriteFilePRE(struct DofData *DofData_P)
@@ -729,8 +726,6 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
   Dof_WriteSectionPRE(byRank);
 }
 
-// Dof_WriteDofPRE
-
 static void Dof_PrintScalarPRE(gScalar *S)
 {
   double d[2];
@@ -789,8 +784,6 @@ static void Dof_WriteDofPRE(void *a, void *b)
     break;
   }
 }
-
-// Dof_ReadFilePRE
 
 // Reads a Dof written in text by Dof_WriteDofPRE
 static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
@@ -1461,8 +1454,6 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
   *TimeStep = (double)Val_TimeStep;
 }
 
-// Dof_TransferDofTreeToList
-
 // With rank-local Dofs, what the first rank does alone on the whole mesh needs
 // the Dofs of all the ranks: the Prints that are not evaluated by all the ranks
 // and the constraints that they use. The first rank only keeps them all, at the
@@ -1568,10 +1559,6 @@ void Dof_InitDofType(struct DofData *DofData_P)
             "Wrong Link Constraint: reference Dof (%d %d %d) does not exist",
             Dof_P->NumType, Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
       }
-      //   if(Dof_P->Case.Link.Dof == NULL)
-      // Message::Error("Wrong Link Constraint: reference Dof (%d %d %d) does
-      // not exist", Dof_P->NumType, Dof_P->Case.Link.EntityRef,
-      // Dof_P->Harmonic);
       break;
     default: break;
     }
@@ -1606,11 +1593,6 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
   if(DofData_P->Pulsation == NULL)
     DofData_P->Pulsation = List_Create(1, 2, sizeof(double));
   List_Add(DofData_P->Pulsation, &Val_Pulsation);
-  // if(List_PQuery
-  //     (DofData_P->Pulsation, &Val_Pulsation, fcmp_double) == NULL) {
-  //   List_Add(DofData_P->Pulsation, &Val_Pulsation) ;
-  //   List_Sort(DofData_P->Pulsation, fcmp_double) ;
-  // }
 }
 
 // The time and the pulsations of a solution computed now (an eigenvector gets
@@ -2257,8 +2239,6 @@ void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
     Dof_P = Dof_Find(Current.DofData, &Dof, Current.DofData->DofTree != NULL);
 
     if(Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX) {
-      // fprintf(stderr,"===> %d %d %.16g\n", Dof_P->NumType, Dof_P->Entity,
-      // Value[0]) ;
       Dof_P->Case.Link.Coef = Value[0];
       if(Dof_P->Type == DOF_LINKCPLX) Dof_P->Case.Link.Coef2 = Value[1];
       Dof_P->Case.Link.EntityRef = D2_Link;
@@ -2438,8 +2418,6 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
     break;
   }
 }
-
-// Dof_AssembleElementaryMatrix
 
 // Assembles an elementary matrix times Factor in Mat, as Dof_AssembleInMat
 // does for each of its entries: Val gives the NbrHar values of the entry of
@@ -2871,8 +2849,6 @@ void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P)
   }
 }
 
-// Dof_TransferDof
-
 // Gives the value of a Dof of a system to a Dof of another one that waits for
 // it (a constraint or an initial value from a resolution)
 static void Dof_TransferValues(struct Dof *Dof_P, gScalar Val, gScalar Val2)
@@ -3025,8 +3001,6 @@ void Dof_InitDofForNoDof(struct Dof *DofForNoDof, int NbrHar)
     D->Case.FixedAssociate.TimeFunctionIndex = 0;
   }
 }
-
-// Print_ DofNumber
 
 void Print_DofNumber(struct Dof *Dof_P)
 {

@@ -231,7 +231,7 @@ void BF_Edge_2E(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     s[0] = s[1] = s[2] = 0.;
     Message::Error("BF_Edge_2E not ready for PYRAMID");
     break;

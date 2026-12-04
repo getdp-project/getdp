@@ -869,7 +869,7 @@ void BF_Edge_3F(struct Element *Element, int NumEntity, int Index, double u,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(!(NumEntity == PYR_BASE_FACET ?
            Pyr_BaseFunction(Element, NumEntity, Index, u, v, w, 0, s) :
            Pyr_TriangleFunction(Element, NumEntity, Index, u, v, w, 0, s))) {
@@ -1210,7 +1210,7 @@ void BF_CurlEdge_3F(struct Element *Element, int NumEntity, int Index, double u,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(!(NumEntity == PYR_BASE_FACET ?
            Pyr_BaseFunction(Element, NumEntity, Index, u, v, w, 1, s) :
            Pyr_TriangleFunction(Element, NumEntity, Index, u, v, w, 1, s))) {

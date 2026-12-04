@@ -73,8 +73,6 @@ static void swapBytes(char *array, int size, int n)
   Free(x);
 }
 
-// Geo_AddGeoData
-
 // Recursive coordinate bisection: assigns the elements e[begin, end) to the
 // partitions first, ..., first + n - 1, by splitting them along the direction
 // in which their barycenters (x[d][element]) are the most spread out
@@ -996,8 +994,6 @@ void Geo_OpenFile(const char *Name, const char *Mode)
 
 void Geo_CloseFile(void) { fclose(File_GEO); }
 
-// Geo_ReadFile
-
 int Geo_GetNbNodesPerElement(int Type)
 {
   switch(Type) {
@@ -1038,7 +1034,6 @@ int Geo_GetNbNodesPerElement(int Type)
   case HEXAHEDRON_4: return 125;
   case PRISM_4:
     return 75;
-    // case PYRAMID_4     : return 55;
 
   default: Message::Error("Unknown type of Element"); return -1;
   }
@@ -1083,7 +1078,6 @@ int Geo_GetDimOfElement(int Type)
   case TETRAHEDRON_4: return 3;
   case HEXAHEDRON_4: return 3;
   case PRISM_4: return 3;
-  // case PYRAMID_4     : return 3;
   default: Message::Error("Unknown type of Element"); return -1;
   }
 }
@@ -1931,8 +1925,6 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
 }
 
 int Geo_GetNbrPartitions(void) { return Current.GeoData->NbrPartitions; }
-
-// fcmp_Elm & fcmp_Nod
 
 int fcmp_Elm(const void *a, const void *b)
 {

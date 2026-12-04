@@ -139,7 +139,7 @@ void GF_HelmholtzxForm(GF_ARGX)
                0 :
                atan(t20 * s2p / (SQU(r20) + fabs(zl) * r0m)) -
                  atan(t20 * s2m / (SQU(r20) + fabs(zl) * r1p));
-        d = a * l2[1]; // Double aire a cause de normalization
+        d = a * l2[1]; // twice the area, because of the normalization
 
         IS += ONE_OVER_TWO_PI *
               (-fabs(zl) * (B0 + B1 + B2) + t00 * f0 + t10 * f1 + t20 * f2) /

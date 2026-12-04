@@ -3,7 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-// 6 integration points (DHATT ET TOUZOT): exact for the polynomials of total
+// 6 integration points (DHATT AND TOUZOT): exact for the polynomials of total
 // degree 2 in (u, v) and of degree 2 in w
 
 static const double upri6[6] = {0.166666666666666, 0.666666666666666,
@@ -19,7 +19,7 @@ static const double ppri6[6] = {0.166666666666666, 0.166666666666666,
                                 0.166666666666666, 0.166666666666666,
                                 0.166666666666666, 0.166666666666666};
 
-// 9 integration points (DHATT ET TOUZOT): exact for the polynomials of total
+// 9 integration points (DHATT AND TOUZOT): exact for the polynomials of total
 // degree 2 in (u, v) and of degree 2 in w
 
 static const double upri9[9] = {
@@ -38,7 +38,7 @@ static const double ppri9[9] = {
   0.1481481481481, 0.1481481481481, 0.1481481481481,
   0.0925925925929, 0.0925925925929, 0.0925925925929};
 
-// 21 integration points (DHATT ET TOUZOT): exact for the polynomials of
+// 21 integration points (DHATT AND TOUZOT): exact for the polynomials of
 // total degree 5 in (u, v) and of degree 5 in w
 
 static const double upri21[21] = {
@@ -87,7 +87,7 @@ static const double ppri21[21] = {
   0.0367761535523629,  0.0367761535523629,  0.0367761535523629,
   0.03498310570689642, 0.03498310570689642, 0.03498310570689642};
 
-// 42 integration points (DHATT ET TOUZOT): exact for the polynomials of
+// 42 integration points (DHATT AND TOUZOT): exact for the polynomials of
 // total degree 5 in (u, v) and of degree 5 in w
 
 static const double upri42[42] = {

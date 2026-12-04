@@ -37,7 +37,6 @@ double F_Man(double He, double Ms, double a)
 {
   // Anhysteretic magnetisation
   if(fabs(He) < 0.01 * a)
-    // return Ms*He/(3.*a) ; // Aprox. up to 1st order
     return Ms *
            (He / (3. * a) - 1 / 45 * CUB(He / a)); // Approx. up to 3rd order
   else
@@ -48,7 +47,6 @@ double F_dMandHe(double He, double Ms, double a)
 {
   // Derivative of the magnetisation Man with respect to the effective field He
   if(fabs(He) < 0.01 * a)
-    // return Ms/(3.*a) ; // Aprox. up to 1st order
     return Ms / (3. * a) -
            Ms / (15 * a) * SQU(He / a); // Approx. up to 3rd order
   else
@@ -205,7 +203,6 @@ void Vector_dHdB(double H[3], double B[3], double dH[3],
 
 void F_dhdb_Jiles(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input : h, b ,dh
   // dhdb_Jiles[{h}, {d a}, {h}-{h}[1] ]{List[hyst_FeSi]}
   // Material parameters: e.g. hyst_FeSi = { Msat, a, k, c, alpha};==> struct
@@ -235,7 +232,6 @@ void F_dhdb_Jiles(F_ARG)
 
 void F_dbdh_Jiles(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input : h, b, dh
   // dbdh_Jiles[{h}, {b}, {h}-{h}[1] ]{List[hyst_FeSi]}
   // Material parameters: e.g. hyst_FeSi = { Msat, a, k, c, alpha};==> struct
@@ -266,7 +262,6 @@ void F_dbdh_Jiles(F_ARG)
 
 void F_h_Jiles(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input : h1, b1, b2
   // h_Jiles[ {h}[1], {b}[1], {b} ]{List[hyst_FeSi]}
   // Material parameters: e.g. hyst_FeSi = { Msat, a, k, c, alpha};
@@ -299,7 +294,6 @@ void F_h_Jiles(F_ARG)
 
 void F_b_Jiles(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input : b1, h1, h2
   // b_Jiles[ {b}[1], {h}[1], {h} ]{List[hyst_FeSi]}
   // Material parameters: e.g. hyst_FeSi = { Msat, a, k, c, alpha};
@@ -576,7 +570,6 @@ void set_sensi_param(struct FunctionActive *D)
   ::FLAG_SYM = 0;
   ::FLAG_CENTRAL_DIFF = 1;
   int j = 5 + 2 * D->Case.Interpolation.x[1];
-  // int j = 11 ;
   ::FLAG_INVMETHOD = D->Case.Interpolation.x[j + 1];
   // FLAG_INVMETHOD = 1 --> NR_ana (homemade)
   // FLAG_INVMETHOD = 2 --> NR_num (homemade)
@@ -595,22 +588,17 @@ void set_sensi_param(struct FunctionActive *D)
   // FLAG_MINMETHOD = 4 --> bfgs2 (gsl)
   // FLAG_MINMETHOD = 5 --> bfgs (gsl)
   // FLAG_MINMETHOD = 6 --> steepest descent (gsl)
-  // FLAG_MINMETHOD = 11   --> steepest descent+ (homemade)\n"
-  // FLAG_MINMETHOD = 22   --> conjugate Fletcher-Reeves (homemade)\n"
-  // FLAG_MINMETHOD = 33   --> conjugate Polak-Ribiere (homemade)\n"
-  // FLAG_MINMETHOD = 333  --> conjugate Polak-Ribiere+ (homemade)\n"
-  // FLAG_MINMETHOD = 1999 --> conjugate Dai Yuan 1999 (p.85) (homemade)\n"
-  // FLAG_MINMETHOD = 2005 --> conjugate Hager Zhang 2005 (p.161) (homemade)\n"
-  // FLAG_MINMETHOD = 77   --> newton (homemade)\n", ::FLAG_MINMETHOD);
+  // FLAG_MINMETHOD = 11   --> steepest descent+ (homemade)
+  // FLAG_MINMETHOD = 22   --> conjugate Fletcher-Reeves (homemade)
+  // FLAG_MINMETHOD = 33   --> conjugate Polak-Ribiere (homemade)
+  // FLAG_MINMETHOD = 333  --> conjugate Polak-Ribiere+ (homemade)
+  // FLAG_MINMETHOD = 1999 --> conjugate Dai Yuan 1999 (p.85) (homemade)
+  // FLAG_MINMETHOD = 2005 --> conjugate Hager Zhang 2005 (p.161) (homemade)
+  // FLAG_MINMETHOD = 77   --> newton (homemade)
   ::FLAG_ANHYLAW = D->Case.Interpolation.x[j + 5];
   // FLAG_ANHYLAW = 1 --> hyperbolic tangent
   // FLAG_ANHYLAW = 2 --> double langevin function
   ::FLAG_WARNING = D->Case.Interpolation.x[j + 6];
-  // #define FLAG_WARNING_INFO_INV         1
-  // #define FLAG_WARNING_INFO_APPROACH    2
-  // #define FLAG_WARNING_STOP_INV         10
-  //
-  // #define FLAG_WARNING_DISPABOVEITER    1
 
   ::TOLERANCE_JS =
     D->Case.Interpolation.x[j + 7]; // SENSITIVE_PARAM (1.e-3) // 1.e-4
@@ -639,13 +627,7 @@ void set_sensi_param(struct FunctionActive *D)
   ::DELTAJ_0 = 1e-3; // only used with VAR approach when a Numerical approx of
                      // the hessian dd_omega is called in Taylor approx
   ::SLOPE_FACTOR = 1; // or 1e2 for better convergence
-  ::FLAG_HOMO = D->Case.Interpolation.x[j + 16]; //
-
-  // int LenX= D->Case.ListMatrix.NbrLines-(j+17);
-  // printf("oh my: %d\n", LenX   );
-  // for (int n=0; n<LenX;n++)
-  //  printf("h(%d): %g\n", n, D->Case.Interpolation.x[j+17+n]   );
-  // getchar();
+  ::FLAG_HOMO = D->Case.Interpolation.x[j + 16];
 
   switch(::FLAG_SYM) {
   case 1: ::NCOMP = 6; break;
@@ -675,7 +657,6 @@ bool limiter(const double Js, double v[3])
   if(mod >= max) {
     for(int n = 0; n < 3; n++) v[n] *= max / mod;
     return true;
-    // Message::Warning("Js=%g, norm(J)=%g", Js, mod);
   }
   return false;
 }
@@ -742,47 +723,7 @@ void Mul_TensorNonSymTensorNonSym(double *A, double *B, double *C) // NOT USED
 
 void Mul_TensorNonSymTensorSym(double *A, double *B, double *C) // NOT USED
 {
-  // //----------------------
-  // //What is done actually: C[9] = A[9] . B[6]
-  // //----------------------
-  // // Non Sym Output C + 3D case
-  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  // C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
-  // C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
-  // C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  // C[5] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
-  // C[6] =  A[6] * B[0]+A[7] * B[1]+A[8] * B[2]; //zx
-  // C[7] =  A[6] * B[1]+A[7] * B[3]+A[8] * B[4]; //zy
-  // C[8] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
-  //
-  // // Non Sym Output C + 2D case
-  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  // C[2] =  0.;                                  //xz
-  // C[3] =  A[3] * B[0]+A[4] * B[1]+A[5] * B[2]; //yx
-  // C[4] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  // C[5] =  0.;                                  //yz
-  // C[6] =  0.;                                  //zx
-  // C[7] =  0.;                                  //zy
-  // C[8] =  1.;                                  //zz
-  //
-  // // Sym Output C + 3D case
-  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  // C[2] =  A[0] * B[2]+A[1] * B[4]+A[2] * B[5]; //xz
-  // C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  // C[4] =  A[3] * B[2]+A[4] * B[4]+A[5] * B[5]; //yz
-  // C[5] =  A[6] * B[2]+A[7] * B[4]+A[8] * B[5]; //zz
-  //
-  // // Sym Output C + 2D case
-  // C[0] =  A[0] * B[0]+A[1] * B[1]+A[2] * B[2]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[3]+A[2] * B[4]; //xy
-  // C[2] =  0.;                                  //xz
-  // C[3] =  A[3] * B[1]+A[4] * B[3]+A[5] * B[4]; //yy
-  // C[4] =  0.;                                  //yz
-  // C[5] =  1.;                                  //zz
-  // //----------------------
+  // What is done actually: C[9] = A[9] . B[6]
 
   C[0] = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; // xx
   C[1] = A[0] * B[1] + A[1] * B[3] + A[2] * B[4]; // xy
@@ -835,47 +776,7 @@ void Mul_TensorNonSymTensorSym(double *A, double *B, double *C) // NOT USED
 
 void Mul_TensorSymTensorNonSym(double *A, double *B, double *C)
 {
-  // //----------------------
-  // //What is done actually: C[9] = A[6] . B[9]
-  // //----------------------
-  // // Non Sym Output C + 3D case
-  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  // C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
-  // C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
-  // C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  // C[5] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
-  // C[6] =  A[2] * B[0]+A[4] * B[3]+A[5] * B[6]; //zx
-  // C[7] =  A[2] * B[1]+A[4] * B[4]+A[5] * B[7]; //zy
-  // C[8] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
-  //
-  // // Non Sym Output C + 2D case
-  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  // C[2] =  0.;                                  //xz
-  // C[3] =  A[1] * B[0]+A[3] * B[3]+A[4] * B[6]; //yx
-  // C[4] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  // C[5] =  0.;                                  //yz
-  // C[6] =  0.;                                  //zx
-  // C[7] =  0.;                                  //zy
-  // C[8] =  1.;                                  //zz
-  //
-  // // Sym Output C + 3D case
-  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  // C[2] =  A[0] * B[2]+A[1] * B[5]+A[2] * B[8]; //xz
-  // C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  // C[4] =  A[1] * B[2]+A[3] * B[5]+A[4] * B[8]; //yz
-  // C[5] =  A[2] * B[2]+A[4] * B[5]+A[5] * B[8]; //zz
-  //
-  // // Sym Output C + 2D case
-  // C[0] =  A[0] * B[0]+A[1] * B[3]+A[2] * B[6]; //xx
-  // C[1] =  A[0] * B[1]+A[1] * B[4]+A[2] * B[7]; //xy
-  // C[2] =  0.;                                  //xz
-  // C[3] =  A[1] * B[1]+A[3] * B[4]+A[4] * B[7]; //yy
-  // C[4] =  0.;                                  //yz
-  // C[5] =  1.;                                  //zz
-  // //----------------------
+  // What is done actually: C[9] = A[6] . B[9]
 
   C[0] = A[0] * B[0] + A[1] * B[3] + A[2] * B[6]; // xx
   C[1] = A[0] * B[1] + A[1] * B[4] + A[2] * B[7]; // xy
@@ -997,8 +898,6 @@ void Inv_TensorSym3x3(double *T, double *invT)
   }
 }
 
-// pour info
-// #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
 // http://www.gnu.org/software/gsl/manual/html_node/Multimin-Examples.html
 
 #if defined(HAVE_GSL)
@@ -1154,7 +1053,7 @@ double InvJanhy(double nJ, double Ja, double ha, double Jb, double hb)
 {
   double y = nJ;
   if(fabs(y) < (::TOLERANCE_0)) return y / dJanhy(0., Ja, ha, Jb, hb);
-  ///* Fictitious slope above 1e6 (09/06/2016)-------------
+  // Fictitious slope above 1e6 (09/06/2016)
   double tmp = y - Janhy(1100, Ja, ha, Jb, hb);
   if(tmp > 0) return 1100 + 1e16 * tmp;
   int i = 0;
@@ -1254,7 +1153,6 @@ void Vector_hrk_From_Jk(const double Jk[3], void *params, double hrk[3])
   }
 
   for(int n = 0; n < 3; n++) hrk[n] = (nJk) ? (nhrk / nJk) * Jk[n] : 0.;
-  // hrk[n] = (nJk>(::TOLERANCE_0)) ?  (nhrk/nJk)*Jk[n] : 0. ;
 }
 
 void Tensor_dJkdhrk(const double hr[3], void *params, double mutg[6])
@@ -1739,7 +1637,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     return;
   }
 
-  // If one wants to start from Jk = Jk from VPM Approach------------------
+  // If one wants to start from Jk = Jk from VPM Approach
   double hr[3], Jk_VPM[3];
   Vector_Update_hrk_VPM_(h, hr, hrp, kappa);
   Vector_Jk_From_hrk(hr, params, Jk_VPM); // dJ contains Jup here
@@ -1789,7 +1687,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         fct_d_omega_VAR(min_Jk, d_omega, hcopy,
                         params); // update the derivative d_omega
         omega = min_omega;
-        // if(Jk[0]==Jkp[0] && Jk[1]==Jkp[1] && Jk[2]==Jkp[2])
         if(fabs(Jk[0] - Jkp[0]) <= TOL && fabs(Jk[1] - Jkp[1]) <= TOL &&
            fabs(Jk[2] - Jkp[2]) <= TOL) // (diff zero)
           sdfactor = 0.1; // re-initialize rfactor which may have become very
@@ -1821,14 +1718,10 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     // NEW Updating Jk with a steepest descent algorithm
 
     int FLAG_TAYLORCRIT = 1;
-    double GTOL = 1e-7; //::TOLERANCE_OM;
+    double GTOL = 1e-7;
     double TOL_DX = ::TOLERANCE_OM;
     double TOL_TAYLOR = 1e-8;
     double TOL_LOOSECRIT = 1e-14;
-    // double GTOL            = 1e-5*norm(J0);//::TOLERANCE_OM;
-    // double TOL_DX          = ::TOLERANCE_OM*norm(J0);
-    // double TOL_TAYLOR      = 1e-12*norm(J0);
-    // double TOL_LOOSECRIT   = 1e-14*norm(J0);
 
     // for cg
     double deltak, beta = 0, ykpk, yk2;
@@ -1857,8 +1750,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     int k = 1;
     const int MAX_ITER = ::MAX_ITER_OM;
 
-    // while( k <= MAX_ITER && gnorm > GTOL )
-    // while( k <= MAX_ITER && alpha*pknorm>TOL_DX )
     while(k <= MAX_ITER && alpha * pknorm > TOL_DX && gnorm > GTOL) {
       xkpk = xk[0] * pk[0] + xk[1] * pk[1] + xk[2] * pk[2];
       xknorm = norm(xk);
@@ -1868,9 +1759,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
       a2 = (pk2 != 0) ? (-xkpk + sqrdelta) / pk2 : 0.;
       alpha_max = (a1 > a2) ? a1 : a2;
       gfkpk = gfk[0] * pk[0] + gfk[1] * pk[1] + gfk[2] * pk[2];
-      // int k_ls = 1;
-      // while( gnorm > GTOL )
-      // while(alpha*pknorm>TOL_DX)
       while(alpha * pknorm > TOL_DX && gnorm > GTOL) {
         if(gfkpk > 0) break;
 
@@ -1929,14 +1817,10 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
 
         if(min_fval < old_fval && norm(min_xk) < Js) {
           alpha = ((k + 1) / k) * alpha; // sure that alpha > alphap with this
-          // Is this useful ? .............
+          // Is this useful?
           if(xk[0] == J0[0] && xk[1] == J0[1] && xk[2] == J0[2])
-            // if( fabs(xk[0]-J0[0])<TOL &&
-            //     fabs(xk[1]-J0[1])<TOL &&
-            //     fabs(xk[2]-J0[2])<TOL    ) //(diff zero)
             alpha = 0.1; // re-initialize alpha which may have become
                          // very small due to an angulous starting point
-          //...............................
 
           for(int n = 0; n < 3; n++) xk[n] = min_xk[n];
           old_fval = min_fval;
@@ -1945,7 +1829,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         else {
           alpha = alpha / 2;
         }
-        // k_ls += 1;
       } // end first while
 
       if((gfkpk < 0) && ((alpha * pknorm < TOL_LOOSECRIT) || (gnorm <= GTOL)))
@@ -2035,7 +1918,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
                          "in function 'Vector_Update_Jk_VAR'.\n");
           break;
         }
-        // alpha=1;
 
         delete[] iddfdJ2;
       } break;
@@ -2231,10 +2113,8 @@ void Vector_Update_hrk_DIFF_3d(const double h[3], double hr[3],
       gsl_vector_set(x, 1, xinit[1]);
 
       T = gsl_multiroot_fsolver_hybrids; // BEST
-      // T = gsl_multiroot_fsolver_hybrid;
-      // T = gsl_multiroot_fsolver_dnewton; // may lead to Error   : GSL: matrix
-      // is singular T = gsl_multiroot_fsolver_broyden; // may lead to Error   :
-      // GSL: matrix is singular
+      // other solvers: gsl_multiroot_fsolver_hybrid, and _dnewton or _broyden,
+      // which may lead to the error "GSL: matrix is singular"
 
       s = gsl_multiroot_fsolver_alloc(T, 2);
       gsl_multiroot_fsolver_set(s, &f, x);
@@ -2332,9 +2212,8 @@ void Vector_Update_hrk_DIFF_2d(const double h[3], double hr[3],
         F.function = &fct_f_DIFF_2d;
         F.params = params;
 
-        // T = gsl_root_fsolver_bisection;
+        // other solvers: gsl_root_fsolver_bisection, gsl_root_fsolver_falsepos
         T = gsl_root_fsolver_brent; // BEST
-        // T = gsl_root_fsolver_falsepos;
 
         s = gsl_root_fsolver_alloc(T);
         gsl_root_fsolver_set(s, &F, al, br);
@@ -2431,7 +2310,7 @@ void Vector_b_EB(const double h[3], double b[3], double *Xk_all, void *params)
     wk = p->w[k];
     for(int n = 0; n < 3; n++) Xk[n] = Xk_all[n + 3 * k];
     switch(::FLAG_APPROACH) {
-    case 1: // Variationnal Case
+    case 1: // Variational Case
     {
       Vector_Update_Jk_VAR(h, Xk, Xk, params);
       for(int n = 0; n < 3; n++) Xk_all[n + 3 * k] = Xk[n]; // up Xk_all
@@ -2585,8 +2464,6 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
         Tensor_dhdb_GoodBFGS(dx, df, dhdb);
       else {
         Tensor_dbdh_ana(h, Xk_all, params, dbdh); // eval dbdh analytically
-        // Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all, params, dbdh); // eval
-        // dbdh numerically
         switch(::FLAG_SYM) {
         case 1: Inv_TensorSym3x3(dbdh, dhdb); break;
         case 0: Inv_Tensor3x3(dbdh, dhdb); break;
@@ -2611,7 +2488,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
 
     Mul_TensorVec(dhdb, b_bc, dh, 0);
 
-    //............................................... (WHILE LOOP) // dh/2
+    // halve dh (do-while loop)
     double b_btest[3], htest[3];
     for(int n = 0; n < 3; n++) {
       df[n] = -bc[n];
@@ -2637,11 +2514,9 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
       h[n] = htest[n];
       df[n] += bc[n];
     }
-    //...............................................
 
     if(::FLAG_WARNING >= FLAG_WARNING_INFO_INV &&
        iter >= FLAG_WARNING_DISPABOVEITER) {
-      // printf("dh(%d)=[%.8g,%.8g,%.8g];\t",iter,dh[0],dh[1],dh[2] );
       printf("h(%d)=[%.8g,%.8g,%.8g];\t", iter, h[0], h[1], h[2]);
       printf("b(%d)=[%.8g,%.8g,%.8g];\t", iter, bc[0], bc[1], bc[2]);
       for(int n = 0; n < 3; n++)
@@ -2655,7 +2530,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
   if(::FLAG_WARNING >= FLAG_WARNING_STOP_INV)
     Message::Warning("Inversion status = %d iteration(s) needed", iter);
 
-  // Show b et h obtained at the end of the NR loop :
+  // Show b and h obtained at the end of the NR loop:
   if(::FLAG_WARNING >= FLAG_WARNING_INFO_INV && iter == MAX_ITER) {
     Message::Warning("Inversion status = the inversion has not converged yet, "
                      "after %d iteration(s)",
@@ -2930,7 +2805,7 @@ void Tensor_dbdh_ana(const double h[3], const double *Xk_all, void *params,
     switch(::FLAG_HOMO) {
     case 0: {
       switch(::FLAG_APPROACH) {
-      case 1: // Variationnal Case
+      case 1: // Variational Case
         Tensor_dJkdh_VAR(h, Xk, params, dJkdh);
         break;
       case 2: // Differential Case
@@ -2948,7 +2823,7 @@ void Tensor_dbdh_ana(const double h[3], const double *Xk_all, void *params,
     } break;
     case 1: {
       switch(::FLAG_APPROACH) {
-      case 1: // Variationnal Case
+      case 1: // Variational Case
         // Find hrk
         Vector_hrk_From_Jk(Xk, params, hrk);
         // hrtot = sum wk hrk
@@ -3023,23 +2898,7 @@ void Tensor_num(void (*f)(const double *, double *, double *, void *),
                 const double x[3], const double delta0, double *Xk_all,
                 void *params, double *dfdx)
 {
-  // int dim = D->Case.Interpolation.x[0] ;
-
-  // double delta0  = ::DELTA_0 ;
-  //  Different following the different directions ??? TO CHECK
-  // double EPSILON = 1 ; // PARAM (1) // 1e-8  // Take this again because
-  // Test_Basic_SimpleDiff_Num not working otherwise double delta[3] = {
-  // (fabs(h[0])>EPSILON) ? (fabs(h[0])) * delta0 : delta0, (fabs(h[1])>EPSILON)
-  // ? (fabs(h[1])) * delta0 : delta0, (fabs(h[2])>EPSILON) ? (fabs(h[2])) *
-  // delta0 : delta0 } ;
-  // //
-
-  // double delta[3] = {((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
-  //                    ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0),
-  //                    ((norm(h)>EPSILON) ? (norm(h)+1) * delta0 : delta0) } ;
-  // double delta[3] = {((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
-  //                    ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0),
-  //                    ((norm(h)>EPSILON) ? norm(h) * delta0 : delta0) } ;
+  // TO CHECK: should delta differ in the different directions?
   double delta[3] = {delta0, delta0, delta0};
 
   double fxr[3] = {0., 0., 0.};
@@ -3170,8 +3029,7 @@ void Tensor_dhdb_GoodBFGS(const double dx[3], const double df[3], double *dhdb)
   double iJn_1df[3], dfiJn_1[3];
   double dxdf, dfiJn_1df;
 
-  ///* New: Deal with Symmetrical or Asymmetrical Tensor consideration
-  ///(13/06/2016)-------------
+  // Deal with symmetric or non-symmetric tensors (13/06/2016)
   Mul_TensorVec(dhdb, df, iJn_1df, 0);
   Mul_TensorVec(dhdb, df, dfiJn_1, 1);
   dxdf = Mul_VecVec(dx, df);
@@ -3247,7 +3105,7 @@ void Tensor_dhdb_GoodBFGS(const double dx[3], const double df[3], double *dhdb)
 
 void F_Cell_EB(F_ARG)
 {
-  // Updating the Cell variable : Jk (for variationnal approach) or hrk (for
+  // Updating the Cell variable : Jk (for variational approach) or hrk (for
   // differential approach)
   //
   // input:
@@ -3270,7 +3128,7 @@ void F_Cell_EB(F_ARG)
     Message::Error("Function 'Cell_EB' requires one scalar argument (n)"
                    "and two vector arguments (h, Jkp)");
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.idcell = ((A + 0)->Val[0]) - 1;
   params.N = D->Case.Interpolation.x[1];
@@ -3295,7 +3153,7 @@ void F_Cell_EB(F_ARG)
   double Xk[3];
 
   switch(::FLAG_APPROACH) {
-  case 1: // Variationnal Case
+  case 1: // Variational Case
     Vector_Update_Jk_VAR(h, Xk, Xk, &params);
     break;
   case 2: // Vector Play Model Case
@@ -3318,7 +3176,6 @@ void F_Cell_EB(F_ARG)
 
 void F_h_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = last computed magnetic field (for example at previous time
   // step -- hp) // usefull for initialization (A+1)    ->Val = magnetic
@@ -3333,7 +3190,7 @@ void F_h_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.N = D->Case.Interpolation.x[1];
   params.Ja = D->Case.Interpolation.x[2];
@@ -3378,7 +3235,6 @@ void F_h_EB(F_ARG)
 
 void F_b_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field  -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
@@ -3392,7 +3248,7 @@ void F_b_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.N = D->Case.Interpolation.x[1];
   params.Ja = D->Case.Interpolation.x[2];
@@ -3434,7 +3290,6 @@ void F_b_EB(F_ARG)
 
 void F_hrev_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)->Val = number corresponding to the cell studied -- k
   // (A+1+1*k)->Val = magnetic material field variable xk (either J if Var
@@ -3449,7 +3304,7 @@ void F_hrev_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.idcell = ((A + 0)->Val[0]) - 1;
   params.N = D->Case.Interpolation.x[1];
@@ -3489,7 +3344,6 @@ void F_hrev_EB(F_ARG)
 
 void F_Jrev_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)->Val = number corresponding to the cell studied -- k
   // (A+1+1*k)->Val = magnetic material field variable xk (either J if Var
@@ -3504,7 +3358,7 @@ void F_Jrev_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.idcell = ((A + 0)->Val[0]) - 1;
   params.N = D->Case.Interpolation.x[1];
@@ -3542,7 +3396,6 @@ void F_Jrev_EB(F_ARG)
 
 void F_dbdh_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
@@ -3556,7 +3409,7 @@ void F_dbdh_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.N = D->Case.Interpolation.x[1];
   params.Ja = D->Case.Interpolation.x[2];
@@ -3629,7 +3482,6 @@ void F_dbdh_EB(F_ARG)
 
 void F_dhdb_EB(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
@@ -3643,7 +3495,7 @@ void F_dhdb_EB(F_ARG)
   D = Fct->Active;
   set_sensi_param(D);
 
-  ///* //Init Creation of EB parameters structure
+  // Creation of EB parameters structure
   struct params_Cells_EB params;
   params.N = D->Case.Interpolation.x[1];
   params.Ja = D->Case.Interpolation.x[2];
@@ -3736,7 +3588,7 @@ void F_dhdb_EB(F_ARG)
 
 void F_Update_Cell_K(F_ARG)
 {
-  // Updating the Cell variable : Jk (for variationnal approach) or hrk (for
+  // Updating the Cell variable : Jk (for variational approach) or hrk (for
   // differential approach)
   //
   // input:
@@ -3750,15 +3602,13 @@ void F_Update_Cell_K(F_ARG)
   //
   // output: updated Jk
 
-  // Message::Warning("Function 'Update_Cell_K[k, {h}, {xk}, {xk}[1] ]' will be
-  // depecriated, please replace by 'Cell_EB[k, {h}, {xk}[1]]'");
+  // deprecated: use Cell_EB[k, {h}, {xk}[1]] instead
   for(int n = 0; n < 3; n++) { (A + 2)->Val[n] = (A + 3)->Val[n]; }
   F_Cell_EB(Fct, A, V);
 }
 
 void F_h_Vinch_K(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = last computed magnetic field (for example at previous time
   // step -- hp) // usefull for initialization (A+1)    ->Val = magnetic
@@ -3772,8 +3622,7 @@ void F_h_Vinch_K(F_ARG)
   //
   // output: magnetic field -- h
 
-  // Message::Warning("Function 'h_Vinch_K[{h},{b},{b}[1], {xk}, {xk}[1], ...]'
-  // will be depecriated, please replace by 'h_EB[{h},{b}, {xk}[1], ...]'");
+  // deprecated: use h_EB[{h},{b}, {xk}[1], ...] instead
   struct FunctionActive *D;
   if(!Fct->Active) Fi_InitListX(Fct, A, V);
   D = Fct->Active;
@@ -3788,7 +3637,6 @@ void F_h_Vinch_K(F_ARG)
 
 void F_b_Vinch_K(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field  -- h
   // (A+1+2*k)->Val = material magnetization -- Jk  // USELESS because
@@ -3797,8 +3645,8 @@ void F_b_Vinch_K(F_ARG)
   // kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
   //
   // output: magnetic induction -- b
-  // Message::Warning("Function 'b_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be
-  // depecriated, please replace by 'b_EB[{h}, {xk}[1]]'");
+  //
+  // deprecated: use b_EB[{h}, {xk}[1]] instead
 
   struct FunctionActive *D;
   if(!Fct->Active) Fi_InitListX(Fct, A, V);
@@ -3814,19 +3662,16 @@ void F_b_Vinch_K(F_ARG)
 
 void F_hr_Vinch_K(F_ARG)
 {
-  // Message::Warning("Function 'hr_Vinch_K[...]' will be depecriated, please
-  // replace by 'hr_EB[...]'");
+  // deprecated: use hr_EB[...] instead
   F_hrev_EB(Fct, A, V);
 }
 void F_Jr_Vinch_K(F_ARG)
 {
-  // Message::Warning("Function 'Jr_Vinch_K[...]' will be depecriated, please
-  // replace by 'Jrev_EB[...]'");
+  // deprecated: use Jrev_EB[...] instead
   F_Jrev_EB(Fct, A, V);
 }
 void F_dbdh_Vinch_K(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+2*k)->Val = material magnetization -- Jk // USELESS if recomputed with
@@ -3836,8 +3681,7 @@ void F_dbdh_Vinch_K(F_ARG)
   //
   // output: differential reluctivity -- dbdh
 
-  // Message::Warning("Function 'dbdh_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be
-  // depecriated, please replace by 'dbdh_EB[{h}, {xk}[1], ...]'");
+  // deprecated: use dbdh_EB[{h}, {xk}[1], ...] instead
   struct FunctionActive *D;
   if(!Fct->Active) Fi_InitListX(Fct, A, V);
   D = Fct->Active;
@@ -3851,7 +3695,6 @@ void F_dbdh_Vinch_K(F_ARG)
 }
 void F_dhdb_Vinch_K(F_ARG)
 {
-  // #define F_ARG   struct Function * Fct, struct Value * A, struct Value * V
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+2*k)->Val = material magnetization -- Jk // USELESS if recomputed with
@@ -3861,8 +3704,7 @@ void F_dhdb_Vinch_K(F_ARG)
   //
   // output: differential reluctivity -- dhdb
 
-  // Message::Warning("Function 'dhdb_Vinch_K[{h}, {xk}, {xk}[1], ...]' will be
-  // depecriated, please replace by 'dhdb_EB[{h}, {xk}[1], ...]'");
+  // deprecated: use dhdb_EB[{h}, {xk}[1], ...] instead
 
   struct FunctionActive *D;
   if(!Fct->Active) Fi_InitListX(Fct, A, V);

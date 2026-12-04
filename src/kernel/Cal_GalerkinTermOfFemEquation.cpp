@@ -392,10 +392,6 @@ void Cal_InitGalerkinTermOfFemEquation(
   FI->Flag_ChangeCoord =
     (!(((FI->Type_FormEqu == FORM0 || FI->Type_FormEqu == FORM0P) &&
         (FI->Type_FormDof == FORM3 || FI->Type_FormDof == FORM3P)) ||
-       // ( (FI->Type_FormEqu == FORM1 || FI->Type_FormEqu == FORM1P)  &&
-       // (FI->Type_FormDof == FORM2 || FI->Type_FormDof == FORM2P) ) ||
-       // ( (FI->Type_FormEqu == FORM2 || FI->Type_FormEqu == FORM2P)  &&
-       // (FI->Type_FormDof == FORM1 || FI->Type_FormDof == FORM1P) ) ||
        ((FI->Type_FormEqu == FORM3 || FI->Type_FormEqu == FORM3P) &&
         (FI->Type_FormDof == FORM0 ||
          FI->Type_FormDof ==
@@ -693,8 +689,6 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
 
   return 1;
 }
-
-// Cal_GalerkinTermOfFemEquation
 
 typedef double (*Jacobian_Pointer)(struct Element *, MATRIX3x3 *);
 

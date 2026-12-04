@@ -215,7 +215,7 @@ const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbe = NbrEdges_Pyramid;
     return (*Den_Pyramid);
 
@@ -267,7 +267,7 @@ const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbf = NbrFacets_Pyramid;
     return (*Dfe_Pyramid);
 
@@ -319,7 +319,7 @@ const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbf = NbrFacets_Pyramid;
     return (*Dfn_Pyramid);
 
@@ -392,7 +392,7 @@ const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbe = NbrEdges_Pyramid;
     *Nbn = NbrNodes_Pyramid;
     return (Den_Pyramid_Xp);
@@ -466,7 +466,7 @@ const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *nbf = NbrFacets_Pyramid;
     *nbe = NbrEdges_Pyramid;
     return (Dfe_Pyramid_Xp);
@@ -532,8 +532,6 @@ void Geo_CreateEntitiesOfElement(
     (*Geo_Element_NumEntities2)[i] = Entity2.Num * Sign_Entity2;
   }
 }
-
-// Geo_CreateEdgesAndFacets
 
 #if defined(HAVE_MPI)
 // Gives the same numbers on all the ranks to the edges (or to the facets) that
@@ -738,8 +736,6 @@ void free_E2XE1(void *a, void *b)
 {
   Free(((struct Entity2XEntity1 *)a)->NumEntities);
 }
-
-// Geo_WriteFilePRE
 
 // The number of elements of the partition of this rank and the sum of their
 // numbers, to check that a mesh is partitioned as another one.
@@ -967,7 +963,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    // E l e m e n t s X E d g e s  (elements given by their position, as
+    // ElementsXEdges (elements given by their position, as
     // written by the previous versions)
 
     else if(!strncmp(&String[1], "ElementsXEdges", 14)) {
@@ -1042,7 +1038,7 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
     }
 
-    // Exte ndedGroup
+    // ExtendedGroup
 
     else if(!strncmp(&String[1], "ExtendedGroup", 13)) {
       if(fscanf(File_PRE, "%d %d", &Index_Group, &Nbr_Entities) != 2) {
@@ -1079,7 +1075,6 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
   } // while 1 ...
 }
 
-// Geo _AddGroupForPRE
 void Geo_AddGroupForPRE(int Num, bool byRank)
 {
   List_T *&list =

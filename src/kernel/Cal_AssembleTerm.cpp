@@ -312,8 +312,6 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
     }
     else {
       for(k = 0; k < Current.NbrHar; k += 2) {
-        // printf("====hola idiota=== k %d pul %g \n", k,
-        // Current.DofData->Val_Pulsation[k/2]);
         tmp[0] = -Val[k + 1] * Current.DofData->Val_Pulsation[k / 2];
         tmp[1] = Val[k] * Current.DofData->Val_Pulsation[k / 2];
         int incr = (gSCALAR_SIZE == 2) ? k / 2 : k;
@@ -331,7 +329,7 @@ void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[])
   Cal_AssembleTerm_DtDof(Equ, Dof, Val);
 }
 
-// En preparation ...
+// Work in progress
 void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   double tmp[2];
@@ -456,7 +454,6 @@ void Cal_AssembleTerm_DtDtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,
     Message::Error("DtDtDtDtDtDof only available with GenerateSeparate");
 }
 
-// nleigchange
 void Cal_AssembleTerm_NLEig1Dof(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   if(Run.TypeAssembly == ASSEMBLY_SEPARATE)
@@ -581,7 +578,7 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
-// Never Time Derivative (provisoire mais tres important ... Patrick)
+// Never Time Derivative (temporary)
 
 void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
@@ -628,7 +625,6 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
         double tmp = Val[0] * Run.MHMovingMatrix[k][l];
-        // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &Current.DofData->A,
                           &Current.DofData->b);
       }
@@ -638,10 +634,8 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
     for(int k = 0; k < Current.NbrHar; k++)
       for(int l = 0; l < Current.NbrHar; l++) {
         double tmp = Val[0] * Run.MHMovingMatrix[k][l];
-        // if (k==l)
         Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp,
                           &Current.DofData->A_MH_moving, NULL);
-        // &Current.DofData->A_MH_moving, &Current.DofData->b_MH_moving) ;
       }
   }
 }

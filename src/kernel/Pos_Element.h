@@ -11,8 +11,6 @@
 #include "ProData.h"
 #include "ListUtils.h"
 
-// PostElement
-
 struct PostElement {
   // Index is the position of the element in the mesh of the rank; NumElement
   // is the number of the element if it is not in this mesh (0 otherwise)

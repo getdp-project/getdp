@@ -472,7 +472,7 @@ struct ConstraintInFS {
   struct {
     int ResolutionIndex;
     struct ConstraintActive *Active;
-  } Active; // a deplacer lorsque sera necessaire
+  } Active; // to be moved when necessary
 };
 
 // ConstraintInFS.QuantityType
@@ -876,10 +876,9 @@ struct GlobalEquationTerm {
 #define CURLINV 7
 #define DIVINV 8
 
-// Tous ces operateurs de trace ne servent a RIEN pour le moment
-// De plus, les 'x' sont ambigus. Il faut penser a definir des
-// operateurs de trace (T ou T*), qui doivent avoir, outre
-// \Gamma=\partial\Omega, l'info concernant \Omega.
+// None of these trace operators is used for the moment. Moreover, the 'x' are
+// ambiguous. Trace operators (T or T*) should be defined, which must carry,
+// besides \Gamma=\partial\Omega, the information about \Omega.
 #define NPx 9
 #define NPxEXTDER 10
 #define NPxGRAD 11
@@ -2173,7 +2172,6 @@ struct Element {
 #define TETRAHEDRON_4 (1 << 29)
 #define HEXAHEDRON_4 (1 << 30)
 #define PRISM_4 (1 << 31)
-// #define PYRAMID_4        (1<<32)
 
 struct Geo_Node {
   int Num;

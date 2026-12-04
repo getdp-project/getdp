@@ -47,7 +47,7 @@
 #include "MallocUtils.h"
 #include <slepceps.h>
 #include <slepcpep.h>
-#include <slepcnep.h> //nleigchange
+#include <slepcnep.h>
 
 static void _try(int ierr)
 {
@@ -272,17 +272,8 @@ static void _storeExpansion(struct DofData *DofData_P,
   _try(MatCreateVecs(DofData_P->M7.M, NULL, &x));
 
   bool newsol = true;
-  // char fname[100];
-  // static PetscViewer myviewer;
   for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
     x = ListOfExpansionResults[i];
-
-    // // store vectors in petsc/matlab format
-    // sprintf(fname,"applyresolvent_vec_result_%03d.m",i);
-    // PetscViewerASCIIOpen(PETSC_COMM_WORLD, fname , &myviewer);
-    // PetscViewerPushFormat(myviewer, PETSC_VIEWER_ASCII_MATLAB);
-    // VecView(x,myviewer);
-    // PetscViewerPopFormat(myviewer);
 
     Current.Time = tabApplyResolventRealFreqs[i];
     // create new solution vector if necessary
@@ -307,7 +298,6 @@ static void _storeExpansion(struct DofData *DofData_P,
     // GenerateSystem knows which solutions exist
     Current.TimeStep += 1.;
   }
-  // _try(PetscViewerDestroy(&myviewer));
   _try(VecDestroy(&x));
 }
 
@@ -364,7 +354,6 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
       Message::Warning(
         "Imaginary part of shift discarded: use PETSc with complex numbers");
 #endif
-    //_try(STSetShift(st, shift));
     _try(EPSSetTarget(eps, shift));
   }
 
@@ -436,7 +425,6 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   // set some default options
   _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(PEPSetTolerances(pep, 1.e-6, 100));
-  // _try(PEPSetType(pep, PEPLINEAR));
   _try(PEPSetType(pep, PEPTOAR));
   _try(PEPGetST(pep, &st));
   _try(STSetType(st, STSINVERT));
@@ -457,54 +445,6 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
     "Imaginary part of shift discarded: use PETSc with complex numbers");
 #endif
   _try(PEPSetTarget(pep, shift));
-
-  //   _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
-  //
-  //   // shift
-  //   PetscScalar shift = 0;
-  //   if(shift_r || shift_i){
-  // #if defined(PETSC_USE_COMPLEX)
-  //     shift = shift_r + PETSC_i * shift_i;
-  // #else
-  //     shift = shift_r;
-  //     if(shift_i)
-  //       Message::Warning("Imaginary part of shift discarded: use PETSc with
-  //       complex numbers");
-  // #endif
-  //   }
-  //
-  //   if(shift_r || shift_i){
-  //     _try(PEPSetTarget(pep, shift));
-  //     _try(PEPSetWhichEigenpairs(pep, PEP_TARGET_MAGNITUDE));
-  //   }
-  //
-  //   // if we linearize we can set additional options
-  //   const char *type = "";
-  //   _try(PEPGetType(pep, &type));
-  //   if(!strcmp(type, PEPLINEAR)){
-  //     EPS eps;
-  //     _try(PEPLinearGetEPS(pep, &eps));
-  //     _try(EPSSetType(eps, EPSKRYLOVSCHUR));
-  //     ST st;
-  //     _try(EPSGetST(eps, &st));
-  //     _try(STSetType(st, STSINVERT));
-  //     _try(EPSSetWhichEigenpairs(eps, EPS_TARGET_MAGNITUDE));
-  //     if(shift_r || shift_i){
-  //       _try(EPSSetTarget(eps, shift));
-  //     }
-  //     _try(PEPLinearSetExplicitMatrix(pep, PETSC_TRUE));
-  //     Message::Info("SLEPc forcing explicit construction of matrix");
-  //     KSP ksp;
-  //     _try(STGetKSP(st, &ksp));
-  //     _try(KSPSetType(ksp, "preonly"));
-  //     PC pc;
-  //     _try(KSPGetPC(ksp, &pc));
-  //     _try(PCSetType(pc, PCLU));
-  // #if defined(PETSC_HAVE_MUMPS)
-  //     _try(PCFactorSetMatSolverType(pc, "mumps"));
-  // #endif
-  //     _try(EPSSetFromOptions(eps));
-  //   }
 
   _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, NULL, NULL,
                    PETSC_DECIDE, PETSC_DECIDE));
@@ -615,7 +555,6 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   PetscScalar shift = shift_r;
 #endif
   _try(PEPSetTarget(pep, shift));
-  // _try(PEPSetScale(pep,PEP_SCALE_BOTH,PETSC_DECIDE,PETSC_DECIDE,PETSC_DECIDE));
   _try(PEPSetFromOptions(pep));
 
   // force options specified directly as arguments
@@ -624,7 +563,6 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   }
 
   // print info
-  // Message::Info("SLEPc solution method: %s", type);
   PetscInt nev;
   _try(PEPGetDimensions(pep, &nev, NULL, NULL));
   Message::Info("SLEPc number of requested eigenvalues: %d", nev);
@@ -649,7 +587,6 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
     Message::Error("SLEPc diverged after %d iterations", (int)its);
   else if(reason == PEP_DIVERGED_BREAKDOWN)
     Message::Error("SLEPc generic breakdown in method");
-  // _try(PEPView(pep, PETSC_VIEWER_STDOUT_SELF));
 
   // get number of converged approximate eigenpairs
   PetscInt nconv;
@@ -924,22 +861,12 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   // TODO ? : we could print the left eigenvectors as well
 
   PetscComplex Lambda;
-  // Vec VRHS;
   std::vector<Vec> ListOfExpansionResults;
-  // char fname[100];
-  // static PetscViewer myviewer;
 
   if(Flag_ApplyResolvent) {
     Message::Info("A RHS term is available for ApplyResolvent!");
     ListOfExpansionResults.reserve(nbApplyResolventRealFreqs);
     for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
-      // // debug : print RHS in matlab format
-      // sprintf(fname,"applyresolvent_vec_input_%03d.m",i);
-      // PetscViewerASCIIOpen(PETSC_COMM_WORLD, fname , &myviewer);
-      // PetscViewerPushFormat(myviewer, PETSC_VIEWER_ASCII_MATLAB);
-      // VecView(DofData_P2->ListOfRHS[i].V,myviewer);
-      // PetscViewerPopFormat(myviewer);
-
       _try(
         MatCreateVecs(DofData_P->M7.M, NULL, &ListOfExpansionResults[i]));
       Lambda = PETSC_i * tabApplyResolventRealFreqs[i];
@@ -951,7 +878,6 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
     _storeExpansion(DofData_P, nbApplyResolventRealFreqs,
                     tabApplyResolventRealFreqs, ListOfExpansionResults);
   }
-  // _try(PetscViewerDestroy(&myviewer));
   _try(NEPDestroy(&nep));
 }
 

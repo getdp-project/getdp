@@ -59,12 +59,6 @@
 #include <stdlib.h>
 
 #define ASSERT assert // RTree uses ASSERT( condition )
-//#ifndef Min
-//  #define Min std::min
-//#endif //Min
-//#ifndef Max
-//  #define Max std::max
-//#endif //Max
 
 //
 // RTree.h
@@ -1505,7 +1499,6 @@ bool RTREE_QUAL::Search(Node *a_node, Rect *a_rect, int &a_foundCount,
 
         // NOTE: There are different ways to return results.  Here's where to
         // modify
-        // if(&a_resultCallback)
         {
           ++a_foundCount;
           if(!a_resultCallback(id, a_context)) {

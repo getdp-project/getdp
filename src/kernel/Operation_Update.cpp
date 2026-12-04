@@ -288,8 +288,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!Run.UpdateInitialized) {
       Run.UpdateInitialized = 1;
 
-      // bidouillage provisoire : a revoir qd les conditions initiales multiples
-      // seront mieux traitees
+      // temporary hack: to be revised when multiple initial conditions are
+      // better handled
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
@@ -339,8 +339,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!Run.UpdateInitialized) {
       Run.UpdateInitialized = 1;
 
-      // bidouillage provisoire : a revoir qd les conditions initiales multiples
-      // seront mieux traitees
+      // temporary hack: to be revised when multiple initial conditions are
+      // better handled
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {

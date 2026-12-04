@@ -100,7 +100,6 @@ void F_Octave(F_ARG)
     std::string::size_type last = expr.find_first_of(";", first);
     std::string str = expr.substr(first, last - first + 1);
     if(str.size()) {
-      // Message::Info("Evaluating %s", str.c_str());
       out = eval_string(str.c_str(), false, status);
       if(status) Message::Error("Octave evaluation error");
     }

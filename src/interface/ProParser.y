@@ -576,7 +576,7 @@ GroupRHS :
   | String__Index
     {
       int i;
-      if(!strcmp($1, "All")) { //+++ Never considered because token tAll exists!
+      if(!strcmp($1, "All")) { // Never considered because token tAll exists!
         $$ = -3;
       }
       else if((i = find_Index(Problem_S.GroupIndices, $1)) >= 0) {
@@ -774,7 +774,7 @@ IRegion :
       if ($1.char1) vyyerror(1, "NameSpace '%s' not used yet", $1.char1);
       int i;
       if((i = find_Index(Problem_S.GroupIndices, $1.char2)) < 0) {
-        // Si ce n'est pas un nom de groupe, est-ce un nom de constante ? :
+        // not a group name: is it a constant name?
         Constant_S.Name = $1.char2;
         if(!Tree_Query(ConstantTable_L, &Constant_S)) {
           vyyerror(0, "Unknown Constant: %s", $1.char2);
@@ -802,7 +802,7 @@ IRegion :
           }
         }
       }
-      else{ // Si c'est un nom de groupe :
+      else{ // a group name
         struct Group * theGroup_P = (struct Group *)List_Pointer(Problem_S.Group, i);
         $$ = theGroup_P->InitialList;
 
@@ -841,7 +841,7 @@ IRegion :
       $$ = ListOfInt_L;
     }
 
-  // deprecated: for backward compatibility only (for Ruth :-)
+  // deprecated: for backward compatibility only
   | '@' MultiFExpr '@'
     {
       List_Reset(ListOfInt_L);
@@ -1134,17 +1134,13 @@ UndefineFunctions :
       int i = find_Index(Problem_S.ExpressionIndices, $3);
       if(i >= 0){
         Free(((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name);
-#if 0
-        // this is not correct: it will change the position of expressions after
-        // the removed one, invalidating all indices that would refer to these
-        // expressions
-        List_PSuppress(Problem_S.Expression, i);
-#else
-        // instead, change the name and remove the index
+        // the expression is not removed from the list, as this would change
+        // the position of the expressions after it, invalidating all the
+        // indices that refer to them: instead, change the name and remove the
+        // index
         ((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name =
           strSave("__Undefined__");
         erase_Index(Problem_S.ExpressionIndices, $3);
-#endif
       }
       Free($3) ;
     }
@@ -1153,13 +1149,13 @@ UndefineFunctions :
 
 Expression :
 
-  // expressions constantes: evaluees lors de l'analyse syntaxique
+  // constant expressions: evaluated during parsing
     tConstant '[' FExpr ']'
     { Expression_S.Type = CONSTANT;  Expression_S.Case.Constant = $3;
       $$ = Add_Expression(&Expression_S, strSave("Exp_Cst"), 1);
     }
 
-  // reutilisation de fonctions deja definies en amont
+  // reuse of functions already defined earlier
   | tFunction '[' tSTRING ']'
     { int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
@@ -1460,7 +1456,6 @@ WholeQuantity_Single :
 	    }
 	    else if(WholeQuantity_S.Case.Function.NbrArguments == -1  ||
 		     (WholeQuantity_S.Case.Function.NbrArguments == -2)) {
-	      // && ($2)%2 == 0)) {
 	      WholeQuantity_S.Type = WQ_BUILTINFUNCTION;
 	      WholeQuantity_S.Case.Function.NbrArguments = $2;
 	    }
@@ -1744,7 +1739,7 @@ WholeQuantity_Single :
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }
 
-  // a changer
+  // to be changed
   | '$' tTimeStep
     { WholeQuantity_S.Type = WQ_CURRENTVALUE;
       Get_PointerForString(Current_Value, "TimeStep", &FlagError,
@@ -1820,8 +1815,8 @@ ParametersForFunction :
     { $$ = $2; }
 
   | '{' tRegion '[' GroupRHS ']' '}'
-    { // Attention: provisoire. Note: Impossible a mettre dans MultiFExpr
-      // car conflit avec Affectation dans Group
+    { // Warning: temporary. Note: cannot be put in MultiFExpr, because of a
+      // conflict with Affectation in Group
       $$ = List_Create(2, 1, sizeof(double));
       double d = (double)Num_Group(&Group_S, strSave("PA_Region"), $4);
       List_Add($$, &d);
@@ -2582,9 +2577,6 @@ BasisFunctions :
 
   | BasisFunctions  '{' BasisFunction '}'
     {
-      // int i;
-      // if((i = List_ISearchSeq(FunctionSpace_S.BasisFunction, BasisFunction_S.Name,
-                              // fcmp_BasisFunction_Name)) < 0) {
       if(Legendre_Name) {
         Add_LegendreBasisFunctions();
       }
@@ -3233,7 +3225,7 @@ ConstraintInFSs :
               theGroup_P = (struct Group *)
                 List_Pointer(Problem_S.Group, ConstraintPerRegion_P->SubRegion2Index);
               Group_S.InitialSuppList2 = theGroup_P->InitialList;
-              Group_S.SuppListType2 = theGroup_P->SuppListType; // this is the hack :-)
+              Group_S.SuppListType2 = theGroup_P->SuppListType; // this is the hack
               if( theGroup_P->Type == ELEMENTLIST)
                 Group_S.InitialSuppList2GroupIndex = ConstraintPerRegion_P->SubRegion2Index;
             }
@@ -3529,8 +3521,8 @@ DefineQuantityTerm :
       WholeQuantity_P = (struct WholeQuantity*)
 	List_Pointer(DefineQuantity_S.IntegralQuantity.WholeQuantity, 0);
 
-      // Ce qui suit ne suffit pas : il faudrait aussi gerer des
-      // Quantity_def sans Dof
+      // What follows is not enough: Quantity_def without Dof should also be
+      // handled
 
       if(Current_DofIndexInWholeQuantity >= 0) {
 	DefineQuantity_S.IntegralQuantity.TypeOperatorDof =
@@ -3656,10 +3648,6 @@ DefineQuantityTerm :
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_EXP;
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_CROSSPRODUCT)
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PVEC_EXP;
-	  // DefineQuantity_S.IntegralQuantity.FunctionForCanonical.NbrParameters =
-	    // (WholeQuantity_P+0)->Case.Function.NbrParameters;
-	  // DefineQuantity_S.IntegralQuantity.FunctionForCanonical.Para =
-	    // (WholeQuantity_P+0)->Case.Function.Para;
 	}
 
 	// EXPR OPER GF_FUNCTION
@@ -6260,7 +6248,6 @@ OperationTerm :
       Operation_P->Type = OPERATION_GENERATELISTOFRHS;
       Operation_P->Case.Generate.GroupIndex =
         Num_Group(&Group_S, strSave("OP_GenerateGroup"), $5);
-      // Operation_P->Case.GenerateListOfRHS.NumListOfRHS = $7;
       Operation_P->Case.Generate.NumListOfRHS = $7;
     }
 
@@ -6771,7 +6758,7 @@ IterativeLoopTerm :
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.RelaxationFactorIndex = $2; }
-  | tFlag FExpr tEND // Attention: phase test
+  | tFlag FExpr tEND // Warning: test phase
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.Flag = (int)$2; }
@@ -6815,7 +6802,7 @@ IterativeTimeReductionTerm :
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeTimeReduction.Criterion = $2; }
-  | tFlag FExpr tEND // Attention: phase test
+  | tFlag FExpr tEND // Warning: test phase
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeTimeReduction.Flag = (int)$2; }
@@ -7090,7 +7077,7 @@ SubPostQuantities :
       if (level_Append_2 < 0)
         for(int i=0; i<-level_Append_2; i++)
           List_Pop(PostQuantity_S.PostQuantityTerm);
-          //+++ TODO: to be refined for clean delete of existing data
+          // TODO: to be refined for clean delete of existing data
     }
 
    // required as long as 'tIntegral' is a token
@@ -8304,7 +8291,6 @@ ParserCommandsWithoutOperations :
       Constant_S.Value.Float = $5;
       Tree_Replace(ConstantTable_L, &Constant_S);
       fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
-      // hack_fsetpos_printf();
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
       if($5 > $7)
 	skipUntil("For", "EndFor");
@@ -8365,7 +8351,6 @@ ParserCommandsWithoutOperations :
    // 	     a mixing of two separate data. hack_fsetpos() removes the
    // useless additional character.
 	  hack_fsetpos();
-	  // hack_fsetpos_printf();
 	  getdp_yylinenum = LinenoImbricatedLoopsTab[ImbricatedLoop-1];
 	}
 	else{
@@ -9378,8 +9363,8 @@ UndefineConstants :
       Free($3);
     }
 
-// Ce bricolage affreux (?) est necessaire pour permettre la meme
-// syntaxe dans les expressions constantes et dans les whole_expressions
+// This ugly (?) hack is needed to allow the same syntax in the constant
+// expressions and in the whole_expressions
 
 NameForMathFunction :
     tExp     { $$ = (char*)"Exp";    }
@@ -9493,7 +9478,6 @@ OneFExpr :
   | tLevelTest { $$ = (double)ImbricatedTest; }
   | tNumInclude { $$ = (double)num_include; }
   | tLevelInclude { $$ = (double)level_include; }
-//  | tLevelInclude { $$ = (double)getdp_yyincludenum; }
 
   | tDefineNumber '[' FExpr
     { init_Options(); }
@@ -9729,15 +9713,6 @@ ListOfFExpr :
 	(*pd) *= $1;
       }
     }
-// ++++D
-//  | FExpr '+' '{' RecursiveListOfFExpr '}'
-//    {
-//      $$ = $4;
-//      for(int i = 0; i < List_Nbr($$); i++){
-// double *pd = (double*)List_Pointer($$, i);
-// (*pd) += $1;
-//      }
-//    }
 ;
 
 RecursiveListOfFExpr :
@@ -9921,7 +9896,6 @@ MultiFExpr :
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
         if(Constant_S.Type != VAR_LISTOFFLOAT)
-          // vyyerror(0, "Multi value Constant needed: %s", $1.char2);
           List_Add($$, &Constant_S.Value.Float);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
@@ -10234,7 +10208,7 @@ CharExprNoVar :
         char *s;
         List_Read($3, i, &s);
         strcat($$, s);
-        Free(s);//FIXME: DONE with added function strEmpty()
+        Free(s);
         if(i != List_Nbr($3) - 1) strcat($$, "\n");
       }
       List_Delete($3);
@@ -10417,7 +10391,7 @@ CharExprNoVar :
       Free($5);
     }
 
-    //+++ No need to extend to Struct_FullName (a Tag is not a String), but...
+    // No need to extend to Struct_FullName (a Tag is not a String), but...
   | tGetForcedStr '(' Struct_FullName GetForcedStr_Default ')'
     {
       $$ = Treat_Struct_FullName_String(NULL, $3.char2, 1, 0, $4, 2);
@@ -10546,7 +10520,6 @@ MultiCharExpr :
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
         if(Constant_S.Type != VAR_LISTOFCHAR)
-          // vyyerror(0, "Multi string Constant needed: %s", $1.char2);
           List_Add($$, &Constant_S.Value.Char);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
@@ -11112,7 +11085,7 @@ bool Is_ExpressionPieceWiseDefined(int index)
   return false;
 }
 
-// Liste Index des DefineQuantity
+// List of the indices of the DefineQuantity
 
 void  Pro_DefineQuantityIndex_1(List_T *WholeQuantity_L, int TraceGroupIndex,
                                 std::vector<std::pair<int, int> > &pairs)
@@ -11365,7 +11338,6 @@ void vyyerror(int level, const char *fmt, ...)
   }
 }
 
-//
 double Treat_Struct_FullName_Float
 (char* c1, char* c2, int type_var, int index, double val_default, int type_treat)
 {

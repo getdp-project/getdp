@@ -156,7 +156,7 @@ void BF_Node_2E(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     // N_a N_b, the product of the two (rational) vertex functions, as on every
     // other element.  The vertex functions of the pyramid restrict to the
     // barycentric coordinates on each triangle and to the bilinear functions
@@ -268,7 +268,7 @@ void BF_Node_2F(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     // The bubble of the quadrangular base (facet 2), B = (N1 N3 + N2 N4) / 2
     // with the (rational) vertex functions: it is (1-u^2)(1-v^2)/16 on the
     // base, the function of the QUADRANGLE above, and zero on the four
@@ -324,7 +324,7 @@ void BF_Node_2V(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     Message::Error("BF_Node_2V cannot be associated with this type of element");
     break;
 
@@ -633,7 +633,7 @@ void BF_GradNode_2E(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     // grad(N_a N_b) = N_a grad N_b + N_b grad N_a; see BF_Node_2E
     if(NumEntity < 1 || NumEntity > 8) {
       WrongNumEntity;
@@ -769,7 +769,7 @@ void BF_GradNode_2F(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     // the gradient of the bubble of the base of BF_Node_2F
     if(NumEntity != PYR_BASE_FACET) {
       s[0] = s[1] = s[2] = 0.;
@@ -823,7 +823,7 @@ void BF_GradNode_2V(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     Message::Error(
       "BF_GradNode_2V cannot be associated with this type of element");
     break;

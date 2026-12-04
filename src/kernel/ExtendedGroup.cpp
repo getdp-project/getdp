@@ -204,11 +204,6 @@ void Generate_ExtendedGroup(struct Group *Group_P)
 
   ClearEntityBitmaps();
 
-  // struct Group * RegionGroup_P = NULL;
-  // bool isInitialListEL = false;
-  // bool isInitialSuppListEL = false;
-  // bool isInitialSuppList2EL = false;
-
   Message::Info(
     "  Generate ExtendedGroup '%s' (%s, %s)", Group_P->Name,
     Get_StringForDefine(FunctionForGroup_Type, Group_P->FunctionType),
@@ -381,7 +376,6 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
   Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_int2);
 
   Nbr_Element = Geo_GetNbrGeoElements();
-  // Message::Info("  Add Node :");
   for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     GeoElement = Geo_GetGeoElement(i_Element);
 
@@ -393,8 +387,6 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
 
         if(!Tree_Search(Entity_Tr, &Num_GroupOfNodes)) {
           Tree_Add(Entity_Tr, &Num_GroupOfNodes);
-          // Message::Info(" (%d, %d)", Num_GroupOfNodes.Int1,
-          // Num_GroupOfNodes.Int2);
         }
       }
     }
@@ -423,7 +415,7 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
     if(List_Nbr(InitialList)) {
       Generate_GroupsOfNodes(InitialList, &ExtendedAuxList);
 
-      // Attention : ici, le Support est une liste d'elements !
+      // Warning: here, the Support is a list of elements!
 
       GroupForSupport_P = (struct Group *)List_Pointer(
         Problem_S.Group, *((int *)List_Pointer(InitialSuppList, 0)));
@@ -458,39 +450,6 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
             if(!Tree_Search(Entity_Tr, &Num_GroupOfEdges))
               Tree_Add(Entity_Tr, &Num_GroupOfEdges);
           }
-
-          // if (Key1_P && !Key2_P) {
-          //   Num_GroupOfEdges.Int1 = - GeoElement->NumEdges[i_Entity] ;
-          //   Num_GroupOfEdges.Int2 = Key1_P->Int2 ;
-          //   if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) )
-          //     Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          // }
-          // else if (Key2_P && !Key1_P) {
-          //   Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity] ;
-          //   Num_GroupOfEdges.Int2 = Key2_P->Int2 ;
-          //   if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) )
-          //     Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          // }
-          // else {
-          //   if (Key1_P && Key2_P && Key1_P->Int2 != Key2_P->Int2) {
-          //     Num_GroupOfEdges.Int1 = - GeoElement->NumEdges[i_Entity] ;
-          //     Num_GroupOfEdges.Int2 = Key1_P->Int2 ;
-          //     if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) ){
-          //   Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          //   fprintf(stderr, "ADD 1 <========= %d %d %d\n",
-          //                   GeoElement->NumNodes[abs(Num_Nodes[0])-1],
-          //                   Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2);
-          //         }
-          //     Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity] ;
-          //     Num_GroupOfEdges.Int2 = Key2_P->Int2 ;
-          //     if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) ){
-          //   Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          //   fprintf(stderr, "ADD 2 <========= %d %d %d \n",
-          //                   GeoElement->NumNodes[abs(Num_Nodes[1])-1],
-          //                   Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2);
-          //         }
-          //   }
-          // }
         }
       }
 
@@ -548,12 +507,6 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
     }
     break;
   }
-
-  // for (i_Entity = 0 ; i_Entity < List_Nbr(*ExtendedList) ; i_Entity++) {
-  //   List_Read(*ExtendedList, i_Entity, &Num_GroupOfEdges) ;
-  //   Message::Info(" (%d, %d)", Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2)
-  //   ;
-  // }
 }
 
 void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
@@ -620,12 +573,6 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
     *ExtendedList = Tree2List(Entity_Tr);
     Tree_Delete(Entity_Tr);
   }
-
-  // for (i_Entity = 0 ; i_Entity < List_Nbr(*ExtendedList) ; i_Entity++) {
-  //   List_Read(*ExtendedList, i_Entity, &Num_GroupOfFacets) ;
-  //   Message::Info(" (%d, %d)", Num_GroupOfFacets.Int1,
-  //   Num_GroupOfFacets.Int2) ;
-  // }
 }
 
 void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
@@ -652,8 +599,6 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
   *ExtendedList = Tree2List(Entity_Tr);
   Tree_Delete(Entity_Tr);
 }
-
-// Generate_Elements
 
 // Classes for ElementsOf[., OnPositiveSideOf]
 
@@ -1177,7 +1122,6 @@ void GenEle_OnPositiveSideOf::add_Facets(
     }
   }
 
-  //+++
   if(_flag_selectBubbleLater && !k_elementInBubble_exist_P) {
     // An Edge (for _type_Dimension_Sur == 1 or 0) of current element could be
     // on StartingOn
@@ -1241,11 +1185,11 @@ void GenEle_OnPositiveSideOf::add_Facets(
     }
 
     else if(_flag_selectBubbleLater && _facetsOnSur.Find(num_Entity[0])) {
-      //+++ Nothing now
+      // Nothing now
     }
 
     else if(_flag_selectBubbleLater && sideOfSur_perEntity[i_Entity[0]]) {
-      num_bubble_min = sideOfSur_perEntity[i_Entity[0]]; //+++
+      num_bubble_min = sideOfSur_perEntity[i_Entity[0]];
       bubble_min_P = _bubble_perNum_P[num_bubble_min - 1];
     }
 
@@ -1275,13 +1219,8 @@ void GenEle_OnPositiveSideOf::add_Facets(
   }
 
   if(bubble_min_P != bubble_P) {
-    // Message::Info("===== Ele %d : -/%d : old %d -> new %d", geoElement->Num,
-    // nb_k_bubble_exist, bubble_P->get_numBubble(), num_bubble_min);
     bubble_P->set_newBubble(bubble_min_P);
   }
-
-  // if (!nb_k_bubble_exist) Message::Info("===== Ele %d NEW (%d)",
-  // geoElement->Num, bubble_P->num);
 
   for(i = 0; i < nb_k_bubble_exist; i++) {
     if(k_bubble_exist[i].first != num_bubble_min &&
@@ -1290,9 +1229,6 @@ void GenEle_OnPositiveSideOf::add_Facets(
        // ... means that bubble #1 cannot become #2, and bubble #2 cannot become
        // #1
     ) {
-      // Message::Info("===== Ele %d : %d/%d : old %d -> new %d",
-      // geoElement->Num, i+1, nb_k_bubble_exist, k_bubble_exist[i].first,
-      // num_bubble_min);
       k_bubble_exist[i].second.bubble_P->set_newBubble(bubble_min_P);
     }
   }
@@ -1301,11 +1237,9 @@ void GenEle_OnPositiveSideOf::add_Facets(
 List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 {
   int num_bubble, nbrElementsInBubbleNum[2];
-  // int nb_elements = 0;
   int num_bubble_selected = 1; // bubble #1 selected
   int num_bubble_other = 2; // bubble #2 not selected
 
-  //+++
   if(_flag_selectBubbleLater) {
     num_bubble_selected = 1;
     num_bubble_other = -1;
@@ -1316,7 +1250,6 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
     if(!is_Kept(it->second.geoElement)) continue;
-    // nb_elements++;
     num_bubble = it->second.bubble_P->get_numBubble();
     if(num_bubble == num_bubble_selected)
       nbrElementsInBubbleNum[0]++;
@@ -1333,8 +1266,6 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
                        num_bubble_other);
   }
 
-  // For possible (later) compatibility with OnOneSideOf
-  // num_bubble = (_nbrElementsInBubbleNum[1] == nb_elements)? 2 : 1;
   num_bubble = (_side > 0) ? num_bubble_selected : num_bubble_other;
   int Nb = nbrElementsInBubbleNum[0];
   if(!Nb) Nb = 1;
@@ -1344,11 +1275,6 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
-    // Message::Info("=== Ele %d, Bubble %d (%d) [%ld, %ld]",
-    //               it->first,
-    //               it->second.bubble_P->get_numBubble(),
-    // it->second.bubble_P->_num, it->second.bubble_P,
-    // it->second.bubble_P->_new_bubble_P);
     if(is_Kept(it->second.geoElement) &&
        it->second.bubble_P->get_numBubble() == num_bubble) {
       num_element = abs(it->first);
@@ -1430,8 +1356,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
             }
         }
       }
-      // + ne conserver que certains des elements qui viennent d'etre groupes
-      // ... !
+      // Also: keep only some of the elements that have just been grouped
       // Now: rather done with SUPPLIST_ONPOSITIVESIDEOF (to be unified later)
       List_Delete(ExtendedSuppList);
     }
