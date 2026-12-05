@@ -116,6 +116,13 @@ struct GeoData {
   // Dof_GetSubdomainEquations); a rank that only has its part of the mesh
   // only has its overlap. NULL if not read.
   std::vector<std::pair<int, int> > *Overlap;
+
+  // The boundaries of the subdomains (Gamma_i, gmsh -overlap): elements of the
+  // dimension of the mesh minus one (new ones, created by Gmsh), of the
+  // partition of the subdomain they bound, kept apart from the mesh. Their
+  // region is that of the element of the subdomain they bound (see
+  // Geo_GetOverlapBoundaryOfThisRank). NULL if not read.
+  List_T *OverlapBoundary;
 };
 
 // whether the mesh is split over the ranks (see HasParts and IsPart)
@@ -164,6 +171,10 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
 // whether the element of the current mesh at this position is in the overlap
 // of the partition of this rank (and not in the partition: see Overlap)
 bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
+// the elements of the boundary of the subdomain of this rank (OverlapBoundary
+// group function), with the region of the element of the subdomain on their
+// side
+const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank();
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension
 // that contains all its corner nodes, those of the highest dimension first,

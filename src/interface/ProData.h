@@ -159,6 +159,9 @@ struct MovingBand2D {
 #define BOUNDARYOFDUALEDGESOF 41
 #define BOUNDARYOFDUALFACETSOF 42
 
+// the boundary of the subdomains of the overlapping domain decomposition
+#define OVERLAPBOUNDARY 50
+
 // Group.SuppListType
 #define SUPPLIST_NONE 0
 #define SUPPLIST_NOT 1

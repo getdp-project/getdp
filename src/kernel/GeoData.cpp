@@ -13,6 +13,7 @@
 #include <vector>
 #include <utility>
 #include <unordered_set>
+#include <unordered_map>
 #include <algorithm>
 #include "GetDPConfig.h"
 #include "GeoData.h"
@@ -42,6 +43,7 @@ static const char *name;
 
 static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part = false);
 static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element);
+static void Geo_FreeElements(List_T *elements);
 
 #if defined(HAVE_GMSH)
 // A Gmsh model of its own to read a mesh, removed at the end (also when an
@@ -420,6 +422,18 @@ void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
                            }),
             o.end());
   }
+  if(GeoData_P->OverlapBoundary) {
+    List_T *mine = List_Create(1000, 1000, sizeof(struct Geo_Element));
+    List_T *others = List_Create(1000, 1000, sizeof(struct Geo_Element));
+    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+      struct Geo_Element *ge =
+        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+      List_Add(Geo_RankOfPartition(ge->Partition) ? others : mine, ge);
+    }
+    List_Delete(GeoData_P->OverlapBoundary);
+    Geo_FreeElements(others);
+    GeoData_P->OverlapBoundary = mine;
+  }
   delete GeoData_P->FirstRankPart;
   GeoData_P->FirstRankPart = NULL;
   GeoData_P->HasParts = false;
@@ -598,17 +612,29 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
       for(auto &o : *GeoData_P->Overlap)
         if(Geo_RankOfPartition(o.first) == rank)
           overlap.insert(overlap.end(), {o.first, o.second});
-    long long sizes[6] = {(long long)elementsOfRank[rank].size(),
+    // and the elements of the boundaries of its subdomains (as the elements)
+    std::vector<int> boundary;
+    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+      struct Geo_Element *ge =
+        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+      if(Geo_RankOfPartition(ge->Partition) != rank) continue;
+      int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
+                     ge->Partition, ge->NbrNodes};
+      boundary.insert(boundary.end(), head, head + 6);
+      boundary.insert(boundary.end(), ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+    }
+    long long sizes[7] = {(long long)elementsOfRank[rank].size(),
                           (long long)ints.size(), (long long)nodes.size(),
                           (long long)GeoData_P->Dimension,
                           (long long)GeoData_P->NbrPartitions,
-                          GeoData_P->Overlap ? (long long)overlap.size() : -1};
+                          GeoData_P->Overlap ? (long long)overlap.size() : -1,
+                          (long long)boundary.size()};
     if(ints.size() > 2000000000u || reals.size() > 2000000000u) {
       Message::Error("The part of the mesh of rank %d is too large to be sent",
                      rank);
       return;
     }
-    MPI_Send(sizes, 6, MPI_LONG_LONG, rank, 0, MPI_COMM_WORLD);
+    MPI_Send(sizes, 7, MPI_LONG_LONG, rank, 0, MPI_COMM_WORLD);
     MPI_Send(ints.empty() ? NULL : &ints[0], (int)ints.size(), MPI_INT, rank, 0,
              MPI_COMM_WORLD);
     MPI_Send(nums.empty() ? NULL : &nums[0], (int)nums.size(), MPI_INT, rank, 0,
@@ -617,14 +643,17 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
     if(!overlap.empty())
       MPI_Send(&overlap[0], (int)overlap.size(), MPI_INT, rank, 0,
                MPI_COMM_WORLD);
+    if(!boundary.empty())
+      MPI_Send(&boundary[0], (int)boundary.size(), MPI_INT, rank, 0,
+               MPI_COMM_WORLD);
   }
   Geo_SetFirstRankPart(GeoData_P, elementsOfRank[0]);
 }
 
 static void Geo_ReceivePart(struct GeoData *GeoData_P)
 {
-  long long sizes[6];
-  MPI_Recv(sizes, 6, MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+  long long sizes[7];
+  MPI_Recv(sizes, 7, MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
   std::vector<int> ints(sizes[1] + 1), nums(sizes[2] + 1);
   std::vector<double> reals(3 * sizes[2] + 7);
   MPI_Recv(&ints[0], (int)sizes[1], MPI_INT, 0, 0, MPI_COMM_WORLD,
@@ -641,6 +670,28 @@ static void Geo_ReceivePart(struct GeoData *GeoData_P)
     GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
     for(long long i = 0; i + 1 < sizes[5]; i += 2)
       GeoData_P->Overlap->push_back({overlap[i], overlap[i + 1]});
+  }
+  if(sizes[6] > 0) {
+    std::vector<int> b(sizes[6]);
+    MPI_Recv(&b[0], (int)sizes[6], MPI_INT, 0, 0, MPI_COMM_WORLD,
+             MPI_STATUS_IGNORE);
+    GeoData_P->OverlapBoundary =
+      List_Create(1000, 1000, sizeof(struct Geo_Element));
+    for(long long i = 0; i < sizes[6];) {
+      struct Geo_Element ge;
+      ge.Num = b[i];
+      ge.Type = b[i + 1];
+      ge.Region = b[i + 2];
+      ge.ElementaryRegion = b[i + 3];
+      ge.Partition = b[i + 4];
+      ge.NbrNodes = b[i + 5];
+      ge.NumNodes = (int *)Malloc(ge.NbrNodes * sizeof(int));
+      memcpy(ge.NumNodes, &b[i + 6], ge.NbrNodes * sizeof(int));
+      ge.NbrEdges = ge.NbrFacets = 0;
+      ge.NumEdges = ge.NumFacets = NULL;
+      List_Add(GeoData_P->OverlapBoundary, &ge);
+      i += 6 + ge.NbrNodes;
+    }
   }
 
   GeoData_P->Nodes = List_Create(sizes[2] + 1, 1000, sizeof(struct Geo_Node));
@@ -1001,7 +1052,20 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->HasParts = GeoData_P->IsPart = false;
   GeoData_P->FirstRankPart = NULL;
   GeoData_P->Overlap = NULL;
+  GeoData_P->OverlapBoundary = NULL;
   GeoData_P->EntitiesLevel = 0;
+}
+
+// frees a list of elements
+static void Geo_FreeElements(List_T *elements)
+{
+  for(int i = 0; i < List_Nbr(elements); i++) {
+    Geo_Element *e = (Geo_Element *)List_Pointer(elements, i);
+    Free(e->NumNodes);
+    Free(e->NumEdges);
+    Free(e->NumFacets);
+  }
+  List_Delete(elements);
 }
 
 void Geo_FreeGeoData(struct GeoData *GeoData_P)
@@ -1024,6 +1088,7 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   delete GeoData_P->ElementOrder;
   delete GeoData_P->FirstRankPart;
   delete GeoData_P->Overlap;
+  Geo_FreeElements(GeoData_P->OverlapBoundary);
   if(GeoData_P->NodesXElements) {
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);
     Tree_Delete(GeoData_P->NodesXElements);
@@ -1278,9 +1343,16 @@ static void Geo_SnapNodes(struct GeoData *GeoData_P)
 // the model, with copies of the elements: same numbers, and no physical group,
 // so that they are not read as elements of the mesh (they would have the
 // numbers of the originals). Only the (partition, number) of the originals are
-// kept, in GeoData.Overlap: the elements of the mesh are not changed. (Gmsh
-// also creates the overlaps of the entities of lower dimension and the
-// boundaries of the overlaps, with new elements, which are not used.)
+// kept, in GeoData.Overlap: the elements of the mesh are not changed.
+//
+// Gmsh also creates the boundaries of the overlaps, i.e. of the subdomains
+// (Gamma_i, where an optimized Schwarz method has its transmission
+// conditions), with new elements of the dimension of the mesh minus one, in
+// entities of the partition of the subdomain: those inside an entity of the
+// model (getOverlapBoundary) and those on an interface between two of them
+// (getOverlapInterfaceBoundary). They are kept in GeoData.OverlapBoundary,
+// apart from the mesh. (The overlaps of the entities of lower dimension, also
+// new elements, are not used.)
 #if defined(HAVE_GMSH)
 static void Geo_ReadOverlap(struct GeoData *GeoData_P,
                             const gmsh::vectorpair &dimTags, std::size_t maxTag)
@@ -1291,17 +1363,29 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
     GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
+  std::vector<std::pair<int, int> > boundaries; // (entity, partition)
   for(const auto &dt : dimTags) {
-    if(dt.first != dim) continue;
-    // the entities of the model (not partitioned), with physical groups: the
-    // overlap entities have none
+    if(dt.first != dim && dt.first != dim - 1) continue;
+    // the entities of the model (not partitioned)
     std::vector<int> partitions, physicals;
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
     if(!partitions.empty()) continue;
+    if(dt.first == dim - 1) {
+      for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
+        std::vector<int> tags;
+        gmsh::model::mesh::getOverlapInterfaceBoundary(dt.first, dt.second, p,
+                                                       tags);
+        for(int t : tags) boundaries.push_back({t, p});
+      }
+      continue;
+    }
+    // (with physical groups: the overlap entities have none)
     gmsh::model::getPhysicalGroupsForEntity(dt.first, dt.second, physicals);
     if(physicals.empty()) continue;
     for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
-      std::vector<int> entities, overlaps;
+      std::vector<int> entities, overlaps, tags;
+      gmsh::model::mesh::getOverlapBoundary(dt.first, dt.second, p, tags);
+      for(int t : tags) boundaries.push_back({t, p});
       gmsh::model::mesh::getPartitionEntities(dt.first, dt.second, p, entities,
                                               overlaps);
       for(int o : overlaps) {
@@ -1316,12 +1400,38 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
+  if(!GeoData_P->OverlapBoundary)
+    GeoData_P->OverlapBoundary =
+      List_Create(1000, 1000, sizeof(struct Geo_Element));
+  struct Geo_Element e;
+  e.NbrEdges = e.NbrFacets = 0;
+  e.NumEdges = e.NumFacets = NULL;
+  for(auto &b : boundaries) {
+    gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags,
+                                   dim - 1, b.first);
+    for(std::size_t i = 0; i < elementTypes.size(); i++) {
+      e.Type = Gmsh2GetDP(elementTypes[i]);
+      e.NbrNodes = elementNodeTags[i].size() / elementTags[i].size();
+      for(std::size_t j = 0; j < elementTags[i].size(); j++) {
+        e.Num = (int)elementTags[i][j];
+        e.Region = 0; // (see Geo_GetOverlapBoundaryOfThisRank)
+        e.ElementaryRegion = b.first;
+        e.Partition = b.second;
+        e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
+        for(int k = 0; k < e.NbrNodes; k++)
+          e.NumNodes[k] = (int)elementNodeTags[i][e.NbrNodes * j + k];
+        List_Add(GeoData_P->OverlapBoundary, &e);
+      }
+    }
+  }
   if(GeoData_P->Overlap->empty())
     Message::Warning("The mesh partitions have no overlap (gmsh -part n "
                      "-overlap k)");
   else
-    Message::Info("%zu elements in the overlaps of the %d mesh partitions",
-                  GeoData_P->Overlap->size(), GeoData_P->NbrPartitions);
+    Message::Info("%zu elements in the overlaps of the %d mesh partitions, "
+                  "%d on their boundaries", GeoData_P->Overlap->size(),
+                  GeoData_P->NbrPartitions,
+                  List_Nbr(GeoData_P->OverlapBoundary));
 }
 #endif
 
@@ -2133,6 +2243,81 @@ bool Geo_IsElementInOverlapOfThisRank(int Index_Element)
     }
   }
   return in[Index_Element];
+}
+
+// The elements of OverlapBoundary of the partitions of this rank that bound
+// its subdomain (its partitions and their overlap), each one with the region
+// of the element of the subdomain on its side: a function of the regions (e.g.
+// the wave number of the transmission condition of the subdomain) is then
+// evaluated in the material of the subdomain along its boundary, also where
+// it lies on an interface between two regions. Each one is a facet of one
+// element of the subdomain exactly: the facets between two elements of the
+// subdomain (between partitions merged on a rank) are left out. (An element of
+// the subdomain in several regions gives the first one.) Their edges and
+// facets get their numbers in the mesh. Computed when the mesh or its part
+// changes.
+const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
+{
+  static const struct GeoData *geo = NULL;
+  static int nbr = -1;
+  static std::vector<struct Geo_Element *> mine;
+  struct GeoData *GeoData_P = Current.GeoData;
+  const int n = List_Nbr(GeoData_P->Elements);
+  if(geo == GeoData_P && nbr == n) return mine;
+  geo = GeoData_P;
+  nbr = n;
+  mine.clear();
+  const int nb = List_Nbr(GeoData_P->OverlapBoundary);
+  if(!nb) return mine;
+  const int me = Message::GetCommRank();
+  struct Geo_Element *b0 =
+    (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, 0);
+  int dim = -1;
+  for(int i = 0; i < nb; i++)
+    if(Geo_RankOfPartition(b0[i].Partition) == me)
+      dim = Geo_GetDimOfElement(b0[i].Type) + 1;
+  if(dim < 0) return mine;
+
+  // the elements of the dimension of the subdomains around each node
+  std::unordered_map<int, std::vector<int> > around;
+  for(int e = 0; e < n; e++) {
+    struct Geo_Element *ge = Geo_GetGeoElement(e);
+    if(Geo_GetDimOfElement(ge->Type) != dim) continue;
+    for(int k = 0; k < ge->NbrNodes; k++)
+      around[abs(ge->NumNodes[k])].push_back(e);
+  }
+  std::vector<int> top;
+  for(int i = 0; i < nb; i++) {
+    struct Geo_Element *b = &b0[i];
+    if(Geo_RankOfPartition(b->Partition) != me || !b->NbrNodes) continue;
+    b->Region = 0;
+    // the elements of the subdomain that have all its nodes (the copies of an
+    // element in several regions, which have the same nodes, count once)
+    std::vector<std::vector<int> > keys;
+    int first = -1;
+    for(int e : around[abs(b->NumNodes[0])]) {
+      struct Geo_Element *ge = Geo_GetGeoElement(e);
+      if(Geo_RankOfPartition(ge->Partition) != me &&
+         !Geo_IsElementInOverlapOfThisRank(e))
+        continue;
+      top.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+      for(int &t : top) t = abs(t);
+      std::sort(top.begin(), top.end());
+      bool all = true;
+      for(int k = 1; k < b->NbrNodes && all; k++)
+        all = std::binary_search(top.begin(), top.end(), abs(b->NumNodes[k]));
+      if(!all || std::find(keys.begin(), keys.end(), top) != keys.end())
+        continue;
+      keys.push_back(top);
+      if(first < 0) first = e;
+    }
+    if(keys.size() != 1) continue;
+    b->Region = Geo_GetGeoElement(first)->Region;
+    if(GeoData_P->NumCurrentEdge && !b->NbrEdges) Geo_CreateEdgesOfElement(b);
+    if(GeoData_P->NumCurrentFacet && !b->NbrFacets) Geo_CreateFacetsOfElement(b);
+    mine.push_back(b);
+  }
+  return mine;
 }
 
 int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }

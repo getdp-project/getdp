@@ -758,7 +758,15 @@ assembled with @code{-pc_type hpddm} (when the system is generated, without
 GenerateSeparate or GenerateOnly). Without them PCHPDDM has a single level,
 whose options have the prefix @code{-pc_hpddm_coarse_} (its algebraic coarse
 spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build their own
-subdomains). The option must be given on the command line, in the
+subdomains). With transmission conditions on the boundaries of the
+subdomains, i.e. @code{Integral} terms of the formulation on an
+@code{OverlapBoundary} group (@pxref{Group}), e.g. the absorbing condition
+@code{Integral @{ [ -Complex[0, 1] * k[] * Dof@{u@}, @{u@} ]; In Sigma; ... @}}
+with @code{Sigma = OverlapBoundary[Domain];} for the Helmholtz equation, PCASM
+uses the local matrices with these conditions (assembled with the system):
+this is the optimized restricted additive Schwarz method (ORAS), e.g.
+@code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
+@file{tests/helmholtz_oras.pro}). The option must be given on the command line, in the
 file of @code{-solver} or in @file{~/.petscrc} (not in
 @code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
 processes define the degrees of freedom of its elements in the
@@ -1972,6 +1980,16 @@ Edges of a tree of edges of @var{R1}
 Facets of a tree of facets of @var{R1}
 
 < @code{StartingOn}: a complete tree is first built on @var{R2} >.
+
+@item OverlapBoundary
+Boundary of the subdomain of each process in the regions of @var{R1}, with a
+mesh partitioned with an overlap and @code{-getdp_mesh_overlap}
+(@pxref{Running GetDP in parallel}): the elements that Gmsh creates on the
+boundaries of the overlaps, each one with the region of the element of the
+subdomain on its side (a function defined by region, e.g. a wave number, is
+evaluated in the material of the subdomain along its boundary). An
+@code{Integral} term on such a group (a transmission condition) is only
+assembled in the local matrices of the subdomains, never in the system.
 
 @end ftable
 

@@ -588,7 +588,8 @@ void LinAlg_GetVectorOnFirstRank(gVector *V, std::vector<gScalar> &values)
   for(int i = 0; i < V->N; i++) values[i].s = V->V[i];
 }
 void LinAlg_StartElementCache() {}
-bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac)
+bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
+                                 bool transmission)
 { return false; }
 void LinAlg_EndSubdomainMatrix() {}
 bool LinAlg_AssemblesSubdomainMatrix() { return false; }

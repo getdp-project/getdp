@@ -336,6 +336,29 @@ static void Assemble_System(struct DefineSystem *DefineSystem_P,
   }
 }
 
+// Whether the formulations of the system have terms on the boundaries of the
+// subdomains (OverlapBoundary groups): the transmission conditions of an
+// optimized Schwarz method (see LinAlg_StartSubdomainMatrix)
+static bool Has_TransmissionTerms(struct DefineSystem *DefineSystem_P)
+{
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    struct Formulation *Formulation_P = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation);
+    for(int j = 0; j < List_Nbr(Formulation_P->Equation); j++) {
+      struct EquationTerm *EquationTerm_P =
+        (struct EquationTerm *)List_Pointer(Formulation_P->Equation, j);
+      if(EquationTerm_P->Type == GALERKIN &&
+         ((struct Group *)List_Pointer(Problem_S.Group,
+                                       EquationTerm_P->Case.LocalTerm.InIndex))
+             ->FunctionType == OVERLAPBOUNDARY)
+        return true;
+    }
+  }
+  return false;
+}
+
 // The matrices and the vectors are finalized after their assembly (the
 // entries added by the ranks are communicated in parallel)
 static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
@@ -412,10 +435,11 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
   // matrix is generated
   const bool whole = !Flag_Separate && !Flag_Cumulative && !Run.AddMHMoving &&
-                     !DofData_P->Flag_RHS && !DofData_P->Flag_Only &&
-                     !DofData_P->Flag_ListOfRHS;
+                     !Run.GenerateGroup && !DofData_P->Flag_RHS &&
+                     !DofData_P->Flag_Only && !DofData_P->Flag_ListOfRHS;
   LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
-                              Flag_Jac ? &DofData_P->Jac : NULL);
+                              Flag_Jac ? &DofData_P->Jac : NULL,
+                              Has_TransmissionTerms(DefineSystem_P));
   Assemble_System(DefineSystem_P, DofData_P0);
   LinAlg_EndSubdomainMatrix();
   if(Flag_Separate) {
@@ -448,7 +472,8 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // (see Generate_System)
   LinAlg_StartSubdomainMatrix(DofData_P,
                               DofData_P->Flag_Only ? NULL : &DofData_P->A,
-                              Flag_Jac ? &DofData_P->Jac : NULL);
+                              Flag_Jac ? &DofData_P->Jac : NULL,
+                              Has_TransmissionTerms(DefineSystem_P));
   Assemble_System(DefineSystem_P, DofData_P0);
   LinAlg_EndSubdomainMatrix();
 

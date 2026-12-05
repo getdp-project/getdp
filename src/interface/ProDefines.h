@@ -53,6 +53,7 @@ const struct StringXDefine FunctionForGroup_Type[] = {
   {"BoundaryOfDualEdgesOf", BOUNDARYOFDUALEDGESOF},
   {"BoundaryOfDualFacetsOf", BOUNDARYOFDUALFACETSOF},
   {"MovingBand2D", MOVINGBAND2D},
+  {"OverlapBoundary", OVERLAPBOUNDARY},
   {NULL, 0}};
 
 const struct StringXDefine FunctionForGroup_SuppList[] = {

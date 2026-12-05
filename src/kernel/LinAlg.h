@@ -235,16 +235,21 @@ void LinAlg_GetVectorOnFirstRank(gVector *V, std::vector<gScalar> &values);
 void LinAlg_StartElementCache();
 void LinAlg_FlushElementCache();
 
-// The local (Neumann) matrix of the subdomain of this rank, for the GenEO
-// coarse space of PCHPDDM with the overlap of the mesh partitions: the entries
-// that a generation adds to the matrix A of the system D (and to its Jacobian
-// matrix Jac, if not NULL, the system then solved being A + Jac) between
-// LinAlg_StartSubdomainMatrix and LinAlg_EndSubdomainMatrix are also added to
-// it, and so are, only to it, those of the elements of the subdomain that the
-// rank does not assemble (between LinAlg_SubdomainMatrixOnly(true) and
-// (false)). LinAlg_StartSubdomainMatrix returns false if the matrix is not
-// needed; LinAlg_AssemblesSubdomainMatrix tells if one is being assembled.
-bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac);
+// The local matrix of the subdomain of this rank, with the overlap of the mesh
+// partitions: its matrix with natural (Neumann) conditions on its boundary,
+// for the GenEO coarse space of PCHPDDM, or with the transmission conditions
+// of the formulation on it (terms on OverlapBoundary groups, transmission
+// set), for the optimized restricted additive Schwarz method (ORAS, PCASM).
+// The entries that a generation adds to the matrix A of the system D (and to
+// its Jacobian matrix Jac, if not NULL, the system then solved being A + Jac)
+// between LinAlg_StartSubdomainMatrix and LinAlg_EndSubdomainMatrix are also
+// added to it, and so are, only to it, those of the elements of the subdomain
+// that the rank does not assemble and of the terms on its boundary (between
+// LinAlg_SubdomainMatrixOnly(true) and (false)). LinAlg_StartSubdomainMatrix
+// returns false if the matrix is not needed; LinAlg_AssemblesSubdomainMatrix
+// tells if one is being assembled.
+bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
+                                 bool transmission);
 void LinAlg_EndSubdomainMatrix();
 bool LinAlg_AssemblesSubdomainMatrix();
 void LinAlg_SubdomainMatrixOnly(bool only);

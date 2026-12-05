@@ -408,6 +408,14 @@ getdp_test(NAME parallel_overlap_separate MPI_ONLY
            GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
            GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -pre Solve ${overlap_asm}"
                  "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -cal ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
+# the optimized restricted additive Schwarz method (ORAS) for the Helmholtz
+# equation in two materials: the transmission conditions are terms of the
+# formulation on the boundaries of the subdomains (OverlapBoundary), with the
+# wave number of the material of the subdomain along them; 30-32 iterations on 2
+# and 3 ranks instead of more than 400 without them
+getdp_test(NAME helmholtz_oras MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
 # PCHPDDM on the same subdomains, with the GenEO coarse space from the local
 # Neumann matrices assembled with the system, on the periodic problem (16 and 20
 # iterations on 2 and 3 ranks, instead of 26 and 46 with PCASM); PCHPDDM needs

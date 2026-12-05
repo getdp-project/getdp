@@ -742,7 +742,11 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
       if(EquationTerm_P->Type != GALERKIN) continue;
       struct Group *GroupIn_P = (struct Group *)List_Pointer(
         Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-      if(GroupIn_P->Type != ELEMENTLIST && List_Nbr(GroupIn_P->InitialList) &&
+      // (the terms on the boundaries of the subdomains are not on the
+      // elements of their regions, see Treatment_OverlapBoundaryTerms)
+      if(GroupIn_P->Type != ELEMENTLIST &&
+         GroupIn_P->FunctionType != OVERLAPBOUNDARY &&
+         List_Nbr(GroupIn_P->InitialList) &&
          List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
         it->second.push_back(i_EquTerm);
     }
@@ -861,6 +865,33 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
       (Run.Status == STATUS_PRE) ? "Pre-processing" : "Processing (Generate)");
     if(Message::GetErrorCount()) break;
   }
+
+  // the terms on the boundary of the subdomain of the rank
+  if(subdomainMatrix) {
+    Run.AddAllRows = true;
+    LinAlg_SubdomainMatrixOnly(true);
+    for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
+      Element.GeoElement = ge;
+      Element.Num = ge->Num;
+      Element.Type = ge->Type;
+      Element.Region = Current.Region = ge->Region;
+      LinAlg_StartElementCache();
+      for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
+        struct EquationTerm *EquationTerm_P = EquationTerm_P0 + i_EquTerm;
+        if(EquationTerm_P->Type != GALERKIN) continue;
+        struct Group *GroupIn_P = (struct Group *)List_Pointer(
+          Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
+        if(GroupIn_P->FunctionType == OVERLAPBOUNDARY &&
+           List_Search(GroupIn_P->InitialList, &Element.Region, fcmp_int))
+          treatTerm(i_EquTerm);
+      }
+      Dof_FlushElementaryMatrix();
+      LinAlg_FlushElementCache();
+      if(Message::GetErrorCount()) break;
+    }
+    LinAlg_SubdomainMatrixOnly(false);
+  }
+
   Run.AddAllRows = false;
   Dof_SetSubdomainElement(false);
 }
