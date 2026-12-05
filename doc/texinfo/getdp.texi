@@ -772,7 +772,14 @@ of higher order are written the same way, @code{@{d u@}} being the
 tangential gradient of a nodal quantity on the elements of
 @code{OverlapBoundary} and @code{@{d e@}} the surface curl of an edge
 quantity (with coefficients that depend on the problem, the mesh and the
-overlap). Options for ORAS are e.g.
+overlap). PCHPDDM then uses the local matrices with these conditions on its
+first level, and the Neumann matrices for its coarse space (GenEO, whose
+local eigenproblems are not Hermitian for a complex wave problem: see
+@code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
+Maxwell equations this coarse space hardly improves on ORAS alone, which
+coarse spaces of their own would (e.g. H-GenEO, with a positive definite
+operator on the right-hand side of the eigenproblems). Options for ORAS are
+e.g.
 @code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
 @file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro}). The
 option must be given on the command line, in the

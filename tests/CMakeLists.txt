@@ -438,6 +438,12 @@ if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
     getdp_test(NAME parallel_overlap_geneo MPI_ONLY
                GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
                GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 24 -ksp_error_if_not_converged")
+    # and with the ORAS local matrices on its first level (the coarse space,
+    # from the Neumann matrices, hardly helps here: 32-36 iterations, instead of
+    # 326 with the restricted ones, i.e. without transmission conditions)
+    getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY
+               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
+               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 60 -ksp_error_if_not_converged")
   endif()
 endif()
 # the scaling benchmark (see utils/misc/scaling.py), with the default direct

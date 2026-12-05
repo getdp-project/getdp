@@ -253,6 +253,9 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
 void LinAlg_EndSubdomainMatrix();
 bool LinAlg_AssemblesSubdomainMatrix();
 void LinAlg_SubdomainMatrixOnly(bool only);
+// (the terms of the transmission conditions, between
+// LinAlg_SubdomainTransmissionTerms(true) and (false))
+void LinAlg_SubdomainTransmissionTerms(bool transmission);
 
 void LinAlg_Solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                   int solverIndex = 0);

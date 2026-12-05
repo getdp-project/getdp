@@ -33,6 +33,7 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
 void LinAlg_EndSubdomainMatrix() {}
 bool LinAlg_AssemblesSubdomainMatrix() { return false; }
 void LinAlg_SubdomainMatrixOnly(bool only) {}
+void LinAlg_SubdomainTransmissionTerms(bool transmission) {}
 void LinAlg_FlushElementCache() {}
 void LinAlg_DestroySolver(gSolver *Solver) { err; }
 void LinAlg_DestroyVector(gVector *V) { err; }

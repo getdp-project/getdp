@@ -870,6 +870,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   if(subdomainMatrix) {
     Run.AddAllRows = true;
     LinAlg_SubdomainMatrixOnly(true);
+    LinAlg_SubdomainTransmissionTerms(true);
     for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
       Element.GeoElement = ge;
       Element.Num = ge->Num;
@@ -889,6 +890,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
       LinAlg_FlushElementCache();
       if(Message::GetErrorCount()) break;
     }
+    LinAlg_SubdomainTransmissionTerms(false);
     LinAlg_SubdomainMatrixOnly(false);
   }
 

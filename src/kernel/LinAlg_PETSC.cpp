@@ -376,19 +376,25 @@ static void _dropAssembly(Mat M)
   _lastMat = NULL;
 }
 
-// The local (Neumann) matrix of the subdomain of this rank, while it is
-// assembled (see LinAlg_StartSubdomainMatrix): the matrices whose entries it
-// gets (A, and Jac if not NULL; A is NULL if none is assembled), whether the
-// entries only go to it (the elements of the subdomain that the rank does not
-// assemble), the global equations of the subdomain (sorted) and the rows of
-// the matrix, by position in them.
+// The local matrices of the subdomain of this rank, while they are assembled
+// (see LinAlg_StartSubdomainMatrix): the matrices whose entries they get (A,
+// and Jac if not NULL; A is NULL if none is assembled), whether the entries
+// only go to them (the elements of the subdomain that the rank does not
+// assemble), and to the transmission terms (on its boundary) instead of the
+// Neumann matrix, the global equations of the subdomain (sorted) and the rows
+// of the Neumann matrix and of the transmission terms, by position in them.
 static struct {
   struct DofData *D = nullptr;
   gMatrix *A = nullptr, *Jac = nullptr;
-  bool only = false;
+  bool only = false, transmission = false;
   std::vector<PetscInt> rows;
-  _Storage local;
+  _Storage local, boundary;
 } _sub;
+
+static _Storage &_subdomainStorage()
+{
+  return _sub.transmission ? _sub.boundary : _sub.local;
+}
 
 // the position of the global equation i in the subdomain (-1 if not in it)
 static PetscInt _subdomainIndex(PetscInt i)
@@ -409,7 +415,7 @@ static bool _addInSubdomain(gMatrix *M, PetscInt i, PetscInt j, PetscScalar v)
   if(!_sub.A) return true;
   if(_isSubdomainSource(M)) {
     PetscInt li = _subdomainIndex(i), lj = _subdomainIndex(j);
-    if(li >= 0 && lj >= 0) _sub.local.add(li, lj, v);
+    if(li >= 0 && lj >= 0) _subdomainStorage().add(li, lj, v);
   }
   return !_sub.only;
 }
@@ -1615,7 +1621,7 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
         lv.push_back(v[k]);
       }
       if(!lc.empty())
-        _sub.local.row(li).addSorted(lc.size(), lc.data(), lv.data());
+        _subdomainStorage().row(li).addSorted(lc.size(), lc.data(), lv.data());
     }
     if(_sub.only) return;
   }
@@ -3262,10 +3268,11 @@ static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
 // its generation number (see _subdomainMatrixChanged)
 struct _SubdomainMatrix {
   Mat N = NULL;
+  Mat ORAS = NULL; // N with the transmission conditions, if any
   IS is = NULL;
   gMatrix *of = nullptr;
   int generation = 0;
-  bool transmission = false; // with the transmission conditions (ORAS)
+  bool transmission = false; // whether the system has transmission conditions
 };
 static std::map<int, _SubdomainMatrix> _subdomainMatrices;
 
@@ -3274,6 +3281,7 @@ static void _dropSubdomainMatrix(int id)
   auto it = _subdomainMatrices.find(id);
   if(it == _subdomainMatrices.end()) return;
   if(it->second.N) _try(MatDestroy(&it->second.N));
+  if(it->second.ORAS) _try(MatDestroy(&it->second.ORAS));
   if(it->second.is) _try(ISDestroy(&it->second.is));
   it->second.of = nullptr;
 }
@@ -3297,10 +3305,12 @@ static void _clearSubdomainMatrices()
 // rows that the rank owns, as for the system.
 //
 // With transmission conditions on the boundary of the subdomain (the terms of
-// the formulation on OverlapBoundary groups, which are only assembled in it,
-// see Treatment_LocalTerms), the local matrix is that of the optimized
-// restricted additive Schwarz method (ORAS): PCASM uses it instead of the
-// restriction of the system matrix to the subdomain.
+// the formulation on OverlapBoundary groups, which are only assembled in the
+// local matrices, see Treatment_LocalTerms), the Neumann matrix with these
+// terms is the local matrix of the optimized restricted additive Schwarz
+// method (ORAS): PCASM uses it instead of the restriction of the system matrix
+// to the subdomain, and so does the first level of PCHPDDM, whose coarse space
+// (GenEO) is computed from the Neumann matrix.
 //
 // It is only assembled with -getdp_mesh_overlap, for PCHPDDM, or for PCASM
 // with transmission conditions (-pc_type hpddm or asm, without prefix), by the
@@ -3330,14 +3340,20 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
   _sub.A = A;
   _sub.Jac = Jac;
   _subdomainMatrices[D->Id].transmission = transmission;
-  _sub.only = false;
+  _sub.only = _sub.transmission = false;
   _sub.local = _Storage(0, (PetscInt)_sub.rows.size());
+  if(transmission) _sub.boundary = _Storage(0, (PetscInt)_sub.rows.size());
   return true;
 }
 
 bool LinAlg_AssemblesSubdomainMatrix() { return _sub.A != nullptr; }
 
 void LinAlg_SubdomainMatrixOnly(bool only) { _sub.only = only; }
+
+void LinAlg_SubdomainTransmissionTerms(bool transmission)
+{
+  _sub.transmission = transmission;
+}
 
 void LinAlg_EndSubdomainMatrix()
 {
@@ -3351,13 +3367,21 @@ void LinAlg_EndSubdomainMatrix()
   for(PetscInt i = 0; i < n; i++) _setRow(m.N, i, _sub.local.row(i));
   _try(MatAssemblyBegin(m.N, MAT_FINAL_ASSEMBLY));
   _try(MatAssemblyEnd(m.N, MAT_FINAL_ASSEMBLY));
+  if(m.transmission) {
+    _try(MatDuplicate(m.N, MAT_COPY_VALUES, &m.ORAS));
+    _try(MatSetOption(m.ORAS, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
+    for(PetscInt i = 0; i < n; i++) _setRow(m.ORAS, i, _sub.boundary.row(i));
+    _try(MatAssemblyBegin(m.ORAS, MAT_FINAL_ASSEMBLY));
+    _try(MatAssemblyEnd(m.ORAS, MAT_FINAL_ASSEMBLY));
+  }
   _try(ISCreateGeneral(PETSC_COMM_SELF, n, _sub.rows.data(), PETSC_COPY_VALUES,
                        &m.is));
   m.of = _sub.Jac ? _sub.Jac : _sub.A;
   m.generation++;
   _sub.A = _sub.Jac = nullptr;
-  _sub.only = false;
+  _sub.only = _sub.transmission = false;
   _sub.local = _Storage();
+  _sub.boundary = _Storage();
   std::vector<PetscInt>().swap(_sub.rows);
 }
 
@@ -3388,14 +3412,22 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
                                      const IS *col, Mat *sub, void *ctx)
 {
   PetscFunctionBeginUser;
-  PetscObject N = NULL;
-  PetscCall(PetscObjectQuery((PetscObject)pc, "getdp_oras", &N));
+  // (the PCASM of the first level of PCHPDDM gets this function from PCHPDDM:
+  // the matrix comes with it, see _setMeshOverlapSubdomains)
+  Mat N = (Mat)ctx;
   if(N && n == 1) {
     PetscCall(MatZeroEntries(sub[0]));
     PetscCall(MatSetOption(sub[0], MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
-    PetscCall(MatAXPY(sub[0], 1., (Mat)N, SUBSET_NONZERO_PATTERN));
+    PetscCall(MatAXPY(sub[0], 1., N, SUBSET_NONZERO_PATTERN));
   }
   PetscFunctionReturn(PETSC_SUCCESS);
+}
+
+// (the matrix is kept with the preconditioner)
+static void _setORAS(PC pc, Mat ORAS)
+{
+  _try(PetscObjectCompose((PetscObject)pc, "getdp_oras", (PetscObject)ORAS));
+  _try(PCSetModifySubMatrices(pc, _setORASMatrix, (void *)ORAS));
 }
 
 // With -getdp_mesh_overlap, the subdomain of each rank for the domain
@@ -3468,12 +3500,10 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
     _try(PetscOptionsHasName(NULL, NULL, (prefix + "pc_asm_overlap").c_str(),
                              &set));
     if(!set) _try(PCASMSetOverlap(pc, 0));
-    if(local && m->second.transmission) {
+    if(local && m->second.ORAS) {
       Message::Info("Local matrices of the subdomains with transmission "
                     "conditions (ORAS)");
-      _try(PetscObjectCompose((PetscObject)pc, "getdp_oras",
-                              (PetscObject)m->second.N));
-      _try(PCSetModifySubMatrices(pc, _setORASMatrix, NULL));
+      _setORAS(pc, m->second.ORAS);
       _subdomainMatrixOfKSP[ksp] = m->second.generation;
     }
   }
@@ -3482,11 +3512,12 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
     // (without it the PC of the first level ignores the subdomain)
     _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
     if(local) {
-      Message::Info("Local %s matrices of the subdomains for PCHPDDM",
-                    m->second.transmission ? "ORAS" : "Neumann");
+      Message::Info("Local Neumann matrices of the subdomains for PCHPDDM%s",
+                    m->second.ORAS ? ", with transmission conditions (ORAS)" :
+                                     "");
       _try(PCHPDDMSetAuxiliaryMat(pc, m->second.is, m->second.N, NULL, NULL));
-      _try(PCHPDDMHasNeumannMat(pc, m->second.transmission ? PETSC_FALSE :
-                                                             PETSC_TRUE));
+      _try(PCHPDDMHasNeumannMat(pc, PETSC_TRUE));
+      if(m->second.ORAS) _setORAS(pc, m->second.ORAS);
       _subdomainMatrixOfKSP[ksp] = m->second.generation;
     }
     else

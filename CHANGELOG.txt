@@ -21,50 +21,49 @@ computed over the regions of each term (its In group, within the support
 q[group] and the region of OnRegion): a Term is evaluated in each of these
 regions and summed (it was evaluated in a single, arbitrary region, and never
 without In), and an Integral is given region by region with OnRegion (it was
-zero), see "What to print, and how" in the manual;
-a total shown on elements is given by the support of the Print
-(Print[q[group], OnElementsOf ...]); an Integral { Type Global } printed on
-elements no longer stops the run in parallel (it is computed once for each time
-step, by all the processes), and StoreMinInRegister and StoreMaxInRegister also
-work with a support;
-the older names of keywords and functions (e.g. Galerkin, Distributed, Local
-for a post-processing Term, Integral { Type Global } for a support) are listed
-in an information message with the names to use instead (see "Older names" in
-the manual), and the tutorials, templates and tests use the new ones;
-fixed BF_GradGroupOfNodes_3V and the orientation of the _1E variants of
-BF_CurlEdge, BF_GroupOfEdges, BF_CurlGroupOfEdges, BF_PerpendicularFacet and
-BF_DivPerpendicularFacet;
-faster search of the element that contains a point; new operation (ReadTable),
-post-operation option (SingleProcess), current variable ($KSPConvergedReason),
-integration type (Collocation) and built-in functions (GetRank, ValueFromMap,
-ValueFromFile, ...); the unknowns are numbered by mesh partition (the order of
-the unknowns in .pre and .res files has changed); each solution stores its
-frequencies (used by the post-processing after SetFrequency) and, for an
-eigenvector, its eigenvalue, apart from the time, which EigenSolve no longer
-changes and which is now real (.res format 1.2; $TimeImag, $ReOmega, $ImOmega,
-$wr and $wi are now aliases of the eigenvalue); SLEPc is the default eigensolver
-when GetDP is built with both SLEPc and Arpack (-arpack to use Arpack); the
-Distance function returns a signed distance; renamed IterativeLoopN[] as
-IterativeLoopAdvanced[]; iterative solvers chosen from the basis functions of
-the unknowns (-getdp_solver auto: BoomerAMG, AMS with its discrete gradient, or
-a block preconditioner with both), inexact Newton (LinearSolverTolerance in
-IterativeLoopAdvanced), preconditioners kept while they work
-(-getdp_reuse_preconditioner) and direct solver if an iterative one fails
-(-getdp_fallback_direct); domain decomposition preconditioners (PCASM, and
+zero), see "What to print, and how" in the manual; a total shown on elements is
+given by the support of the Print (Print[q[group], OnElementsOf ...]); an
+Integral { Type Global } printed on elements no longer stops the run in parallel
+(it is computed once for each time step, by all the processes), and
+StoreMinInRegister and StoreMaxInRegister also work with a support; the older
+names of keywords and functions (e.g. Galerkin, Distributed, Local for a
+post-processing Term, Integral { Type Global } for a support) are listed in an
+information message with the names to use instead (see "Older names" in the
+manual), and the tutorials, templates and tests use the new ones; fixed
+BF_GradGroupOfNodes_3V and the orientation of the _1E variants of BF_CurlEdge,
+BF_GroupOfEdges, BF_CurlGroupOfEdges, BF_PerpendicularFacet and
+BF_DivPerpendicularFacet; faster search of the element that contains a point;
+new operation (ReadTable), post-operation option (SingleProcess), current
+variable ($KSPConvergedReason), integration type (Collocation) and built-in
+functions (GetRank, ValueFromMap, ValueFromFile, ...); the unknowns are numbered
+by mesh partition (the order of the unknowns in .pre and .res files has
+changed); each solution stores its frequencies (used by the post-processing
+after SetFrequency) and, for an eigenvector, its eigenvalue, apart from the
+time, which EigenSolve no longer changes and which is now real (.res format 1.2;
+$TimeImag, $ReOmega, $ImOmega, $wr and $wi are now aliases of the eigenvalue);
+SLEPc is the default eigensolver when GetDP is built with both SLEPc and Arpack
+(-arpack to use Arpack); the Distance function returns a signed distance;
+renamed IterativeLoopN[] as IterativeLoopAdvanced[]; iterative solvers chosen
+from the basis functions of the unknowns (-getdp_solver auto: BoomerAMG, AMS
+with its discrete gradient, or a block preconditioner with both), inexact Newton
+(LinearSolverTolerance in IterativeLoopAdvanced), preconditioners kept while
+they work (-getdp_reuse_preconditioner) and direct solver if an iterative one
+fails (-getdp_fallback_direct); domain decomposition preconditioners (PCASM, and
 PCHPDDM with the GenEO coarse space from the local Neumann matrices assembled
 with the system, ORAS with transmission conditions on the new OverlapBoundary
-groups, e.g. for the Helmholtz and Maxwell equations) on the mesh partitions extended by their overlap (gmsh -part n
--overlap k, -getdp_mesh_overlap; the subdomains are saved in the .pre file,
-$SubdomainDofs); the Python interpreter is only started if a Python
-function is used; removed the deprecated combination of two quantities in Print
-(e.g. Print[e/n[Vol], ...]: use registers instead), the old adaptation (Print
-options Adapt, Target and Value, Format Adaptation) and the experimental OpenMP
-support (ENABLE_OPENMP, -nt); GetDP now requires C++17, CMake 3.10 and PETSc
-3.12; bug fixes (Gauss integration rules, hierarchical edge functions on lines,
-SaveMesh, adaptive time stepping with MPI, duplicate values in ONELAB parameter
-choices, FourierTransform in parallel, sign of the phase of Print with
-FourierTransform, CosineTransform, multi-harmonic moving band with several
-systems, EigenSolve of complex systems with SLEPc in real arithmetic).
+groups, e.g. for the Helmholtz and Maxwell equations) on the mesh partitions
+extended by their overlap (gmsh -part n -overlap k, -getdp_mesh_overlap; the
+subdomains are saved in the .pre file, $SubdomainDofs); the Python interpreter
+is only started if a Python function is used; removed the deprecated combination
+of two quantities in Print (e.g. Print[e/n[Vol], ...]: use registers instead),
+the old adaptation (Print options Adapt, Target and Value, Format Adaptation)
+and the experimental OpenMP support (ENABLE_OPENMP, -nt); GetDP now requires
+C++17, CMake 3.10 and PETSc 3.12; bug fixes (Gauss integration rules,
+hierarchical edge functions on lines, SaveMesh, adaptive time stepping with MPI,
+duplicate values in ONELAB parameter choices, FourierTransform in parallel, sign
+of the phase of Print with FourierTransform, CosineTransform, multi-harmonic
+moving band with several systems, EigenSolve of complex systems with SLEPc in
+real arithmetic).
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
