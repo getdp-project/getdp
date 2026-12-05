@@ -762,11 +762,15 @@ subdomains). With transmission conditions on the boundaries of the
 subdomains, i.e. @code{Integral} terms of the formulation on an
 @code{OverlapBoundary} group (@pxref{Group}), e.g. the absorbing condition
 @code{Integral @{ [ -Complex[0, 1] * k[] * Dof@{u@}, @{u@} ]; In Sigma; ... @}}
-with @code{Sigma = OverlapBoundary[Domain];} for the Helmholtz equation, PCASM
+with @code{Sigma = OverlapBoundary[Domain];} for the Helmholtz equation, or
+the same impedance condition on the electric field @code{e} of the
+time-harmonic Maxwell equations (an edge quantity being its tangential trace
+on these elements), PCASM
 uses the local matrices with these conditions (assembled with the system):
 this is the optimized restricted additive Schwarz method (ORAS), e.g.
 @code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
-@file{tests/helmholtz_oras.pro}). The option must be given on the command line, in the
+@file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro}). The
+option must be given on the command line, in the
 file of @code{-solver} or in @file{~/.petscrc} (not in
 @code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
 processes define the degrees of freedom of its elements in the

@@ -416,6 +416,12 @@ getdp_test(NAME parallel_overlap_separate MPI_ONLY
 getdp_test(NAME helmholtz_oras MPI_ONLY
            GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
            GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
+# the same for the time-harmonic Maxwell equations with edge elements in 3D, the
+# transmission condition being on the tangential trace of the electric field
+# (23-25 iterations on 2 and 3 ranks instead of 146-360)
+getdp_test(NAME maxwell_oras MPI_ONLY
+           GMSH "maxwell_oras.geo -3 ${overlap_msh} -o maxwell_oras.msh"
+           GETDP "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell -pos Maxwell ${overlap_asm} -ksp_max_it 50 -ksp_error_if_not_converged")
 # PCHPDDM on the same subdomains, with the GenEO coarse space from the local
 # Neumann matrices assembled with the system, on the periodic problem (16 and 20
 # iterations on 2 and 3 ranks, instead of 26 and 46 with PCASM); PCHPDDM needs
