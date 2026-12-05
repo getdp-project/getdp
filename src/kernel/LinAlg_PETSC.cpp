@@ -3502,11 +3502,15 @@ static void _setBoomerAMGOptions(const std::string &prefix)
 // kinds of its unknowns (see _kindOfDofType): BoomerAMG if they are all nodal,
 // AMS if they are all edge unknowns, and otherwise a multiplicative fieldsplit
 // with BoomerAMG and AMS on the nodal and edge fields and a direct solver on
-// the rest (see _fieldsOfTypes), in right-preconditioned GMRES (whose residual
-// is the true residual) with a relative tolerance of 1e-8 (see also
-// LinearSolverTolerance in IterativeLoopAdvanced); a system without nodal or
-// edge unknowns keeps the direct solver. These are defaults: the options of
-// the database (e.g. -ksp_rtol, -fieldsplit_he_pc_type) are applied after.
+// the rest (see _fieldsOfTypes): the pseudo-inverse (SVD) of its block if it
+// has at most 1000 unknowns, MUMPS with null pivot detection otherwise, as this
+// block alone can be singular (e.g. the global quantities of an electrode and
+// of a circuit, only defined with the field); in right-preconditioned GMRES
+// (whose residual is the true residual) with a relative tolerance of 1e-8
+// (see also LinearSolverTolerance in IterativeLoopAdvanced); a system without
+// nodal or edge unknowns keeps the direct solver. These are defaults: the
+// options of the database (e.g. -ksp_rtol, -fieldsplit_he_pc_type) are applied
+// after.
 static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
 {
   std::map<int, std::vector<PetscInt> > rows;
@@ -3539,9 +3543,18 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
     DofKind k = (field.types.size() == 1) ? _kindOfDofType(field.types[0]) :
                                             DOF_KIND_OTHER;
     if(k == DOF_KIND_OTHER) {
+      PetscInt n = 0, nall = 0;
+      for(int t : field.types) n += rows[t].size();
+      MPI_Allreduce(&n, &nall, 1, MPIU_INT, MPI_SUM,
+                    PetscObjectComm((PetscObject)A));
+      if(nall <= 1000) {
+        _setDefaultOption(p + "pc_type", "svd");
+        continue;
+      }
       _setDefaultOption(p + "pc_type", "lu");
 #if defined(PETSC_HAVE_MUMPS)
       _setDefaultOption(p + "pc_factor_mat_solver_type", "mumps");
+      _setDefaultOption(p + "mat_mumps_icntl_24", "1");
 #endif
       continue;
     }

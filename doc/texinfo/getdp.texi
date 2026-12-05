@@ -706,7 +706,10 @@ h-phi formulation), AMS if they are all lowest order edge unknowns
 (@code{BF_Edge}), and otherwise the multiplicative block preconditioner
 @code{-pc_type fieldsplit} with BoomerAMG and AMS on the nodal and edge fields
 and a direct solver on the other unknowns (global quantities, other basis
-functions), which make the field @code{rest}; the Krylov solver is GMRES with
+functions), which make the field @code{rest}: as its block alone can be
+singular (e.g. with the global quantities of an electrode and of a circuit),
+the pseudo-inverse of the block if it has at most 1000 unknowns, and MUMPS with
+null pivot detection otherwise; the Krylov solver is GMRES with
 right preconditioning, whose convergence test is then on the true residual,
 and a relative tolerance of @code{1e-8}. A system without nodal or edge
 unknowns keeps the direct solver. These are defaults, which the PETSc options
