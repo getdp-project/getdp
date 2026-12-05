@@ -11,9 +11,15 @@
    impedance condition of the boundary (on the tangential trace of e, which is
    what an edge quantity is on a surface), with the wave number of the material
    of the subdomain along it (see helmholtz_oras.pro); Transmission = 0 leaves
-   it out, for the plain restricted additive Schwarz method (RAS). */
+   it out, for the plain restricted additive Schwarz method (RAS). With
+   TransmissionOrder = 2 the condition has a second-order term in the surface
+   curl of e (the term [ Beta / k * Dof{d e}, {d e} ], {d e} being the surface
+   curl on the elements of OverlapBoundary), whose coefficient depends on the
+   problem, the mesh and the overlap: here, with one layer of overlap, none of
+   a few values helps (25 iterations or more on 8 ranks). */
 
-DefineConstant[ Transmission = 1, k0 = 10 ];
+DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 10,
+                ReBeta = 0.25, ImBeta = 0.25 ];
 
 Group {
   Left = Region[1]; Right = Region[2];
@@ -28,6 +34,7 @@ Function {
   k[Region[{Left, BoundaryLeft}]] = k0;
   k[Region[{Right, BoundaryRight}]] = 2 * k0;
   i[] = Complex[0, 1];
+  beta[] = Complex[ReBeta, ImBeta] / k[];
   // a current in a small ball on the left
   j[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0.5]] < 0.1^2) ?
     Vector[0, 0, 1] : Vector[0, 0, 0];
@@ -69,6 +76,10 @@ Formulation {
       If(Transmission)
         Integral { [ -i[] * k[] * Dof{e}, {e} ]; In Sigma; Jacobian Sur;
           Integration I; }
+        If(TransmissionOrder == 2)
+          Integral { [ beta[] * Dof{d e}, {d e} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+        EndIf
       EndIf
     }
   }

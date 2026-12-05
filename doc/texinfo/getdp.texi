@@ -767,7 +767,12 @@ the same impedance condition on the electric field @code{e} of the
 time-harmonic Maxwell equations (an edge quantity being its tangential trace
 on these elements), PCASM
 uses the local matrices with these conditions (assembled with the system):
-this is the optimized restricted additive Schwarz method (ORAS), e.g.
+this is the optimized restricted additive Schwarz method (ORAS). Conditions
+of higher order are written the same way, @code{@{d u@}} being the
+tangential gradient of a nodal quantity on the elements of
+@code{OverlapBoundary} and @code{@{d e@}} the surface curl of an edge
+quantity (with coefficients that depend on the problem, the mesh and the
+overlap). Options for ORAS are e.g.
 @code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
 @file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro}). The
 option must be given on the command line, in the

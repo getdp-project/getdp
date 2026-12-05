@@ -416,6 +416,11 @@ getdp_test(NAME parallel_overlap_separate MPI_ONLY
 getdp_test(NAME helmholtz_oras MPI_ONLY
            GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
            GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
+# with a second-order transmission condition, in the tangential derivatives on
+# the boundaries of the subdomains (31-32 iterations)
+getdp_test(NAME helmholtz_oras_order2 MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber TransmissionOrder 2 -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
 # transmission condition being on the tangential trace of the electric field
 # (23-25 iterations on 2 and 3 ranks instead of 146-360)

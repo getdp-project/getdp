@@ -10,9 +10,17 @@
    absorbing condition of the boundary, with the wave number of the material of
    the subdomain along it (OverlapBoundary[Domain]: k[] takes the region of the
    element of the subdomain); Transmission = 0 leaves it out, for the plain
-   restricted additive Schwarz method (RAS). */
+   restricted additive Schwarz method (RAS). With TransmissionOrder = 2 the
+   condition has a second-order term in the tangential derivatives of u (the
+   term [ Beta / k * Dof{d u}, {d u} ], {d u} being the tangential gradient on
+   the elements of OverlapBoundary), whose coefficient depends on the problem,
+   the mesh and the overlap. With one layer of overlap, the second-order Taylor
+   coefficient (Beta = i/2) does not help here; on 8 ranks, 0.25 (1 + i), the
+   best of a few values, takes 31 iterations instead of 33 on a mesh twice
+   finer (lc = 0.01), and 28 instead of 27 on this one. */
 
-DefineConstant[ Transmission = 1, k0 = 30 ];
+DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 30,
+                ReBeta = 0.25, ImBeta = 0.25 ];
 
 Group {
   Left = Region[1]; Right = Region[2];
@@ -27,6 +35,7 @@ Function {
   k[Region[{Left, BoundaryLeft}]] = k0;
   k[Region[{Right, BoundaryRight}]] = 2 * k0;
   i[] = Complex[0, 1];
+  beta[] = Complex[ReBeta, ImBeta] / k[];
   // a source on a small disk on the left
   f[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0]] < 0.05^2) ? 1 : 0;
 }
@@ -67,6 +76,10 @@ Formulation {
       If(Transmission)
         Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Sigma; Jacobian Sur;
           Integration I; }
+        If(TransmissionOrder == 2)
+          Integral { [ beta[] * Dof{d u}, {d u} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+        EndIf
       EndIf
     }
   }
