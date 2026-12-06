@@ -66,7 +66,7 @@ static void CreateMatrix(Mat &Matrix, PetscInt nbrows, PetscInt nbcols)
 static void UpdateMatrixRowFromVector(double *myvecvals, int vecsize,
                                       PetscInt row, Mat &Matrix)
 {
-  int nonzeroadresses[vecsize];
+  PetscInt nonzeroadresses[vecsize];
   PetscScalar nonzerovalues[vecsize];
   for(int i = 0; i < vecsize; i++) {
     nonzeroadresses[i] = i;
