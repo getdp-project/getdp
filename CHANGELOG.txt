@@ -8,7 +8,10 @@ Prints are computed by all the processes (field maps written with MPI-IO); new
 hierarchical function spaces of arbitrary order (BF_H1Legendre,
 BF_HcurlLegendre, BF_HdivLegendre and BF_L2Legendre, with Order; their
 functions of order 0 are those of BF_Edge and BF_Facet, also for the values of
-the constraints and for the tree gauges EdgesOfTreeIn and FacetsOfTreeIn);
+the constraints and for the tree gauges EdgesOfTreeIn and FacetsOfTreeIn; the
+functions of BF_HcurlLegendre that are gradients, and the others, are given by
+BF_HcurlLegendreGrad and BF_HcurlLegendreNoGrad, so that a vector potential is
+gauged by leaving the gradients out, with a tree gauge);
 automatic entities, Jacobians and integration rules (EntityType Auto, Jacobian
 Auto, Integration Auto); field maps exported on Lagrange elements of the order
 of the field (Print option Order), or on the elements of the mesh with their

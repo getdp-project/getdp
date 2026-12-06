@@ -3387,13 +3387,38 @@ and @code{BF_HdivLegendre}), the other functions being set to zero; values
 that are not represented exactly in this way should be imposed through a
 resolution (@code{AssignFromResolution}). A tree gauge (@code{EntityType
 EdgesOfTreeIn} or @code{FacetsOfTreeIn}) applies to the Whitney functions
-only. On simplices, the other functions of the edges of
-@code{BF_HcurlLegendre} (@code{_E@var{k}}, @var{k} > 0) are gradients too,
-which a constraint of value 0 on their coefficients (e.g. @code{u_E1}) removes;
-on tetrahedra, the functions of order 1 that are added to the Whitney functions
-are all gradients, so that their curls are those of order 0. A
-@code{SubSpace} that lists such a @code{BasisFunction} contains all its
-functions.
+only. A @code{SubSpace} that lists such a @code{BasisFunction} contains all
+its functions.
+
+@noindent
+The space of @code{BF_HcurlLegendre} of order @var{p} is made of gradients
+(those of the functions of @code{BF_H1Legendre} of order @var{p}+1 that are
+not nodal), given by @code{BF_HcurlLegendreGrad}, and of the other functions,
+given by @code{BF_HcurlLegendreNoGrad} (which contains the Whitney
+functions). A gauge for an unknown vector potential is thus the space without
+the gradients, with a tree gauge on its Whitney functions:
+
+@example
+BasisFunction @{
+  @{ Name s; NameOfCoef a; Function BF_HcurlLegendreNoGrad; Order 2;
+    Support Domain; Entity Auto; @}
+@}
+Constraint @{
+  @{ NameOfCoef a; EntityType Auto; NameOfConstraint Dirichlet; @}
+  @{ NameOfCoef a; EntityType EdgesOfTreeIn; EntitySubType StartingOn;
+    NameOfConstraint Gauge; @}
+@}
+@end example
+
+@noindent
+which has the curls of @code{BF_HcurlLegendre} of the same order (on
+tetrahedra, the functions of order 1 that are added to the Whitney functions
+are all gradients: @code{BF_HcurlLegendreNoGrad} of order 1 is then
+@code{BF_Edge}). The gradients can also be kept in some regions only, e.g. in
+conductors, by adding the functions of @code{BF_HcurlLegendreGrad} on the
+entities of these regions that are not on their boundary
+(@code{EdgesOf[Cond, Not SurfCond]}, @code{FacetsOf[Cond, Not SurfCond]} and
+@code{VolumesOf[Cond]}).
 @item
 A global basis function (@code{BF_Global} or @code{BF_dGlobal}) needs
 parameters, i.e., it is given by the quantity (@var{quantity-id})
@@ -3565,6 +3590,15 @@ the edges, facets and volumes
 (on @code{EdgesOf}, @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value
 @code{Form1}).
 
+@item BF_HcurlLegendreNoGrad, BF_HcurlLegendreGrad
+The functions of @code{BF_HcurlLegendre} of the given @code{Order} that are
+not gradients (with the Whitney functions), and those that are (the
+gradients of the functions of @code{BF_H1Legendre} of order
+@code{Order}+1 that are not nodal); their curls are
+@code{BF_CurlHcurlLegendreNoGrad} and @code{BF_CurlHcurlLegendreGrad} (zero)
+(on @code{EdgesOf}, @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value
+@code{Form1}).
+
 @item BF_HdivLegendre
 Hierarchical functions of the space H(div) of the given @code{Order} (0 or
 more; order 0 gives the Whitney functions @code{BF_Facet}, up to the
@@ -3591,7 +3625,12 @@ at 0, the functions of an entity being sorted by increasing order). The same
 holds for @code{BF_HcurlLegendre_E@var{k}}, @code{_F@var{k}} and
 @code{_V@var{k}}, @code{BF_HdivLegendre_F@var{k}} and @code{_V@var{k}},
 @code{BF_L2Legendre_V@var{k}}, and @code{BF_PerpendicularHcurlLegendre_N0},
-@code{_E@var{k}} and @code{_F@var{k}}. The functions can be restricted to the
+@code{_E@var{k}} and @code{_F@var{k}}; @code{BF_HcurlLegendreNoGrad_E@var{k}},
+@code{_F@var{k}} and @code{_V@var{k}} are the @var{k}-th functions of an
+entity that are not gradients (e.g. @code{BF_HcurlLegendreNoGrad_E0} is
+@code{BF_HcurlLegendre_E0}, all the other functions of the edges being
+gradients), and @code{BF_HcurlLegendreGrad_E@var{k}}, etc., the @var{k}-th
+gradients. The functions can be restricted to the
 entities of one shape with @code{FTri@var{k}} and @code{FQua@var{k}}
 (triangular and quadrangular facets), and @code{VTet@var{k}},
 @code{VHex@var{k}} and @code{VPri@var{k}} (tetrahedra, hexahedra and prisms).

@@ -223,6 +223,18 @@ if(HAVE_GMSH_HIERARCHICAL)
                GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
                GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
   endforeach()
+  # the gradients and the other functions of BF_HcurlLegendre
+  # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge:
+  # on tetrahedra (also as individual functions), on tetrahedra and prisms and
+  # on hexahedra and prisms (see legendre_gauge.pro)
+  getdp_test(NAME legendre_gauge_0
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape 0"
+             GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 3 -setnumber tets 1 -solve Check")
+  foreach(s 3 4)
+    getdp_test(NAME legendre_gauge_${s}
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
+               GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 -solve Check")
+  endforeach()
 endif()
 
 # Print with Order: a field exported on Lagrange elements of a given order (in
