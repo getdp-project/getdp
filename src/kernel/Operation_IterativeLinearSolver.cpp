@@ -6,14 +6,15 @@
 // Contributed by Bertrand Thierry
 
 #include <string.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <set>
+#include <string>
+#include <vector>
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "SolvingOperations.h"
 #include "Message.h"
-#include "OS.h"
+#include "LinAlg.h"
 
 #if defined(HAVE_PETSC) && defined(HAVE_GMSH)
 
@@ -32,67 +33,37 @@ static void _try(int ierr)
   }
 }
 
+// The fields (Gmsh views) that make the unknown of the solver: those of the
+// rank, or those of all the ranks (ordered by rank)
 class ILSField {
 public:
-  // number of Fields in this class
+  // number of fields
   PetscInt nb_field;
-  // total number of elements of all fields in this class
+  // total number of values of the fields (the size of the linear system)
   PetscInt n_elem;
-  // GmshTag[j] = tag of field j (in getdp/gmsh, ie : outside
-  // IterativeLinearSolver)
+  // tag of the view of each field
   std::vector<PetscInt> GmshTag;
-  // ILSTag[j] = local tag of field j in the function IterativeLinearSolver
-  // (usefull for MyField).
-  std::vector<PetscInt> ILSTag;
-  // rank[j] is the mpi_rank of the process that owns field j
+  // rank that owns each field
   std::vector<PetscInt> rank;
-  // size[j] = nb of elements in the field j
+  // number of values of each field
   std::vector<PetscInt> size;
-  // starting index in the Petsc Vec containing all the fields
-  std::vector<PetscInt> iStart;
-  // same as iStart but ending (a priori useless)
-  std::vector<PetscInt> iEnd;
-  // variables for transfering data with neighbors
-  static bool areNeighbor;
-  // number of field that this process must receive
-  int nb_field_to_receive;
-  std::vector<std::vector<int> > myN;
-  // sizes of vectors of PView that this process is in charge
-  std::vector<std::vector<int> > mySizeV;
-  std::vector<std::vector<int> > theirN;
-  std::vector<std::vector<int> > theirSizeV;
-  // GmshTag of the fields that must be received by the current MPI processe
-  // (concatenation of myNeighbor)
-  std::vector<PetscInt> FieldToReceive;
-  // RankToSend[j] returns the rank to which the j^th local field must be sent
-  std::vector<std::vector<PetscInt> > RankToSend;
-  // CPU Time
 
-  // The below function is useful to do a reverse search: Given the GmshTag of a
-  // field (GetDP/GMSH) it returns its local tag in IterativeLinearSolver
-  // (ILSTag) Indeed, ILS can renumber the field in another way than gmsh/getdp
-  int GetILSTagFromGmshTag(int gTag)
-  {
-    for(int j = 0; j < nb_field; j++)
-      if(GmshTag[j] == gTag) return ILSTag[j];
-    return -1; // error
-  }
-  int GetRankFromGmshTag(int gTag)
+  // The exchange of the fields with the neighbours only (if all the ranks
+  // gave the fields that theirs are exchanged with):
+  static bool areNeighbor;
+  // the numbers and the sizes of the lists of the views of the rank
+  std::vector<std::vector<int> > myN, mySizeV;
+  // the tags of the views to receive, with the numbers and sizes of their
+  // lists
+  std::vector<PetscInt> FieldToReceive;
+  std::vector<std::vector<int> > theirN, theirSizeV;
+  // the ranks that each field of the rank is sent to
+  std::vector<std::vector<PetscInt> > RankToSend;
+
+  int GetRankFromGmshTag(int gTag) const
   {
     for(int j = 0; j < nb_field; j++)
       if(GmshTag[j] == gTag) return rank[j];
-    return -1; // error
-  }
-  int GetRankFromILSTag(int ilsTag)
-  {
-    for(int j = 0; j < nb_field; j++)
-      if(ILSTag[j] == ilsTag) return rank[j];
-    return -1; // error
-  }
-  int GetGmshTagFromRank(int irank)
-  {
-    for(int j = 0; j < nb_field; j++)
-      if(rank[j] == irank) return GmshTag[j];
     return -1; // error
   }
 };
@@ -104,9 +75,9 @@ bool ILSField::areNeighbor = false;
 // braodcast the fields in the middle of an ILSMatVec call.
 static ILSField *MyStaticField = 0, *AllStaticField = 0;
 
-// Matrix Free structure (Matrix Shell)
+// Context of the matrix-free operator and preconditioner
 typedef struct {
-  char *LinearSystemType;
+  const char *LinearSystemType;
   ILSField *MyField;
   ILSField *AllField;
   struct Resolution *Resolution_P;
@@ -122,805 +93,327 @@ static PView *GetViewByTag(int tag)
   return view;
 }
 
-static PetscErrorCode
-InitData(ILSField *MyField, ILSField *AllField, struct Operation *Operation_P,
-         std::vector<std::vector<std::vector<double> > > *B_std)
+template <class T> static bool _has(const std::vector<T> &v, int i)
+{
+  return std::find(v.begin(), v.end(), (T)i) != v.end();
+}
+
+static void InitData(ILSField *MyField, ILSField *AllField,
+                     struct Operation *Operation_P)
 {
   int mpi_comm_size = Message::GetCommSize();
   int mpi_comm_rank = Message::GetCommRank();
-  std::vector<int> tab_nb_field_loc;
-  std::vector<int> displs(mpi_comm_size);
-  int counter = 0;
 
-  // number of fields owned by me and the other tasks
-  MyField->nb_field =
-    List_Nbr(Operation_P->Case.IterativeLinearSolver.MyFieldTag);
-  tab_nb_field_loc.resize(mpi_comm_size);
-  // (the counts of MPI_Allgatherv are int, the fields PetscInt)
-  int nb_field_loc = MyField->nb_field;
-  MPI_Allgather(&nb_field_loc, 1, MPI_INT, &tab_nb_field_loc[0], 1, MPI_INT,
-                PETSC_COMM_WORLD);
-
-  AllField->nb_field = 0;
-  for(int irank = 0; irank < mpi_comm_size; irank++)
-    AllField->nb_field += tab_nb_field_loc[irank];
-
-  // displacement vector (for MPI_AllGatherV)
-  displs[0] = 0;
-  for(int irank = 1; irank < mpi_comm_size; irank++)
-    displs[irank] = tab_nb_field_loc[irank - 1] + displs[irank - 1];
-
-  // Tag of the fields owned by me ....
+  // the fields of the rank: tags and sizes
+  List_T *tags = Operation_P->Case.IterativeLinearSolver.MyFieldTag;
+  MyField->nb_field = List_Nbr(tags);
   MyField->GmshTag.resize(MyField->nb_field);
-  MyField->ILSTag.resize(MyField->nb_field);
-  MyField->rank.resize(MyField->nb_field);
-
+  MyField->rank.assign(MyField->nb_field, mpi_comm_rank);
+  MyField->size.resize(MyField->nb_field);
+  MyField->n_elem = 0;
   for(int iField = 0; iField < MyField->nb_field; iField++) {
     double d;
-    List_Read(Operation_P->Case.IterativeLinearSolver.MyFieldTag, iField, &d);
+    List_Read(tags, iField, &d);
     MyField->GmshTag[iField] = (int)d;
-    MyField->rank[iField] = mpi_comm_rank;
-    MyField->ILSTag[iField] = displs[mpi_comm_rank] + iField;
+    std::vector<std::vector<double> > values;
+    GetViewByTag(MyField->GmshTag[iField])->getData()->toVector(values);
+    MyField->size[iField] = values[0].size();
+    MyField->n_elem += MyField->size[iField];
   }
-  // ...and by the other tasks
+
+  // the fields of all the ranks, ordered by rank (the counts of MPI_Allgatherv
+  // are int, the fields PetscInt)
+  int nb_field_loc = MyField->nb_field;
+  std::vector<int> counts(mpi_comm_size), displs(mpi_comm_size, 0);
+  MPI_Allgather(&nb_field_loc, 1, MPI_INT, &counts[0], 1, MPI_INT,
+                PETSC_COMM_WORLD);
+  AllField->nb_field = 0;
+  for(int irank = 0; irank < mpi_comm_size; irank++) {
+    displs[irank] = AllField->nb_field;
+    AllField->nb_field += counts[irank];
+  }
   AllField->GmshTag.resize(AllField->nb_field);
   AllField->rank.resize(AllField->nb_field);
-  AllField->ILSTag.resize(AllField->nb_field);
-  for(int iField = 0; iField < AllField->nb_field; iField++)
-    AllField->ILSTag[iField] = iField;
-  MPI_Allgatherv(&MyField->GmshTag[0], nb_field_loc, MPIU_INT,
-                 &AllField->GmshTag[0], &tab_nb_field_loc[0], &displs[0],
-                 MPIU_INT, PETSC_COMM_WORLD);
-  MPI_Allgatherv(&MyField->rank[0], nb_field_loc, MPIU_INT, &AllField->rank[0],
-                 &tab_nb_field_loc[0], &displs[0], MPIU_INT, PETSC_COMM_WORLD);
-
-  // Now the (local) fields in RAM must be read
-  (*B_std).resize(MyField->nb_field);
-  MyField->n_elem = 0;
-  MyField->size.resize(MyField->nb_field);
-  for(int iField = 0; iField < MyField->nb_field; iField++) {
-    (*B_std)[iField].resize(2);
-    int d;
-    PView *view = GetViewByTag(MyField->GmshTag[iField]);
-    view->getData()->toVector((*B_std)[iField]);
-    d = (*B_std)[iField][0].size();
-    MyField->size[iField] = d;
-    MyField->n_elem += d;
-  }
-
-  // Share information on the size of the local fields with other tasks
+  AllField->size.resize(AllField->nb_field);
+  MPI_Allgatherv(MyField->GmshTag.data(), nb_field_loc, MPIU_INT,
+                 AllField->GmshTag.data(), &counts[0], &displs[0], MPIU_INT,
+                 PETSC_COMM_WORLD);
+  MPI_Allgatherv(MyField->rank.data(), nb_field_loc, MPIU_INT,
+                 AllField->rank.data(), &counts[0], &displs[0], MPIU_INT,
+                 PETSC_COMM_WORLD);
+  MPI_Allgatherv(MyField->size.data(), nb_field_loc, MPIU_INT,
+                 AllField->size.data(), &counts[0], &displs[0], MPIU_INT,
+                 PETSC_COMM_WORLD);
   MPI_Allreduce(&MyField->n_elem, &AllField->n_elem, 1, MPIU_INT, MPI_SUM,
                 PETSC_COMM_WORLD);
-  AllField->size.resize(AllField->nb_field);
-  MPI_Allgatherv(&MyField->size[0], nb_field_loc, MPIU_INT, &AllField->size[0],
-                 &tab_nb_field_loc[0], &displs[0], MPIU_INT, PETSC_COMM_WORLD);
 
-  // Compute the starting/ending index in the futur Petsc Vec containing all the
-  // Gmsh fields
-  AllField->iStart.resize(AllField->nb_field);
-  AllField->iEnd.resize(AllField->nb_field);
-  MyField->iStart.resize(MyField->nb_field);
-  MyField->iEnd.resize(MyField->nb_field);
-  AllField->iStart[0] = 0;
-  counter = 0;
-  for(int j = 0; j < AllField->nb_field; j++) {
-    if(j > 0) AllField->iStart[j] = AllField->iEnd[j - 1] + 1;
-    AllField->iEnd[j] = AllField->iStart[j] + AllField->size[j] - 1;
-    // Store in MyField if I am in charge of the Field
-    if(AllField->rank[j] == mpi_comm_rank) {
-      MyField->iStart[counter] = AllField->iStart[j];
-      MyField->iEnd[counter] = AllField->iEnd[j];
-      counter++;
-    }
-  }
-
-  // Who are my Neighbors for the Broadcast ? At the time of writing, GetDP does
-  // not manage 2D Lists. Thus, to act as-if, the list of neighbors is composed
-  // as follows:
-  //   NeighborFieldTag = {n_0, ... n_0 GmshTag ... , n_1,  ... n_1 GmshTag,
-  //   ...}
-  // For example, if
-  //   MyFieldTag = {0, 3}
+  // The neighbours of the fields of the rank, for the exchange. A list of
+  // lists given as one list:
+  //   NeighborFieldTag = {n_0, n_0 tags, n_1, n_1 tags, ...}
+  // For example, with
+  //   MyFieldTag = {0, 7}
   //   NeighborFieldTag = {2, 5, 1, 3, 2, 4, 6}
-  // This mean that current process is in charge of Field with GmshTag 0 and 7.
-  // Field of GmshTag 0 has 2 neighbors : fields of GmshTag 5 and 1
-  // Field of GmshTag 7 has 3 neighbors : fields of GmshTag 2, 4 and 6
-  // (if GetDP changes and accepts lists of lists, then this trick should be
-  // useless and changed !)
-  int nNeighbor_aux = 0;
-  nNeighbor_aux =
-    List_Nbr(Operation_P->Case.IterativeLinearSolver.NeighborFieldTag);
-
-  // make every process agreed on whether there is neighbor or not
-  if(mpi_comm_size < 2) { ILSField::areNeighbor = false; }
-  else {
-    // suppose it's true
-    ILSField::areNeighbor = true;
-    // share info on neighbor
-    int bool_neigh = (nNeighbor_aux > 0);
-    std::vector<int> tab_bool_neigh(mpi_comm_size);
-    MPI_Allgather(&bool_neigh, 1, MPI_INT, &tab_bool_neigh[0], 1, MPI_INT,
-                  MPI_COMM_WORLD);
-    for(int irank = 0; irank < mpi_comm_size; irank++)
-      if(tab_bool_neigh[irank] == 0 && AllField->GetGmshTagFromRank(irank) >= 0)
-        // if one process has no neighbord AND is charge of some fields (=is a
-        // worker)
-        ILSField::areNeighbor = false;
-  }
+  // the field 0 has 2 neighbours (the fields 5 and 1) and the field 7 has 3
+  // (the fields 2, 4 and 6). The fields are only exchanged between neighbours
+  // if all the ranks that have fields give neighbours.
+  List_T *neighbors = Operation_P->Case.IterativeLinearSolver.NeighborFieldTag;
+  int given = (List_Nbr(neighbors) > 0 || !MyField->nb_field), all = 0;
+  MPI_Allreduce(&given, &all, 1, MPI_INT, MPI_LAND, PETSC_COMM_WORLD);
+  ILSField::areNeighbor = (mpi_comm_size > 1 && all);
 
   if(ILSField::areNeighbor) {
-    int cpt_neigh = 0; // counter in list IterativeLinearSolver.NeighborFieldTag
-    // for every field, RankToSend contain the rank of the process in need of
-    // the field
-    MyField->RankToSend.resize(MyField->nb_field);
-    int cpt_send = 0;
-    // over-sizing FieldToReceive, which contains the field that are needed by
-    // this mpi process
-    MyField->FieldToReceive.resize(AllField->nb_field - MyField->nb_field);
-    int cpt_recv = 0;
-    // read through every neighbors
+    // the fields to receive (those of the neighbours that are not mine) and,
+    // for each field, the ranks that need it
+    MyField->FieldToReceive.clear();
+    MyField->RankToSend.assign(MyField->nb_field, std::vector<PetscInt>());
+    int pos = 0;
     for(int ifield = 0; ifield < MyField->nb_field; ifield++) {
       double d;
-      List_Read(Operation_P->Case.IterativeLinearSolver.NeighborFieldTag,
-                cpt_neigh, &d);
+      List_Read(neighbors, pos++, &d);
       int n_neigh = (int)d;
-      cpt_send = 0;
-      // at maximum n_neigh process to send this view
-      MyField->RankToSend[ifield].resize(n_neigh);
       for(int j = 0; j < n_neigh; j++) {
-        // counter in list NeighborFieldTag
-        cpt_neigh++;
-        List_Read(Operation_P->Case.IterativeLinearSolver.NeighborFieldTag,
-                  cpt_neigh, &d);
-        int GmshTag_newneigh = (int)d;
-        // Check if not already stored (either because this process is in charge
-        // of the field or due to a doublon)
-        bool isStored = false;
-        for(int i = 0; i < MyField->nb_field; i++) {
-          if(GmshTag_newneigh == MyField->GmshTag[i]) {
-            isStored = true;
-            break;
-          }
-        }
-        for(int i = 0; i < cpt_recv; i++) {
-          if(GmshTag_newneigh == MyField->FieldToReceive[i]) {
-            isStored = true;
-            break;
-          }
-        }
-        // in case it's not already store
-        if(!isStored) {
-          MyField->FieldToReceive[cpt_recv] = GmshTag_newneigh;
-          cpt_recv++;
-        }
-        // check if stored in the table of Mpi processes which will receive this
-        // field
-        isStored = false;
-        int rank_new_neigh =
-          AllField->rank[AllField->GetILSTagFromGmshTag(GmshTag_newneigh)];
-        MyField->RankToSend[ifield].resize(n_neigh);
-        // Maybe this process is in charge of this field..
-        if(rank_new_neigh == mpi_comm_rank)
-          isStored = true;
-        else { //...or maybe it is already stored ...
-          for(int i = 0; i < cpt_send; i++) {
-            if(rank_new_neigh == MyField->RankToSend[ifield][i]) {
-              isStored = true;
-              break;
-            }
-          }
-        }
-        if(!isStored) { // not already stored
-          MyField->RankToSend[ifield][cpt_send] = rank_new_neigh;
-          cpt_send++;
-        }
+        List_Read(neighbors, pos++, &d);
+        int tag = (int)d;
+        if(!_has(MyField->GmshTag, tag) && !_has(MyField->FieldToReceive, tag))
+          MyField->FieldToReceive.push_back(tag);
+        int r = AllField->GetRankFromGmshTag(tag);
+        if(r != mpi_comm_rank && !_has(MyField->RankToSend[ifield], r))
+          MyField->RankToSend[ifield].push_back(r);
       }
-      // resize
-      MyField->RankToSend[ifield].resize(cpt_send);
-      cpt_neigh++;
     }
-    // resize
-    MyField->FieldToReceive.resize(cpt_recv);
-    MyField->nb_field_to_receive = cpt_recv;
 
-    // Check and exchange information on the size of the PView
-    // Exchange information on the size of the PView (Field) with the neighbors
+    // the numbers and the sizes of the lists of the views are exchanged once
     MyField->myN.resize(MyField->nb_field);
     MyField->mySizeV.resize(MyField->nb_field);
-    std::vector<MPI_Request> tab_request(0);
+    std::vector<MPI_Request> requests;
     for(int mfield = 0; mfield < MyField->nb_field; mfield++) {
-      // Measure the size of the vectors of Field of local number mfield
       std::vector<std::vector<double> *> V(24);
       MyField->myN[mfield].resize(24);
       MyField->mySizeV[mfield].resize(24);
       int GmshTag = MyField->GmshTag[mfield];
-      PView *view = GetViewByTag(GmshTag);
-      view->getData()->getListPointers(&(MyField->myN[mfield][0]), &V[0]);
-      for(int j = 0; j < 24; j++)
-        MyField->mySizeV[mfield][j] = (*(V[j])).size();
-      // Exchange information about the sizes (mySizeV and myN)
-      int n_proc_to_send = MyField->RankToSend[mfield].size();
-      for(int j = 0; j < n_proc_to_send; j++) {
+      GetViewByTag(GmshTag)->getData()->getListPointers(
+        &MyField->myN[mfield][0], &V[0]);
+      for(int j = 0; j < 24; j++) MyField->mySizeV[mfield][j] = V[j]->size();
+      for(std::size_t j = 0; j < MyField->RankToSend[mfield].size(); j++) {
         MPI_Request sendN, sendSizeV;
-        int tagN = 10 * GmshTag + 1;
-        int tagSizeV = 10 * GmshTag + 2;
-        // send vector myN and mysizeV
-        MPI_Isend(&(MyField->myN[mfield][0]), 24, MPI_INT,
-                  MyField->RankToSend[mfield][j], tagN, MPI_COMM_WORLD, &sendN);
-        MPI_Isend(&(MyField->mySizeV[mfield][0]), 24, MPI_INT,
-                  MyField->RankToSend[mfield][j], tagSizeV, MPI_COMM_WORLD,
-                  &sendSizeV);
-        tab_request.push_back(sendN);
-        tab_request.push_back(sendSizeV);
+        MPI_Isend(&MyField->myN[mfield][0], 24, MPI_INT,
+                  MyField->RankToSend[mfield][j], 10 * GmshTag + 1,
+                  PETSC_COMM_WORLD, &sendN);
+        MPI_Isend(&MyField->mySizeV[mfield][0], 24, MPI_INT,
+                  MyField->RankToSend[mfield][j], 10 * GmshTag + 2,
+                  PETSC_COMM_WORLD, &sendSizeV);
+        requests.push_back(sendN);
+        requests.push_back(sendSizeV);
       }
     }
-    // Receive information from the other process
-    MyField->theirN.resize(MyField->nb_field_to_receive);
-    MyField->theirSizeV.resize(MyField->nb_field_to_receive);
-    for(int ifield = 0; ifield < MyField->nb_field_to_receive; ifield++) {
+    std::size_t nb_recv = MyField->FieldToReceive.size();
+    MyField->theirN.assign(nb_recv, std::vector<int>(24));
+    MyField->theirSizeV.assign(nb_recv, std::vector<int>(24));
+    for(std::size_t ifield = 0; ifield < nb_recv; ifield++) {
       MPI_Request recvN, recvSizeV;
-      // receive information on vectors N and sizeV from the other
-      int fieldGmshTag = MyField->FieldToReceive[ifield];
-      int fieldILSTag = AllField->GetILSTagFromGmshTag(fieldGmshTag);
-      int rank_emiter = AllField->rank[fieldILSTag];
-      int tagN = 10 * fieldGmshTag + 1;
-      int tagSizeV = 10 * fieldGmshTag + 2;
-      // resize before receiving
-      MyField->theirN[ifield].resize(24);
-      MyField->theirSizeV[ifield].resize(24);
-      // Receive
-      MPI_Irecv(&(MyField->theirN[ifield][0]), 24, MPI_INT, rank_emiter, tagN,
-                MPI_COMM_WORLD, &recvN);
-      MPI_Irecv(&(MyField->theirSizeV[ifield][0]), 24, MPI_INT, rank_emiter,
-                tagSizeV, MPI_COMM_WORLD, &recvSizeV);
-      tab_request.push_back(recvN);
-      tab_request.push_back(recvSizeV);
+      int GmshTag = MyField->FieldToReceive[ifield];
+      int sender = AllField->GetRankFromGmshTag(GmshTag);
+      MPI_Irecv(&MyField->theirN[ifield][0], 24, MPI_INT, sender,
+                10 * GmshTag + 1, PETSC_COMM_WORLD, &recvN);
+      MPI_Irecv(&MyField->theirSizeV[ifield][0], 24, MPI_INT, sender,
+                10 * GmshTag + 2, PETSC_COMM_WORLD, &recvSizeV);
+      requests.push_back(recvN);
+      requests.push_back(recvSizeV);
     }
-
-    // check if reception is ok
-    std::vector<MPI_Status> tab_status(tab_request.size());
-    MPI_Waitall(tab_request.size(), &tab_request[0], &tab_status[0]);
+    MPI_Waitall(requests.size(), requests.data(), MPI_STATUSES_IGNORE);
   }
 
   // keep track of fields for external use
   MyStaticField = MyField;
   AllStaticField = AllField;
-
-  return 0;
 }
 
-// Communicate PViews
-static PetscErrorCode
-PViewBCast(ILSField MyField, ILSField AllField,
-           const std::set<int> &fieldsToSkip = std::set<int>())
+// Sends the views of the fields to the ranks that need them: to all of them,
+// or to the neighbours only (but for the fields to skip)
+static void PViewBCast(const ILSField &MyField, const ILSField &AllField,
+                       const std::set<int> &fieldsToSkip = std::set<int>())
 {
   if(Message::GetCommSize() == 1) // serial: all views are available to everyone
-    return 0;
+    return;
 
-  if(!(ILSField::areNeighbor)) {
-    // broadcast all views
+  if(!ILSField::areNeighbor) {
+    // each view is broadcast by its rank: the numbers and the sizes of its
+    // lists, then the lists
     for(int iField = 0; iField < AllField.nb_field; iField++) {
       int GmshTag = AllField.GmshTag[iField];
-      int fieldRank = AllField.rank[iField];
+      int root = AllField.rank[iField];
+      bool mine = (Message::GetCommRank() == root);
       std::vector<std::vector<double> *> V(24);
-      std::vector<int> sizeV(24);
-      std::vector<int> N(24);
-      int masterRank = fieldRank;
-      MPI_Comm fieldcomm = MPI_COMM_WORLD;
-      int mpi_fieldcomm_rank = Message::GetCommRank();
-      if(mpi_fieldcomm_rank == fieldRank) {
-        PView *view = GetViewByTag(GmshTag);
-        view->getData()->getListPointers(&N[0], &V[0]);
-        for(int j = 0; j < 24; j++) sizeV[j] = (*(V[j])).size();
-      }
-      // Transfer PView
-      MPI_Bcast(&N[0], 24, MPI_INT, masterRank, fieldcomm);
-      MPI_Bcast(&sizeV[0], 24, MPI_INT, masterRank, fieldcomm);
-      for(int j = 0; j < 24; j++) {
-        if(mpi_fieldcomm_rank != masterRank) {
-          V[j] = new std::vector<double>;
-          (*(V[j])).resize(sizeV[j]);
+      std::vector<int> sizes(48);
+      std::vector<double> data;
+      if(mine) {
+        GetViewByTag(GmshTag)->getData()->getListPointers(&sizes[0], &V[0]);
+        for(int j = 0; j < 24; j++) {
+          sizes[24 + j] = V[j]->size();
+          data.insert(data.end(), V[j]->begin(), V[j]->end());
         }
-        if(sizeV[j] > 0) // avoid useless BCast
-          MPI_Bcast(&(*(V[j]))[0], sizeV[j], MPI_DOUBLE, masterRank, fieldcomm);
       }
-      // All other tasks of the communicator create/update the views
-      if(mpi_fieldcomm_rank != masterRank) {
+      MPI_Bcast(&sizes[0], 48, MPI_INT, root, PETSC_COMM_WORLD);
+      int total = 0;
+      for(int j = 0; j < 24; j++) total += sizes[24 + j];
+      data.resize(total);
+      if(total)
+        MPI_Bcast(data.data(), total, MPI_DOUBLE, root, PETSC_COMM_WORLD);
+      if(!mine) {
+        std::vector<std::vector<double> > lists(24);
+        std::vector<double>::iterator it = data.begin();
+        for(int j = 0; j < 24; j++) {
+          lists[j].assign(it, it + sizes[24 + j]);
+          it += sizes[24 + j];
+          V[j] = &lists[j];
+        }
         PView *view = new PView(GmshTag);
-        view->getData()->importLists(&N[0], &V[0]);
-        for(int j = 0; j < 24; j++) delete V[j];
+        view->getData()->importLists(&sizes[0], &V[0]);
       }
     }
   }
   else {
-    // With a specification on the neighbors, asynchronous Send/Recv (only with
-    // the neighbors)
-    std::vector<MPI_Request> tab_request(0);
-    // send my PView to my neighbors
+    // asynchronous exchange with the neighbours
+    std::vector<MPI_Request> requests;
     for(int ifield = 0; ifield < MyField.nb_field; ifield++) {
       int GmshTag = MyField.GmshTag[ifield];
-      // don't send field if explicitely asked to skip it
-      if(fieldsToSkip.find(GmshTag) != fieldsToSkip.end()) continue;
-      PView *view = GetViewByTag(GmshTag);
-      std::vector<std::vector<double> *> V_send(24);
+      if(fieldsToSkip.count(GmshTag)) continue;
+      std::vector<std::vector<double> *> V(24);
       std::vector<int> N(24);
-      view->getData()->getListPointers(&N[0], &V_send[0]);
+      GetViewByTag(GmshTag)->getData()->getListPointers(&N[0], &V[0]);
       for(int j = 0; j < 24; j++) {
-        int tag = 100 * GmshTag + j;
         int n_data = MyField.mySizeV[ifield][j];
-        if(n_data > 0) {
-          // Loop on the receiver
-          for(unsigned int ineigh = 0;
-              ineigh < MyField.RankToSend[ifield].size(); ineigh++) {
-            MPI_Request sendV;
-            int receiver = MyField.RankToSend[ifield][ineigh];
-            MPI_Isend(&(*(V_send[j]))[0], n_data, MPI_DOUBLE, receiver, tag,
-                      MPI_COMM_WORLD, &sendV);
-            tab_request.push_back(sendV);
-            Message::Debug("Rank %d has sent %d", Message::GetCommRank(),
-                           GmshTag);
-          }
+        if(!n_data) continue;
+        for(std::size_t i = 0; i < MyField.RankToSend[ifield].size(); i++) {
+          MPI_Request request;
+          MPI_Isend(V[j]->data(), n_data, MPI_DOUBLE,
+                    MyField.RankToSend[ifield][i], 100 * GmshTag + j,
+                    PETSC_COMM_WORLD, &request);
+          requests.push_back(request);
         }
       }
     }
-    // receive all the PView I need
-    std::vector<std::vector<std::vector<double> *> > V_recv(
-      MyField.nb_field_to_receive);
-    for(int ifield = 0; ifield < MyField.nb_field_to_receive; ifield++) {
+    std::size_t nb_recv = MyField.FieldToReceive.size();
+    std::vector<std::vector<std::vector<double> > > lists(nb_recv);
+    for(std::size_t ifield = 0; ifield < nb_recv; ifield++) {
       int GmshTag = MyField.FieldToReceive[ifield];
-      // don't receive field if explicitely asked to skip it
-      if(fieldsToSkip.find(GmshTag) != fieldsToSkip.end()) continue;
+      if(fieldsToSkip.count(GmshTag)) continue;
       int sender = AllField.GetRankFromGmshTag(GmshTag);
-      V_recv[ifield].resize(24);
-      std::vector<int> N(24);
-      // allocate memory
-      for(int j = 0; j < 24; j++) {
-        V_recv[ifield][j] = new std::vector<double>;
-        (*(V_recv[ifield][j])).resize(MyField.theirSizeV[ifield][j]);
-      }
+      lists[ifield].resize(24);
       for(int j = 0; j < 24; j++) {
         int n_data = MyField.theirSizeV[ifield][j];
-        if(n_data > 0) {
-          MPI_Request recvV;
-          int tag = 100 * GmshTag + j;
-          MPI_Irecv(&(*(V_recv[ifield][j]))[0], n_data, MPI_DOUBLE, sender, tag,
-                    MPI_COMM_WORLD, &recvV);
-          tab_request.push_back(recvV);
-          Message::Debug("Rank %d has received %d", Message::GetCommRank(),
-                         GmshTag);
-        }
+        lists[ifield][j].resize(n_data);
+        if(!n_data) continue;
+        MPI_Request request;
+        MPI_Irecv(lists[ifield][j].data(), n_data, MPI_DOUBLE, sender,
+                  100 * GmshTag + j, PETSC_COMM_WORLD, &request);
+        requests.push_back(request);
       }
     }
-    // check if reception is ok
-    std::vector<MPI_Status> tab_status(tab_request.size());
-    MPI_Waitall(tab_request.size(), &tab_request[0], &tab_status[0]);
-    for(int ifield = 0; ifield < MyField.nb_field_to_receive; ifield++) {
+    MPI_Waitall(requests.size(), requests.data(), MPI_STATUSES_IGNORE);
+    for(std::size_t ifield = 0; ifield < nb_recv; ifield++) {
       int GmshTag = MyField.FieldToReceive[ifield];
-      if(fieldsToSkip.find(GmshTag) != fieldsToSkip.end()) continue;
+      if(fieldsToSkip.count(GmshTag)) continue;
+      std::vector<std::vector<double> *> V(24);
+      for(int j = 0; j < 24; j++) V[j] = &lists[ifield][j];
+      std::vector<int> N = MyField.theirN[ifield];
       PView *view = new PView(GmshTag);
-      view->getData()->importLists(&MyField.theirN[ifield][0],
-                                   &V_recv[ifield][0]);
-      for(int j = 0; j < 24; j++) { delete V_recv[ifield][j]; }
+      view->getData()->importLists(&N[0], &V[0]);
     }
   }
-  return 0;
 }
 
-// Copy a STD Vector (std_vec) to a PETSc VEc (petsc_vec)
-// In fact, copy the local part only of the PETSc Vec
-static PetscErrorCode
-STD_vector_to_PETSc_Vec(std::vector<std::vector<std::vector<double> > > std_vec,
-                        Vec petsc_vec, ILSField *Local)
-{
-  PetscInt nb_view = Local->nb_field;
+// The part of a vector that a rank owns holds the values of its fields, one
+// field after the other: complex values for a complex system (the two steps
+// of the view are the real and the imaginary part), or the real and the
+// imaginary part one after the other with PETSc in real arithmetic.
 
-  for(int cpt_view = 0; cpt_view < nb_view; cpt_view++) {
-    int nb_element = Local->size[cpt_view];
-    std::vector<PetscScalar> val;
-    std::vector<PetscInt> ix;
-    if(Current.NbrHar == 2) {
-#if defined(PETSC_USE_COMPLEX)
-      val.resize(nb_element);
-      ix.resize(nb_element);
-#else
-      val.resize(2 * nb_element);
-      ix.resize(2 * nb_element);
-#endif
-    }
-    else {
-      val.resize(nb_element);
-      ix.resize(nb_element);
-    }
-    for(int i = 0; i < nb_element; i++) {
+// Copies the fields of the rank to a vector
+static void FieldsToVec(const ILSField &Local, Vec v)
+{
+  PetscScalar *a;
+  _try(VecGetArray(v, &a));
+  PetscInt n = 0;
+  for(int k = 0; k < Local.nb_field; k++) {
+    std::vector<std::vector<double> > values;
+    GetViewByTag(Local.GmshTag[k])->getData()->toVector(values);
+    for(PetscInt i = 0; i < Local.size[k]; i++) {
       if(Current.NbrHar == 2) {
 #if defined(PETSC_USE_COMPLEX)
-        ix[i] = Local->iStart[cpt_view] + i;
-        val[i] = std_vec[cpt_view][0][i] + PETSC_i * std_vec[cpt_view][1][i];
+        a[n++] = values[0][i] + PETSC_i * values[1][i];
 #else
-        ix[2 * i] = 2 * Local->iStart[cpt_view] + 2 * i;
-        ix[2 * i + 1] = 2 * Local->iStart[cpt_view] + 2 * i + 1;
-        val[2 * i] = std_vec[cpt_view][0][i];
-        val[2 * i + 1] = std_vec[cpt_view][1][i];
+        a[n++] = values[0][i];
+        a[n++] = values[1][i];
 #endif
       }
-      else {
-        ix[i] = Local->iStart[cpt_view] + i;
-        val[i] = std_vec[cpt_view][0][i];
-      }
-    }
-    if(Current.NbrHar == 2) {
-#if defined(PETSC_USE_COMPLEX)
-      _try(VecSetValues(petsc_vec, nb_element, &ix[0], &val[0], INSERT_VALUES));
-#else
-      _try(VecSetValues(petsc_vec, 2 * nb_element, &ix[0], &val[0],
-                        INSERT_VALUES));
-#endif
-    }
-    else {
-      _try(VecSetValues(petsc_vec, nb_element, &ix[0], &val[0], INSERT_VALUES));
+      else
+        a[n++] = values[0][i];
     }
   }
-  _try(VecAssemblyBegin(petsc_vec));
-  _try(VecAssemblyEnd(petsc_vec));
-  PetscBarrier((PetscObject)petsc_vec);
-  return 0;
+  _try(VecRestoreArray(v, &a));
 }
 
-// Copy Petsc Vec to a std::vector
-// Send ONLY THE LOCAL Part of the PETSC VEC !
-static PetscErrorCode
-PETSc_Vec_to_STD_Vec(Vec petsc_vec, ILSField *Local,
-                     std::vector<std::vector<std::vector<double> > > *std_vec)
+// Copies a vector to the fields of the rank
+static void VecToFields(Vec v, const ILSField &Local)
 {
-  PetscScalar val;
-  int nb_view = Local->nb_field;
-
-  // initializing std_vec
-  (*std_vec).resize(Local->nb_field);
-  for(int cpt_view = 0; cpt_view < nb_view; cpt_view++) {
-    int nb_elem = Local->size[cpt_view];
-    if(Current.NbrHar == 2) {
-      (*std_vec)[cpt_view].resize(2);
-      (*std_vec)[cpt_view][0].resize(nb_elem);
-      (*std_vec)[cpt_view][1].resize(nb_elem);
-    }
-    else {
-      (*std_vec)[cpt_view].resize(1);
-      (*std_vec)[cpt_view][0].resize(nb_elem);
-    }
-  }
-
-  for(int cpt_view = 0; cpt_view < nb_view; cpt_view++) {
-    int nb_element = Local->size[cpt_view];
-    int iStart = Local->iStart[cpt_view];
-    for(int j = 0; j < nb_element; j++) {
-      PetscInt cpt = iStart + j;
+  const PetscScalar *a;
+  _try(VecGetArrayRead(v, &a));
+  PetscInt n = 0;
+  for(int k = 0; k < Local.nb_field; k++) {
+    std::vector<std::vector<double> > values(
+      Current.NbrHar == 2 ? 2 : 1, std::vector<double>(Local.size[k]));
+    for(PetscInt i = 0; i < Local.size[k]; i++) {
       if(Current.NbrHar == 2) {
 #if defined(PETSC_USE_COMPLEX)
-        _try(VecGetValues(petsc_vec, 1, &cpt, &val));
-        (*std_vec)[cpt_view][0][j] = (double)PetscRealPart(val);
-        (*std_vec)[cpt_view][1][j] = (double)PetscImaginaryPart(val);
+        values[0][i] = PetscRealPart(a[n]);
+        values[1][i] = PetscImaginaryPart(a[n++]);
 #else
-        PetscInt cpt2 = 2 * iStart + 2 * j;
-        _try(VecGetValues(petsc_vec, 1, &cpt2, &val));
-        (*std_vec)[cpt_view][0][j] = (double)(val);
-        PetscInt cpt3 = 2 * iStart + 2 * j + 1;
-        _try(VecGetValues(petsc_vec, 1, &cpt3, &val));
-        (*std_vec)[cpt_view][1][j] = (double)(val);
+        values[0][i] = a[n++];
+        values[1][i] = a[n++];
 #endif
       }
-      else {
-        _try(VecGetValues(petsc_vec, 1, &cpt, &val));
-        (*std_vec)[cpt_view][0][j] = (double)PetscRealPart(val);
-      }
+      else
+        values[0][i] = PetscRealPart(a[n++]);
     }
+    GetViewByTag(Local.GmshTag[k])->getData()->fromVector(values);
   }
-  return 0;
+  _try(VecRestoreArrayRead(v, &a));
 }
 
-// Initialize the MatShell Matrix
-// Preallocate the memory
-static PetscErrorCode CreateILSMat(ILSMat **shell)
+// Y = the fields after the operations applied to the fields X
+static void Apply(ILSMat *ctx, List_T *Operations, Vec X, Vec Y)
 {
-  ILSMat *newctx;
-  std::vector<PetscInt> vec_indice, vec_size;
-
-  newctx = (ILSMat *)malloc(sizeof(ILSMat));
-  newctx->MyField = NULL;
-  newctx->AllField = NULL;
-  newctx->LinearSystemType = NULL;
-  newctx->Resolution_P = NULL;
-  newctx->Operation_P = NULL;
-  newctx->DofData_P0 = NULL;
-  newctx->GeoData_P0 = NULL;
-  *shell = newctx;
-  return 0;
+  VecToFields(X, *ctx->MyField);
+  PViewBCast(*ctx->MyField, *ctx->AllField);
+  Treatment_Operation(ctx->Resolution_P, Operations, ctx->DofData_P0,
+                      ctx->GeoData_P0, NULL, NULL);
+  FieldsToVec(*ctx->MyField, Y);
 }
 
-// Set data to the shell matrix contex
-static PetscErrorCode SetILSMat(ILSMat **shell, char *LinearSystemType,
-                                ILSField *MyField, ILSField *AllField,
-                                struct Resolution *Resolution_P,
-                                struct Operation *Operation_P,
-                                struct DofData *DofData_P0,
-                                struct GeoData *GeoData_P0)
-{
-  (*shell)->LinearSystemType = LinearSystemType;
-  (*shell)->MyField = MyField;
-  (*shell)->AllField = AllField;
-  (*shell)->Resolution_P = Resolution_P;
-  (*shell)->Operation_P = Operation_P;
-  (*shell)->DofData_P0 = DofData_P0;
-  (*shell)->GeoData_P0 = GeoData_P0;
-  return 0;
-}
-
-// User Matrix-vector product
+// Matrix-free operator: A, I - A or I + A
 static PetscErrorCode MatMultILSMat(Mat A, Vec X, Vec Y)
 {
-  std::vector<std::vector<std::vector<double> > > std_vec;
-  ILSField MyField, AllField;
   ILSMat *ctx;
-  char *LinearSystemType;
-
-  _try(MatShellGetContext(A, (void **)&ctx));
-  LinearSystemType = ctx->LinearSystemType;
-
-  // convert X to a std vector
-  _try(PETSc_Vec_to_STD_Vec(X, ctx->MyField, &std_vec));
-
-  // Update PViews
-  for(int cpt_view = 0; cpt_view < ctx->MyField->nb_field; cpt_view++) {
-    PView *view = GetViewByTag(ctx->MyField->GmshTag[cpt_view]);
-    view->getData()->fromVector(std_vec[cpt_view]);
-  }
-
-  // PVIEW BCAST
-  PViewBCast(*(ctx->MyField), *(ctx->AllField));
-
-  // Getdp resolution (contained in the matrix context)
-  // Barrier to ensure that every process have the good data in RAM
-  Treatment_Operation(
-    ctx->Resolution_P,
-    ctx->Operation_P->Case.IterativeLinearSolver.Operations_Ax, ctx->DofData_P0,
-    ctx->GeoData_P0, NULL, NULL);
-
-  // Extract the (std) vector from the (new) .pos files
-  // This assumes that every process reads every .pos files
-  for(int cpt_view = 0; cpt_view < ctx->MyField->nb_field; cpt_view++) {
-    PView *view = GetViewByTag(ctx->MyField->GmshTag[cpt_view]);
-    view->getData()->toVector(std_vec[cpt_view]);
-  }
-
-  // Convert the obtained vector to a Petsc Vec
-  _try(STD_vector_to_PETSc_Vec(std_vec, Y, ctx->MyField));
-
-  // Set Y = X - Y
-  if(!strcmp(LinearSystemType, "I-A"))
+  _try(MatShellGetContext(A, &ctx));
+  Apply(ctx, ctx->Operation_P->Case.IterativeLinearSolver.Operations_Ax, X, Y);
+  if(!strcmp(ctx->LinearSystemType, "I-A"))
     _try(VecAYPX(Y, -1., X));
-  else if(!strcmp(LinearSystemType, "I+A"))
+  else if(!strcmp(ctx->LinearSystemType, "I+A"))
     _try(VecAYPX(Y, 1., X));
-
-  _try(PetscBarrier((PetscObject)NULL));
   return 0;
 }
 
-// Build the iteration matrix of the Matrix-free vector-product.
-// Used to, e.g., study eigenvalues of the operators
-static PetscErrorCode BuildIterationMatrix(Mat A, Mat *IterationMatrix)
-{
-  int n_proc;
-  const PetscScalar one = 1., zero = 0.;
-  PetscInt m, n, m_loc, n_loc;
-  PetscInt m_start, m_end, vec_m_start, vec_m_end;
-
-  _try(MPI_Comm_size(PETSC_COMM_WORLD, &n_proc));
-  _try(MatGetSize(A, &m, &n));
-  _try(MatCreate(PETSC_COMM_WORLD, IterationMatrix));
-  _try(MatSetSizes((*IterationMatrix), PETSC_DECIDE, PETSC_DECIDE, m, n));
-  _try(MatSetType((*IterationMatrix), MATMPIAIJ));
-  _try(MatSetFromOptions((*IterationMatrix)));
-  _try(MatSetUp((*IterationMatrix)));
-  _try(MatGetOwnershipRange((*IterationMatrix), &m_start, &m_end));
-  _try(MatGetLocalSize((*IterationMatrix), &m_loc, &n_loc));
-  _try(MatMPIAIJSetPreallocation((*IterationMatrix), m_loc, NULL,
-                                 n - m_loc, NULL));
-  std::vector<PetscInt> ix(m);
-  for(PetscInt i = 0; i < m; i++) ix[i] = m_start + i;
-
-  Vec ej, Aej;
-  _try(VecCreateSeq(PETSC_COMM_SELF, m, &ej));
-  _try(VecDuplicate(ej, &Aej));
-  _try(VecGetOwnershipRange(ej, &vec_m_start, &vec_m_end));
-
-  for(PetscInt cpt = 0; cpt < n; cpt++) {
-    Message::Info(3, "Column number %d over %d", cpt, n - 1);
-    std::vector<PetscScalar> vec_temp(n);
-    _try(VecSet(ej, zero));
-    if(cpt >= vec_m_start && cpt < vec_m_end)
-      _try(VecSetValues(ej, 1., &cpt, &one, INSERT_VALUES));
-    _try(VecAssemblyBegin(ej));
-    _try(VecAssemblyEnd(ej));
-    _try(MatMultILSMat(A, ej, Aej));
-    // storing it in a Matrix
-    _try(VecGetValues(Aej, m_loc, &ix[0], &vec_temp[0]));
-    _try(MatSetValues((*IterationMatrix), m_loc, &ix[0], 1, &cpt, &vec_temp[0],
-                      INSERT_VALUES));
-    if(cpt % 100 == 0) { // flushing
-      _try(MatAssemblyBegin((*IterationMatrix), MAT_FLUSH_ASSEMBLY));
-      _try(MatAssemblyEnd((*IterationMatrix), MAT_FLUSH_ASSEMBLY));
-    }
-  }
-  _try(MatAssemblyBegin((*IterationMatrix), MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd((*IterationMatrix), MAT_FINAL_ASSEMBLY));
-  return 0;
-}
-
-// Print Iteration Matrix into file_IterationMatrix.m (matlab reading)
-static PetscErrorCode PrintMatrix(Mat A, const char *filename,
-                                  const char *varname)
-{
-  // This function is copy/paste of function LinAlg_PrintMatrix function located
-  // in Kernel/LinAlg_PETSC.cpp
-
-  std::string tmp(filename);
-  PetscInt m, n;
-
-  _try(PetscObjectSetName((PetscObject)A, varname));
-  // ASCII (if the matrix is not too large)
-  _try(MatGetSize(A, &m, &n));
-  PetscViewer viewer;
-  _try(PetscViewerASCIIOpen(PETSC_COMM_WORLD, filename, &viewer));
-  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
-  _try(MatView(A, viewer));
-  _try(PetscViewerDestroy(&viewer));
-
-  // BINARY
-  // Add the petscfolder/bin/matlab path to your matlab paths and
-  // type the following command in matlab, for real arithmetic :
-  // A = PetscBinaryRead(filename) ;
-  // and for complex arithmetic :
-  // A = PetscBinaryRead(filename , 'complex', true) ;
-  PetscViewer viewer_bin;
-  _try(PetscViewerBinaryOpen(PETSC_COMM_WORLD, (tmp + ".bin").c_str(),
-                             FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
-  _try(MatView(A, viewer_bin));
-  _try(PetscViewerDestroy(&viewer_bin));
-
-  return 0;
-}
-
-// Print a SEQUENTIAL Petsc Vec into a Matlab File
-static PetscErrorCode PrintVecSeq(Vec b, const char *filename,
-                                  const char *varname)
-{
-  std::string tmp(filename);
-  PetscViewer viewer, viewer_bin;
-
-  _try(PetscObjectSetName((PetscObject)b, varname));
-  _try(PetscViewerASCIIOpen(PETSC_COMM_SELF, filename, &viewer));
-  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
-  // see PrintMat function for the how-to use it
-  _try(PetscViewerBinaryOpen(PETSC_COMM_SELF, (tmp + ".bin").c_str(),
-                             FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
-  VecView(b, viewer);
-  VecView(b, viewer_bin);
-  _try(PetscViewerDestroy(&viewer));
-  _try(PetscViewerDestroy(&viewer_bin));
-
-  return 0;
-}
-
-// Print a Petsc Vec into a Matlab File - FIXME: to be changed!
-static PetscErrorCode PrintVec(Vec b, const char *filename, const char *varname)
-{
-  // This function is copy/paste of function LinAlg_PrintMatrix function
-  // located in Kernel/LinAlg_PETSC.cpp
-
-  const char *type = "";
-  _try(VecGetType(b, &type));
-  if(!strcmp(type, "seq")) { // AND NUM_PROC > 1 !
-    _try(PrintVecSeq(b, filename, varname));
-    return 0;
-  }
-
-  PetscViewer viewer, viewer_bin;
-  std::string tmp(filename);
-  _try(PetscObjectSetName((PetscObject)b, varname));
-  // ASCII
-  _try(PetscViewerASCIIOpen(PETSC_COMM_WORLD, filename, &viewer));
-  _try(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
-  // see PrintMat function for the how-to use it
-  _try(PetscViewerBinaryOpen(PETSC_COMM_WORLD, (tmp + ".bin").c_str(),
-                             FILE_MODE_WRITE, &viewer_bin));
-  _try(PetscViewerPushFormat(viewer_bin, PETSC_VIEWER_DEFAULT));
-  VecView(b, viewer);
-  VecView(b, viewer_bin);
-  _try(PetscViewerDestroy(&viewer));
-  _try(PetscViewerDestroy(&viewer_bin));
-  return 0;
-}
-
-static PetscErrorCode Jacobi_Solver(Mat A, Vec X, Vec B, double Tol,
-                                    int MaxIter)
-{
-  Vec X_old, W;
-  double residu, residuInit;
-
-  _try(VecSet(X, 0.));
-  _try(VecDuplicate(X, &X_old));
-  _try(VecDuplicate(X, &W));
-  _try(VecCopy(X, W));
-
-  _try(VecNorm(B, NORM_2, &residuInit));
-  Message::Info(3, "Jacobi initial residual %g", residuInit);
-  Current.Iteration = 0;
-  Current.KSPIteration = 0;
-  Current.Residual = residuInit;
-  Current.KSPResidual = residuInit;
-
-  for(int j = 1; j < MaxIter; j++) {
-    _try(VecCopy(X, X_old));
-    _try(MatMultILSMat(A, X_old, X));
-    _try(VecAYPX(X, 1., B)); // X = X + B
-    // convergence test
-    _try(VecWAXPY(W, -1., X_old, X)); // W = X-X_old
-    _try(VecNorm(W, NORM_2, &residu));
-    Message::Info(3, "Jacobi iteration %d residual %g", j, residu);
-
-    Current.Iteration = j;
-    Current.KSPIteration = j;
-    Current.Residual = residu;
-    Current.KSPResidual = residu;
-    if(residu / residuInit < Tol) break;
-  }
-  return 0;
-}
-
-// matrix-free preconditionning
-// Matrix-vector product for the preconditioning. Quite a copy/past of
-// MatMultILSMat
+// Matrix-free preconditioner
 static PetscErrorCode MatMultPC(PC pc, Vec X, Vec Y)
 {
-  std::vector<std::vector<std::vector<double> > > std_vec;
-  ILSField MyField, AllField;
   ILSMat *ctx;
-
   _try(PCShellGetContext(pc, (void **)&ctx));
-
-  // convert X to a std vector
-  _try(PETSc_Vec_to_STD_Vec(X, ctx->MyField, &std_vec));
-
-  // Update PViews
-  for(int cpt_view = 0; cpt_view < ctx->MyField->nb_field; cpt_view++) {
-    PView *view = GetViewByTag(ctx->MyField->GmshTag[cpt_view]);
-    view->getData()->fromVector(std_vec[cpt_view]);
-  }
-
-  // PVIEW BCAST !
-  PViewBCast(*(ctx->MyField), *(ctx->AllField));
-  // Getdp resolution (contained in the matrix context)
-  Treatment_Operation(
-    ctx->Resolution_P,
-    ctx->Operation_P->Case.IterativeLinearSolver.Operations_Mx, ctx->DofData_P0,
-    ctx->GeoData_P0, NULL, NULL);
-  // Extract the (std) vector from the (new) .pos files
-  // This assumes that every process reads every .pos files
-  for(int cpt_view = 0; cpt_view < ctx->MyField->nb_field; cpt_view++) {
-    PView *view = GetViewByTag(ctx->MyField->GmshTag[cpt_view]);
-    view->getData()->toVector(std_vec[cpt_view]);
-  }
-
-  // Convert the obtained vector to a Petsc Vec
-  _try(STD_vector_to_PETSc_Vec(std_vec, Y, ctx->MyField));
-
-  _try(PetscBarrier((PetscObject)NULL));
+  Apply(ctx, ctx->Operation_P->Case.IterativeLinearSolver.Operations_Mx, X, Y);
   return 0;
 }
 
-static int KspMonitor(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
+static PetscErrorCode KspMonitor(KSP ksp, PetscInt it, PetscReal rnorm,
+                                 void *mctx)
 {
   Message::Cpu(3, false, true, true, true, false,
                "%3ld KSP Residual norm %14.12e", (long)it, rnorm);
@@ -934,33 +427,17 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
                                     struct DofData *DofData_P0,
                                     struct GeoData *GeoData_P0)
 {
-  int mpi_comm_size = Message::GetCommSize();
-  ILSMat *ctx, *ctx_pc; // Matrix Shell context and PC context
-  Mat A;
-  KSP ksp;
-  std::string Solver;
-  int MaxIter, Restart;
-  double Tol;
-  std::vector<std::vector<std::vector<double> > > B_std; // rhs (std version)
-  Vec B, X; // rhs and Solution
-  PC pc;
-  MPI_Comm ILSComm =
-    PETSC_COMM_WORLD; // by default, KSP is launched in parallel
-  char *LinearSystemType;
   ILSField MyField, AllField;
 
-  // Initializing
-
-  MPI_Barrier(PETSC_COMM_WORLD);
   Message::Info("Initializing Iterative Linear Solver");
-  InitData(&MyField, &AllField, Operation_P, &B_std);
+  InitData(&MyField, &AllField, Operation_P);
 
-  // Print Information
-  Tol = Operation_P->Case.IterativeLinearSolver.Tolerance;
-  MaxIter = Operation_P->Case.IterativeLinearSolver.MaxIter;
-  Restart = Operation_P->Case.IterativeLinearSolver.Restart;
-  Solver = Operation_P->Case.IterativeLinearSolver.Type;
-  LinearSystemType = Operation_P->Case.IterativeLinearSolver.OpMatMult;
+  double Tol = Operation_P->Case.IterativeLinearSolver.Tolerance;
+  int MaxIter = Operation_P->Case.IterativeLinearSolver.MaxIter;
+  int Restart = Operation_P->Case.IterativeLinearSolver.Restart;
+  std::string Solver = Operation_P->Case.IterativeLinearSolver.Type;
+  const char *LinearSystemType =
+    Operation_P->Case.IterativeLinearSolver.OpMatMult;
   if(strcmp(LinearSystemType, "I-A") && strcmp(LinearSystemType, "I+A") &&
      strcmp(LinearSystemType, "A")) {
     Message::Error(
@@ -968,110 +445,93 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
       LinearSystemType);
   }
   Message::Info(3, "Linear system type: (%s)X = B", LinearSystemType);
-  Message::Info(3, "Number of Processes: %d", mpi_comm_size);
+  Message::Info(3, "Number of Processes: %d", Message::GetCommSize());
   Message::Info(3, "Iterative solver: %s", Solver.c_str());
   Message::Info(3, "Tolerance: %g", Tol);
   Message::Info(3, "Max. numb. of iterations: %i", MaxIter);
-
-  // if jacobi then MatMult(A,X) = A*X for linear system (I-A)*X=B
-  if(Solver == "jacobi") {
-    if(strcmp(LinearSystemType, "I-A"))
-      Message::Error(
-        "Jacobi method implemented only for linear system of type \"I-A\"");
-    LinearSystemType = (char *)"A";
-  }
-
-  Message::Info(3, "Number of Fields: %d", AllField.nb_field);
+  Message::Info(3, "Number of Fields: %d", (int)AllField.nb_field);
   if(ILSField::areNeighbor)
     Message::Info(3, "Neighbors are specified: Fast exchange between process");
   for(int iField = 0; iField < AllField.nb_field; iField++)
     Message::Info(3, "Size of Field %d: %d (on CPU %d)",
-                  AllField.GmshTag[iField], AllField.size[iField],
-                  AllField.rank[iField]);
-  Message::Info(3, "Total system size: %d", AllField.n_elem);
+                  (int)AllField.GmshTag[iField], (int)AllField.size[iField],
+                  (int)AllField.rank[iField]);
+  Message::Info(3, "Total system size: %d", (int)AllField.n_elem);
 
 #if !defined(PETSC_USE_COMPLEX)
   if(Current.NbrHar == 2) {
     AllField.n_elem *= 2;
     MyField.n_elem *= 2;
     Message::Info(3, "PETSc REAL arithmetic: system size is doubled: n=%d",
-                  AllField.n_elem);
+                  (int)AllField.n_elem);
   }
 #endif
 
-  // Creating the vector/matrix
-
-  // Petsc Vec of unknown
-  _try(VecCreate(ILSComm, &X));
+  // the unknown X, and the right-hand side B: the fields on entry
+  Vec X, B;
+  _try(VecCreate(PETSC_COMM_WORLD, &X));
   _try(VecSetSizes(X, MyField.n_elem, AllField.n_elem));
   _try(VecSetFromOptions(X));
-  // Petsc Vec Right Hand Side
   _try(VecDuplicate(X, &B));
-  STD_vector_to_PETSc_Vec(B_std, B, &MyField);
+  FieldsToVec(MyField, B);
 
-  // context of the shell matrix
-  _try(CreateILSMat(&ctx));
-  _try(SetILSMat(&ctx, LinearSystemType, &MyField, &AllField, Resolution_P,
-                 Operation_P, DofData_P0, GeoData_P0));
-  // Shell matrix containg the indices of the unknown field (on which the
-  // iterative solver works)
-  _try(MatCreateShell(ILSComm, MyField.n_elem, MyField.n_elem, AllField.n_elem,
-                      AllField.n_elem, ctx, &A));
-  _try(MatShellSetContext(A, ctx));
+  // the matrix-free operator
+  ILSMat ctx = {LinearSystemType, &MyField,   &AllField, Resolution_P,
+                Operation_P,      DofData_P0, GeoData_P0};
+  Mat A;
+  _try(MatCreateShell(PETSC_COMM_WORLD, MyField.n_elem, MyField.n_elem,
+                      AllField.n_elem, AllField.n_elem, &ctx, &A));
   _try(MatShellSetOperation(A, MATOP_MULT, (void (*)(void))MatMultILSMat));
-  _try(PetscBarrier((PetscObject)NULL));
-
-  // Creation of the iterative solver + solving
 
   if(Solver == "print") {
-    // Print the iteration matrix
+    // no solve: the matrix of the operator (e.g. to study its eigenvalues)
+    // and the right-hand side are printed
     Message::Info(3, "Launching Print mode (no resolution):");
     Message::Info(3, "Building Iteration Matrix...");
-    Mat IterationMatrix;
-    _try(BuildIterationMatrix(A, &IterationMatrix));
+    gMatrix M = gMatrix();
+    _try(MatComputeOperator(A, MATAIJ, &M.M));
     Message::Info(3, "Printing Iteration Matrix...");
-    _try(PrintMatrix(IterationMatrix, "file_mat_itmat.m", "IterationMatrix"));
+    LinAlg_PrintMatrix(NULL, &M, true, "file_mat_itmat.m", "IterationMatrix");
     Message::Info(3, "Printing Right Hand Side...");
-    _try(PrintVec(B, "file_vec_rhs.m", "RightHandSide"));
+    gVector b = gVector();
+    b.V = B;
+    LinAlg_PrintVector(NULL, &b, true, "file_vec_rhs.m", "RightHandSide");
     Message::Info(3, "done");
-    _try(MatDestroy(&IterationMatrix));
-    _try(VecDestroy(&X));
-    _try(VecDestroy(&B));
-    _try(MatDestroy(&A));
-    MyStaticField = AllStaticField = 0;
-    return 0;
-  }
-  else if(Solver == "jacobi") {
-    _try(Jacobi_Solver(A, X, B, Tol, MaxIter));
+    _try(MatDestroy(&M.M));
   }
   else {
-    // Krylov subspace solver
-    _try(KSPCreate(ILSComm, &ksp));
+    KSP ksp;
+    _try(KSPCreate(PETSC_COMM_WORLD, &ksp));
     _try(KSPSetOperators(ksp, A, A));
     _try(KSPSetTolerances(ksp, Tol, PETSC_DEFAULT, PETSC_DEFAULT, MaxIter));
     _try(KSPMonitorSet(ksp, KspMonitor, NULL, NULL));
-    // Preconditioning
+    // the side of the preconditioner (right, unless the name of the solver
+    // ends with _pcleft)
     bool pcright = true;
     std::string match = "_pcleft";
-    int pos = (int)Solver.find(match.c_str());
-    if(pos != (int)std::string::npos) {
+    std::size_t pos = Solver.find(match);
+    if(pos != std::string::npos) {
       Solver.replace(pos, match.size(), "");
       pcright = false;
     }
+    // the Jacobi iteration X = A X + B for the system (I - A) X = B is the
+    // Richardson iteration without preconditioner
+    bool jacobi = (Solver == "jacobi");
+    if(jacobi) {
+      if(strcmp(LinearSystemType, "I-A"))
+        Message::Error(
+          "Jacobi method implemented only for linear system of type \"I-A\"");
+      Solver = KSPRICHARDSON;
+    }
+    PC pc;
     _try(KSPGetPC(ksp, &pc));
-    // check if a preconditioner is specified
-    int nb_pc = List_Nbr(Operation_P->Case.IterativeLinearSolver.Operations_Mx);
-    if(nb_pc == 0) { _try(PCSetType(pc, PCNONE)); }
+    if(jacobi || !List_Nbr(Operation_P->Case.IterativeLinearSolver.Operations_Mx))
+      _try(PCSetType(pc, PCNONE));
     else {
       Message::Info(3, "%s preconditioner detected",
                     pcright ? "Right" : "Left");
-      // context of the shell PC
-      _try(CreateILSMat(&ctx_pc));
-      _try(SetILSMat(&ctx_pc, LinearSystemType, &MyField, &AllField,
-                     Resolution_P, Operation_P, DofData_P0, GeoData_P0));
-      // Shell PC
       _try(PCSetType(pc, PCSHELL));
-      _try(PCShellSetContext(pc, ctx_pc));
+      _try(PCShellSetContext(pc, &ctx));
       _try(PCShellSetApply(pc, MatMultPC));
       _try(KSPSetPCSide(ksp, pcright ? PC_RIGHT : PC_LEFT));
     }
@@ -1084,11 +544,11 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
       _try(KSPBCGSLSetEll(ksp, Restart));
       Message::Info(3, "BiCGL Ell: %i", Restart);
     }
-    // set ksp
     _try(KSPSetFromOptions(ksp));
-    // Solve
+
     _try(KSPSolve(ksp, B, X));
-    _try(KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD));
+    if(Message::GetVerbosity() > 5)
+      _try(KSPView(ksp, PETSC_VIEWER_STDOUT_WORLD));
 
     PetscInt its;
     _try(KSPGetIterationNumber(ksp, &its));
@@ -1099,30 +559,19 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     if(reason < 0)
       Message::Warning("IterativeLinearSolver did not converge (%s after %d "
                        "iterations)", KSPConvergedReasons[reason], (int)its);
-
     _try(KSPDestroy(&ksp));
+
+    // the solution, in the fields of all the ranks that need them
+    VecToFields(X, MyField);
+    PViewBCast(MyField, AllField);
   }
 
-  // computing solution
-  // we reuse B_std to avoid the creation of a new std::vector ...
-  _try(PETSc_Vec_to_STD_Vec(X, &MyField, &B_std));
-  // update views
-  for(int cpt_view = 0; cpt_view < MyField.nb_field; cpt_view++) {
-    PView *view = GetViewByTag(MyField.GmshTag[cpt_view]);
-    view->getData()->fromVector(B_std[cpt_view]);
-  }
-  // Transfer PView
-  PViewBCast(MyField, AllField);
-
-  // cleaning
   _try(VecDestroy(&X));
   _try(VecDestroy(&B));
   _try(MatDestroy(&A));
 
   // reset pointers to static fields
   MyStaticField = AllStaticField = 0;
-
-  _try(PetscBarrier((PetscObject)NULL));
   return 0;
 }
 

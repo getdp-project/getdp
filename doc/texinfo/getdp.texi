@@ -4930,8 +4930,29 @@ GetDP. The old name is deprecated and kept only for backward
 compatibility.
 
 @item IterativeLinearSolver
+@code{[@var{expression-char}, @var{expression-char}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}]}
+@{ @var{resolution-op} @} < @{ @var{resolution-op} @} >
 
-Generic iterative linear solver. To be documented.
+Matrix-free iterative solution, with PETSc, of a linear system whose unknowns
+are the values of fields (Gmsh post-processing views, e.g. the interface data
+of a domain decomposition method). The arguments are: the system (@code{"A"},
+@code{"I-A"} or @code{"I+A"}, for @code{A x = b}, @code{(I - A) x = b} or
+@code{(I + A) x = b}); the solver (the type of a PETSc KSP, e.g.
+@code{"gmres"}, with the suffix @code{_pcleft} for a left preconditioner;
+@code{"jacobi"} for the iteration @code{x = A x + b} of the system
+@code{"I-A"}; or @code{"print"}, which solves nothing and prints the matrix
+of the system and the right-hand side in the files @file{file_mat_itmat.m}
+and @file{file_vec_rhs.m}); the relative tolerance; the maximum number of
+iterations; the restart of GMRES (0 for the default); the tags of the fields
+of the process; and, for each of these fields, the number of its neighbours
+followed by their tags (in a single list): the fields of the other processes
+that the operations read. If all the processes give neighbours, the fields are
+only exchanged between neighbours; otherwise all the fields are sent to all
+the processes. The last list is not used. On entry the fields hold the
+right-hand side, on exit the solution. The first operations apply @code{A}:
+they are run with @code{x} in the fields, and leave @code{A x} in them; the
+optional second operations apply a preconditioner in the same way. The options
+of the PETSc solver can be given on the command line (@code{-ksp_...}).
 
 @item PostOperation
 @code{[@var{post-operation-id}]}

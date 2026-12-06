@@ -4,6 +4,7 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <algorithm>
+#include <map>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -13,146 +14,225 @@
 #include "ProData.h"
 #include "SolvingOperations.h"
 #include "Cal_Quantity.h"
-#include "Message.h"
-
 #include "Cal_Value.h"
-
-#if defined(HAVE_MPI) && !defined(HAVE_PETSC)
-#include <mpi.h>
-#endif
+#include "Message.h"
 
 #if defined(HAVE_GMSH)
 #include <gmsh.h>
 #endif
 
+// The operations that send the run-time variables ($a = ...) and the fields
+// (Gmsh views) of a rank to other ranks. All the ranks call them: the data go
+// through Message::Gather (from all the ranks to all the ranks) or
+// Message::Exchange (from each rank to each rank), which also work without MPI.
+
 #define STRING_SIZE 256
 
+// A run-time variable, as it is sent
+struct Variable {
+  char name[STRING_SIZE];
+  struct Value value;
+};
+
+// The run-time variables of the rank that are named in a list (name, or
+// name_id for each id of a list of ids), or all of them if there is no name
+// and allIfNone
+static std::vector<Variable> _getVariables(const char *operation,
+                                           List_T *Names,
+                                           const std::vector<std::string> &ids,
+                                           bool allIfNone = false)
+{
+  std::map<std::string, struct Value> &values = Get_AllValueSaved();
+  std::vector<std::string> names;
+  for(int i = 0; i < List_Nbr(Names); i++) {
+    char *s;
+    List_Read(Names, i, &s);
+    if(ids.empty())
+      names.push_back(s);
+    else
+      for(std::size_t j = 0; j < ids.size(); j++)
+        names.push_back(std::string(s) + "_" + ids[j]);
+  }
+  if(!List_Nbr(Names) && allIfNone)
+    for(std::map<std::string, struct Value>::iterator it = values.begin();
+        it != values.end(); it++)
+      names.push_back(it->first);
+
+  std::vector<Variable> variables;
+  for(std::size_t i = 0; i < names.size(); i++) {
+    std::map<std::string, struct Value>::iterator it = values.find(names[i]);
+    if(it == values.end()) {
+      Message::Warning("%s: Unknown variable %s", operation, names[i].c_str());
+      continue;
+    }
+    Variable v;
+    strncpy(v.name, names[i].c_str(), STRING_SIZE - 1);
+    v.name[STRING_SIZE - 1] = '\0';
+    v.value = it->second;
+    variables.push_back(v);
+  }
+  return variables;
+}
+
+// The ids of a list, as they are appended to the names
+static std::vector<std::string> _getIds(List_T *Ids)
+{
+  std::vector<std::string> ids;
+  for(int j = 0; j < List_Nbr(Ids); j++) {
+    double id;
+    List_Read(Ids, j, &id);
+    char tmp[STRING_SIZE];
+    snprintf(tmp, sizeof(tmp), "%g", id);
+    ids.push_back(tmp);
+  }
+  return ids;
+}
+
+static void _setVariable(const Variable &v)
+{
+  Get_AllValueSaved()[v.name] = v.value;
+}
+
+// The given rank, if it exists
+static bool _checkRank(const char *operation, int rank, int smallest)
+{
+  if(rank >= smallest && rank < Message::GetCommSize()) return true;
+  Message::Warning("%s: rank %d does not exist => %s is aborted", operation,
+                   rank, operation);
+  return false;
+}
+
+// CheckVariables[names]{ids}{from}: prints the variables of the rank from (of
+// all the ranks if -1), rank by rank
 int Operation_CheckVariables(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,
                              struct GeoData *GeoData_P0)
 {
-  int commsize = Message::GetCommSize();
-  int commrank = Message::GetCommRank();
-
-  std::map<std::string, struct Value> &values = Get_AllValueSaved();
-  std::vector<std::string> names;
-  for(int rank = 0; rank < commsize; rank++) {
-    if(rank == commrank) {
-      if(!List_Nbr(Operation_P->Case.CheckVariables.Names)) {
-        for(std::map<std::string, struct Value>::iterator it = values.begin();
-            it != values.end(); it++)
-          names.push_back(it->first);
-      }
-      else {
-        for(int i = 0; i < List_Nbr(Operation_P->Case.CheckVariables.Names); i++) {
-          char *s;
-          List_Read(Operation_P->Case.CheckVariables.Names, i, &s);
-          if(!List_Nbr(Operation_P->Case.CheckVariables.id)) {
-            if(values.find(s) != values.end())
-              names.push_back(s);
-            else
-              Message::Warning("Unknown runtime variable '%s'", s);
-          }
-          else {
-            for(int j = 0; j < List_Nbr(Operation_P->Case.CheckVariables.id); j++) {
-              char sidj[STRING_SIZE];
-              strncpy(sidj, s, STRING_SIZE - 1);
-	      sidj[STRING_SIZE - 1] = '\0';
-              double idj;
-              List_Read(Operation_P->Case.GatherVariables.id, j, &idj);
-              char cidj[STRING_SIZE];
-              snprintf(cidj, sizeof(cidj), "_%g", idj);
-              strcat(sidj, cidj);
-              if(values.find(sidj) != values.end())
-                names.push_back(sidj);
-              else
-                Message::Warning("Unknown runtime variable '%s'", sidj);
-            }
-          }
-        }
-      }
+  const int from = Operation_P->Case.CheckVariables.from;
+  std::vector<Variable> mine = _getVariables(
+    "CheckVariables", Operation_P->Case.CheckVariables.Names,
+    _getIds(Operation_P->Case.CheckVariables.id), true);
+  for(int rank = 0; rank < Message::GetCommSize(); rank++) {
+    if(rank == Message::GetCommRank() && (from == -1 || rank == from)) {
+      for(std::size_t i = 0; i < mine.size(); i++)
+        printf("On rank %d: %s = %s\n", rank, mine[i].name,
+               Print_Value_ToString(&mine[i].value).c_str());
+      fflush(stdout);
     }
-#if defined(HAVE_MPI)
-    MPI_Barrier(MPI_COMM_WORLD);
-#endif
-  }
-
-  for(int rank = 0; rank < commsize; rank++) {
-    if((Operation_P->Case.CheckVariables.from == -1 ||
-        rank == Operation_P->Case.CheckVariables.from) &&
-       (rank == commrank)) {
-      for(std::size_t i = 0; i < names.size(); i++) {
-        char key[STRING_SIZE];
-        strncpy(key, names[i].c_str(), STRING_SIZE - 1);
-	key[STRING_SIZE - 1] = '\0';
-        struct Value &v = values[key];
-        std::string stringvalue = Print_Value_ToString(&v);
-        printf("On rank %d: %s = %s\n", rank, key, stringvalue.c_str());
-      }
-    }
-#if defined(HAVE_MPI)
-    MPI_Barrier(MPI_COMM_WORLD);
-#endif
+    Message::Barrier();
   }
   return 0;
 }
 
-#if !defined(HAVE_MPI)
-
-int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
-                                     struct Operation *Operation_P,
-                                     struct DofData *DofData_P0,
-                                     struct GeoData *GeoData_P0)
-{
-  Message::Info("BroacastFields is noop without MPI");
-  return 0;
-}
-
+// BroadcastVariables[names]{}{from}: all the ranks get the variables (those
+// named, or all of them) of the rank from, or of all the ranks if -1 (the
+// value of the first rank that has a variable is then kept)
 int Operation_BroadcastVariables(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,
                                  struct GeoData *GeoData_P0)
 {
-  Message::Info("BroacastVariables is noop without MPI");
+  const int from = Operation_P->Case.BroadcastVariables.from;
+  Message::Info("BroadcastVariables: rank %d (size %d)", Message::GetCommRank(),
+                Message::GetCommSize());
+  if(!_checkRank("BroadcastVariables", from, -1)) return 0;
+
+  std::vector<Variable> variables;
+  if(from == -1 || from == Message::GetCommRank())
+    variables =
+      _getVariables("BroadcastVariables",
+                    Operation_P->Case.BroadcastVariables.Names,
+                    std::vector<std::string>(), true);
+  Message::Gather(variables, true);
+  for(std::size_t i = variables.size(); i > 0; i--)
+    _setVariable(variables[i - 1]);
   return 0;
 }
 
+// GatherVariables[names]{ids}{to}: the rank to (all the ranks if -1) gets the
+// variables named (name, or name_id for each id) of all the ranks (the value
+// of the last rank that has a variable is kept)
 int Operation_GatherVariables(struct Resolution *Resolution_P,
                               struct Operation *Operation_P,
                               struct DofData *DofData_P0,
                               struct GeoData *GeoData_P0)
 {
-  Message::Info("GatherVariables is noop without MPI");
+  const int to = Operation_P->Case.GatherVariables.to;
+  Message::Info("GatherVariables: rank %d (size %d)", Message::GetCommRank(),
+                Message::GetCommSize());
+  if(!_checkRank("GatherVariables", to, -1)) return 0;
+
+  std::vector<Variable> variables =
+    _getVariables("GatherVariables", Operation_P->Case.GatherVariables.Names,
+                  _getIds(Operation_P->Case.GatherVariables.id));
+  if(variables.empty())
+    Message::Warning(
+      "GatherVariables: No known variable given to gather for rank %d",
+      Message::GetCommRank());
+  if(to == -1)
+    Message::Gather(variables, true);
+  else {
+    std::vector<std::vector<Variable> > send(Message::GetCommSize()), recv;
+    send[to] = variables;
+    Message::Exchange(send, recv);
+    variables.clear();
+    for(std::size_t r = 0; r < recv.size(); r++)
+      variables.insert(variables.end(), recv[r].begin(), recv[r].end());
+  }
+  for(std::size_t i = 0; i < variables.size(); i++) _setVariable(variables[i]);
   return 0;
 }
 
+// ScatterVariables[names]{ids}{from}: each rank gets from the rank from the
+// variables name_id, for each of the ids that the rank gives
 int Operation_ScatterVariables(struct Resolution *Resolution_P,
                                struct Operation *Operation_P,
                                struct DofData *DofData_P0,
                                struct GeoData *GeoData_P0)
 {
-  Message::Info("ScatterVariables is noop without MPI");
+  const int from = Operation_P->Case.ScatterVariables.from;
+  const int np = Message::GetCommSize();
+  Message::Info("ScatterVariables: rank %d (size %d)", Message::GetCommRank(),
+                np);
+  if(!_checkRank("ScatterVariables", from, 0)) return 0;
+
+  // the ids of each rank, for the rank that scatters
+  std::vector<std::vector<int> > sendIds(np), recvIds;
+  for(int j = 0; j < List_Nbr(Operation_P->Case.ScatterVariables.id); j++) {
+    double id;
+    List_Read(Operation_P->Case.ScatterVariables.id, j, &id);
+    sendIds[from].push_back((int)id);
+  }
+  Message::Exchange(sendIds, recvIds);
+
+  std::vector<std::vector<Variable> > send(np), recv;
+  if(Message::GetCommRank() == from) {
+    for(int r = 0; r < np; r++) {
+      std::vector<std::string> ids;
+      for(std::size_t j = 0; j < recvIds[r].size(); j++)
+        ids.push_back(std::to_string(recvIds[r][j]));
+      if(ids.size())
+        send[r] = _getVariables("ScatterVariables",
+                                Operation_P->Case.ScatterVariables.Names, ids);
+    }
+  }
+  Message::Exchange(send, recv);
+  for(std::size_t i = 0; i < recv[from].size(); i++)
+    _setVariable(recv[from][i]);
   return 0;
 }
 
-#else
-
+// BroadcastFields[tags] outside IterativeLinearSolver (see
+// Operation_BroadcastFields): each rank sends the views that it has, all of
+// them or those of the list, to all the ranks
 int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
                                      struct Operation *Operation_P,
                                      struct DofData *DofData_P0,
                                      struct GeoData *GeoData_P0)
 {
-  // Operation_BroadCastFields was originally designed to work exclusively
-  // within the context of Operation_IterativeLinearSolver; that version is
-  // quite sophisticated, as it allows to broadcast only to certain processors
-  // (usually the neighbors in a domain decomposition method). This new version
-  // is generic, and uses the new Gmsh API.
-
-  int commsize = Message::GetCommSize();
-  int commrank = Message::GetCommRank();
-
-  if(commsize == 1) {
+  const int commrank = Message::GetCommRank();
+  if(Message::GetCommSize() == 1) {
     Message::Info("Nothing to broacast: communicator size is 1");
     return 0;
   }
@@ -161,561 +241,63 @@ int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
   Message::Error(
     "GetDP must be compiled with Gmsh support for BroadcastFields");
 #else
-
-  std::vector<int> tags;
+  std::vector<int> tags, all;
+  gmsh::view::getTags(all);
   for(int i = 0; i < List_Nbr(Operation_P->Case.BroadcastFields.ViewTags);
       i++) {
     double j;
     List_Read(Operation_P->Case.BroadcastFields.ViewTags, i, &j);
-    tags.push_back((int)j);
+    if(std::find(all.begin(), all.end(), (int)j) != all.end())
+      tags.push_back((int)j);
   }
-  // each rank broadcasts the views that it has: all of them, or those of the
-  // list
-  std::vector<int> all;
-  gmsh::view::getTags(all);
-  if(tags.empty())
-    tags = all;
-  else {
-    std::vector<int> mine;
-    for(std::size_t i = 0; i < tags.size(); i++)
-      if(std::find(all.begin(), all.end(), tags[i]) != all.end())
-        mine.push_back(tags[i]);
-    tags = mine;
-  }
+  if(!List_Nbr(Operation_P->Case.BroadcastFields.ViewTags)) tags = all;
 
   Message::Info(0, "BroadcastFields: %d fields from rank %d (comm. size %d)",
-                (int)tags.size(), commrank, commsize);
+                (int)tags.size(), commrank, Message::GetCommSize());
 
-  // TODO: this should probably be implemented using MPI_Allgatherv
-
-  for(int rank = 0; rank < commsize; rank++) {
-    if(rank == commrank) {
-      int numTags = tags.size();
-      MPI_Bcast(&numTags, 1, MPI_INT, rank, MPI_COMM_WORLD);
-      for(int t = 0; t < numTags; t++) {
-        int tag = tags[t];
-        MPI_Bcast(&tag, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        std::vector<std::vector<double> > data;
-        std::vector<std::string> dataTypes;
-        std::vector<int> numElements;
-        gmsh::view::getListData(tag, dataTypes, numElements, data);
-        int numDataTypes = dataTypes.size();
-        MPI_Bcast(&numDataTypes, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        for(std::size_t i = 0; i < dataTypes.size(); i++) {
-          char dataType[2] = {dataTypes[i][0], dataTypes[i][1]};
-          MPI_Bcast(dataType, 2, MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-          MPI_Bcast(&numElements[i], 1, MPI_INT, rank, MPI_COMM_WORLD);
-          int numData = data[i].size();
-          MPI_Bcast(&numData, 1, MPI_INT, rank, MPI_COMM_WORLD);
-          MPI_Bcast(&data[i][0], data[i].size(), MPI_DOUBLE, rank,
-                    MPI_COMM_WORLD);
-        }
-      }
+  // the views of the rank: a header (rank, tag, number of lists, and for each
+  // list the two letters of its type, its number of elements and its size),
+  // and the values of the lists
+  std::vector<int> header;
+  std::vector<double> values;
+  for(std::size_t t = 0; t < tags.size(); t++) {
+    std::vector<std::vector<double> > data;
+    std::vector<std::string> dataTypes;
+    std::vector<int> numElements;
+    gmsh::view::getListData(tags[t], dataTypes, numElements, data);
+    header.push_back(commrank);
+    header.push_back(tags[t]);
+    header.push_back((int)dataTypes.size());
+    for(std::size_t i = 0; i < dataTypes.size(); i++) {
+      header.push_back(dataTypes[i][0]);
+      header.push_back(dataTypes[i][1]);
+      header.push_back(numElements[i]);
+      header.push_back((int)data[i].size());
+      values.insert(values.end(), data[i].begin(), data[i].end());
     }
-    else {
-      int numTags;
-      MPI_Bcast(&numTags, 1, MPI_INT, rank, MPI_COMM_WORLD);
-      for(int t = 0; t < numTags; t++) {
-        int tag;
-        MPI_Bcast(&tag, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        std::stringstream stream;
-        stream << "copy from rank " << rank << " to on rank " << commrank;
-        gmsh::view::add(stream.str(), tag);
-        int numDataTypes;
-        MPI_Bcast(&numDataTypes, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        for(int i = 0; i < numDataTypes; i++) {
-          char dataType[3] = {0, 0, 0};
-          MPI_Bcast(dataType, 2, MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-          int numElements;
-          MPI_Bcast(&numElements, 1, MPI_INT, rank, MPI_COMM_WORLD);
-          int numData;
-          MPI_Bcast(&numData, 1, MPI_INT, rank, MPI_COMM_WORLD);
-          std::vector<double> data(numData);
-          MPI_Bcast(&data[0], data.size(), MPI_DOUBLE, rank, MPI_COMM_WORLD);
-          gmsh::view::addListData(tag, dataType, numElements, data);
-        }
-      }
+  }
+  Message::Gather(header, true);
+  Message::Gather(values, true);
+
+  // the views of the other ranks
+  std::vector<double>::iterator it = values.begin();
+  for(std::size_t h = 0; h < header.size();) {
+    const int rank = header[h++], tag = header[h++], numLists = header[h++];
+    if(rank != commrank) {
+      std::stringstream stream;
+      stream << "copy from rank " << rank << " to on rank " << commrank;
+      gmsh::view::add(stream.str(), tag);
+    }
+    for(int i = 0; i < numLists; i++) {
+      const char dataType[3] = {(char)header[h], (char)header[h + 1], 0};
+      const int numElements = header[h + 2], numData = header[h + 3];
+      h += 4;
+      if(rank != commrank)
+        gmsh::view::addListData(tag, dataType, numElements,
+                                std::vector<double>(it, it + numData));
+      it += numData;
     }
   }
 #endif
   return 0;
 }
-
-int Operation_GatherVariables(struct Resolution *Resolution_P,
-                              struct Operation *Operation_P,
-                              struct DofData *DofData_P0,
-                              struct GeoData *GeoData_P0)
-{
-  int commsize = Message::GetCommSize();
-  int commrank = Message::GetCommRank();
-  Message::Info("GatherVariables: rank %d (size %d)", commrank, commsize);
-
-  int Allgather = 1;
-  if(Operation_P->Case.GatherVariables.to < -1 ||
-     Operation_P->Case.GatherVariables.to > commsize - 1) {
-    Message::Warning("GatherVariables: impossible to Gather towards rank %d "
-                     "which does not exist "
-                     "=> GatherVariables is aborted",
-                     Operation_P->Case.GatherVariables.to);
-    return 0;
-  }
-  else if(Operation_P->Case.GatherVariables.to != -1)
-    Allgather = 0;
-
-  std::map<std::string, struct Value> &values = Get_AllValueSaved();
-
-  // Identify Valid Variable names to gather ...
-  std::vector<std::string> names;
-  for(int i = 0; i < List_Nbr(Operation_P->Case.GatherVariables.Names); i++) {
-    char *s;
-    List_Read(Operation_P->Case.GatherVariables.Names, i, &s);
-    if(!List_Nbr(Operation_P->Case.GatherVariables.id)) {
-      if(values.find(s) != values.end())
-        names.push_back(s);
-      else
-        Message::Warning("GatherVariables: Unknown variable %s", s);
-    }
-    else {
-      for(int j = 0; j < List_Nbr(Operation_P->Case.GatherVariables.id); j++) {
-        char sidj[STRING_SIZE];
-        strncpy(sidj, s, STRING_SIZE - 1);
-	sidj[STRING_SIZE - 1] = '\0';
-        double idj;
-        List_Read(Operation_P->Case.GatherVariables.id, j, &idj);
-        char cidj[STRING_SIZE];
-        snprintf(cidj, sizeof(cidj), "_%g", idj);
-        strcat(sidj, cidj);
-        if(values.find(sidj) != values.end())
-          names.push_back(sidj);
-        else
-          Message::Warning("GatherVariables: Unknown variable %s", sidj);
-      }
-    }
-  }
-  if(names.empty())
-    Message::Warning(
-      "GatherVariables: No known variable given to gather for rank %d",
-      commrank);
-  int numVar = names.size();
-
-  // Build vectors: vnames, vtypes, vvals ...
-  int vnamessize = numVar * STRING_SIZE;
-  char *vnames;
-  vnames = new char[vnamessize];
-  int *vtypes;
-  vtypes = new int[numVar];
-  double *vvals;
-  vvals = new double[numVar * NBR_MAX_HARMONIC * MAX_DIM];
-  for(int i = 0; i < numVar; i++) {
-    strncpy(&(vnames[i * STRING_SIZE]), names[i].c_str(), STRING_SIZE - 1);
-    vnames[i * STRING_SIZE + STRING_SIZE - 1] = '\0';
-    struct Value &v = values[&(vnames[i * STRING_SIZE])];
-    vtypes[i] = v.Type;
-    for(int k = 0; k < NBR_MAX_HARMONIC * MAX_DIM; k++)
-      vvals[i * NBR_MAX_HARMONIC * MAX_DIM + k] = v.Val[k];
-  }
-
-  // Prepare Gather ...
-  int numVartot, *vnumVar_gathered = nullptr;
-  // vnamessizes is deduced from vnumVar_gathered and STRING_SIZE
-
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    vnumVar_gathered = new int[commsize];
-  }
-
-  if(Allgather) {
-    MPI_Allreduce(&numVar, &numVartot, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-    MPI_Allgather(&numVar, 1, MPI_INT, vnumVar_gathered, 1, MPI_INT,
-                  MPI_COMM_WORLD);
-  }
-  else {
-    MPI_Reduce(&numVar, &numVartot, 1, MPI_INT, MPI_SUM,
-               Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
-    MPI_Gather(&numVar, 1, MPI_INT, vnumVar_gathered, 1, MPI_INT,
-               Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
-  }
-
-  // Gather all vectors vnames in vector vnames_gathered ...
-  char *vnames_gathered = nullptr;
-  int *vnamessizes = nullptr, *vnamesdispls = nullptr;
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    vnames_gathered = new char[numVartot * STRING_SIZE];
-    vnamessizes = new int[commsize];
-    vnamesdispls = new int[commsize];
-
-    for(int i = 0; i < commsize; i++)
-      vnamessizes[i] = vnumVar_gathered[i] * STRING_SIZE;
-
-    vnamesdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vnamesdispls[i] = vnamesdispls[i - 1] + vnamessizes[i - 1];
-  }
-
-  if(Allgather)
-    MPI_Allgatherv(vnames, vnamessize, MPI_SIGNED_CHAR, vnames_gathered,
-                   vnamessizes, vnamesdispls, MPI_SIGNED_CHAR,
-                   MPI_COMM_WORLD); // Build vnames_gathered (needs vnames (ok),
-                                    // vnamessizes, vnamesdispls) !!!
-  else
-    MPI_Gatherv(vnames, vnamessize, MPI_SIGNED_CHAR, vnames_gathered,
-                vnamessizes, vnamesdispls, MPI_SIGNED_CHAR,
-                Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
-
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    delete[] vnames;
-    delete[] vnamessizes;
-    delete[] vnamesdispls;
-  }
-
-  // Gather all vectors vvals in vector vvals_gathered ...
-  double *vvals_gathered = nullptr;
-  int *vvalssizes = nullptr, *vvalsdispls = nullptr;
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    vvals_gathered = new double[numVartot * NBR_MAX_HARMONIC * MAX_DIM];
-    vvalssizes = new int[commsize];
-    vvalsdispls = new int[commsize];
-
-    for(int i = 0; i < commsize; i++)
-      vvalssizes[i] = vnumVar_gathered[i] * NBR_MAX_HARMONIC * MAX_DIM;
-
-    vvalsdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vvalsdispls[i] = vvalsdispls[i - 1] + vvalssizes[i - 1];
-  }
-
-  if(Allgather)
-    MPI_Allgatherv(vvals, numVar * NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
-                   vvals_gathered, vvalssizes, vvalsdispls, MPI_DOUBLE,
-                   MPI_COMM_WORLD);
-  else
-    MPI_Gatherv(vvals, numVar * NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
-                vvals_gathered, vvalssizes, vvalsdispls, MPI_DOUBLE,
-                Operation_P->Case.GatherVariables.to, MPI_COMM_WORLD);
-
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    delete[] vvals;
-    delete[] vvalssizes;
-    delete[] vvalsdispls;
-  }
-
-  // Gather all vectors vtypes in vector vtypes_gathered ...
-  int *vtypes_gathered = nullptr, *vtypesdispls = nullptr;
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    vtypes_gathered = new int[numVartot];
-    // vtypessizes = vnumVar_gathered which is already known at this stage
-    vtypesdispls = new int[commsize];
-
-    vtypesdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vtypesdispls[i] = vtypesdispls[i - 1] + vnumVar_gathered[i - 1];
-  }
-
-  if(Allgather)
-    MPI_Allgatherv(vtypes, numVar, MPI_INT, vtypes_gathered, vnumVar_gathered,
-                   vtypesdispls, MPI_INT, MPI_COMM_WORLD);
-  else
-    MPI_Gatherv(vtypes, numVar, MPI_INT, vtypes_gathered, vnumVar_gathered,
-                vtypesdispls, MPI_INT, Operation_P->Case.GatherVariables.to,
-                MPI_COMM_WORLD);
-
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    delete[] vtypes;
-    delete[] vnumVar_gathered;
-    delete[] vtypesdispls;
-  }
-
-  // Update Variables from gathered vectors
-  if(Allgather || commrank == Operation_P->Case.GatherVariables.to) {
-    for(int i = 0; i < numVartot; i++) {
-      struct Value v;
-      v.Type = vtypes_gathered[i];
-      for(int k = 0; k < NBR_MAX_HARMONIC * MAX_DIM; k++)
-        v.Val[k] = vvals_gathered[i * NBR_MAX_HARMONIC * MAX_DIM + k];
-      values[&(vnames_gathered[i * STRING_SIZE])] = v;
-    }
-
-    delete[] vnames_gathered;
-    delete[] vtypes_gathered;
-    delete[] vvals_gathered;
-  }
-
-  return 0;
-}
-
-int Operation_ScatterVariables(struct Resolution *Resolution_P,
-                               struct Operation *Operation_P,
-                               struct DofData *DofData_P0,
-                               struct GeoData *GeoData_P0)
-{
-  int commsize = Message::GetCommSize();
-  int commrank = Message::GetCommRank();
-  Message::Info("ScatterVariables: rank %d (size %d)", commrank, commsize);
-
-  if(Operation_P->Case.ScatterVariables.from < 0 ||
-     Operation_P->Case.ScatterVariables.from > commsize - 1) {
-    Message::Warning("ScatterVariables: impossible to Scatter from rank %d "
-                     "which does not exist "
-                     "=> ScatterVariables is aborted",
-                     Operation_P->Case.ScatterVariables.from);
-    return 0;
-  }
-
-  int numid = List_Nbr(Operation_P->Case.ScatterVariables.id);
-  // vector of id numbers of variable associated to a rank (vid)
-  std::vector<int> vid(numid);
-  for(int j = 0; j < numid; j++) {
-    double idj;
-    List_Read(Operation_P->Case.ScatterVariables.id, j, &idj);
-    vid[j] = (int)idj;
-  }
-
-  // (Before Scatter): Gather all numid in the vector vnumid_gathered in the
-  // root rank and get numidtot
-  int numidtot, *vnumid_gathered = nullptr;
-  if(commrank == Operation_P->Case.ScatterVariables.from)
-    vnumid_gathered = new int[commsize];
-  MPI_Reduce(&numid, &numidtot, 1, MPI_INT, MPI_SUM,
-             Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-  MPI_Gather(&numid, 1, MPI_INT, vnumid_gathered, 1, MPI_INT,
-             Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-
-  // (Before Scatter): Gather all vid vectors in vid_gathered in the root rank
-  int *vid_gathered = nullptr, *viddispls = nullptr;
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    vid_gathered = new int[numidtot];
-    viddispls = new int[commsize];
-    viddispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      viddispls[i] = viddispls[i - 1] + vnumid_gathered[i - 1];
-  }
-  MPI_Gatherv(&vid[0], numid, MPI_INT, vid_gathered, vnumid_gathered, viddispls,
-              MPI_INT, Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-
-  // (Before Scatter): Identify Valid Variable names to Scatter from the root
-  // rank ...
-  std::map<std::string, struct Value> &values = Get_AllValueSaved();
-  std::vector<std::string> names;
-  int numVartot, *vnumVar_toscatter = nullptr;
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    vnumVar_toscatter = new int[commsize];
-    for(int rank = 0; rank < commsize; rank++) {
-      vnumVar_toscatter[rank] = 0;
-      for(int i = 0; i < List_Nbr(Operation_P->Case.ScatterVariables.Names); i++) {
-        char *s;
-        List_Read(Operation_P->Case.ScatterVariables.Names, i, &s);
-        {
-          for(int k = 0; k < vnumid_gathered[rank]; k++) {
-            char sidj[STRING_SIZE];
-            strncpy(sidj, s, STRING_SIZE - 1);
-	    sidj[STRING_SIZE - 1] = '\0';
-            char cidj[STRING_SIZE];
-            snprintf(cidj, sizeof(cidj), "_%d",
-                     vid_gathered[viddispls[rank] + k]);
-            strcat(sidj, cidj);
-            if(values.find(sidj) != values.end()) {
-              names.push_back(sidj);
-              vnumVar_toscatter[rank] += 1;
-            }
-            else
-              Message::Warning("ScatterVariables: Unknown variable %s", sidj);
-          }
-        }
-      }
-    }
-    if(names.empty())
-      Message::Warning(
-        "ScatterVariables: No known variable found to scatter from rank %d ",
-        commrank);
-    numVartot = names.size();
-    delete[] vid_gathered;
-    delete[] vnumid_gathered;
-    delete[] viddispls;
-  }
-
-  // Build vectors: vnames_toscatter, vtypes_toscatter, vvals_toscatter in the
-  // root rank
-  char *vnames_toscatter = nullptr;
-  int *vtypes_toscatter = nullptr;
-  double *vvals_toscatter = nullptr;
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    int vnamessize_toscatter = numVartot * STRING_SIZE;
-    vnames_toscatter = new char[vnamessize_toscatter];
-    vtypes_toscatter = new int[numVartot];
-    vvals_toscatter = new double[numVartot * NBR_MAX_HARMONIC * MAX_DIM];
-    for(int i = 0; i < numVartot; i++) {
-      strncpy(&(vnames_toscatter[i * STRING_SIZE]), names[i].c_str(),
-              STRING_SIZE - 1);
-      vnames_toscatter[i * STRING_SIZE + STRING_SIZE - 1] = '\0';
-      struct Value &v = values[&(vnames_toscatter[i * STRING_SIZE])];
-      vtypes_toscatter[i] = v.Type;
-      for(int k = 0; k < NBR_MAX_HARMONIC * MAX_DIM; k++)
-        vvals_toscatter[i * NBR_MAX_HARMONIC * MAX_DIM + k] = v.Val[k];
-    }
-  }
-
-  // Prepare Scatter: Get numVar that each rank will receive ...
-  int numVar = 0;
-  MPI_Scatter(vnumVar_toscatter, 1, MPI_INT, &numVar, 1, MPI_INT,
-              Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-
-  // Scatter vector vnames_toscatter from root to vectors vnames in each rank
-  // ...
-  char *vnames = nullptr;
-  int *vnamessizes = nullptr, *vnamesdispls = nullptr;
-  vnames = new char[numVar * STRING_SIZE];
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    vnamessizes = new int[commsize];
-    vnamesdispls = new int[commsize];
-    for(int i = 0; i < commsize; i++)
-      vnamessizes[i] = vnumVar_toscatter[i] * STRING_SIZE;
-    vnamesdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vnamesdispls[i] = vnamesdispls[i - 1] + vnamessizes[i - 1];
-  }
-  MPI_Scatterv(vnames_toscatter, vnamessizes, vnamesdispls, MPI_SIGNED_CHAR,
-               vnames, numVar * STRING_SIZE, MPI_SIGNED_CHAR,
-               Operation_P->Case.ScatterVariables.from, MPI_COMM_WORLD);
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    delete[] vnames_toscatter;
-    delete[] vnamessizes;
-    delete[] vnamesdispls;
-  }
-
-  // Scatter vector vvals_toscatter from root to vectors vvals in each rank ...
-  double *vvals = nullptr;
-  int *vvalssizes = nullptr, *vvalsdispls = nullptr;
-  vvals = new double[numVar * NBR_MAX_HARMONIC * MAX_DIM];
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    vvalssizes = new int[commsize];
-    vvalsdispls = new int[commsize];
-    for(int i = 0; i < commsize; i++)
-      vvalssizes[i] = vnumVar_toscatter[i] * NBR_MAX_HARMONIC * MAX_DIM;
-    vvalsdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vvalsdispls[i] = vvalsdispls[i - 1] + vvalssizes[i - 1];
-  }
-  MPI_Scatterv(vvals_toscatter, vvalssizes, vvalsdispls, MPI_DOUBLE, vvals,
-               numVar * NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE,
-               Operation_P->Case.ScatterVariables.from,
-               MPI_COMM_WORLD);
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    delete[] vvals_toscatter;
-    delete[] vvalssizes;
-    delete[] vvalsdispls;
-  }
-
-  // Scatter vector vtypes_toscatter from root to vectors vtypes in each rank
-  // ...
-  int *vtypes = nullptr, *vtypesdispls = nullptr;
-  // vtypessizes = vnumVar_toscatter which is already known at this stage
-  vtypes = new int[numVar];
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    vtypesdispls = new int[commsize];
-    vtypesdispls[0] = 0;
-    for(int i = 1; i < commsize; i++)
-      vtypesdispls[i] = vtypesdispls[i - 1] + vnumVar_toscatter[i - 1];
-  }
-  MPI_Scatterv(vtypes_toscatter, vnumVar_toscatter, vtypesdispls, MPI_INT,
-               vtypes, numVar, MPI_INT, Operation_P->Case.ScatterVariables.from,
-               MPI_COMM_WORLD);
-
-  if(commrank == Operation_P->Case.ScatterVariables.from) {
-    delete[] vtypes_toscatter;
-    delete[] vnumVar_toscatter;
-    delete[] vtypesdispls;
-  }
-
-  // In each rank, Update Variables from vectors vnames, vvals, vtypes obtained
-  // after scattering
-  for(int i = 0; i < numVar; i++) {
-    struct Value v;
-    v.Type = vtypes[i];
-    for(int k = 0; k < NBR_MAX_HARMONIC * MAX_DIM; k++)
-      v.Val[k] = vvals[i * NBR_MAX_HARMONIC * MAX_DIM + k];
-    values[&(vnames[i * STRING_SIZE])] = v;
-  }
-
-  delete[] vnames;
-  delete[] vvals;
-  delete[] vtypes;
-
-  return 0;
-}
-
-int Operation_BroadcastVariables(struct Resolution *Resolution_P,
-                                 struct Operation *Operation_P,
-                                 struct DofData *DofData_P0,
-                                 struct GeoData *GeoData_P0)
-{
-  int commsize = Message::GetCommSize();
-  int commrank = Message::GetCommRank();
-  Message::Info("BroadcastVariables: rank %d (size %d)", commrank, commsize);
-
-  if(Operation_P->Case.BroadcastVariables.from < -1 ||
-     Operation_P->Case.BroadcastVariables.from > commsize - 1) {
-    Message::Warning("BroadcastVariables: impossible to Broadcast from rank %d "
-                     "which does not exist "
-                     "=> BroadcastVariables is aborted",
-                     Operation_P->Case.BroadcastVariables.from);
-    return 0;
-  }
-
-  std::map<std::string, struct Value> &values = Get_AllValueSaved();
-
-  std::vector<std::string> names;
-  for(int i = 0; i < List_Nbr(Operation_P->Case.BroadcastVariables.Names); i++) {
-    char *s;
-    List_Read(Operation_P->Case.BroadcastVariables.Names, i, &s);
-    if(values.find(s) != values.end())
-      names.push_back(s);
-    else
-      Message::Warning("BroadcastVariables: Unknown variable %s", s);
-  }
-  // (all the variables if no name is given)
-  if(!List_Nbr(Operation_P->Case.BroadcastVariables.Names)) {
-    for(std::map<std::string, struct Value>::iterator it = values.begin();
-        it != values.end(); it++)
-      names.push_back(it->first);
-  }
-
-  // TODO: this should probably be implemented using MPI_Allgatherv
-  // http://mpitutorial.com/tutorials/mpi-scatter-gather-and-allgather/
-  // http://mpitutorial.com/tutorials/mpi-broadcast-and-collective-communication/
-
-  for(int rank = 0; rank < commsize; rank++) {
-    if(Operation_P->Case.BroadcastVariables.from == -1 ||
-       rank == Operation_P->Case.BroadcastVariables.from) {
-      if(rank == commrank) {
-        int numValues = names.size();
-        MPI_Bcast(&numValues, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        for(std::size_t i = 0; i < names.size(); i++) {
-          char key[STRING_SIZE];
-          strncpy(key, names[i].c_str(), STRING_SIZE - 1);
-	  key[STRING_SIZE - 1] = '\0';
-          MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-          struct Value &v = values[key];
-          MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
-          MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rank,
-                    MPI_COMM_WORLD);
-        }
-      }
-      else {
-        int numValues;
-        MPI_Bcast(&numValues, 1, MPI_INT, rank, MPI_COMM_WORLD);
-        for(int i = 0; i < numValues; i++) {
-          char key[STRING_SIZE];
-          MPI_Bcast(key, sizeof(key), MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
-          struct Value v;
-          MPI_Bcast(&v.Type, 1, MPI_INT, rank, MPI_COMM_WORLD);
-          MPI_Bcast(&v.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rank,
-                    MPI_COMM_WORLD);
-          values[key] = v;
-        }
-      }
-    }
-  }
-
-  return 0;
-}
-
-#endif

@@ -307,6 +307,12 @@ if(HAVE_SLEPC AND HAVE_ARPACK)
                    "eigen_solve.pro -msh parallel.msh -solve FromRes")
 endif()
 
+# the exchange of run-time variables and of fields between the ranks
+# (BroadcastVariables, GatherVariables, ScatterVariables, BroadcastFields),
+# checked in the run (see broadcast.pro)
+getdp_test(NAME broadcast GMSH "parallel.geo -2"
+           GETDP "broadcast.pro -msh parallel.msh -solve Broadcast")
+
 # EigenSolve of polynomial and rational eigenvalue problems (SLEPc PEP and
 # NEP): a quadratic problem, a problem of degree 4 without the terms of order
 # 1 and 3, and a rational one, whose eigenvalues are checked against those
