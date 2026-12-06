@@ -521,6 +521,9 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
     case OPERATION_DELETEFILE:
       Message::Info("DeleteFile[%s]", Operation_P->Case.DeleteFile.FileName);
       RemoveFile(Operation_P->Case.DeleteFile.FileName);
+      // in parallel, a rank late to delete (or rename) a file would delete
+      // what the first rank has written in it since
+      Message::Barrier();
       break;
     case OPERATION_RENAMEFILE:
       Message::Info("RenameFile[%s, %s]",
@@ -528,10 +531,12 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                     Operation_P->Case.RenameFile.NewFileName);
       RenameFile(Operation_P->Case.RenameFile.OldFileName,
                  Operation_P->Case.RenameFile.NewFileName);
+      Message::Barrier();
       break;
     case OPERATION_CREATEDIR:
       Message::Info("CreateDir[%s]", Operation_P->Case.CreateDir.DirName);
       CreateDirs(Operation_P->Case.CreateDir.DirName);
+      Message::Barrier();
       break;
     case OPERATION_TIMELOOPADAPTIVE: {
       int Save_TypeTime;

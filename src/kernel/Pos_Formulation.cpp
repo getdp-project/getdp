@@ -485,7 +485,9 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
 }
 
 // The post-operations on files (MergeFile, DeleteFile, CreateDir): returns
-// whether the sub-operation is one of them
+// whether the sub-operation is one of them. In parallel all the ranks do them,
+// and wait for each other before going on: a rank late to delete a file would
+// delete what the first rank has written in it since
 static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
 {
   if(PostSubOperation_P->Type == POP_MERGE) {
@@ -499,6 +501,7 @@ static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
       Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
     Message::Info("DeleteFile[%s]", name.c_str());
     RemoveFile(name);
+    Message::Barrier();
     return true;
   }
 
@@ -507,6 +510,7 @@ static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
       Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
     Message::Info("CreateDir[%s]", name.c_str());
     CreateDirs(name);
+    Message::Barrier();
     return true;
   }
 

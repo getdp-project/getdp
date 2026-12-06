@@ -296,7 +296,12 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
   for(i_POP = 0; i_POP < Nbr_PostSubOperation; i_POP++) {
     PostSubOperation_P = (struct PostSubOperation *)List_Pointer(
       PostOperation_P->PostSubOperation, i_POP);
-    if(singleProcess && PostSubOperation_P->SingleProcess) {
+    // the operations on files are done by all the ranks, which wait for each
+    // other (see Pos_FileOperation)
+    const bool fileOperation = PostSubOperation_P->Type == POP_MERGE ||
+                               PostSubOperation_P->Type == POP_DELETEFILE ||
+                               PostSubOperation_P->Type == POP_CREATEDIR;
+    if(singleProcess && PostSubOperation_P->SingleProcess && !fileOperation) {
       // the SingleProcess sub-operations are shared among the ranks in turn
       anySingleProcess = true;
       Message::Info("PostSubOperation '%s' %d/%d (rank %d)",
