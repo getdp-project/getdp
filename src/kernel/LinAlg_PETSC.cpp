@@ -159,12 +159,46 @@ void LinAlg_SetCommWorld()
   Message::SetIsCommWorld(1);
 }
 
+// What a solver keeps from one solve to the next, beside its PETSc objects
+struct gSolverState {
+  // for each linear solver:
+  // - the reuse of its preconditioner (see _reuseFactor): the convergence rate
+  //   of the solve after its last setup (0: none yet), and whether it is set
+  //   up again for the next solve
+  double reuseRate[10];
+  bool setUpAgain[10];
+  // - the generation of the local matrices of the subdomains that its
+  //   preconditioner uses (-1: none, see _subdomainMatrixChanged)
+  int subdomainMatrix[10];
+  // the last tolerance of the inexact Newton method (see
+  // _setLinearSolverTolerance)
+  int loop = 0;
+  double norm = 0., eta = 0.;
+  gSolverState()
+  {
+    for(int i = 0; i < 10; i++) {
+      reuseRate[i] = 0.;
+      setUpAgain[i] = false;
+      subdomainMatrix[i] = -1;
+    }
+  }
+};
+
 void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
 {
   for(int i = 0; i < 10; i++) {
     Solver->ksp[i] = NULL;
     Solver->snes[i] = NULL;
   }
+  Solver->state = new gSolverState;
+}
+
+// Destroys the linear solver i of a solver: the next solve creates it again
+static void _destroyKSP(gSolver *Solver, int i)
+{
+  _try(KSPDestroy(&Solver->ksp[i]));
+  Solver->ksp[i] = NULL;
+  Solver->state->subdomainMatrix[i] = -1;
 }
 
 // whether each rank works on its own: on a single rank, or after SetCommSelf
@@ -1038,6 +1072,8 @@ void LinAlg_DestroySolver(gSolver *Solver)
       Solver->snes[i] = NULL;
     }
   }
+  delete Solver->state;
+  Solver->state = NULL;
 }
 
 void LinAlg_DestroyVector(gVector *V)
@@ -1121,7 +1157,8 @@ void LinAlg_ZeroMatrix(gMatrix *M)
   _Assembly &A = _getAssembly(M->M);
   A.rows.clear();
   A.nonLocalRows.clear();
-  if(A.previous) memset(A.array, 0, A.ia[A.rows.last()] * sizeof(PetscScalar));
+  if(A.previous)
+    std::fill(A.array, A.array + A.ia[A.rows.last()], PetscScalar(0.));
   _try(MatZeroEntries(M->M));
 }
 
@@ -2612,6 +2649,13 @@ static void _cleanRHSForAMS(PC pc, gVector *B)
   _try(VecDestroy(&phi));
   _try(VecDestroy(&Gphi));
 }
+#else
+// (no AMS without hypre)
+static bool _isHypre(PC pc) { return false; }
+static bool _needsAMSSetup(PC pc) { return false; }
+static void _setupAMS(struct DofData *D, PC pc, Mat A) {}
+static void _gaugeOnTreeForAMS(PC pc, gVector *X) {}
+static void _cleanRHSForAMS(PC pc, gVector *B) {}
 #endif
 
 // Creates the KSP of a solver for the matrix M, with the default options
@@ -2957,6 +3001,9 @@ static bool _usesAMS(KSP ksp)
   _try(PetscFree(sub));
   return ams;
 }
+#else
+static void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A) {}
+static bool _usesAMS(KSP ksp) { return false; }
 #endif
 
 // Sets the option name to value in the database, unless it is already set
@@ -3223,19 +3270,15 @@ void LinAlg_EndSubdomainMatrix()
   std::vector<PetscInt>().swap(_sub.rows);
 }
 
-// the generation of the local matrix used by the preconditioner of each
-// solver (by the address of its KSP in gSolver)
-static std::map<KSP *, int> _subdomainMatrixOfKSP;
-
-// whether the preconditioner of the solver ksp uses the local matrix of an
-// older generation of the system of A: it must then be set up anew, with the
-// new one (PCHPDDM gets its local matrices before its setup)
-static bool _subdomainMatrixChanged(KSP *ksp, gMatrix *A)
+// whether the preconditioner of a solver uses the local matrix of an older
+// generation of the system of A (generation is the one it uses, -1 if none):
+// it must then be set up anew, with the new one (PCHPDDM gets its local
+// matrices before its setup)
+static bool _subdomainMatrixChanged(int generation, gMatrix *A)
 {
-  auto k = _subdomainMatrixOfKSP.find(ksp);
-  if(k == _subdomainMatrixOfKSP.end()) return false;
+  if(generation < 0) return false;
   auto m = _subdomainMatrices.find(A->D->Id);
-  return m == _subdomainMatrices.end() || m->second.generation != k->second;
+  return m == _subdomainMatrices.end() || m->second.generation != generation;
 }
 
 // The ORAS local matrix replaces the one that PCASM extracts from the system
@@ -3284,7 +3327,7 @@ static void _setORAS(PC pc, Mat ORAS)
 // without coarse space (the algebraic coarse spaces of PCHPDDM, e.g. with
 // -pc_hpddm_harmonic_overlap, build their own subdomains and ignore it). Done
 // once for a preconditioner.
-static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
+static void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
 {
   struct DofData *D = A->D;
   if(!Opt.MeshOverlap || _isSequential() || !D) return;
@@ -3345,7 +3388,7 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
       Message::Info("Local matrices of the subdomains with transmission "
                     "conditions (ORAS)");
       _setORAS(pc, m->second.ORAS);
-      _subdomainMatrixOfKSP[ksp] = m->second.generation;
+      *generation = m->second.generation;
     }
   }
 #if defined(HAVE_PCHPDDM)
@@ -3368,7 +3411,7 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
       _try(PCHPDDMHasNeumannMat(pc, s.Neumann ? PETSC_FALSE : PETSC_TRUE));
       if(s.GenEO) _try(PCHPDDMSetRHSMat(pc, s.GenEO));
       if(m->second.ORAS) _setORAS(pc, m->second.ORAS);
-      _subdomainMatrixOfKSP[ksp] = m->second.generation;
+      *generation = m->second.generation;
     }
     else
       _try(PCHPDDMSetAuxiliaryMat(pc, is, NULL, NULL, NULL));
@@ -3496,6 +3539,8 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
     if(k == DOF_KIND_NODE) _setBoomerAMGOptions(p);
   }
 }
+#else
+static void _autoSolver(struct DofData *D, KSP ksp, Mat A) {}
 #endif
 
 // Inexact Newton: in an IterativeLoopAdvanced with LinearSolverTolerance, the
@@ -3510,12 +3555,7 @@ static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
   if(!Run.IterativeLoopAdvanced || !Run.NbrLinearSolverTolerance) return;
   double eta = Run.LinearSolverTolerance[0];
   if(Run.NbrLinearSolverTolerance == 2) {
-    struct State {
-      int loop = 0;
-      double norm = 0., eta = 0.;
-    };
-    static std::map<gSolver *, State> states;
-    State &st = states[Solver];
+    gSolverState &st = *Solver->state;
     PetscReal norm;
     _try(VecNorm(b, NORM_2, &norm));
     if(st.loop == Run.LinearSolverToleranceLoop && norm == st.norm)
@@ -3544,12 +3584,7 @@ static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
 // rate (the digits of the residual gained per iteration, which does not depend
 // on the tolerance) is at least that of the solve that followed its setup
 // divided by factor; it is set up again for the solve after one that converged
-// more slowly, and at once for a solve that does not converge with it. The
-// state of each solver (Solver->ksp[i]):
-struct PreconditionerReuse {
-  double rate = 0.; // of the solve after the last setup (0: none yet)
-  bool setUpAgain = false; // for the next solve
-};
+// more slowly, and at once for a solve that does not converge with it.
 
 // The digits of the residual gained per iteration by the last solve of ksp
 static double _convergenceRate(KSP ksp, Vec b)
@@ -3563,7 +3598,6 @@ static double _convergenceRate(KSP ksp, Vec b)
   double digits = (r > 0.) ? log10(nb / r) : 16.;
   return std::max(digits, 0.) / its;
 }
-static std::map<KSP *, PreconditionerReuse> _reuse;
 
 static double _reuseFactor()
 {
@@ -3628,28 +3662,25 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(kspIndex != 0) Message::Info("Using solver index %d", kspIndex);
 
   KSP &ksp = Solver->ksp[kspIndex];
+  double &reuseRate = Solver->state->reuseRate[kspIndex];
+  bool &setUpAgain = Solver->state->setUpAgain[kspIndex];
+  int &subdomainMatrix = Solver->state->subdomainMatrix[kspIndex];
   // whether the preconditioner of the previous solve is kept for this new
   // matrix (see _reuseFactor)
   double reuseFactor = _reuseFactor();
-  PreconditionerReuse &reuse = _reuse[&ksp];
-  bool keep = (reuseFactor > 0. && ksp && precond && reuse.rate > 0. &&
-               !reuse.setUpAgain);
-#if defined(PETSC_HAVE_HYPRE)
-  // hypre's AMS does not free the data of its previous setup when it is set up
-  // again, for a new matrix: a solver that uses it is created again instead
-  if(ksp && precond && !keep && _usesAMS(ksp)) _try(KSPDestroy(&ksp));
-#endif
-  // so does PCHPDDM with the local matrices of the subdomains
-  if(ksp && precond && !keep && _subdomainMatrixChanged(&ksp, A)) {
-    _try(KSPDestroy(&ksp));
-    _subdomainMatrixOfKSP.erase(&ksp);
-  }
+  bool keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0. &&
+               !setUpAgain);
+  // A solver whose preconditioner cannot be set up again for a new matrix is
+  // created again instead: hypre's AMS does not free the data of its previous
+  // setup, and PCHPDDM gets the local matrices of the subdomains before its
+  // setup
+  if(ksp && precond && !keep &&
+     (_usesAMS(ksp) || _subdomainMatrixChanged(subdomainMatrix, A)))
+    _destroyKSP(Solver, kspIndex);
   bool reused = false; // the matrix the KSP was set up with is used again
   if(!ksp) {
     _createKSP(&ksp, A->M);
-#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
     if(_autoSolverOn()) _autoSolver(A->D, ksp, A->M);
-#endif
   }
   else
     reused = _setOperators(ksp, A->M, keep ? 0 : precond);
@@ -3662,14 +3693,11 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   _try(KSPSetFromOptions(ksp));
   _setLinearSolverTolerance(ksp, Solver, B->V);
   _setFields(A->D, pc, A->M);
-  _setMeshOverlapSubdomains(A, &ksp, pc);
-
-#if defined(PETSC_HAVE_HYPRE)
+  _setMeshOverlapSubdomains(A, pc, &subdomainMatrix);
   if(_needsAMSSetup(pc))
     _setupAMS(A->D, pc, A->M);
   else
     _setupAMSOfFields(A->D, ksp, pc, A->M);
-#endif
 
   const char *ksptype = "";
   _try(KSPGetType(ksp, &ksptype));
@@ -3683,9 +3711,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   Message::Info("N: %ld - %s %s%s%s", long(i), ksptype, pctype,
                 stype ? " " : "", stype ? stype : "");
 
-#if defined(PETSC_HAVE_HYPRE)
   if(_isHypre(pc)) _cleanRHSForAMS(pc, B);
-#endif
   _try(KSPSolve(ksp, B->V, X->V));
 
 #if defined(PETSC_HAVE_MUMPS)
@@ -3695,9 +3721,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   // get the ghosts of the solution from the ranks that own them
   _fillseq(X);
 
-#if defined(PETSC_HAVE_HYPRE)
   if(_isHypre(pc)) _gaugeOnTreeForAMS(pc, X);
-#endif
 
   bool ok = _report(ksp);
   bool converged = ok && Current.KSPConvergedReason >= 0;
@@ -3705,20 +3729,19 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(reuseFactor > 0. && precond) {
     double rate = converged ? _convergenceRate(ksp, B->V) : 0.;
     if(!keep) { // the preconditioner was set up for this solve
-      reuse.rate = rate;
-      reuse.setUpAgain = false;
+      reuseRate = rate;
+      setUpAgain = false;
     }
     else if(!converged) {
       // the solve is done again with a new preconditioner
       Message::Info("Solving again with a new preconditioner");
-      reuse.setUpAgain = true;
-      _try(KSPDestroy(&ksp));
-      ksp = NULL;
+      setUpAgain = true;
+      _destroyKSP(Solver, kspIndex);
       _solve(A, B, Solver, X, precond, kspIndex);
       return;
     }
-    else if(rate * reuseFactor < reuse.rate)
-      reuse.setUpAgain = true;
+    else if(rate * reuseFactor < reuseRate)
+      setUpAgain = true;
   }
 
   PetscBool fallback = PETSC_FALSE;
@@ -3727,11 +3750,8 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   if(!converged && fallback && !_isDirect(ksp)) {
     if(MyComm == PETSC_COMM_SELF || !Message::GetCommRank())
       Message::Warning("Solving again with a direct solver");
-    if(!ok) { // (see below)
-      _try(KSPDestroy(&ksp));
-      ksp = NULL;
-    }
-    reuse.setUpAgain = true;
+    if(!ok) _destroyKSP(Solver, kspIndex); // (see below)
+    setUpAgain = true;
     ok = _solveDirect(A, B, X);
     _fillseq(X);
     if(!ok && Run.InTimeLoopAdaptive)
@@ -3746,8 +3766,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     // previous one, and thus its symbolic factorization, which can be the
     // cause of the failure (e.g. a work array that is now too small), the
     // system is solved again from scratch.
-    _try(KSPDestroy(&ksp));
-    ksp = NULL;
+    _destroyKSP(Solver, kspIndex);
     if(reused) {
       Message::Info("Solving again without reusing the previous "
                     "factorization");
@@ -3798,10 +3817,9 @@ static PetscErrorCode _NLFormFunction(SNES snes, Vec x, Vec f, void *mctx)
 // SolvingOperations.cpp), while SNES keeps the matrix it was given when it was
 // created: the Jacobian of the system at that time, which is not assembled. If
 // Y has the nonzero pattern of X only the values are copied, and the solver
-// keeps its symbolic factorization; otherwise Y is preallocated for the pattern
-// of X and filled row by row, and the preconditioner is reset: PETSc does not
-// always see a new pattern in a matrix that is preallocated again (in parallel
-// its nonzero state is that of its new local parts).
+// keeps its symbolic factorization; otherwise Y becomes a copy of X, and the
+// preconditioner is reset (PETSc does not always see the new pattern: in
+// parallel the nonzero state of a matrix is that of its local parts).
 static void _copyJacobian(SNES snes, Mat X, Mat Y)
 {
   if(X == Y) return;
@@ -3811,31 +3829,9 @@ static void _copyJacobian(SNES snes, Mat X, Mat Y)
     _try(MatCopy(X, Y, SAME_NONZERO_PATTERN));
     return;
   }
-  PetscInt first, last, cfirst, clast, nc;
-  const PetscInt *cols;
-  const PetscScalar *vals;
-  _try(MatGetOwnershipRange(X, &first, &last));
-  _try(MatGetOwnershipRangeColumn(X, &cfirst, &clast));
-  std::vector<PetscInt> dnnz(last - first, 0), onnz(last - first, 0);
-  for(PetscInt i = first; i < last; i++) {
-    _try(MatGetRow(X, i, &nc, &cols, NULL));
-    for(PetscInt k = 0; k < nc; k++) {
-      if(cols[k] >= cfirst && cols[k] < clast)
-        dnnz[i - first]++;
-      else
-        onnz[i - first]++;
-    }
-    _try(MatRestoreRow(X, i, &nc, &cols, NULL));
-  }
-  _try(MatXAIJSetPreallocation(Y, 1, dnnz.data(), onnz.data(), NULL,
-                               NULL));
-  for(PetscInt i = first; i < last; i++) {
-    _try(MatGetRow(X, i, &nc, &cols, &vals));
-    _try(MatSetValues(Y, 1, &i, nc, cols, vals, INSERT_VALUES));
-    _try(MatRestoreRow(X, i, &nc, &cols, &vals));
-  }
-  _try(MatAssemblyBegin(Y, MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd(Y, MAT_FINAL_ASSEMBLY));
+  Mat C;
+  _try(MatDuplicate(X, MAT_COPY_VALUES, &C));
+  _try(MatHeaderReplace(Y, &C));
   KSP ksp;
   PC pc;
   _try(SNESGetKSP(snes, &ksp));

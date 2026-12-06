@@ -78,9 +78,13 @@ typedef struct {
   struct gGhosts *G;
   struct DofData *D;
 } gVector;
+// the linear and nonlinear solvers of a system (by solver index), with what is
+// kept from one solve to the next (see LinAlg_PETSC.cpp)
+struct gSolverState;
 typedef struct {
   KSP ksp[10];
   SNES snes[10];
+  struct gSolverState *state;
 } gSolver;
 
 #else
