@@ -54,3 +54,7 @@ Interactively with Gmsh: open `high_order.pro` with "File->Open", then press
 
 The [bonus](bonus/) subdirectory applies the high order function spaces of H1,
 H(div) and L2 to a Poisson problem on a disk or a ball, with curved meshes.
+
+The [bonus 2](bonus2/) subdirectory revisits the tree-cotree and Coulomb gauges
+of [tutorial 10](../10-Gauging/) at high order, with the functions of
+`BF_HcurlLegendre` that are not gradients (`BF_HcurlLegendreNoGrad`).

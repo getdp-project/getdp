@@ -28,7 +28,7 @@ order:
    global coil basis functions.
 11. **High order**: Hierarchical basis functions of arbitrary order, defined
    automatically, by type of entity or function by function; error with
-   respect to an exact solution.
+   respect to an exact solution; curved meshes; gauging at high order.
 
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)

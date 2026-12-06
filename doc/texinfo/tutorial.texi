@@ -24,6 +24,8 @@ The following tutorials provide a progressive introduction to GetDP. Each tutori
 @strong{Template library}: Generic formulation library, transformer with magnetically coupled circuits, stranded coils, ferromagnetic laminations.
 @item
 @strong{Gauging}: Tree-cotree vs. Coulomb gauge, 3D transformer model with global coil basis functions.
+@item
+@strong{High order}: Hierarchical basis functions of arbitrary order, defined automatically, by type of entity or function by function; error with respect to an exact solution; curved meshes; gauging at high order.
 @end enumerate
 
 Each @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/, tutorial directory} contains a @code{.geo} file (geometry and mesh), a @code{.pro} file (finite element model) and a @code{README.md} with instructions. The @code{.pro} and @code{.geo} files are heavily commented -- the comments are the tutorial.
@@ -60,6 +62,7 @@ The tutorials cover a fair amount of the underlying mathematics of the finite el
 * Tutorial Circuit coupling::
 * Tutorial Template library::
 * Tutorial Gauging::
+* Tutorial High order::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -327,6 +330,8 @@ Edge finite elements (lowest-order Whitney elements in H(curl))
 Two- and three-dimensional models
 @item
 Dirichlet boundary condition through an auxiliary resolution
+@item
+Automatic choice of the Jacobian and of the integration quadrature
 @end itemize
 
 See the comments in @code{full_wave.pro} and @code{full_wave.geo} for details.
@@ -609,7 +614,7 @@ Interactively with Gmsh: open @code{electromagnet.pro} with "File->Open", then p
 @c -------------------------------------------------------------------------
 
 @page
-@node Tutorial Gauging, , Tutorial Template library, GetDP tutorial
+@node Tutorial Gauging, Tutorial High order, Tutorial Template library, GetDP tutorial
 @section Tutorial 10: Tree-cotree and Coulomb gauging
 
 We consider a 3D version of the single-phase transformer of tutorial 9 (@pxref{Tutorial Template library}). The primary winding is driven by a voltage source and the secondary winding feeds a selectable load (resistance, inductance or capacitance). In 3D, the curl-curl equation does not uniquely determine the magnetic vector potential "a": gradient fields must be removed by imposing a gauge condition. Two strategies are presented and can be selected at runtime: tree-cotree gauging (which constrains the degrees of freedom on a spanning tree of the mesh), as in tutorial 8 (@pxref{Tutorial Circuit coupling}), and Coulomb gauging (which enforces "div a = 0" weakly via a scalar Lagrange multiplier). Both produce the same magnetic flux density "b = curl a".
@@ -650,3 +655,193 @@ Interactively with Gmsh: open @code{transfo.pro} with "File->Open", then press "
 
 @subheading File @file{transfo_common.pro}
 @verbatiminclude ../../tutorials/10-Gauging/transfo_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 11: High order basis functions
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial High order, , Tutorial Gauging, GetDP tutorial
+@section Tutorial 11: High order basis functions
+
+We revisit the full-wave model of the rectangular waveguide of tutorial 5 (@pxref{Tutorial Full wave}), on a deliberately coarse mesh, with hierarchical basis functions of arbitrary order. A straight section of the waveguide is considered, with a transparent boundary condition for the excited mode on the output port, so that the exact solution is known and the error can be measured. The same function space is defined in three ways, which can be selected at runtime: automatically (the whole space of a given order in one line), by type of entity (edges, facets and volumes), and function by function.
+
+@subheading Features
+
+@itemize @bullet
+@item
+High order hierarchical function spaces (@code{BF_HcurlLegendre}, and @code{BF_H1Legendre}, @code{BF_HdivLegendre}, @code{BF_L2Legendre}), on simplices, quadrangles and hexahedra
+@item
+Automatic definition with @code{Order} and @code{Entity Auto}; constraints with @code{EntityType Auto}
+@item
+Definition by type of entity and function by function
+@item
+Automatic Jacobian and integration, adapted to the order of the functions
+@item
+Error with respect to an exact solution; post-processing of high order fields on elements of their order with @code{Order}
+@end itemize
+
+See the comments in @code{high_order.pro} and @code{high_order.geo} for details.
+
+This tutorial requires GetDP to be built with the @code{HierarchicalBasis} module of Gmsh.
+
+@subheading Running the tutorial
+
+On the command line (2D analysis, order 2):
+@example
+> gmsh high_order.geo -2
+> getdp high_order.pro -solve Wav -pos Map
+@end example
+
+The order and the definition of the function space are selected with @code{-setnumber p <order>} and @code{-setnumber def <0|1|2>}; the relative error is written in @code{error.txt}. For example, with order 4:
+@example
+> getdp high_order.pro -solve Wav -pos Map -setnumber p 4
+@end example
+
+On the command line (3D analysis, with hexahedra):
+@example
+> gmsh high_order.geo -3 -setnumber dim 3 -setnumber shape 1
+> getdp high_order.pro -solve Wav -pos Map -setnumber dim 3 -setnumber shape 1
+@end example
+
+Interactively with Gmsh: open @code{high_order.pro} with "File->Open", then press "Run".
+
+@subheading Bonus
+
+The bonus (@pxref{Tutorial High order bonus}) subdirectory applies the high order function spaces of H1, H(div) and L2 to a Poisson problem on a disk or a ball, with curved meshes.
+
+The bonus 2 (@pxref{Tutorial High order bonus2}) subdirectory revisits the tree-cotree and Coulomb gauges of tutorial 10 (@pxref{Tutorial Gauging}) at high order, with the functions of @code{BF_HcurlLegendre} that are not gradients (@code{BF_HcurlLegendreNoGrad}).
+
+@center@image{images/11-High_order,14cm,,Screenshot of tutorial 11-High_order}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/11-High_order,tutorials/11-High_order}.
+
+@menu
+* Tutorial High order bonus::
+* Tutorial High order bonus2::
+@end menu
+
+@subheading File @file{high_order.geo}
+@verbatiminclude ../../tutorials/11-High_order/high_order.geo
+
+@subheading File @file{high_order.pro}
+@verbatiminclude ../../tutorials/11-High_order/high_order.pro
+
+@subheading File @file{high_order_common.pro}
+@verbatiminclude ../../tutorials/11-High_order/high_order_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 11 bonus: High order in H1, H(div) and L2 on curved meshes
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial High order bonus, Tutorial High order bonus2, , Tutorial High order
+@subsection Tutorial 11 bonus: High order in H1, H(div) and L2 on curved meshes
+
+A Poisson problem with a known solution is solved on the unit disk (2D) or the unit ball (3D), with the high order function spaces of tutorial 11 (@pxref{Tutorial High order}) defined automatically. Three formulations can be selected at runtime: the classical one in H1, the mixed one in H(div) x L2 (3D only), and the projection of the solution in L2. The order of the mesh can be chosen independently of the order of the basis functions, to show that curved elements are needed for high order basis functions to pay off on a curved domain.
+
+@subsubheading Features
+
+@itemize @bullet
+@item
+@code{BF_H1Legendre}, @code{BF_HdivLegendre} and @code{BF_L2Legendre} function spaces
+@item
+Mixed formulation of the Poisson problem
+@item
+Curved (high order) meshes vs. high order basis functions
+@item
+Automatic integration on curved elements
+@end itemize
+
+See the comments in @code{ball.pro} and @code{ball.geo} for details.
+
+This tutorial requires GetDP to be built with the @code{HierarchicalBasis} module of Gmsh.
+
+@subsubheading Running the tutorial
+
+On the command line (2D, H1, basis functions of order 2 on a mesh of order 1, then on a mesh of order 2):
+@example
+> gmsh ball.geo -2
+> getdp ball.pro -solve Sol -pos Map
+> gmsh ball.geo -2 -setnumber order 2
+> getdp ball.pro -solve Sol -pos Map -setnumber order 2
+@end example
+
+The relative error is written in @code{error.txt}. The order of the basis functions is selected with @code{-setnumber p <order>} and the formulation with @code{-setnumber form <0|1|2>}. For example, the mixed formulation in 3D:
+@example
+> gmsh ball.geo -3 -setnumber dim 3 -setnumber order 2
+> getdp ball.pro -solve Sol -pos Map -setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3
+@end example
+
+Interactively with Gmsh: open @code{ball.pro} with "File->Open", then press "Run".
+
+@center@image{images/11-High_order_bonus,14cm,,Screenshot of tutorial 11-High_order/bonus}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/11-High_order/bonus,tutorials/11-High_order/bonus}.
+
+@subsubheading File @file{ball.geo}
+@verbatiminclude ../../tutorials/11-High_order/bonus/ball.geo
+
+@subsubheading File @file{ball.pro}
+@verbatiminclude ../../tutorials/11-High_order/bonus/ball.pro
+
+@subsubheading File @file{ball_common.pro}
+@verbatiminclude ../../tutorials/11-High_order/bonus/ball_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 11 bonus 2: Gauging at high order
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial High order bonus2, , Tutorial High order bonus, Tutorial High order
+@subsection Tutorial 11 bonus 2: Gauging at high order
+
+The tree-cotree and Coulomb gauges of tutorial 10 (@pxref{Tutorial Gauging}) are used with the high order function spaces of tutorial 11 (@pxref{Tutorial High order}), in a magnetostatic problem in the vector potential "a" whose solution is known. The space of order "p" of @code{BF_HcurlLegendre} contains the gradients of all the functions of @code{BF_H1Legendre} of order "p + 1", not only those of the nodal functions: the tree-cotree gauge is applied to the space without these gradients (@code{BF_HcurlLegendreNoGrad}), and the Lagrange multiplier of the Coulomb gauge is of order "p + 1". Both give the same magnetic flux density "b = curl a", whose error decreases with the order.
+
+@subsubheading Features
+
+@itemize @bullet
+@item
+@code{BF_HcurlLegendreNoGrad} and @code{BF_HcurlLegendreGrad}: the functions of @code{BF_HcurlLegendre} that are not gradients, and those that are
+@item
+Tree-cotree gauge at high order (@code{EdgesOfTreeIn} on the Whitney functions)
+@item
+Coulomb gauge at high order (Lagrange multiplier in @code{BF_H1Legendre} of order "p + 1")
+@item
+Errors on "b" and on "a" with respect to an exact solution
+@end itemize
+
+See the comments in @code{gauge.pro} and @code{gauge.geo} for details.
+
+This tutorial requires GetDP to be built with the @code{HierarchicalBasis} module of Gmsh.
+
+@subsubheading Running the tutorial
+
+On the command line (tree-cotree gauge, order 2):
+@example
+> gmsh gauge.geo -3
+> getdp gauge.pro -solve Mag -pos Map
+@end example
+
+The relative errors on "b" and on "a" are written in @code{error.txt}. The gauge is selected with @code{-setnumber GaugeType <0|1>} and the order with @code{-setnumber p <order>}. For example, the Coulomb gauge at order 3:
+@example
+> getdp gauge.pro -solve Mag -pos Map -setnumber GaugeType 1 -setnumber p 3
+@end example
+
+With hexahedra:
+@example
+> gmsh gauge.geo -3 -setnumber shape 1
+> getdp gauge.pro -solve Mag -pos Map -setnumber shape 1
+@end example
+
+Interactively with Gmsh: open @code{gauge.pro} with "File->Open", then press "Run".
+
+@center@image{images/11-High_order_bonus2,14cm,,Screenshot of tutorial 11-High_order/bonus2}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/11-High_order/bonus2,tutorials/11-High_order/bonus2}.
+
+@subsubheading File @file{gauge.geo}
+@verbatiminclude ../../tutorials/11-High_order/bonus2/gauge.geo
+
+@subsubheading File @file{gauge.pro}
+@verbatiminclude ../../tutorials/11-High_order/bonus2/gauge.pro
+
+@subsubheading File @file{gauge_common.pro}
+@verbatiminclude ../../tutorials/11-High_order/bonus2/gauge_common.pro

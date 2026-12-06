@@ -157,6 +157,9 @@ if(HAVE_GMSH_HIERARCHICAL)
   tutorial_test(11d 11-High_order/bonus ball "-setnumber order 2")
   tutorial_test(11e 11-High_order/bonus ball
                 "-setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3")
+  tutorial_test(11f 11-High_order/bonus2 gauge "")
+  tutorial_test(11g 11-High_order/bonus2 gauge
+                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3")
 endif()
 
 # ---------------------------------------------------------------------------

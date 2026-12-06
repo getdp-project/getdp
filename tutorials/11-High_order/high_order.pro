@@ -167,7 +167,10 @@ FunctionSpace {
         // >= 1", associated with the nodes, edges, facets and volumes),
         // "BF_HdivLegendre" (facets and volumes) and "BF_L2Legendre"
         // (volumes). They are used in the bonus tutorial in the "bonus"
-        // subdirectory, on curved meshes.
+        // subdirectory, on curved meshes. (The space of "BF_HcurlLegendre"
+        // also contains gradients, which must be left out to gauge a vector
+        // potential, with "BF_HcurlLegendreNoGrad": see the bonus tutorial in
+        // the "bonus2" subdirectory.)
 
       ElseIf(def == 1)
         // 2. The definition by type of entity.
