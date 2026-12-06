@@ -32,7 +32,7 @@ opt(BUILD_DYNAMIC "Enable dynamic GetDP executable (linked with shared lib)" OFF
 opt(BUILD_ANDROID "Enable Android NDK library target (experimental)" OFF)
 opt(BUILD_IOS "Enable iOS (ARM) library target (experimental)" OFF)
 opt(COVERAGE "Enable code coverage instrumentation (GCC/Clang only)" OFF)
-opt(FORTRAN "Enable Fortran (needed for Arpack/Sparskit/Zitsol & Bessel)" ${DEFAULT})
+opt(FORTRAN "Enable Fortran (needed for Arpack/Sparskit & Bessel)" ${DEFAULT})
 opt(GMSH "Enable Gmsh functions (for field interpolation)" ${DEFAULT})
 opt(GSL "Enable GSL functions (for some built-in functions)" ${DEFAULT})
 opt(KERNEL "Enable kernel (required for actual computations)" ON)
@@ -51,7 +51,6 @@ opt(SPARSKIT "Enable Sparskit solver instead of PETSc (requires Fortran)" ${DEFA
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 opt(PEWE "Enable PeWe exact solutions (requires Fortran)" ${DEFAULT})
 opt(WRAP_PYTHON "Build Python wrappers" OFF)
-opt(ZITSOL "Enable Zitsol solvers (requires PETSc and Fortran)" OFF)
 
 if(ENABLE_FORTRAN)
   project(getdp CXX C Fortran)
@@ -590,12 +589,6 @@ if(ENABLE_FORTRAN)
   if(ENABLE_PEWE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/pewe)
     add_subdirectory(contrib/pewe)
     set_config_option(HAVE_PEWE "PeWe")
-  endif()
-
-  if(ENABLE_ZITSOL AND HAVE_PETSC AND
-     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/ZITSOL_1)
-    add_subdirectory(contrib/ZITSOL_1)
-    set_config_option(HAVE_ZITSOL "Zitsol")
   endif()
 
   if(ENABLE_ARPACK)
@@ -1178,7 +1171,7 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 set(CPACK_SOURCE_IGNORE_FILES "${CMAKE_CURRENT_BINARY_DIR}" "/CVS/" "/.svn" "/.git"
     "~$" "DS_Store$" "GetDPConfig.h$" "GetDPVersion.h$" "/benchmarks*" "/tmp/"
     "/bin/" "/lib/" "/nightly/" "GPATH" "GRTAGS" "GSYMS" "GTAGS" "/HTML/"
-    "/contrib/NR/" "/contrib/NX/" "/contrib/ZITSOL_1/")
+    "/contrib/NR/" "/contrib/NX/")
 
 if(UNIX)
   # make sure we remove previous installs before doing the next one

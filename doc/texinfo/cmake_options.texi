@@ -17,7 +17,7 @@ Enable iOS (ARM) library target (experimental) (default: OFF)
 @item ENABLE_COVERAGE
 Enable code coverage instrumentation (GCC/Clang only) (default: OFF)
 @item ENABLE_FORTRAN
-Enable Fortran (needed for Arpack/Sparskit/Zitsol & Bessel) (default: ON)
+Enable Fortran (needed for Arpack/Sparskit & Bessel) (default: ON)
 @item ENABLE_GMSH
 Enable Gmsh functions (for field interpolation) (default: ON)
 @item ENABLE_GSL
@@ -52,5 +52,3 @@ Use system versions of contrib libraries, when possible (default: OFF)
 Enable PeWe exact solutions (requires Fortran) (default: ON)
 @item ENABLE_WRAP_PYTHON
 Build Python wrappers (default: OFF)
-@item ENABLE_ZITSOL
-Enable Zitsol solvers (requires PETSc and Fortran) (default: OFF)

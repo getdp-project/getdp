@@ -62,19 +62,23 @@ static void _try(int ierr)
   }
 }
 
+// Prints the first eigenvalue that has not converged yet: the one of the
+// problem, i.e. after the back transformation of the spectral transformation
+// st, if any (the solver iterates on the transformed problem)
 static PetscErrorCode _myMonitor(const char *str, PetscInt its, PetscInt nconv,
                                  PetscScalar *eigr, PetscScalar *eigi,
-                                 PetscReal *errest)
+                                 PetscReal *errest, PetscInt nest, ST st)
 {
-  if(!its) return 0;
+  if(!its || nconv >= nest) return 0;
+  PetscScalar er = eigr[nconv], ei = eigi[nconv];
+  if(st) _try(STBackTransform(st, 1, &er, &ei));
   std::ostringstream sstream;
   sstream << "  " << its << " " << str << " nconv=" << nconv
           << " first unconverged value "
 #if defined(PETSC_USE_COMPLEX)
-          << PetscRealPart(eigr[nconv]) << " + i * ("
-          << PetscImaginaryPart(eigr[nconv]) << ")"
+          << PetscRealPart(er) << " + i * (" << PetscImaginaryPart(er) << ")"
 #else
-          << eigr[nconv] << " + i * (" << eigi[nconv] << ")"
+          << er << " + i * (" << ei << ")"
 #endif
           << " error " << errest[nconv];
   Message::Info("%s", sstream.str().c_str());
@@ -85,14 +89,36 @@ static PetscErrorCode _myEpsMonitor(EPS eps, PetscInt its,  PetscInt nconv,
                                     PetscScalar *eigr, PetscScalar *eigi,
                                     PetscReal *errest,  PetscInt nest, void *mctx)
 {
-  return _myMonitor("EPS", its, nconv, eigr, eigi, errest);
+  ST st;
+  _try(EPSGetST(eps, &st));
+  return _myMonitor("EPS", its, nconv, eigr, eigi, errest, nest, st);
 }
 
 static PetscErrorCode _myPepMonitor(PEP pep, PetscInt its, PetscInt nconv,
                                     PetscScalar *eigr, PetscScalar *eigi,
                                     PetscReal *errest, PetscInt nest, void *mctx)
 {
-  return _myMonitor("PEP", its, nconv, eigr, eigi, errest);
+  ST st;
+  _try(PEPGetST(pep, &st));
+  return _myMonitor("PEP", its, nconv, eigr, eigi, errest, nest, st);
+}
+
+// Sets the number of eigenvalues given in the .pro file, and keeps the sizes
+// of the subspace given as options (-eps_ncv, -eps_mpd)
+static void _setNumEigenValues(EPS eps, PetscInt nev)
+{
+  PetscInt ncv, mpd;
+  _try(EPSGetDimensions(eps, NULL, &ncv, &mpd));
+  _try(EPSSetDimensions(eps, nev, ncv > 0 ? ncv : PETSC_DECIDE,
+                        mpd > 0 ? mpd : PETSC_DECIDE));
+}
+
+static void _setNumEigenValues(PEP pep, PetscInt nev)
+{
+  PetscInt ncv, mpd;
+  _try(PEPGetDimensions(pep, NULL, &ncv, &mpd));
+  _try(PEPSetDimensions(pep, nev, ncv > 0 ? ncv : PETSC_DECIDE,
+                        mpd > 0 ? mpd : PETSC_DECIDE));
 }
 
 // Copies a vector computed by SLEPc (its real and imaginary parts xr and xi in
@@ -380,17 +406,17 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
   _try(VecDestroy(&xi));
 }
 
+#if defined(PETSC_USE_COMPLEX) // (for the rational problem)
 static void _storeExpansion(struct DofData *DofData_P,
                             int nbApplyResolventRealFreqs,
                             std::vector<PetscReal> tabApplyResolventRealFreqs,
                             std::vector<Vec> &ListOfExpansionResults)
 {
-  Vec x;
-  _try(MatCreateVecs(DofData_P->M7.M, NULL, &x));
-
+  // ($Time is the frequency for the solutions stored here only)
+  const double time = Current.Time;
   bool newsol = true;
   for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
-    x = ListOfExpansionResults[i];
+    Vec x = ListOfExpansionResults[i];
 
     Current.Time = tabApplyResolventRealFreqs[i];
     // create new solution vector if necessary
@@ -414,9 +440,11 @@ static void _storeExpansion(struct DofData *DofData_P,
     // increment the global timestep counter so that a future
     // GenerateSystem knows which solutions exist
     Current.TimeStep += 1.;
+    _try(VecDestroy(&ListOfExpansionResults[i]));
   }
-  _try(VecDestroy(&x));
+  Current.Time = time;
 }
+#endif
 
 static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
                        double shift_r, double shift_i,
@@ -434,7 +462,8 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   _try(EPSSetProblemType(eps, EPS_GNHEP));
 
   // set some default options
-  _try(EPSSetDimensions(eps, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
+  if(numEigenValues)
+    _try(EPSSetDimensions(eps, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(EPSSetTolerances(eps, 1.e-6, 100));
   _try(EPSSetType(eps, EPSKRYLOVSCHUR));
   _try(EPSSetWhichEigenpairs(eps, EPS_SMALLEST_MAGNITUDE));
@@ -459,8 +488,7 @@ static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
   _try(EPSSetFromOptions(eps));
 
   // force options specified directly as arguments
-  if(numEigenValues)
-    _try(EPSSetDimensions(eps, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
+  if(numEigenValues) _setNumEigenValues(eps, numEigenValues);
   _try(EPSSetWhichEigenpairs(eps, EPS_TARGET_MAGNITUDE));
   if(shift_r || shift_i) {
 #if defined(PETSC_USE_COMPLEX)
@@ -545,7 +573,8 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   _try(PEPSetProblemType(pep, PEP_GENERAL));
 
   // set some default options
-  _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
+  if(numEigenValues)
+    _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(PEPSetTolerances(pep, 1.e-6, 100));
   _try(PEPSetType(pep, PEPTOAR));
   _try(PEPGetST(pep, &st));
@@ -575,9 +604,7 @@ static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
   _try(PEPSetFromOptions(pep));
 
   // force options specified directly as arguments
-  if(numEigenValues) {
-    _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
-  }
+  if(numEigenValues) _setNumEigenValues(pep, numEigenValues);
 
   // print info
   _try(PEPGetType(pep, &type));
@@ -662,7 +689,8 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   _try(PEPSetProblemType(pep, PEP_GENERAL));
 
   // set some default options
-  _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
+  if(numEigenValues)
+    _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(PEPSetTolerances(pep, 1.e-6, 100));
   _try(PEPSetType(pep, PEPTOAR));
   _try(PEPGetST(pep, &st));
@@ -685,9 +713,7 @@ static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
   _try(PEPSetFromOptions(pep));
 
   // force options specified directly as arguments
-  if(numEigenValues) {
-    _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
-  }
+  if(numEigenValues) _setNumEigenValues(pep, numEigenValues);
 
   // print info
   PetscInt nev;
@@ -741,7 +767,7 @@ static PetscErrorCode _myNepMonitor(NEP nep, PetscInt its, PetscInt nconv,
                                     PetscScalar *eigr, PetscScalar *eigi,
                                     PetscReal *errest, PetscInt nest, void *mctx)
 {
-  return _myMonitor("NEP", its, nconv, eigr, eigi, errest);
+  return _myMonitor("NEP", its, nconv, eigr, eigi, errest, nest, NULL);
 }
 
 static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
@@ -829,6 +855,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                                     &tabCoefsDen[i][0]));
     }
     _try(NEPSetSplitOperator(nep, 2, A, funs, SUBSET_NONZERO_PATTERN));
+    for(int i = 0; i < 2; i++) _try(FNDestroy(&funs[i]));
   }
   // NLEig1Dof, NLEig2Dof and  NLEig3Dof
   else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
@@ -846,6 +873,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                                     &tabCoefsDen[i][0]));
     }
     _try(NEPSetSplitOperator(nep, 3, A, funs, SUBSET_NONZERO_PATTERN));
+    for(int i = 0; i < 3; i++) _try(FNDestroy(&funs[i]));
   }
   // NLEig1Dof, NLEig2Dof, NLEig3Dof and NLEig4Dof
   else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
@@ -864,6 +892,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                                     &tabCoefsDen[i][0]));
     }
     _try(NEPSetSplitOperator(nep, 4, A, funs, SUBSET_NONZERO_PATTERN));
+    for(int i = 0; i < 4; i++) _try(FNDestroy(&funs[i]));
   }
 
   // NLEig1Dof, NLEig2Dof, NLEig3Dof, NLEig4Dof and NLEig5Dof
@@ -883,6 +912,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                                     &tabCoefsDen[i][0]));
     }
     _try(NEPSetSplitOperator(nep, 5, A, funs, SUBSET_NONZERO_PATTERN));
+    for(int i = 0; i < 5; i++) _try(FNDestroy(&funs[i]));
   }
 
   // NLEig1Dof, NLEig2Dof, NLEig3Dof, NLEig4Dof, NLEig5Dof and NLEig6Dof
@@ -902,9 +932,12 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                                     &tabCoefsDen[i][0]));
     }
     _try(NEPSetSplitOperator(nep, 6, A, funs, SUBSET_NONZERO_PATTERN));
+    for(int i = 0; i < 6; i++) _try(FNDestroy(&funs[i]));
   }
   else {
-    Message::Info("Illegal use of Rational...");
+    Message::Error("Illegal use of Rational...");
+    _try(NEPDestroy(&nep));
+    return;
   }
 
   Message::Info("Solving non-linear eigenvalue problem using slepc NEP");
@@ -933,7 +966,8 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
     Message::Info(str_coefsDen[k]);
   }
 
-  _try(NEPSetDimensions(nep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
+  if(numEigenValues)
+    _try(NEPSetDimensions(nep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(NEPSetTolerances(nep, 1.e-6, PETSC_DEFAULT));
   _try(NEPSetType(nep, NEPNLEIGS));
   _try(NEPSetProblemType(nep, NEP_RATIONAL));
@@ -997,7 +1031,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
 
   if(Flag_ApplyResolvent) {
     Message::Info("A RHS term is available for ApplyResolvent!");
-    ListOfExpansionResults.reserve(nbApplyResolventRealFreqs);
+    ListOfExpansionResults.resize(nbApplyResolventRealFreqs);
     for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
       _try(
         MatCreateVecs(DofData_P->M7.M, NULL, &ListOfExpansionResults[i]));

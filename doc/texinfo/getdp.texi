@@ -753,7 +753,8 @@ eigenproblems, for symmetric positive (semi-)definite problems, e.g.
 @code{-ksp_type gmres -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu
 -pc_hpddm_levels_1_eps_nev 20 -pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}
 (PCHPDDM loads the library of HPDDM of SLEPc, which can need
-@code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib}). The local matrices are only
+@code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib}; GetDP gives it the subdomains
+and their matrices with PETSc 3.25 or newer). The local matrices are only
 assembled with @code{-pc_type hpddm} (when the system is generated, without
 GenerateSeparate; with GenerateOnly, the local matrices of the blocks are
 kept with them). Without them PCHPDDM has a single level,
@@ -5014,7 +5015,11 @@ MPI barrier (blocks until all processes have reached this call).
 @item MPI_BroadcastFields
 @code{[ < @var{expression-list} > ]}
 
-Broadcast all fields over MPI (except those listed in the list).
+Broadcast fields (Gmsh post-processing views) over MPI: each process sends
+the views that it has to the other processes, all of them or those whose tags
+are in the list. In the operations of an @code{IterativeLinearSolver}, the
+fields of the solver are broadcast instead, except those whose tags are in the
+list.
 
 @item MPI_BroadcastVariables
 @code{[]}

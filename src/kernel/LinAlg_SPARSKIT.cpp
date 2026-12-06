@@ -134,8 +134,6 @@ void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
   LinAlg_CreateMatrix(M, M->D, n, m);
 }
 
-void LinAlg_CopyScalar(gScalar *S1, gScalar *S2) { S2->s = S1->s; }
-
 void LinAlg_CopyVector(gVector *V1, gVector *V2)
 {
   memcpy(V2->V, V1->V, V1->N * sizeof(double));
@@ -181,24 +179,9 @@ void LinAlg_ScanVector(FILE *file, gVector *V)
   for(i = 0; i < V->N; i++) fscanf(file, "%lf", &V->V[i]);
 }
 
-void LinAlg_ScanMatrix(FILE *file, gMatrix *M)
-{
-  Message::Error("'LinAlg_ScanMatrix' not yet implemented");
-}
-
-void LinAlg_ReadScalar(FILE *file, gScalar *S)
-{
-  Message::Error("'LinAlg_ReadScalar' not yet implemented");
-}
-
 void LinAlg_ReadVector(FILE *file, gVector *V)
 {
   fread(V->V, sizeof(double), V->N, file);
-}
-
-void LinAlg_ReadMatrix(FILE *file, gMatrix *M)
-{
-  Message::Error("'LinAlg_ReadMatrix' not yet implemented");
 }
 
 void LinAlg_PrintScalar(FILE *file, gScalar *S)
@@ -258,8 +241,6 @@ void LinAlg_GetLocalVectorRange(gVector *V, int *low, int *high)
   *high = V->N;
 }
 
-void LinAlg_GetMatrixSize(gMatrix *M, int *i, int *j) { *i = *j = M->M.N; }
-
 void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high)
 {
   *low = 0;
@@ -288,35 +269,7 @@ void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i, int j)
   *d2 = V->V[j];
 }
 
-void LinAlg_GetScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
-{
-  Message::Error("'LinAlg_GetScalarInMatrix' not yet implemented");
-}
-
-void LinAlg_GetDoubleInMatrix(double *d, gMatrix *M, int i, int j)
-{
-  get_element_in_matrix(&M->M, i, j, d);
-}
-
-void LinAlg_GetComplexInMatrix(double *d1, double *d2, gMatrix *M, int i, int j,
-                               int k, int l)
-{
-  Message::Error("'LinAlg_GetComplexInMatrix' not yet implemented");
-}
-
-void LinAlg_GetColumnInMatrix(gMatrix *M, int col, gVector *V1)
-{
-  get_column_in_matrix(&M->M, col, V1->V);
-}
-
 void LinAlg_SetScalar(gScalar *S, double *d) { S->s = d[0]; }
-
-void LinAlg_SetVector(gVector *V, double *v)
-{
-  int i;
-
-  for(i = 0; i < V->N; i++) V->V[i] = *v;
-}
 
 void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i) { V->V[i] = S->s; }
 void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, int i) { V->V[i] = S->s; }
@@ -327,11 +280,6 @@ void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j)
 {
   V->V[i] = d1;
   V->V[j] = d2;
-}
-
-void LinAlg_AddScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s + S2->s;
 }
 
 void LinAlg_DummyVector(gVector *V)
@@ -379,16 +327,6 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
   if(iok) V->V[i] += d1;
 
   if(jok) V->V[j] += d2;
-}
-
-void LinAlg_AddScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
-{
-  int *DummyDof;
-
-  if((DummyDof = M->D->DummyDof))
-    if((DummyDof[i] == 1 || DummyDof[j] == 1) && (i != j)) return;
-
-  add_matrix_double(&M->M, i + 1, j + 1, S->s);
 }
 
 void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
@@ -468,11 +406,6 @@ void LinAlg_AddMatrixProdMatrixDouble(gMatrix *M1, gMatrix *M2, double d,
     Message::Error("Wrong arguments in 'LinAlg_AddMatrixProdMatrixDouble'");
 }
 
-void LinAlg_SubScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s - S2->s;
-}
-
 void LinAlg_SubVectorVector(gVector *V1, gVector *V2, gVector *V3)
 {
   if(V3 == V1)
@@ -481,16 +414,6 @@ void LinAlg_SubVectorVector(gVector *V1, gVector *V2, gVector *V3)
     sub_vector_vector_2(V1->N, V1->V, V2->V);
   else
     Message::Error("Wrong arguments in 'LinAlg_SubVectorVector'");
-}
-
-void LinAlg_SubMatrixMatrix(gMatrix *M1, gMatrix *M2, gMatrix *M3)
-{
-  Message::Error("'LinAlg_SubMatrixMatrix' not yet implemented");
-}
-
-void LinAlg_ProdScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s * S2->s;
 }
 
 void LinAlg_ProdScalarDouble(gScalar *S1, double d, gScalar *S2)
@@ -505,27 +428,12 @@ void LinAlg_ProdScalarComplex(gScalar *S, double d1, double d2, double *d3,
   *d4 = S->s * d2;
 }
 
-void LinAlg_ProdVectorScalar(gVector *V1, gScalar *S, gVector *V2)
-{
-  Message::Error("'LinAlg_ProdVectorScalar' not yet implemented");
-}
-
 void LinAlg_ProdVectorDouble(gVector *V1, double d, gVector *V2)
 {
   if(V2 == V1)
     prod_vector_double(V1->N, V1->V, d);
   else
     Message::Error("Wrong arguments in 'LinAlg_ProdVectorDouble'");
-}
-
-void LinAlg_ProdVectorComplex(gVector *V1, double d1, double d2, gVector *V2)
-{
-  Message::Error("'LinAlg_ProdVectorComplex' not yet implemented");
-}
-
-void LinAlg_ProdVectorVector(gVector *V1, gVector *V2, double *d)
-{
-  prodsc_vector_vector(V1->N, V1->V, V2->V, d);
 }
 
 void LinAlg_ProdMatrixVector(gMatrix *M, gVector *V1, gVector *V2)
@@ -536,35 +444,12 @@ void LinAlg_ProdMatrixVector(gMatrix *M, gVector *V1, gVector *V2)
     prod_matrix_vector(&M->M, V1->V, V2->V);
 }
 
-void LinAlg_ProdMatrixScalar(gMatrix *M1, gScalar *S, gMatrix *M2)
-{
-  if(M2 == M1)
-    prod_matrix_double(&M1->M, S->s);
-  else
-    Message::Error("Wrong arguments in 'LinAlg_ProdMatrixScalar'");
-}
-
 void LinAlg_ProdMatrixDouble(gMatrix *M1, double d, gMatrix *M2)
 {
   if(M2 == M1)
     prod_matrix_double(&M1->M, d);
   else
     Message::Error("Wrong arguments in 'LinAlg_ProdMatrixDouble'");
-}
-
-void LinAlg_ProdMatrixComplex(gMatrix *M1, double d1, double d2, gMatrix *M2)
-{
-  Message::Error("'LinAlg_ProdMatrixComplex' not yet implemented");
-}
-
-void LinAlg_DivScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s / S2->s;
-}
-
-void LinAlg_DivScalarDouble(gScalar *S1, double d, gScalar *S2)
-{
-  S2->s = S1->s / d;
 }
 
 void LinAlg_VectorNorm2(gVector *V1, double *norm)

@@ -15,9 +15,6 @@
 #include "Message.h"
 #include "OS.h"
 
-// for performance tests
-//#define TIMER
-
 #if defined(HAVE_PETSC) && defined(HAVE_GMSH)
 
 #include "petscksp.h"
@@ -34,24 +31,6 @@ static void _try(int ierr)
     Message::SetLastPETScError(ierr);
   }
 }
-
-class ILS {
-  // A new communicator can be created. If some processes have no work they must
-  // be excluded from the communicator to avoir dead-lock
-private:
-  // current cpu number and total number of cpus
-  static MPI_Comm _comm;
-  static int _commRank, _commSize;
-
-public:
-  static int GetCommRank() { return _commRank; }
-  static int GetCommSize() { return _commSize; }
-  static MPI_Comm GetComm() { return _comm; }
-};
-
-MPI_Comm ILS::_comm = MPI_COMM_WORLD;
-int ILS::_commRank = 0;
-int ILS::_commSize = 1;
 
 class ILSField {
 public:
@@ -88,7 +67,6 @@ public:
   // RankToSend[j] returns the rank to which the j^th local field must be sent
   std::vector<std::vector<PetscInt> > RankToSend;
   // CPU Time
-  std::vector<double> TimeBcast, TimeIt, TimeTreatment;
 
   // The below function is useful to do a reverse search: Given the GmshTag of a
   // field (GetDP/GMSH) it returns its local tag in IterativeLinearSolver
@@ -140,7 +118,7 @@ typedef struct {
 static PView *GetViewByTag(int tag)
 {
   PView *view = PView::getViewByTag(tag);
-  if(!view) Message::Error("View %d does not exist");
+  if(!view) Message::Error("View %d does not exist", tag);
   return view;
 }
 
@@ -408,7 +386,7 @@ InitData(ILSField *MyField, ILSField *AllField, struct Operation *Operation_P,
   MyStaticField = MyField;
   AllStaticField = AllField;
 
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Communicate PViews
@@ -417,7 +395,7 @@ PViewBCast(ILSField MyField, ILSField AllField,
            const std::set<int> &fieldsToSkip = std::set<int>())
 {
   if(Message::GetCommSize() == 1) // serial: all views are available to everyone
-    PetscFunctionReturn(0);
+    return 0;
 
   if(!(ILSField::areNeighbor)) {
     // broadcast all views
@@ -525,7 +503,7 @@ PViewBCast(ILSField MyField, ILSField AllField,
       for(int j = 0; j < 24; j++) { delete V_recv[ifield][j]; }
     }
   }
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Copy a STD Vector (std_vec) to a PETSc VEc (petsc_vec)
@@ -585,7 +563,7 @@ STD_vector_to_PETSc_Vec(std::vector<std::vector<std::vector<double> > > std_vec,
   _try(VecAssemblyBegin(petsc_vec));
   _try(VecAssemblyEnd(petsc_vec));
   PetscBarrier((PetscObject)petsc_vec);
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Copy Petsc Vec to a std::vector
@@ -637,7 +615,7 @@ PETSc_Vec_to_STD_Vec(Vec petsc_vec, ILSField *Local,
       }
     }
   }
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Initialize the MatShell Matrix
@@ -656,7 +634,7 @@ static PetscErrorCode CreateILSMat(ILSMat **shell)
   newctx->DofData_P0 = NULL;
   newctx->GeoData_P0 = NULL;
   *shell = newctx;
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Set data to the shell matrix contex
@@ -674,7 +652,7 @@ static PetscErrorCode SetILSMat(ILSMat **shell, char *LinearSystemType,
   (*shell)->Operation_P = Operation_P;
   (*shell)->DofData_P0 = DofData_P0;
   (*shell)->GeoData_P0 = GeoData_P0;
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // User Matrix-vector product
@@ -684,12 +662,6 @@ static PetscErrorCode MatMultILSMat(Mat A, Vec X, Vec Y)
   ILSField MyField, AllField;
   ILSMat *ctx;
   char *LinearSystemType;
-
-#ifdef TIMER
-  double tBcast_start, tBcast_end;
-  double tTreatment_start, tTreatment_end;
-  double t_start = MPI_Wtime(), t_end;
-#endif
 
   _try(MatShellGetContext(A, (void **)&ctx));
   LinearSystemType = ctx->LinearSystemType;
@@ -704,26 +676,14 @@ static PetscErrorCode MatMultILSMat(Mat A, Vec X, Vec Y)
   }
 
   // PVIEW BCAST
-#ifdef TIMER
-  tBcast_start = MPI_Wtime();
-#endif
   PViewBCast(*(ctx->MyField), *(ctx->AllField));
-#ifdef TIMER
-  tBcast_end = MPI_Wtime();
-#endif
 
   // Getdp resolution (contained in the matrix context)
   // Barrier to ensure that every process have the good data in RAM
-#ifdef TIMER
-  tTreatment_start = MPI_Wtime();
-#endif
   Treatment_Operation(
     ctx->Resolution_P,
     ctx->Operation_P->Case.IterativeLinearSolver.Operations_Ax, ctx->DofData_P0,
     ctx->GeoData_P0, NULL, NULL);
-#ifdef TIMER
-  tTreatment_end = MPI_Wtime();
-#endif
 
   // Extract the (std) vector from the (new) .pos files
   // This assumes that every process reads every .pos files
@@ -741,22 +701,8 @@ static PetscErrorCode MatMultILSMat(Mat A, Vec X, Vec Y)
   else if(!strcmp(LinearSystemType, "I+A"))
     _try(VecAYPX(Y, 1., X));
 
-#ifdef TIMER
-  // time computation
-  t_end = MPI_Wtime();
-  double t_MatMult, t_Bcast, t_Treatment;
-  t_MatMult = t_end - t_start;
-  t_Bcast = tBcast_end - tBcast_start;
-  t_Treatment = tTreatment_end - tTreatment_start;
-  ctx->MyField->TimeTreatment.push_back(t_Treatment);
-  ctx->MyField->TimeBcast.push_back(t_Bcast);
-  ctx->MyField->TimeIt.push_back(t_MatMult);
-  Message::Info(
-    3, "Processus %d ended iteration in %g seconds with %g for communication",
-    Message::GetCommRank(), t_MatMult, t_Bcast);
-#endif
   _try(PetscBarrier((PetscObject)NULL));
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Build the iteration matrix of the Matrix-free vector-product.
@@ -807,7 +753,7 @@ static PetscErrorCode BuildIterationMatrix(Mat A, Mat *IterationMatrix)
   }
   _try(MatAssemblyBegin((*IterationMatrix), MAT_FINAL_ASSEMBLY));
   _try(MatAssemblyEnd((*IterationMatrix), MAT_FINAL_ASSEMBLY));
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Print Iteration Matrix into file_IterationMatrix.m (matlab reading)
@@ -842,7 +788,7 @@ static PetscErrorCode PrintMatrix(Mat A, const char *filename,
   _try(MatView(A, viewer_bin));
   _try(PetscViewerDestroy(&viewer_bin));
 
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Print a SEQUENTIAL Petsc Vec into a Matlab File
@@ -864,7 +810,7 @@ static PetscErrorCode PrintVecSeq(Vec b, const char *filename,
   _try(PetscViewerDestroy(&viewer));
   _try(PetscViewerDestroy(&viewer_bin));
 
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // Print a Petsc Vec into a Matlab File - FIXME: to be changed!
@@ -877,7 +823,7 @@ static PetscErrorCode PrintVec(Vec b, const char *filename, const char *varname)
   _try(VecGetType(b, &type));
   if(!strcmp(type, "seq")) { // AND NUM_PROC > 1 !
     _try(PrintVecSeq(b, filename, varname));
-    PetscFunctionReturn(0);
+    return 0;
   }
 
   PetscViewer viewer, viewer_bin;
@@ -894,7 +840,7 @@ static PetscErrorCode PrintVec(Vec b, const char *filename, const char *varname)
   VecView(b, viewer_bin);
   _try(PetscViewerDestroy(&viewer));
   _try(PetscViewerDestroy(&viewer_bin));
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 static PetscErrorCode Jacobi_Solver(Mat A, Vec X, Vec B, double Tol,
@@ -930,7 +876,7 @@ static PetscErrorCode Jacobi_Solver(Mat A, Vec X, Vec B, double Tol,
     Current.KSPResidual = residu;
     if(residu / residuInit < Tol) break;
   }
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 // matrix-free preconditionning
@@ -971,7 +917,7 @@ static PetscErrorCode MatMultPC(PC pc, Vec X, Vec Y)
   _try(STD_vector_to_PETSc_Vec(std_vec, Y, ctx->MyField));
 
   _try(PetscBarrier((PetscObject)NULL));
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 static int KspMonitor(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
@@ -989,7 +935,6 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
                                     struct GeoData *GeoData_P0)
 {
   int mpi_comm_size = Message::GetCommSize();
-  int mpi_comm_rank = Message::GetCommRank();
   ILSMat *ctx, *ctx_pc; // Matrix Shell context and PC context
   Mat A;
   KSP ksp;
@@ -1003,10 +948,6 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     PETSC_COMM_WORLD; // by default, KSP is launched in parallel
   char *LinearSystemType;
   ILSField MyField, AllField;
-#if defined(TIMER)
-  double time_total = 0.;
-  double time_start = MPI_Wtime();
-#endif
 
   // Initializing
 
@@ -1093,10 +1034,12 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     Message::Info(3, "Printing Right Hand Side...");
     _try(PrintVec(B, "file_vec_rhs.m", "RightHandSide"));
     Message::Info(3, "done");
+    _try(MatDestroy(&IterationMatrix));
     _try(VecDestroy(&X));
     _try(VecDestroy(&B));
     _try(MatDestroy(&A));
-    PetscFunctionReturn(0);
+    MyStaticField = AllStaticField = 0;
+    return 0;
   }
   else if(Solver == "jacobi") {
     _try(Jacobi_Solver(A, X, B, Tol, MaxIter));
@@ -1150,6 +1093,12 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     PetscInt its;
     _try(KSPGetIterationNumber(ksp, &its));
     Current.KSPIterations = its;
+    KSPConvergedReason reason;
+    _try(KSPGetConvergedReason(ksp, &reason));
+    Current.KSPConvergedReason = (double)reason;
+    if(reason < 0)
+      Message::Warning("IterativeLinearSolver did not converge (%s after %d "
+                       "iterations)", KSPConvergedReasons[reason], (int)its);
 
     _try(KSPDestroy(&ksp));
   }
@@ -1163,57 +1112,18 @@ int Operation_IterativeLinearSolver(struct Resolution *Resolution_P,
     view->getData()->fromVector(B_std[cpt_view]);
   }
   // Transfer PView
-#ifdef TIMER
-  double tbcast_start = MPI_Wtime();
-#endif
   PViewBCast(MyField, AllField);
-#ifdef TIMER
-  double tbcast_end = MPI_Wtime();
-  double t_bcast = tbcast_end - tbcast_start;
-  Message::Info(3, "Process %d: tbcast = %g", mpi_comm_rank, t_bcast);
-#endif
 
   // cleaning
   _try(VecDestroy(&X));
   _try(VecDestroy(&B));
   _try(MatDestroy(&A));
-#ifdef TIMER
-  time_total = MPI_Wtime() - time_start;
-#endif
-  if(MyField.TimeBcast.size()) {
-    // CPU Times
-    double aver_it = 0, aver_com = 0;
-    char filename[50];
-    FILE *fid;
-    sprintf(filename, "log_cpu_%d", mpi_comm_rank);
-    fid = FOpen(filename, "w");
-    fprintf(fid, "Process rank %d\n", mpi_comm_rank);
-    fprintf(fid, "it.  CPU Total \t ... Treatment \t ... Communication\n");
-    for(unsigned int i = 0; i < MyField.TimeBcast.size(); i++) {
-      fprintf(fid, "%d \t%g\t %g\t %g\t (%g%%)\n", i + 1, MyField.TimeIt[i],
-              MyField.TimeTreatment[i], MyField.TimeBcast[i],
-              MyField.TimeBcast[i] / MyField.TimeIt[i] * 100);
-      aver_com += MyField.TimeBcast[i] / MyField.TimeBcast.size();
-      aver_it += MyField.TimeIt[i] / MyField.TimeIt.size();
-    }
-    fprintf(fid, "Average: %g %g\n", aver_it, aver_com);
-    fprintf(fid, "Percent of communication in average: %g%%\n",
-            aver_com / aver_it * 100);
-    fclose(fid);
-#ifdef TIMER
-    Message::Info(3, "Processus %d: ended in %g", mpi_comm_rank, time_total);
-    Message::Info(3,
-                  "Processus %d: Average iteration time %g with %g for "
-                  "communication (%g%%)",
-                  mpi_comm_rank, aver_it, aver_com, aver_com / aver_it * 100);
-#endif
-  }
 
   // reset pointers to static fields
   MyStaticField = AllStaticField = 0;
 
   _try(PetscBarrier((PetscObject)NULL));
-  PetscFunctionReturn(0);
+  return 0;
 }
 
 int Operation_BroadcastFields(struct Resolution *Resolution_P,

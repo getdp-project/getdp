@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include <vector>
 #include <string>
 #include <sstream>
@@ -168,11 +169,22 @@ int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
     List_Read(Operation_P->Case.BroadcastFields.ViewTags, i, &j);
     tags.push_back((int)j);
   }
-  if(tags.empty()) // broadcast all views
-    gmsh::view::getTags(tags);
+  // each rank broadcasts the views that it has: all of them, or those of the
+  // list
+  std::vector<int> all;
+  gmsh::view::getTags(all);
+  if(tags.empty())
+    tags = all;
+  else {
+    std::vector<int> mine;
+    for(std::size_t i = 0; i < tags.size(); i++)
+      if(std::find(all.begin(), all.end(), tags[i]) != all.end())
+        mine.push_back(tags[i]);
+    tags = mine;
+  }
 
   Message::Info(0, "BroadcastFields: %d fields from rank %d (comm. size %d)",
-                tags.size(), commrank, commsize);
+                (int)tags.size(), commrank, commsize);
 
   // TODO: this should probably be implemented using MPI_Allgatherv
 
@@ -212,7 +224,7 @@ int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
         int numDataTypes;
         MPI_Bcast(&numDataTypes, 1, MPI_INT, rank, MPI_COMM_WORLD);
         for(int i = 0; i < numDataTypes; i++) {
-          char dataType[2];
+          char dataType[3] = {0, 0, 0};
           MPI_Bcast(dataType, 2, MPI_SIGNED_CHAR, rank, MPI_COMM_WORLD);
           int numElements;
           MPI_Bcast(&numElements, 1, MPI_INT, rank, MPI_COMM_WORLD);
@@ -221,7 +233,6 @@ int Operation_BroadcastFieldsGeneric(struct Resolution *Resolution_P,
           std::vector<double> data(numData);
           MPI_Bcast(&data[0], data.size(), MPI_DOUBLE, rank, MPI_COMM_WORLD);
           gmsh::view::addListData(tag, dataType, numElements, data);
-          gmsh::fltk::run();
         }
       }
     }
@@ -643,7 +654,7 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
   if(Operation_P->Case.BroadcastVariables.from < -1 ||
      Operation_P->Case.BroadcastVariables.from > commsize - 1) {
     Message::Warning("BroadcastVariables: impossible to Broadcast from rank %d "
-                     "which does not exist ",
+                     "which does not exist "
                      "=> BroadcastVariables is aborted",
                      Operation_P->Case.BroadcastVariables.from);
     return 0;
@@ -660,7 +671,8 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
     else
       Message::Warning("BroadcastVariables: Unknown variable %s", s);
   }
-  if(names.empty()) {
+  // (all the variables if no name is given)
+  if(!List_Nbr(Operation_P->Case.BroadcastVariables.Names)) {
     for(std::map<std::string, struct Value>::iterator it = values.begin();
         it != values.end(); it++)
       names.push_back(it->first);

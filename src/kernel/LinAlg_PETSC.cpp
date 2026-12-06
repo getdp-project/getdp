@@ -72,8 +72,14 @@
 // for GMRES with ILU(0), with a restart of 500 and a stopping
 // criterion of 1e-6.
 
+// PCHPDDM is used with PETSc 3.25 or newer: the first version where it gives
+// the function that modifies the local matrices to the PCASM of its first
+// level, which the transmission conditions (ORAS) need
+#if defined(PETSC_HAVE_HPDDM) && PETSC_VERSION_GE(3, 25, 0)
+#define HAVE_PCHPDDM
+#endif
+
 static MPI_Comm MyComm = PETSC_COMM_SELF;
-static PetscViewer MyPetscViewer;
 
 static void _try(int ierr)
 {
@@ -101,7 +107,6 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
   // This function detects if MPI is initialized
   PetscInitialize(argc, argv, NULL, NULL);
   PetscPopSignalHandler();
-  MyPetscViewer = PETSC_VIEWER_STDOUT_SELF;
   MyComm = PETSC_COMM_WORLD;
 #if defined(HAVE_SLEPC)
   SlepcInitialize(argc, argv, NULL, NULL);
@@ -1056,8 +1061,6 @@ void LinAlg_DestroyMatrix(gMatrix *M)
   _try(MatDestroy(&M->M));
 }
 
-void LinAlg_CopyScalar(gScalar *S1, gScalar *S2) { S1->s = S2->s; }
-
 void LinAlg_CopyVector(gVector *V1, gVector *V2)
 {
   _try(VecCopy(V1->V, V2->V));
@@ -1159,16 +1162,6 @@ void LinAlg_ScanVector(FILE *file, gVector *V)
   LinAlg_AssembleVector(V);
 }
 
-void LinAlg_ScanMatrix(FILE *file, gMatrix *M)
-{
-  Message::Error("ScanMatrix not yet implemented");
-}
-
-void LinAlg_ReadScalar(FILE *file, gScalar *S)
-{
-  Message::Error("ReadScalar not yet implemented");
-}
-
 void LinAlg_ReadVector(FILE *file, gVector *V)
 {
   // each rank reads the entries that it owns
@@ -1188,11 +1181,6 @@ void LinAlg_ReadVector(FILE *file, gVector *V)
   }
   _try(VecSetValues(V->V, hi - lo, num.data(), tmp.data(), INSERT_VALUES));
   LinAlg_AssembleVector(V);
-}
-
-void LinAlg_ReadMatrix(FILE *file, gMatrix *M)
-{
-  Message::Error("ReadMatrix not yet implemented");
 }
 
 void LinAlg_PrintScalar(FILE *file, gScalar *S)
@@ -1233,19 +1221,20 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab,
                         const char *fileName, const char *varName)
 {
   if(!matlab) {
-    PetscInt n, m;
-    _try(MatGetSize(M->M, &n, &m));
-    for(int i = 0; i < n; i++) {
+    // the nonzeros of the rows that the rank owns
+    PetscInt lo, hi;
+    _try(MatGetOwnershipRange(M->M, &lo, &hi));
+    for(PetscInt i = lo; i < hi; i++) {
       PetscInt ncols;
       const PetscInt *cols;
       const PetscScalar *vals;
       _try(MatGetRow(M->M, i, &ncols, &cols, &vals));
-      for(int j = 0; j < m; j++) {
+      for(PetscInt j = 0; j < ncols; j++) {
 #if defined(PETSC_USE_COMPLEX)
-        fprintf(file, "[%d, %d] %.16g %.16g\n", i, j, real(vals[j]),
-                imag(vals[j]));
+        fprintf(file, "[%ld, %ld] %.16g %.16g\n", (long)i, (long)cols[j],
+                real(vals[j]), imag(vals[j]));
 #else
-        fprintf(file, "[%d, %d] %.16g\n", i, j, vals[j]);
+        fprintf(file, "[%ld, %ld] %.16g\n", (long)i, (long)cols[j], vals[j]);
 #endif
       }
       _try(MatRestoreRow(M->M, i, &ncols, &cols, &vals));
@@ -1330,15 +1319,6 @@ void LinAlg_GetLocalVectorRange(gVector *V, int *low, int *high)
   *high = thigh;
 }
 
-void LinAlg_GetMatrixSize(gMatrix *M, int *i, int *j)
-{
-  PetscInt ti, tj;
-  _try(MatGetSize(M->M, &ti, &tj));
-  if(ti > INT_MAX || tj > INT_MAX) Message::Error("Problem too big");
-  *i = ti;
-  *j = tj;
-}
-
 void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high)
 {
   PetscInt tlow, thigh;
@@ -1394,45 +1374,6 @@ void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i, int j)
 #endif
 }
 
-void LinAlg_GetScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
-{
-  if(!_isInLocalRange(M, i)) return;
-  PetscInt ti = i, tj = j;
-  _try(MatGetValues(M->M, 1, &ti, 1, &tj, &S->s));
-}
-
-void LinAlg_GetDoubleInMatrix(double *d, gMatrix *M, int i, int j)
-{
-  if(!_isInLocalRange(M, i)) return;
-  PetscInt ti = i, tj = j;
-  _try(MatGetValues(M->M, 1, &ti, 1, &tj, (PetscScalar *)d));
-}
-
-void LinAlg_GetComplexInMatrix(double *d1, double *d2, gMatrix *M, int i, int j,
-                               int k, int l)
-{
-#if defined(PETSC_USE_COMPLEX)
-  PetscScalar tmp;
-  PetscInt ti = i, tj = j;
-  if(_isInLocalRange(M, i)) {
-    _try(MatGetValues(M->M, 1, &ti, 1, &tj, &tmp));
-    *d1 = real(tmp);
-    *d2 = imag(tmp);
-  }
-#else
-  PetscInt ti = i, tj = j, tk = k, tl = l;
-  if(_isInLocalRange(M, i))
-    _try(MatGetValues(M->M, 1, &ti, 1, &tj, (PetscScalar *)d1));
-  if(_isInLocalRange(M, k))
-    _try(MatGetValues(M->M, 1, &tk, 1, &tl, (PetscScalar *)d2));
-#endif
-}
-
-void LinAlg_GetColumnInMatrix(gMatrix *M, int col, gVector *V1)
-{
-  Message::Error("GetColumnInMatrix not yet implemented");
-}
-
 void LinAlg_SetScalar(gScalar *S, double *d)
 {
 #if defined(PETSC_USE_COMPLEX)
@@ -1440,16 +1381,6 @@ void LinAlg_SetScalar(gScalar *S, double *d)
 #else
   S->s = d[0];
 #endif
-}
-
-void LinAlg_SetVector(gVector *V, double *v)
-{
-  PetscScalar tmp = *v;
-  _try(VecSet(V->V, tmp));
-  if(V->G) {
-    _try(VecSet(V->Vseq, tmp));
-    _setStaleSeq(V, false);
-  }
 }
 
 void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i)
@@ -1495,22 +1426,19 @@ void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j)
 #endif
 }
 
-void LinAlg_AddScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s + S2->s;
-}
-
 void LinAlg_DummyVector(gVector *V)
 {
-  PetscInt n;
-  PetscScalar zero = 0.0;
-
   if(V->D->DummyDof == NULL) return;
 
-  _try(VecGetSize(V->V, &n));
-  for(PetscInt i = 0; i < n; i++)
-    if(V->D->DummyDof[i] == 1)
-      _try(VecSetValues(V->V, 1, &i, &zero, INSERT_VALUES));
+  // (each rank zeroes the entries that it owns)
+  PetscInt lo, hi;
+  _try(VecGetOwnershipRange(V->V, &lo, &hi));
+  PetscScalar *v;
+  _try(VecGetArray(V->V, &v));
+  for(PetscInt i = lo; i < hi; i++)
+    if(V->D->DummyDof[i] == 1) v[i - lo] = 0.;
+  _try(VecRestoreArray(V->V, &v));
+  _markseq(V);
 }
 
 void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
@@ -1564,16 +1492,6 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
     _addInVector(V->V, tj, tmp);
   }
 #endif
-}
-
-void LinAlg_AddScalarInMatrix(gScalar *S, gMatrix *M, int i, int j)
-{
-  if(!_addsRow(M, i)) return;
-
-  if(M->D->DummyDof)
-    if((M->D->DummyDof[i] == 1 || M->D->DummyDof[j] == 1) && (i != j)) return;
-
-  _addInMatrix(M, i, j, S->s);
 }
 
 void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
@@ -1766,11 +1684,6 @@ void LinAlg_AddMatrixProdMatrixDouble(gMatrix *M1, gMatrix *M2, double d,
     Message::Error("Wrong arguments in 'LinAlg_AddMatrixProdMatrixDouble'");
 }
 
-void LinAlg_SubScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s - S2->s;
-}
-
 void LinAlg_SubVectorVector(gVector *V1, gVector *V2, gVector *V3)
 {
   PetscScalar tmp = -1.0;
@@ -1784,22 +1697,6 @@ void LinAlg_SubVectorVector(gVector *V1, gVector *V2, gVector *V3)
   }
   else
     Message::Error("Wrong arguments in 'LinAlg_SubVectorVector'");
-}
-
-void LinAlg_SubMatrixMatrix(gMatrix *M1, gMatrix *M2, gMatrix *M3)
-{
-  PetscScalar tmp = -1.0;
-  if(M3 == M1) // M1->M = M1->M - M2->M
-    _try(MatAXPY(M1->M, tmp, M2->M, _getStructure(M2->M, M1->M)));
-  else if(M3 == M2) // M2->M = M1->M - M2->M
-    _try(MatAYPX(M2->M, tmp, M1->M, _getStructure(M1->M, M2->M)));
-  else
-    Message::Error("Wrong arguments in 'LinAlg_SubMatrixMatrix'");
-}
-
-void LinAlg_ProdScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s * S2->s;
 }
 
 void LinAlg_ProdScalarDouble(gScalar *S1, double d, gScalar *S2)
@@ -1824,16 +1721,6 @@ void LinAlg_ProdScalarComplex(gScalar *S, double d1, double d2, double *d3,
 #endif
 }
 
-void LinAlg_ProdVectorScalar(gVector *V1, gScalar *S, gVector *V2)
-{
-  if(V2 == V1) {
-    _try(VecScale(V1->V, S->s));
-    _markseq(V1);
-  }
-  else
-    Message::Error("Wrong arguments in 'LinAlg_ProdVectorScalar'");
-}
-
 void LinAlg_ProdVectorDouble(gVector *V1, double d, gVector *V2)
 {
   PetscScalar tmp = d;
@@ -1843,22 +1730,6 @@ void LinAlg_ProdVectorDouble(gVector *V1, double d, gVector *V2)
   }
   else
     Message::Error("Wrong arguments in 'LinAlg_ProdVectorDouble'");
-}
-
-void LinAlg_ProdVectorComplex(gVector *V1, double d1, double d2, gVector *V2)
-{
-  Message::Error("ProdVectorComplex not yet implemented");
-}
-
-void LinAlg_ProdVectorVector(gVector *V1, gVector *V2, double *d)
-{
-  PetscScalar tmp;
-  _try(VecDot(V1->V, V2->V, &tmp));
-#if defined(PETSC_USE_COMPLEX)
-  *d = real(tmp);
-#else
-  *d = tmp;
-#endif
 }
 
 void LinAlg_ProdMatrixVector(gMatrix *M, gVector *V1, gVector *V2)
@@ -1871,14 +1742,6 @@ void LinAlg_ProdMatrixVector(gMatrix *M, gVector *V1, gVector *V2)
   }
 }
 
-void LinAlg_ProdMatrixScalar(gMatrix *M1, gScalar *S, gMatrix *M2)
-{
-  if(M2 == M1)
-    _try(MatScale(M1->M, S->s));
-  else
-    Message::Error("Wrong arguments in 'LinAlg_ProdMatrixScalar'");
-}
-
 void LinAlg_ProdMatrixDouble(gMatrix *M1, double d, gMatrix *M2)
 {
   PetscScalar tmp = d;
@@ -1886,30 +1749,6 @@ void LinAlg_ProdMatrixDouble(gMatrix *M1, double d, gMatrix *M2)
     _try(MatScale(M1->M, tmp));
   else
     Message::Error("Wrong arguments in 'LinAlg_ProdMatrixDouble'");
-}
-
-void LinAlg_ProdMatrixComplex(gMatrix *M1, double d1, double d2, gMatrix *M2)
-{
-#if defined(PETSC_USE_COMPLEX)
-  if(M2 == M1) {
-    PetscScalar tmp = d1 + (PETSC_i * d2);
-    _try(MatScale(M1->M, tmp));
-  }
-  else
-    Message::Error("Wrong arguments in 'LinAlg_ProdMatrixDouble'");
-#else
-  Message::Error("ProdMatrixComplex not yet implemented");
-#endif
-}
-
-void LinAlg_DivScalarScalar(gScalar *S1, gScalar *S2, gScalar *S3)
-{
-  S3->s = S1->s / S2->s;
-}
-
-void LinAlg_DivScalarDouble(gScalar *S1, double d, gScalar *S2)
-{
-  S2->s = S1->s / d;
 }
 
 void LinAlg_VectorNorm2(gVector *V1, double *norm)
@@ -1942,124 +1781,6 @@ void LinAlg_AssembleVector(gVector *V)
   _try(VecAssemblyEnd(V->V));
   _fillseq(V);
 }
-
-#if defined(HAVE_ZITSOL)
-
-extern "C" {
-int getdp_zitsol(int n, int nnz, int *row, int *col, double *valr, double *vali,
-                 double *rhsr, double *rhsi, double *solr, double *soli,
-                 int precond, int lfil, double tol0, double tol, int im,
-                 int maxits);
-}
-
-static void _zitsol(gMatrix *A, gVector *B, gVector *X)
-{
-  int precond = 1, lfil = 30, im = 100, maxits = 200;
-  double tol0 = 0.01, tol = 1e-10;
-  PetscBool set;
-  PetscOptionsGetInt(NULL, NULL, "-zitsol_precond", &precond, &set);
-  PetscOptionsGetInt(NULL, NULL, "-zitsol_lfil", &lfil, &set);
-  PetscOptionsGetInt(NULL, NULL, "-zitsol_im", &im, &set);
-  PetscOptionsGetInt(NULL, NULL, "-zitsol_maxits", &maxits, &set);
-  PetscOptionsGetReal(NULL, NULL, "-zitsol_tol0", &tol0, &set);
-  PetscOptionsGetReal(NULL, NULL, "-zitsol_tol", &tol, &set);
-
-  MatInfo info;
-  _try(MatGetInfo(A->M, MAT_LOCAL, &info));
-  int nnz = info.nz_used;
-  PetscInt n;
-  _try(VecGetLocalSize(B->V, &n));
-
-  Current.KSPSystemSize = n;
-
-  int *row = (int *)Malloc(nnz * sizeof(int));
-  int *col = (int *)Malloc(nnz * sizeof(int));
-  double *valr = (double *)Malloc(nnz * sizeof(double));
-  double *vali = (double *)Malloc(nnz * sizeof(double));
-  double *rhsr = (double *)Malloc(n * sizeof(double));
-  double *rhsi = (double *)Malloc(n * sizeof(double));
-  double *solr = (double *)Malloc(n * sizeof(double));
-  double *soli = (double *)Malloc(n * sizeof(double));
-
-  int k = 0;
-  for(int i = 0; i < n; i++) {
-    PetscInt ncols;
-    const PetscInt *cols;
-    const PetscScalar *vals;
-    _try(MatGetRow(A->M, i, &ncols, &cols, &vals));
-    for(int j = 0; j < ncols; j++) {
-      if(k >= nnz) {
-        Message::Error("Something wrong in nnz: %d >= %d", k, nnz);
-        return;
-      }
-      row[k] = i;
-      col[k] = cols[j];
-      Message::Debug("A[%d][%d] = ", row[k], col[k]);
-#if defined(PETSC_USE_COMPLEX)
-      valr[k] = real(vals[j]);
-      vali[k] = imag(vals[j]);
-      Message::Debug("%g+i*%g", valr[k], vali[k]);
-#else
-      valr[k] = vals[j];
-      vali[k] = 0.;
-      Message::Debug("%g", valr[k]);
-#endif
-      k++;
-    }
-    _try(MatRestoreRow(A->M, i, &ncols, &cols, &vals));
-  }
-
-  Message::Info("n = %d, nnz = %d (check k = %d)", n, nnz, k);
-
-  PetscScalar *b, *x;
-  _try(VecGetArray(B->V, &b));
-  _try(VecGetArray(X->V, &x));
-  for(int i = 0; i < n; i++) {
-#if defined(PETSC_USE_COMPLEX)
-    rhsr[i] = real(b[i]);
-    rhsi[i] = imag(b[i]);
-    solr[i] = real(x[i]);
-    soli[i] = imag(x[i]);
-#else
-    rhsr[i] = b[i];
-    rhsi[i] = 0.;
-    solr[i] = x[i];
-    soli[i] = 0.;
-#endif
-  }
-  _try(VecRestoreArray(B->V, &b));
-  _try(VecRestoreArray(X->V, &x));
-
-  int its = getdp_zitsol(n, nnz, row, col, valr, vali, rhsr, rhsi, solr, soli,
-                         precond, lfil, tol0, tol, im, maxits);
-  if(its >= maxits)
-    Message::Error("Did not converge in %d iterations", maxits);
-  else
-    Message::Info("Converged in %d iterations", its);
-
-  Current.KSPIterations = its;
-
-  for(PetscInt i = 0; i < n; i++) {
-    PetscScalar d;
-#if defined(PETSC_USE_COMPLEX)
-    d = solr[i] + PETSC_i * soli[i];
-#else
-    d = solr[i];
-#endif
-    _try(VecSetValues(X->V, 1, &i, &d, INSERT_VALUES));
-  }
-
-  Free(row);
-  Free(col);
-  Free(valr);
-  Free(vali);
-  Free(rhsr);
-  Free(rhsi);
-  Free(solr);
-  Free(soli);
-}
-
-#endif
 
 static PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm,
                                     void *mctx)
@@ -2958,7 +2679,7 @@ static void _checkMumps(PC pc)
     Message::Warning("%s", sstream.str().c_str());
   }
   else if(ival > 0) {
-    Message::Warning("MUMPS warning %d", ival);
+    Message::Warning("MUMPS warning %ld", (long)ival);
   }
 }
 #endif
@@ -3357,8 +3078,12 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
   PetscInt n, lo, hi;
   _try(MatGetSize(A->M, &n, NULL));
   _try(MatGetOwnershipRange(A->M, &lo, &hi));
-  if(!set ||
-     !(!strcmp(type, PCHPDDM) || (!strcmp(type, PCASM) && transmission)) ||
+#if defined(HAVE_PCHPDDM)
+  const bool hpddm = !strcmp(type, PCHPDDM);
+#else
+  const bool hpddm = false;
+#endif
+  if(!set || !(hpddm || (!strcmp(type, PCASM) && transmission)) ||
      D->NbrDof != n ||
      !_getSubdomainRows(D, n, lo, hi, PetscObjectComm((PetscObject)A->M),
                         _sub.rows)) {
@@ -3529,11 +3254,14 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
   // the matrix comes with it, see _setMeshOverlapSubdomains)
   Mat N = (Mat)ctx;
   if(N && n == 1) {
-    PetscCall(MatZeroEntries(sub[0]));
-    PetscCall(MatSetOption(sub[0], MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
-    PetscCall(MatAXPY(sub[0], 1., N, SUBSET_NONZERO_PATTERN));
+    PetscErrorCode ierr = MatZeroEntries(sub[0]);
+    CHKERRQ(ierr);
+    ierr = MatSetOption(sub[0], MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE);
+    CHKERRQ(ierr);
+    ierr = MatAXPY(sub[0], 1., N, SUBSET_NONZERO_PATTERN);
+    CHKERRQ(ierr);
   }
-  PetscFunctionReturn(PETSC_SUCCESS);
+  PetscFunctionReturn(0);
 }
 
 // (the matrix is kept with the preconditioner)
@@ -3620,7 +3348,7 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
       _subdomainMatrixOfKSP[ksp] = m->second.generation;
     }
   }
-#if defined(PETSC_HAVE_HPDDM)
+#if defined(HAVE_PCHPDDM)
   else {
     // (without it the PC of the first level ignores the subdomain)
     _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
@@ -3645,6 +3373,14 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
     else
       _try(PCHPDDMSetAuxiliaryMat(pc, is, NULL, NULL, NULL));
   }
+#else
+  else {
+    if(!Message::GetCommRank())
+      Message::Warning("No subdomains from the mesh overlap for PCHPDDM: it "
+                       "needs PETSc 3.25 or newer");
+    _try(ISDestroy(&is));
+    return;
+  }
 #endif
   // (kept with the preconditioner, which marks it as done)
   _try(PetscObjectCompose((PetscObject)pc, "getdp_mesh_overlap",
@@ -3659,12 +3395,12 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
 static bool _report(KSP ksp)
 {
   if(Message::GetVerbosity() > 5) {
-    _try(KSPView(ksp, MyPetscViewer));
+    _try(KSPView(ksp, NULL));
   }
 
   PetscInt its;
   _try(KSPGetIterationNumber(ksp, &its));
-  if(its > 1) Message::Info("%d iterations", its);
+  if(its > 1) Message::Info("%ld iterations", (long)its);
   Current.KSPIterations = its;
 
   KSPConvergedReason reason;
@@ -3723,7 +3459,7 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
   _try(KSPSetType(ksp, KSPGMRES));
   _try(KSPGMRESSetRestart(ksp, 100));
   _try(KSPSetPCSide(ksp, PC_RIGHT));
-  _try(KSPSetTolerances(ksp, 1e-8, PETSC_CURRENT, PETSC_CURRENT, 1000));
+  _try(KSPSetTolerances(ksp, 1e-8, PETSC_DEFAULT, PETSC_DEFAULT, 1000));
   if(types.size() == 1) {
     _try(PCSetType(pc, PCHYPRE));
     _try(PCHYPRESetType(pc, nnode ? "boomeramg" : "ams"));
@@ -3798,8 +3534,8 @@ static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
     st.norm = norm;
     st.eta = eta;
   }
-  _try(KSPSetTolerances(ksp, eta, PETSC_CURRENT, PETSC_CURRENT,
-                        PETSC_CURRENT));
+  _try(KSPSetTolerances(ksp, eta, PETSC_DEFAULT, PETSC_DEFAULT,
+                        PETSC_DEFAULT));
   Message::Info("Linear solver relative tolerance %g", eta);
 }
 
@@ -3876,15 +3612,6 @@ static bool _solveDirect(gMatrix *A, gVector *B, gVector *X)
 static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                    int precond, int kspIndex)
 {
-#if defined(HAVE_ZITSOL)
-  // testing Yousef's new preconditioners and solvers
-  PetscBool set, zitsol = PETSC_FALSE;
-  PetscOptionsGetBool(NULL, NULL, "-zitsol", &zitsol, &set);
-  if(zitsol) {
-    _zitsol(A, B, X);
-    return;
-  }
-#endif
   if(kspIndex < 0 || kspIndex > 9) {
     Message::Error("Linear Solver index out of range (%d)", kspIndex);
     return;
@@ -3949,10 +3676,12 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   const char *pctype = "";
   _try(PCGetType(pc, &pctype));
 
-  MatSolverType stype;
+  // (only a factorization has a solver package)
+  MatSolverType stype = NULL;
   _try(PCFactorGetMatSolverType(pc, &stype));
 
-  Message::Info("N: %ld - %s %s %s", long(i), ksptype, pctype, stype);
+  Message::Info("N: %ld - %s %s%s%s", long(i), ksptype, pctype,
+                stype ? " " : "", stype ? stype : "");
 
 #if defined(PETSC_HAVE_HYPRE)
   if(_isHypre(pc)) _cleanRHSForAMS(pc, B);
@@ -4032,13 +3761,6 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
       Message::SetLastPETScError(PETSC_ERR_NOT_CONVERGED);
     }
     return;
-  }
-
-  PetscBool set, kspfree = PETSC_FALSE;
-  PetscOptionsGetBool(NULL, NULL, "-kspfree", &kspfree, &set);
-  if(kspfree) {
-    Message::Info("Freeing KSP solver");
-    LinAlg_DestroySolver(Solver);
   }
 }
 
@@ -4203,11 +3925,11 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
   _fillseq(X);
 
   if(Message::GetVerbosity() > 5)
-    _try(SNESView(Solver->snes[solverIndex], MyPetscViewer));
+    _try(SNESView(Solver->snes[solverIndex], NULL));
 
   PetscInt its;
   _try(SNESGetIterationNumber(Solver->snes[solverIndex], &its));
-  Message::Info("Number of Newton iterations %d", its);
+  Message::Info("Number of Newton iterations %ld", (long)its);
 
   // SNES keeps the last iterate as the solution when it does not converge
   // (e.g. when the line search fails); the reason is the same on all the ranks
