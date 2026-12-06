@@ -2,12 +2,6 @@
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
-//
-// Contributor(s):
-//   David Colignon
-//   Ruth Sabariego
-//   Jose Geraldo A. Brito Neto
-//
 
 // The auxiliary-space Maxwell solver (AMS) of hypre for the PETSc interface
 // (see LinAlg_PETSC.cpp): the discrete gradient and the coordinates of the

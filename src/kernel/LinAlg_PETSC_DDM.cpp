@@ -4,10 +4,7 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 //
 // Contributor(s):
-//   David Colignon
-//   Ruth Sabariego
-//   Jose Geraldo A. Brito Neto
-//
+//   Louis Denis
 
 // The domain decomposition preconditioners of the PETSc interface (see
 // LinAlg_PETSC.cpp) on the subdomains given by the mesh overlap
