@@ -287,162 +287,163 @@
      tAddOppositeFullSolution = 503,
      tSolveAgainWithOther = 504,
      tSetGlobalSolverOptions = 505,
-     tAddVector = 506,
-     tTimeLoopTheta = 507,
-     tTimeLoopNewmark = 508,
-     tTimeLoopRungeKutta = 509,
-     tTimeLoopAdaptive = 510,
-     tTime0 = 511,
-     tTimeMax = 512,
-     tTheta = 513,
-     tBeta = 514,
-     tGamma = 515,
-     tIterativeLoop = 516,
-     tIterativeLoopAdvanced = 517,
-     tLinearSolverTolerance = 518,
-     tIterativeLinearSolver = 519,
-     tNbrMaxIteration = 520,
-     tRelaxationFactor = 521,
-     tIterativeTimeReduction = 522,
-     tSetCommSelf = 523,
-     tSetCommWorld = 524,
-     tBarrier = 525,
-     tBroadcastFields = 526,
-     tBroadcastVariables = 527,
-     tClearVariables = 528,
-     tCheckVariables = 529,
-     tClearVectors = 530,
-     tGatherVariables = 531,
-     tScatterVariables = 532,
-     tSetExtrapolationOrder = 533,
-     tSleep = 534,
-     tDivisionCoefficient = 535,
-     tChangeOfState = 536,
-     tChangeOfCoordinates = 537,
-     tChangeOfCoordinates2 = 538,
-     tSystemCommand = 539,
-     tError = 540,
-     tGmshRead = 541,
-     tGmshMerge = 542,
-     tGmshOpen = 543,
-     tGmshWrite = 544,
-     tGmshClearAll = 545,
-     tDelete = 546,
-     tDeleteFile = 547,
-     tRenameFile = 548,
-     tCreateDir = 549,
-     tReadTable = 550,
-     tGenerateOnly = 551,
-     tGenerateOnlyJac = 552,
-     tSolveJac_AdaptRelax = 553,
-     tSaveSolutionExtendedMH = 554,
-     tSaveSolutionMHtoTime = 555,
-     tSaveSolutionWithEntityNum = 556,
-     tInitMovingBand2D = 557,
-     tMeshMovingBand2D = 558,
-     tGenerateMHMoving = 559,
-     tGenerateMHMovingSeparate = 560,
-     tAddMHMoving = 561,
-     tGenerateGroup = 562,
-     tGenerateJacGroup = 563,
-     tGenerateRHSGroup = 564,
-     tGenerateListOfRHS = 565,
-     tGenerateGroupCumulative = 566,
-     tGenerateJacGroupCumulative = 567,
-     tGenerateRHSGroupCumulative = 568,
-     tSaveMesh = 569,
-     tDeformMesh = 570,
-     tFrequencySpectrum = 571,
-     tPostProcessing = 572,
-     tNameOfSystem = 573,
-     tPostOperation = 574,
-     tNameOfPostProcessing = 575,
-     tUsingPost = 576,
-     tResampleTime = 577,
-     tPlot = 578,
-     tPrint = 579,
-     tPrintGroup = 580,
-     tEcho = 581,
-     tSendMergeFileRequest = 582,
-     tWrite = 583,
-     tOnGlobal = 584,
-     tOnRegion = 585,
-     tOnElementsOf = 586,
-     tOnGrid = 587,
-     tOnSection = 588,
-     tOnPoint = 589,
-     tOnLine = 590,
-     tOnPlane = 591,
-     tOnBox = 592,
-     tWithArgument = 593,
-     tFile = 594,
-     tDepth = 595,
-     tDimension = 596,
-     tComma = 597,
-     tTimeStep = 598,
-     tHarmonicToTime = 599,
-     tCosineTransform = 600,
-     tTimeToHarmonic = 601,
-     tValueIndex = 602,
-     tValueName = 603,
-     tFormat = 604,
-     tHeader = 605,
-     tFooter = 606,
-     tSkin = 607,
-     tSmoothing = 608,
-     tSort = 609,
-     tIso = 610,
-     tNoNewLine = 611,
-     tNoTitle = 612,
-     tDecomposeInSimplex = 613,
-     tChangeOfValues = 614,
-     tTimeLegend = 615,
-     tFrequencyLegend = 616,
-     tEigenvalueLegend = 617,
-     tStoreInRegister = 618,
-     tStoreInVariable = 619,
-     tStoreInField = 620,
-     tStoreInMeshBasedField = 621,
-     tStoreMaxInRegister = 622,
-     tStoreMaxXinRegister = 623,
-     tStoreMaxYinRegister = 624,
-     tStoreMaxZinRegister = 625,
-     tStoreMinInRegister = 626,
-     tStoreMinXinRegister = 627,
-     tStoreMinYinRegister = 628,
-     tStoreMinZinRegister = 629,
-     tLastTimeStepOnly = 630,
-     tAppendTimeStepToFileName = 631,
-     tTimeValue = 632,
-     tTimeImagValue = 633,
-     tSingleProcess = 634,
-     tTimeInterval = 635,
-     tAtGaussPoints = 636,
-     tAppendExpressionToFileName = 637,
-     tAppendExpressionFormat = 638,
-     tOverrideTimeStepValue = 639,
-     tNoMesh = 640,
-     tInterpolationScheme = 641,
-     tSendToServer = 642,
-     tDate = 643,
-     tOnelabAction = 644,
-     tCodeName = 645,
-     tFixRelativePath = 646,
-     tAppendToExistingFile = 647,
-     tAppendStringToFileName = 648,
-     tDEF = 649,
-     tOR = 650,
-     tAND = 651,
-     tAPPROXEQUAL = 652,
-     tNOTEQUAL = 653,
-     tEQUAL = 654,
-     tGREATERGREATER = 655,
-     tLESSLESS = 656,
-     tGREATEROREQUAL = 657,
-     tLESSOREQUAL = 658,
-     tCROSSPRODUCT = 659,
-     UNARYPREC = 660,
-     tSHOW = 661
+     tSetSolverMatrix = 506,
+     tAddVector = 507,
+     tTimeLoopTheta = 508,
+     tTimeLoopNewmark = 509,
+     tTimeLoopRungeKutta = 510,
+     tTimeLoopAdaptive = 511,
+     tTime0 = 512,
+     tTimeMax = 513,
+     tTheta = 514,
+     tBeta = 515,
+     tGamma = 516,
+     tIterativeLoop = 517,
+     tIterativeLoopAdvanced = 518,
+     tLinearSolverTolerance = 519,
+     tIterativeLinearSolver = 520,
+     tNbrMaxIteration = 521,
+     tRelaxationFactor = 522,
+     tIterativeTimeReduction = 523,
+     tSetCommSelf = 524,
+     tSetCommWorld = 525,
+     tBarrier = 526,
+     tBroadcastFields = 527,
+     tBroadcastVariables = 528,
+     tClearVariables = 529,
+     tCheckVariables = 530,
+     tClearVectors = 531,
+     tGatherVariables = 532,
+     tScatterVariables = 533,
+     tSetExtrapolationOrder = 534,
+     tSleep = 535,
+     tDivisionCoefficient = 536,
+     tChangeOfState = 537,
+     tChangeOfCoordinates = 538,
+     tChangeOfCoordinates2 = 539,
+     tSystemCommand = 540,
+     tError = 541,
+     tGmshRead = 542,
+     tGmshMerge = 543,
+     tGmshOpen = 544,
+     tGmshWrite = 545,
+     tGmshClearAll = 546,
+     tDelete = 547,
+     tDeleteFile = 548,
+     tRenameFile = 549,
+     tCreateDir = 550,
+     tReadTable = 551,
+     tGenerateOnly = 552,
+     tGenerateOnlyJac = 553,
+     tSolveJac_AdaptRelax = 554,
+     tSaveSolutionExtendedMH = 555,
+     tSaveSolutionMHtoTime = 556,
+     tSaveSolutionWithEntityNum = 557,
+     tInitMovingBand2D = 558,
+     tMeshMovingBand2D = 559,
+     tGenerateMHMoving = 560,
+     tGenerateMHMovingSeparate = 561,
+     tAddMHMoving = 562,
+     tGenerateGroup = 563,
+     tGenerateJacGroup = 564,
+     tGenerateRHSGroup = 565,
+     tGenerateListOfRHS = 566,
+     tGenerateGroupCumulative = 567,
+     tGenerateJacGroupCumulative = 568,
+     tGenerateRHSGroupCumulative = 569,
+     tSaveMesh = 570,
+     tDeformMesh = 571,
+     tFrequencySpectrum = 572,
+     tPostProcessing = 573,
+     tNameOfSystem = 574,
+     tPostOperation = 575,
+     tNameOfPostProcessing = 576,
+     tUsingPost = 577,
+     tResampleTime = 578,
+     tPlot = 579,
+     tPrint = 580,
+     tPrintGroup = 581,
+     tEcho = 582,
+     tSendMergeFileRequest = 583,
+     tWrite = 584,
+     tOnGlobal = 585,
+     tOnRegion = 586,
+     tOnElementsOf = 587,
+     tOnGrid = 588,
+     tOnSection = 589,
+     tOnPoint = 590,
+     tOnLine = 591,
+     tOnPlane = 592,
+     tOnBox = 593,
+     tWithArgument = 594,
+     tFile = 595,
+     tDepth = 596,
+     tDimension = 597,
+     tComma = 598,
+     tTimeStep = 599,
+     tHarmonicToTime = 600,
+     tCosineTransform = 601,
+     tTimeToHarmonic = 602,
+     tValueIndex = 603,
+     tValueName = 604,
+     tFormat = 605,
+     tHeader = 606,
+     tFooter = 607,
+     tSkin = 608,
+     tSmoothing = 609,
+     tSort = 610,
+     tIso = 611,
+     tNoNewLine = 612,
+     tNoTitle = 613,
+     tDecomposeInSimplex = 614,
+     tChangeOfValues = 615,
+     tTimeLegend = 616,
+     tFrequencyLegend = 617,
+     tEigenvalueLegend = 618,
+     tStoreInRegister = 619,
+     tStoreInVariable = 620,
+     tStoreInField = 621,
+     tStoreInMeshBasedField = 622,
+     tStoreMaxInRegister = 623,
+     tStoreMaxXinRegister = 624,
+     tStoreMaxYinRegister = 625,
+     tStoreMaxZinRegister = 626,
+     tStoreMinInRegister = 627,
+     tStoreMinXinRegister = 628,
+     tStoreMinYinRegister = 629,
+     tStoreMinZinRegister = 630,
+     tLastTimeStepOnly = 631,
+     tAppendTimeStepToFileName = 632,
+     tTimeValue = 633,
+     tTimeImagValue = 634,
+     tSingleProcess = 635,
+     tTimeInterval = 636,
+     tAtGaussPoints = 637,
+     tAppendExpressionToFileName = 638,
+     tAppendExpressionFormat = 639,
+     tOverrideTimeStepValue = 640,
+     tNoMesh = 641,
+     tInterpolationScheme = 642,
+     tSendToServer = 643,
+     tDate = 644,
+     tOnelabAction = 645,
+     tCodeName = 646,
+     tFixRelativePath = 647,
+     tAppendToExistingFile = 648,
+     tAppendStringToFileName = 649,
+     tDEF = 650,
+     tOR = 651,
+     tAND = 652,
+     tAPPROXEQUAL = 653,
+     tNOTEQUAL = 654,
+     tEQUAL = 655,
+     tGREATERGREATER = 656,
+     tLESSLESS = 657,
+     tGREATEROREQUAL = 658,
+     tLESSOREQUAL = 659,
+     tCROSSPRODUCT = 660,
+     UNARYPREC = 661,
+     tSHOW = 662
    };
 #endif
 /* Tokens.  */
@@ -694,162 +695,163 @@
 #define tAddOppositeFullSolution 503
 #define tSolveAgainWithOther 504
 #define tSetGlobalSolverOptions 505
-#define tAddVector 506
-#define tTimeLoopTheta 507
-#define tTimeLoopNewmark 508
-#define tTimeLoopRungeKutta 509
-#define tTimeLoopAdaptive 510
-#define tTime0 511
-#define tTimeMax 512
-#define tTheta 513
-#define tBeta 514
-#define tGamma 515
-#define tIterativeLoop 516
-#define tIterativeLoopAdvanced 517
-#define tLinearSolverTolerance 518
-#define tIterativeLinearSolver 519
-#define tNbrMaxIteration 520
-#define tRelaxationFactor 521
-#define tIterativeTimeReduction 522
-#define tSetCommSelf 523
-#define tSetCommWorld 524
-#define tBarrier 525
-#define tBroadcastFields 526
-#define tBroadcastVariables 527
-#define tClearVariables 528
-#define tCheckVariables 529
-#define tClearVectors 530
-#define tGatherVariables 531
-#define tScatterVariables 532
-#define tSetExtrapolationOrder 533
-#define tSleep 534
-#define tDivisionCoefficient 535
-#define tChangeOfState 536
-#define tChangeOfCoordinates 537
-#define tChangeOfCoordinates2 538
-#define tSystemCommand 539
-#define tError 540
-#define tGmshRead 541
-#define tGmshMerge 542
-#define tGmshOpen 543
-#define tGmshWrite 544
-#define tGmshClearAll 545
-#define tDelete 546
-#define tDeleteFile 547
-#define tRenameFile 548
-#define tCreateDir 549
-#define tReadTable 550
-#define tGenerateOnly 551
-#define tGenerateOnlyJac 552
-#define tSolveJac_AdaptRelax 553
-#define tSaveSolutionExtendedMH 554
-#define tSaveSolutionMHtoTime 555
-#define tSaveSolutionWithEntityNum 556
-#define tInitMovingBand2D 557
-#define tMeshMovingBand2D 558
-#define tGenerateMHMoving 559
-#define tGenerateMHMovingSeparate 560
-#define tAddMHMoving 561
-#define tGenerateGroup 562
-#define tGenerateJacGroup 563
-#define tGenerateRHSGroup 564
-#define tGenerateListOfRHS 565
-#define tGenerateGroupCumulative 566
-#define tGenerateJacGroupCumulative 567
-#define tGenerateRHSGroupCumulative 568
-#define tSaveMesh 569
-#define tDeformMesh 570
-#define tFrequencySpectrum 571
-#define tPostProcessing 572
-#define tNameOfSystem 573
-#define tPostOperation 574
-#define tNameOfPostProcessing 575
-#define tUsingPost 576
-#define tResampleTime 577
-#define tPlot 578
-#define tPrint 579
-#define tPrintGroup 580
-#define tEcho 581
-#define tSendMergeFileRequest 582
-#define tWrite 583
-#define tOnGlobal 584
-#define tOnRegion 585
-#define tOnElementsOf 586
-#define tOnGrid 587
-#define tOnSection 588
-#define tOnPoint 589
-#define tOnLine 590
-#define tOnPlane 591
-#define tOnBox 592
-#define tWithArgument 593
-#define tFile 594
-#define tDepth 595
-#define tDimension 596
-#define tComma 597
-#define tTimeStep 598
-#define tHarmonicToTime 599
-#define tCosineTransform 600
-#define tTimeToHarmonic 601
-#define tValueIndex 602
-#define tValueName 603
-#define tFormat 604
-#define tHeader 605
-#define tFooter 606
-#define tSkin 607
-#define tSmoothing 608
-#define tSort 609
-#define tIso 610
-#define tNoNewLine 611
-#define tNoTitle 612
-#define tDecomposeInSimplex 613
-#define tChangeOfValues 614
-#define tTimeLegend 615
-#define tFrequencyLegend 616
-#define tEigenvalueLegend 617
-#define tStoreInRegister 618
-#define tStoreInVariable 619
-#define tStoreInField 620
-#define tStoreInMeshBasedField 621
-#define tStoreMaxInRegister 622
-#define tStoreMaxXinRegister 623
-#define tStoreMaxYinRegister 624
-#define tStoreMaxZinRegister 625
-#define tStoreMinInRegister 626
-#define tStoreMinXinRegister 627
-#define tStoreMinYinRegister 628
-#define tStoreMinZinRegister 629
-#define tLastTimeStepOnly 630
-#define tAppendTimeStepToFileName 631
-#define tTimeValue 632
-#define tTimeImagValue 633
-#define tSingleProcess 634
-#define tTimeInterval 635
-#define tAtGaussPoints 636
-#define tAppendExpressionToFileName 637
-#define tAppendExpressionFormat 638
-#define tOverrideTimeStepValue 639
-#define tNoMesh 640
-#define tInterpolationScheme 641
-#define tSendToServer 642
-#define tDate 643
-#define tOnelabAction 644
-#define tCodeName 645
-#define tFixRelativePath 646
-#define tAppendToExistingFile 647
-#define tAppendStringToFileName 648
-#define tDEF 649
-#define tOR 650
-#define tAND 651
-#define tAPPROXEQUAL 652
-#define tNOTEQUAL 653
-#define tEQUAL 654
-#define tGREATERGREATER 655
-#define tLESSLESS 656
-#define tGREATEROREQUAL 657
-#define tLESSOREQUAL 658
-#define tCROSSPRODUCT 659
-#define UNARYPREC 660
-#define tSHOW 661
+#define tSetSolverMatrix 506
+#define tAddVector 507
+#define tTimeLoopTheta 508
+#define tTimeLoopNewmark 509
+#define tTimeLoopRungeKutta 510
+#define tTimeLoopAdaptive 511
+#define tTime0 512
+#define tTimeMax 513
+#define tTheta 514
+#define tBeta 515
+#define tGamma 516
+#define tIterativeLoop 517
+#define tIterativeLoopAdvanced 518
+#define tLinearSolverTolerance 519
+#define tIterativeLinearSolver 520
+#define tNbrMaxIteration 521
+#define tRelaxationFactor 522
+#define tIterativeTimeReduction 523
+#define tSetCommSelf 524
+#define tSetCommWorld 525
+#define tBarrier 526
+#define tBroadcastFields 527
+#define tBroadcastVariables 528
+#define tClearVariables 529
+#define tCheckVariables 530
+#define tClearVectors 531
+#define tGatherVariables 532
+#define tScatterVariables 533
+#define tSetExtrapolationOrder 534
+#define tSleep 535
+#define tDivisionCoefficient 536
+#define tChangeOfState 537
+#define tChangeOfCoordinates 538
+#define tChangeOfCoordinates2 539
+#define tSystemCommand 540
+#define tError 541
+#define tGmshRead 542
+#define tGmshMerge 543
+#define tGmshOpen 544
+#define tGmshWrite 545
+#define tGmshClearAll 546
+#define tDelete 547
+#define tDeleteFile 548
+#define tRenameFile 549
+#define tCreateDir 550
+#define tReadTable 551
+#define tGenerateOnly 552
+#define tGenerateOnlyJac 553
+#define tSolveJac_AdaptRelax 554
+#define tSaveSolutionExtendedMH 555
+#define tSaveSolutionMHtoTime 556
+#define tSaveSolutionWithEntityNum 557
+#define tInitMovingBand2D 558
+#define tMeshMovingBand2D 559
+#define tGenerateMHMoving 560
+#define tGenerateMHMovingSeparate 561
+#define tAddMHMoving 562
+#define tGenerateGroup 563
+#define tGenerateJacGroup 564
+#define tGenerateRHSGroup 565
+#define tGenerateListOfRHS 566
+#define tGenerateGroupCumulative 567
+#define tGenerateJacGroupCumulative 568
+#define tGenerateRHSGroupCumulative 569
+#define tSaveMesh 570
+#define tDeformMesh 571
+#define tFrequencySpectrum 572
+#define tPostProcessing 573
+#define tNameOfSystem 574
+#define tPostOperation 575
+#define tNameOfPostProcessing 576
+#define tUsingPost 577
+#define tResampleTime 578
+#define tPlot 579
+#define tPrint 580
+#define tPrintGroup 581
+#define tEcho 582
+#define tSendMergeFileRequest 583
+#define tWrite 584
+#define tOnGlobal 585
+#define tOnRegion 586
+#define tOnElementsOf 587
+#define tOnGrid 588
+#define tOnSection 589
+#define tOnPoint 590
+#define tOnLine 591
+#define tOnPlane 592
+#define tOnBox 593
+#define tWithArgument 594
+#define tFile 595
+#define tDepth 596
+#define tDimension 597
+#define tComma 598
+#define tTimeStep 599
+#define tHarmonicToTime 600
+#define tCosineTransform 601
+#define tTimeToHarmonic 602
+#define tValueIndex 603
+#define tValueName 604
+#define tFormat 605
+#define tHeader 606
+#define tFooter 607
+#define tSkin 608
+#define tSmoothing 609
+#define tSort 610
+#define tIso 611
+#define tNoNewLine 612
+#define tNoTitle 613
+#define tDecomposeInSimplex 614
+#define tChangeOfValues 615
+#define tTimeLegend 616
+#define tFrequencyLegend 617
+#define tEigenvalueLegend 618
+#define tStoreInRegister 619
+#define tStoreInVariable 620
+#define tStoreInField 621
+#define tStoreInMeshBasedField 622
+#define tStoreMaxInRegister 623
+#define tStoreMaxXinRegister 624
+#define tStoreMaxYinRegister 625
+#define tStoreMaxZinRegister 626
+#define tStoreMinInRegister 627
+#define tStoreMinXinRegister 628
+#define tStoreMinYinRegister 629
+#define tStoreMinZinRegister 630
+#define tLastTimeStepOnly 631
+#define tAppendTimeStepToFileName 632
+#define tTimeValue 633
+#define tTimeImagValue 634
+#define tSingleProcess 635
+#define tTimeInterval 636
+#define tAtGaussPoints 637
+#define tAppendExpressionToFileName 638
+#define tAppendExpressionFormat 639
+#define tOverrideTimeStepValue 640
+#define tNoMesh 641
+#define tInterpolationScheme 642
+#define tSendToServer 643
+#define tDate 644
+#define tOnelabAction 645
+#define tCodeName 646
+#define tFixRelativePath 647
+#define tAppendToExistingFile 648
+#define tAppendStringToFileName 649
+#define tDEF 650
+#define tOR 651
+#define tAND 652
+#define tAPPROXEQUAL 653
+#define tNOTEQUAL 654
+#define tEQUAL 655
+#define tGREATERGREATER 656
+#define tLESSLESS 657
+#define tGREATEROREQUAL 658
+#define tLESSOREQUAL 659
+#define tCROSSPRODUCT 660
+#define UNARYPREC 661
+#define tSHOW 662
 
 
 
@@ -866,7 +868,7 @@ typedef union YYSTYPE
   struct TwoChar c2;
 }
 /* Line 1529 of yacc.c.  */
-#line 870 "ProParser.tab.hpp"
+#line 872 "ProParser.tab.hpp"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1

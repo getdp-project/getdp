@@ -352,6 +352,7 @@ struct doubleXstring{
 %token      tUpdate tUpdateConstraint tBreak tExit tGetResidual tCreateSolution
 %token      tEvaluate tSelectCorrection tAddCorrection tMultiplySolution
 %token      tAddOppositeFullSolution tSolveAgainWithOther tSetGlobalSolverOptions
+%token      tSetSolverMatrix
 %token      tAddVector
 
 %token      tTimeLoopTheta tTimeLoopNewmark tTimeLoopRungeKutta tTimeLoopAdaptive
@@ -4200,10 +4201,13 @@ LocalTermTerm  :
     }
 
   | tSTRING '[' tINT ']' tEND
-    { if($3 == 1 || $3 == 2 || $3 == 3)
+    { if(strcmp($1, "MatrixIndex"))
+	vyyerror(0, "Unknown option of a term: %s", $1);
+      else if($3 >= 0)
 	EquationTerm_S.Case.LocalTerm.MatrixIndex = $3;
       else
 	vyyerror(0, "Wrong MatrixIndex: %d", $3);
+      Free($1);
     }
 
   | tMetricTensor Expression tEND
@@ -6285,6 +6289,29 @@ OperationTerm :
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_SETGLOBALSOLVEROPTIONS;
       Operation_P->Case.SetGlobalSolverOptions.String = $3;
+    }
+
+  | tSetSolverMatrix '[' String__Index ',' FExpr ',' CharExpr ']' tEND
+    { Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_SETSOLVERMATRIX;
+      int i;
+      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
+			       fcmp_DefineSystem_Name)) < 0)
+	vyyerror(0, "Unknown System: %s", $3);
+      Free($3);
+      Operation_P->DefineSystemIndex = i;
+      Operation_P->Case.SetSolverMatrix.MatrixIndex = (int)$5;
+      if((int)$5 < 1)
+	vyyerror(0, "Wrong MatrixIndex: %d", (int)$5);
+      if(!strcmp($7, "GenEO"))
+	Operation_P->Case.SetSolverMatrix.Role = SOLVERMATRIX_GENEO;
+      else if(!strcmp($7, "Neumann"))
+	Operation_P->Case.SetSolverMatrix.Role = SOLVERMATRIX_NEUMANN;
+      else
+	vyyerror(0, "Unknown role of a solver matrix: %s (GenEO or Neumann)",
+		 $7);
+      Free($7);
     }
 
   | CopyOperation '[' String__Index ',' CharExprNoVar ']' tEND

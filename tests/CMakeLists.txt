@@ -467,6 +467,25 @@ if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
     getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY
                GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
                GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 60 -ksp_error_if_not_converged")
+    # the GenEO eigenproblems with operators of their own, from terms of the
+    # formulation kept apart from the system (MatrixIndex, SetSolverMatrix):
+    # H-GenEO, the positive operator -Delta + k^2 on the right-hand side, with
+    # the eigenvalues of smallest real part (31-34 iterations on 2 and 3
+    # ranks), and Delta-GenEO, the Laplacian on both sides, which is singular
+    # on the subdomains away from the absorbing boundary, hence the shift of
+    # its factorization (42-55 iterations)
+    getdp_test(NAME helmholtz_oras_hgeneo MPI_ONLY
+               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
+               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber GenEO 1 -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 45 -ksp_error_if_not_converged")
+    getdp_test(NAME helmholtz_oras_deltageneo MPI_ONLY
+               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
+               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber GenEO 2 -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_levels_1_st_pc_factor_shift_type nonzero -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 70 -ksp_error_if_not_converged")
+    # GenerateOnly: the local matrices of the blocks of the system are kept with
+    # the blocks (the solutions with Generate and GenerateOnly must agree, in
+    # the same 8 and 11 iterations)
+    getdp_test(NAME generate_only_overlap MPI_ONLY
+               GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
+               GETDP "generate_only.pro -msh parallel_overlap.msh -solve Check -pos Check -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 16 -ksp_error_if_not_converged")
   endif()
 endif()
 # the scaling benchmark (see utils/misc/scaling.py), with the default direct

@@ -17,10 +17,22 @@
    the mesh and the overlap. With one layer of overlap, the second-order Taylor
    coefficient (Beta = i/2) does not help here; on 8 ranks, 0.25 (1 + i), the
    best of a few values, takes 31 iterations instead of 33 on a mesh twice
-   finer (lc = 0.01), and 28 instead of 27 on this one. */
+   finer (lc = 0.01), and 28 instead of 27 on this one.
+
+   With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
+   GenEO eigenproblems of its coarse space, the positive operator -Delta + k^2
+   on each subdomain (H-GenEO), and GenEO = 2 gives the Laplacian for both of
+   their sides (Delta-GenEO): the terms of block 4 (MatrixIndex[4]) are kept
+   apart from the system by SetSolverMatrix, and only assembled on the
+   subdomains. Neither does better than the default here (the local Neumann
+   matrices and the restriction of the system matrix): with ORAS on 4 and 8
+   ranks (lc = 0.02, rtol 1e-8) and 20 to 300 eigenvectors per subdomain, 16-17
+   and 25-26 iterations by default, 19-31 and 29-39 with H-GenEO (eigenvalues
+   of smallest real part, -pc_hpddm_levels_1_eps_target -1
+   -pc_hpddm_levels_1_eps_target_real), 32-35 and 49-52 with Delta-GenEO. */
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 30,
-                ReBeta = 0.25, ImBeta = 0.25 ];
+                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0 ];
 
 Group {
   Left = Region[1]; Right = Region[2];
@@ -81,6 +93,15 @@ Formulation {
             Integration I; }
         EndIf
       EndIf
+      // the positive operator of the GenEO eigenproblems
+      If(GenEO)
+        Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
+          Integration I; MatrixIndex[4]; }
+      EndIf
+      If(GenEO == 1)
+        Integral { [ k[]^2 * Dof{u}, {u} ]; In Domain; Jacobian Vol;
+          Integration I; MatrixIndex[4]; }
+      EndIf
     }
   }
 }
@@ -88,7 +109,15 @@ Formulation {
 Resolution {
   { Name Helmholtz;
     System { { Name A; NameOfFormulation Helmholtz; Type Complex; } }
-    Operation { Generate[A]; Solve[A]; SaveSolution[A]; }
+    Operation {
+      If(GenEO)
+        SetSolverMatrix[A, 4, "GenEO"];
+      EndIf
+      If(GenEO == 2)
+        SetSolverMatrix[A, 4, "Neumann"];
+      EndIf
+      Generate[A]; Solve[A]; SaveSolution[A];
+    }
   }
 }
 

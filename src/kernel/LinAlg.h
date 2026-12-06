@@ -256,6 +256,10 @@ void LinAlg_SubdomainMatrixOnly(bool only);
 // (the terms of the transmission conditions, between
 // LinAlg_SubdomainTransmissionTerms(true) and (false))
 void LinAlg_SubdomainTransmissionTerms(bool transmission);
+// (the terms of the block k > 0 of the system (MatrixIndex), which go to the
+// local matrix of the block, and only to it if the block is kept apart from
+// the system (SetSolverMatrix); k = 0 for the other terms)
+void LinAlg_SubdomainBlock(int k, bool apart);
 
 void LinAlg_Solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                   int solverIndex = 0);

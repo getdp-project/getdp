@@ -16,10 +16,17 @@
    curl of e (the term [ Beta / k * Dof{d e}, {d e} ], {d e} being the surface
    curl on the elements of OverlapBoundary), whose coefficient depends on the
    problem, the mesh and the overlap: here, with one layer of overlap, none of
-   a few values helps (25 iterations or more on 8 ranks). */
+   a few values helps (25 iterations or more on 8 ranks).
+
+   With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
+   GenEO eigenproblems of its coarse space, the positive operator curl curl +
+   k^2 on each subdomain (H-GenEO, see helmholtz_oras.pro): with ORAS and 40
+   eigenvectors per subdomain, 18 iterations instead of 21 on 4 ranks, 25
+   instead of 28 on 8, with the eigenvalues of smallest real part
+   (-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real). */
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 10,
-                ReBeta = 0.25, ImBeta = 0.25 ];
+                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0 ];
 
 Group {
   Left = Region[1]; Right = Region[2];
@@ -81,6 +88,13 @@ Formulation {
             Integration I; }
         EndIf
       EndIf
+      // the positive operator of the GenEO eigenproblems
+      If(GenEO)
+        Integral { [ Dof{d e}, {d e} ]; In Domain; Jacobian Vol;
+          Integration I; MatrixIndex[4]; }
+        Integral { [ k[]^2 * Dof{e}, {e} ]; In Domain; Jacobian Vol;
+          Integration I; MatrixIndex[4]; }
+      EndIf
     }
   }
 }
@@ -88,7 +102,12 @@ Formulation {
 Resolution {
   { Name Maxwell;
     System { { Name A; NameOfFormulation Maxwell; Type Complex; } }
-    Operation { Generate[A]; Solve[A]; SaveSolution[A]; }
+    Operation {
+      If(GenEO)
+        SetSolverMatrix[A, 4, "GenEO"];
+      EndIf
+      Generate[A]; Solve[A]; SaveSolution[A];
+    }
   }
 }
 

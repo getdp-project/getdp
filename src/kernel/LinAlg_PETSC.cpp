@@ -382,18 +382,26 @@ static void _dropAssembly(Mat M)
 // only go to them (the elements of the subdomain that the rank does not
 // assemble), and to the transmission terms (on its boundary) instead of the
 // Neumann matrix, the global equations of the subdomain (sorted) and the rows
-// of the Neumann matrix and of the transmission terms, by position in them.
+// that the rank owns (lo to hi), and the rows of the Neumann matrix and of the
+// transmission terms, by position in them. The terms of the blocks of the
+// system (MatrixIndex) with GenerateOnly or a role (SetSolverMatrix) go to the
+// local matrix of their block (block), and only to it if the block is kept
+// apart from the system (apart).
 static struct {
   struct DofData *D = nullptr;
   gMatrix *A = nullptr, *Jac = nullptr;
-  bool only = false, transmission = false;
+  bool only = false, transmission = false, apart = false;
   std::vector<PetscInt> rows;
+  PetscInt lo = 0, hi = 0;
   _Storage local, boundary;
+  std::map<int, _Storage> blocks;
+  _Storage *block = nullptr;
 } _sub;
 
 static _Storage &_subdomainStorage()
 {
-  return _sub.transmission ? _sub.boundary : _sub.local;
+  if(_sub.transmission) return _sub.boundary;
+  return _sub.block ? *_sub.block : _sub.local;
 }
 
 // the position of the global equation i in the subdomain (-1 if not in it)
@@ -417,7 +425,7 @@ static bool _addInSubdomain(gMatrix *M, PetscInt i, PetscInt j, PetscScalar v)
     PetscInt li = _subdomainIndex(i), lj = _subdomainIndex(j);
     if(li >= 0 && lj >= 0) _subdomainStorage().add(li, lj, v);
   }
-  return !_sub.only;
+  return !_sub.only && !_sub.apart;
 }
 
 static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
@@ -618,7 +626,7 @@ static void _dropVecBuf(Vec V)
 
 static void _addInVector(Vec V, PetscInt i, PetscScalar v)
 {
-  if(_sub.only) return; // (see _sub)
+  if(_sub.only || _sub.apart) return; // (see _sub)
   if(!_elementCache) {
     _try(VecSetValues(V, 1, &i, &v, ADD_VALUES));
     return;
@@ -1623,7 +1631,7 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
       if(!lc.empty())
         _subdomainStorage().row(li).addSorted(lc.size(), lc.data(), lv.data());
     }
-    if(_sub.only) return;
+    if(_sub.only || _sub.apart) return;
   }
   _Assembly &A = _getAssembly(M->M);
   if(A.previous && _addInPrevious(A, i, n, c.data(), v.data())) return;
@@ -3269,10 +3277,19 @@ static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
 struct _SubdomainMatrix {
   Mat N = NULL;
   Mat ORAS = NULL; // N with the transmission conditions, if any
+  // the local matrices of the blocks with a role (SetSolverMatrix), if any:
+  // that of the right-hand side of the GenEO eigenproblems, on the rows and
+  // columns that the rank owns, and that of their left-hand side
+  Mat GenEO = NULL, Neumann = NULL;
   IS is = NULL;
   gMatrix *of = nullptr;
   int generation = 0;
   bool transmission = false; // whether the system has transmission conditions
+  // the local matrices of the blocks (MatrixIndex) of the system with
+  // GenerateOnly or a role, which are kept from one generation to the next as
+  // long as their subdomain is the same (rows)
+  std::map<int, _Storage> blocks;
+  std::vector<PetscInt> rows;
 };
 static std::map<int, _SubdomainMatrix> _subdomainMatrices;
 
@@ -3282,6 +3299,8 @@ static void _dropSubdomainMatrix(int id)
   if(it == _subdomainMatrices.end()) return;
   if(it->second.N) _try(MatDestroy(&it->second.N));
   if(it->second.ORAS) _try(MatDestroy(&it->second.ORAS));
+  if(it->second.GenEO) _try(MatDestroy(&it->second.GenEO));
+  if(it->second.Neumann) _try(MatDestroy(&it->second.Neumann));
   if(it->second.is) _try(ISDestroy(&it->second.is));
   it->second.of = nullptr;
 }
@@ -3312,11 +3331,18 @@ static void _clearSubdomainMatrices()
 // to the subdomain, and so does the first level of PCHPDDM, whose coarse space
 // (GenEO) is computed from the Neumann matrix.
 //
+// With GenerateOnly, the local matrix is the sum of those of the blocks of the
+// system (MatrixIndex), which are kept with the blocks: block 0 is _sub.local,
+// and the local matrices of the other blocks are rebuilt with them. The terms
+// of a block with a role (SetSolverMatrix) are not in the system: they are only
+// assembled in the local matrix of their block, which is given to PCHPDDM for
+// its role (see _setMeshOverlapSubdomains).
+//
 // It is only assembled with -getdp_mesh_overlap, for PCHPDDM, or for PCASM
 // with transmission conditions (-pc_type hpddm or asm, without prefix), by the
-// generations that build the whole matrix (not GenerateSeparate, GenerateOnly,
-// cumulative, right-hand side or group generations: they forget the previous
-// one, A being NULL).
+// generations that build the whole matrix (not GenerateSeparate, cumulative,
+// right-hand side or group generations: they forget the previous one, A being
+// NULL).
 bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
                                  bool transmission)
 {
@@ -3324,25 +3350,43 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
   if(!Opt.MeshOverlap || _isSequential() || !D) return false;
   _dropSubdomainMatrix(D->Id);
   if(!A) return false;
+  _SubdomainMatrix &m = _subdomainMatrices[D->Id];
   char type[64] = "";
   PetscBool set = PETSC_FALSE;
   _try(PetscOptionsGetString(NULL, NULL, "-pc_type", type, sizeof(type), &set));
-  if(!set || !(!strcmp(type, PCHPDDM) || (!strcmp(type, PCASM) && transmission)))
-    return false;
   PetscInt n, lo, hi;
   _try(MatGetSize(A->M, &n, NULL));
   _try(MatGetOwnershipRange(A->M, &lo, &hi));
-  if(D->NbrDof != n ||
+  if(!set ||
+     !(!strcmp(type, PCHPDDM) || (!strcmp(type, PCASM) && transmission)) ||
+     D->NbrDof != n ||
      !_getSubdomainRows(D, n, lo, hi, PetscObjectComm((PetscObject)A->M),
-                        _sub.rows))
+                        _sub.rows)) {
+    m.blocks.clear();
     return false;
+  }
+  // the local matrices of the blocks rebuilt by this generation are dropped:
+  // all of them without GenerateOnly
+  if(!D->Flag_Only || m.rows != _sub.rows)
+    m.blocks.clear();
+  else
+    for(int i = 0; i < List_Nbr(D->OnlyTheseMatrices); i++) {
+      int k;
+      List_Read(D->OnlyTheseMatrices, i, &k);
+      m.blocks.erase(k);
+    }
   _sub.D = D;
   _sub.A = A;
   _sub.Jac = Jac;
-  _subdomainMatrices[D->Id].transmission = transmission;
-  _sub.only = _sub.transmission = false;
+  _sub.lo = lo;
+  _sub.hi = hi;
+  m.transmission = transmission;
+  _sub.only = _sub.transmission = _sub.apart = false;
+  _sub.block = nullptr;
   _sub.local = _Storage(0, (PetscInt)_sub.rows.size());
   if(transmission) _sub.boundary = _Storage(0, (PetscInt)_sub.rows.size());
+  _sub.blocks = std::move(m.blocks);
+  m.blocks.clear();
   return true;
 }
 
@@ -3355,18 +3399,83 @@ void LinAlg_SubdomainTransmissionTerms(bool transmission)
   _sub.transmission = transmission;
 }
 
+void LinAlg_SubdomainBlock(int k, bool apart)
+{
+  _sub.block = nullptr;
+  _sub.apart = false;
+  if(!_sub.A || !k) return;
+  auto it = _sub.blocks.find(k);
+  if(it == _sub.blocks.end())
+    it = _sub.blocks.emplace(k, _Storage(0, (PetscInt)_sub.rows.size())).first;
+  _sub.block = &it->second;
+  _sub.apart = apart;
+}
+
+// The sequential matrix of the sum of local matrices on the rows of the
+// subdomain (on the rows and columns that the rank owns only, with owned)
+static Mat _subdomainSum(const std::vector<_Storage *> &parts, bool owned)
+{
+  const PetscInt n = (PetscInt)_sub.rows.size();
+  auto own = [&](PetscInt i) {
+    return !owned || (_sub.rows[i] >= _sub.lo && _sub.rows[i] < _sub.hi);
+  };
+  std::vector<PetscInt> nnz(n + 1, 0);
+  for(PetscInt i = 0; i < n; i++) {
+    if(!own(i)) continue;
+    for(_Storage *S : parts) nnz[i] += (PetscInt)S->row(i).cols().size();
+    nnz[i] = std::min(nnz[i], n);
+  }
+  Mat M;
+  _try(MatCreateSeqAIJ(PETSC_COMM_SELF, n, n, 0, nnz.data(), &M));
+  std::vector<PetscInt> c;
+  std::vector<PetscScalar> v;
+  for(PetscInt i = 0; i < n; i++) {
+    if(!own(i)) continue;
+    for(_Storage *S : parts) {
+      if(!owned) {
+        _setRow(M, i, S->row(i));
+        continue;
+      }
+      const std::vector<PetscInt> &cols = S->row(i).cols();
+      const std::vector<PetscScalar> &vals = S->row(i).vals();
+      c.clear();
+      v.clear();
+      for(std::size_t j = 0; j < cols.size(); j++) {
+        if(!own(cols[j])) continue;
+        c.push_back(cols[j]);
+        v.push_back(vals[j]);
+      }
+      if(!c.empty())
+        _try(MatSetValues(M, 1, &i, (PetscInt)c.size(), c.data(), v.data(),
+                          ADD_VALUES));
+    }
+  }
+  _try(MatAssemblyBegin(M, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(M, MAT_FINAL_ASSEMBLY));
+  return M;
+}
+
 void LinAlg_EndSubdomainMatrix()
 {
   if(!_sub.A) return;
   const PetscInt n = (PetscInt)_sub.rows.size();
-  std::vector<PetscInt> nnz(n + 1, 0);
-  for(PetscInt i = 0; i < n; i++)
-    nnz[i] = (PetscInt)_sub.local.row(i).cols().size();
   _SubdomainMatrix &m = _subdomainMatrices[_sub.D->Id];
-  _try(MatCreateSeqAIJ(PETSC_COMM_SELF, n, n, 0, nnz.data(), &m.N));
-  for(PetscInt i = 0; i < n; i++) _setRow(m.N, i, _sub.local.row(i));
-  _try(MatAssemblyBegin(m.N, MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd(m.N, MAT_FINAL_ASSEMBLY));
+  // the Neumann matrix of the system: block 0 and the blocks of GenerateOnly
+  std::vector<_Storage *> parts(1, &_sub.local);
+  for(auto &b : _sub.blocks)
+    if(!Dof_GetBlockRoles(_sub.D, b.first)) parts.push_back(&b.second);
+  m.N = _subdomainSum(parts, false);
+  // the matrices of the blocks with a role (empty if the subdomain has none of
+  // their terms)
+  _Storage empty(0, n);
+  auto blockWithRole = [&](int role) -> _Storage * {
+    auto it = _sub.blocks.find(Dof_GetBlockWithRole(_sub.D, role));
+    return it == _sub.blocks.end() ? &empty : &it->second;
+  };
+  if(Dof_GetBlockWithRole(_sub.D, SOLVERMATRIX_GENEO))
+    m.GenEO = _subdomainSum({blockWithRole(SOLVERMATRIX_GENEO)}, true);
+  if(Dof_GetBlockWithRole(_sub.D, SOLVERMATRIX_NEUMANN))
+    m.Neumann = _subdomainSum({blockWithRole(SOLVERMATRIX_NEUMANN)}, false);
   if(m.transmission) {
     _try(MatDuplicate(m.N, MAT_COPY_VALUES, &m.ORAS));
     _try(MatSetOption(m.ORAS, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
@@ -3378,8 +3487,12 @@ void LinAlg_EndSubdomainMatrix()
                        &m.is));
   m.of = _sub.Jac ? _sub.Jac : _sub.A;
   m.generation++;
+  m.blocks = std::move(_sub.blocks);
+  _sub.blocks.clear();
+  m.rows = _sub.rows;
   _sub.A = _sub.Jac = nullptr;
-  _sub.only = _sub.transmission = false;
+  _sub.only = _sub.transmission = _sub.apart = false;
+  _sub.block = nullptr;
   _sub.local = _Storage();
   _sub.boundary = _Storage();
   std::vector<PetscInt>().swap(_sub.rows);
@@ -3512,11 +3625,20 @@ static void _setMeshOverlapSubdomains(gMatrix *A, KSP *ksp, PC pc)
     // (without it the PC of the first level ignores the subdomain)
     _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
     if(local) {
-      Message::Info("Local Neumann matrices of the subdomains for PCHPDDM%s",
-                    m->second.ORAS ? ", with transmission conditions (ORAS)" :
-                                     "");
-      _try(PCHPDDMSetAuxiliaryMat(pc, m->second.is, m->second.N, NULL, NULL));
-      _try(PCHPDDMHasNeumannMat(pc, PETSC_TRUE));
+      // the GenEO eigenproblems N v = lambda B v: N is the Neumann matrix of
+      // the system, or the local matrix of the block with the role Neumann
+      // (SetSolverMatrix), and B is the local matrix of the block with the
+      // role GenEO, if any (by default PCHPDDM takes the restriction of the
+      // system matrix to the rows and columns that the rank owns)
+      _SubdomainMatrix &s = m->second;
+      Message::Info("Local %s matrices of the subdomains for PCHPDDM%s%s",
+                    s.Neumann ? "auxiliary" : "Neumann",
+                    s.GenEO ? ", with the right-hand side of GenEO" : "",
+                    s.ORAS ? ", with transmission conditions (ORAS)" : "");
+      _try(PCHPDDMSetAuxiliaryMat(pc, s.is, s.Neumann ? s.Neumann : s.N, NULL,
+                                  NULL));
+      _try(PCHPDDMHasNeumannMat(pc, s.Neumann ? PETSC_FALSE : PETSC_TRUE));
+      if(s.GenEO) _try(PCHPDDMSetRHSMat(pc, s.GenEO));
       if(m->second.ORAS) _setORAS(pc, m->second.ORAS);
       _subdomainMatrixOfKSP[ksp] = m->second.generation;
     }

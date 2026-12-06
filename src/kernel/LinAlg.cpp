@@ -34,6 +34,7 @@ void LinAlg_EndSubdomainMatrix() {}
 bool LinAlg_AssemblesSubdomainMatrix() { return false; }
 void LinAlg_SubdomainMatrixOnly(bool only) {}
 void LinAlg_SubdomainTransmissionTerms(bool transmission) {}
+void LinAlg_SubdomainBlock(int k, bool apart) {}
 void LinAlg_FlushElementCache() {}
 void LinAlg_DestroySolver(gSolver *Solver) { err; }
 void LinAlg_DestroyVector(gVector *V) { err; }

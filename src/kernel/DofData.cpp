@@ -3342,3 +3342,30 @@ void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,
   default: *A = &DofData_P->A3; *b = &DofData_P->b3; break;
   }
 }
+
+// (by DofData Id, then by block)
+static std::map<int, std::map<int, int> > BlockRoles;
+
+void Dof_SetBlockRole(struct DofData *DofData_P, int k, int role)
+{
+  std::map<int, int> &roles = BlockRoles[DofData_P->Id];
+  for(auto &r : roles) r.second &= ~role;
+  roles[k] |= role;
+}
+
+int Dof_GetBlockRoles(struct DofData *DofData_P, int k)
+{
+  auto it = BlockRoles.find(DofData_P->Id);
+  if(it == BlockRoles.end()) return 0;
+  auto r = it->second.find(k);
+  return r == it->second.end() ? 0 : r->second;
+}
+
+int Dof_GetBlockWithRole(struct DofData *DofData_P, int role)
+{
+  auto it = BlockRoles.find(DofData_P->Id);
+  if(it == BlockRoles.end()) return 0;
+  for(auto &r : it->second)
+    if(r.second & role) return r.first;
+  return 0;
+}

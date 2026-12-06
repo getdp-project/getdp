@@ -428,6 +428,7 @@ SetExtrapolationOrder        return tSetExtrapolationOrder;
 SetFrequency                 return tSetFrequency;
 SetGlobalSolverOptions       return tSetGlobalSolverOptions;
 SetNumber                    return tSetNumber;
+SetSolverMatrix              return tSetSolverMatrix;
 SetString                    return tSetString;
 SetTime                      return tSetTime;
 SetTimeStep                  return tSetTimeStep;

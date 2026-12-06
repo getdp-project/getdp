@@ -240,6 +240,7 @@ const struct StringXDefine Operation_Type[] = {
   {"SetSolutionAsRHS", OPERATION_SETSOLUTIONASRHS},
   {"SetSolutionAsRightHandSide", OPERATION_SETSOLUTIONASRHS},
   {"SetIncrementAsSolution", OPERATION_SETINCREMENTASSOLUTION},
+  {"SetSolverMatrix", OPERATION_SETSOLVERMATRIX},
   {"SwapSolutionAndRHS", OPERATION_SWAPSOLUTIONANDRHS},
   {"SwapSolutionAndRightHandSide", OPERATION_SWAPSOLUTIONANDRHS},
   {"SwapSolutionAndResidual", OPERATION_SWAPSOLUTIONANDRESIDUAL},

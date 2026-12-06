@@ -1393,6 +1393,18 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
                      Get_ExpressionName(OPE->Case.Update.ExpressionIndex));
       break;
 
+    case OPERATION_SETSOLVERMATRIX:
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      SetSolverMatrix [ %s, %d, \"%s\" ];\n",
+                     ((struct DefineSystem *)List_Pointer(
+                        RE->DefineSystem, OPE->DefineSystemIndex))
+                       ->Name,
+                     OPE->Case.SetSolverMatrix.MatrixIndex,
+                     OPE->Case.SetSolverMatrix.Role == SOLVERMATRIX_GENEO ?
+                       "GenEO" :
+                       "Neumann");
+      break;
+
     case OPERATION_SELECTCORRECTION:
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
       Message::Check("      SelectCorrection [ %s, %d ] ;\n",

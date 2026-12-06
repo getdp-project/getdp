@@ -352,4 +352,11 @@ void Print_DofNumber(struct Dof *Dof_P);
 void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,
                        gVector **b);
 
+// The roles of the blocks (MatrixIndex) of a system given by SetSolverMatrix
+// (SOLVERMATRIX_*): a block with a role is kept apart from the system. The
+// role moves from the block that had it, if any.
+void Dof_SetBlockRole(struct DofData *DofData_P, int k, int role);
+int Dof_GetBlockRoles(struct DofData *DofData_P, int k); // (0 if none)
+int Dof_GetBlockWithRole(struct DofData *DofData_P, int role); // (0 if none)
+
 #endif

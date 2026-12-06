@@ -433,10 +433,11 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
 
   Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
   // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
-  // matrix is generated
+  // matrix is generated (with GenerateOnly, from the local matrices of the
+  // blocks, see LinAlg_StartSubdomainMatrix)
   const bool whole = !Flag_Separate && !Flag_Cumulative && !Run.AddMHMoving &&
                      !Run.GenerateGroup && !DofData_P->Flag_RHS &&
-                     !DofData_P->Flag_Only && !DofData_P->Flag_ListOfRHS;
+                     !DofData_P->Flag_ListOfRHS;
   LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
                               Flag_Jac ? &DofData_P->Jac : NULL,
                               Has_TransmissionTerms(DefineSystem_P));
@@ -470,8 +471,7 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
 
   // (see Generate_System)
-  LinAlg_StartSubdomainMatrix(DofData_P,
-                              DofData_P->Flag_Only ? NULL : &DofData_P->A,
+  LinAlg_StartSubdomainMatrix(DofData_P, &DofData_P->A,
                               Flag_Jac ? &DofData_P->Jac : NULL,
                               Has_TransmissionTerms(DefineSystem_P));
   Assemble_System(DefineSystem_P, DofData_P0);
@@ -721,6 +721,26 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0);
 
   if(Flag_Jac) Generate_FullJacobianAndResidual(DofData_P);
+}
+
+// SetSolverMatrix[A, k, role] gives a role to the block k of the system (the
+// terms with MatrixIndex[k]), which is then kept apart from the system: its
+// terms are not assembled in it, and are only assembled for their role (see
+// Cal_LocalTerm)
+void Operation_SetSolverMatrix(struct Resolution *Resolution_P,
+                               struct Operation *Operation_P,
+                               struct DofData *DofData_P0,
+                               struct GeoData *GeoData_P0,
+                               struct Resolution *Resolution2_P,
+                               struct DofData *DofData2_P0)
+{
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+  Init_OperationOnSystem("SetSolverMatrix", Resolution_P, Operation_P,
+                         DofData_P0, GeoData_P0, &DefineSystem_P, &DofData_P,
+                         Resolution2_P);
+  Dof_SetBlockRole(DofData_P, Operation_P->Case.SetSolverMatrix.MatrixIndex,
+                   Operation_P->Case.SetSolverMatrix.Role);
 }
 
 void Operation_UpdateConstraint(struct Resolution *Resolution_P,

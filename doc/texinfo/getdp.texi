@@ -755,7 +755,8 @@ eigenproblems, for symmetric positive (semi-)definite problems, e.g.
 (PCHPDDM loads the library of HPDDM of SLEPc, which can need
 @code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib}). The local matrices are only
 assembled with @code{-pc_type hpddm} (when the system is generated, without
-GenerateSeparate or GenerateOnly). Without them PCHPDDM has a single level,
+GenerateSeparate; with GenerateOnly, the local matrices of the blocks are
+kept with them). Without them PCHPDDM has a single level,
 whose options have the prefix @code{-pc_hpddm_coarse_} (its algebraic coarse
 spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build their own
 subdomains). With transmission conditions on the boundaries of the
@@ -776,9 +777,17 @@ overlap). PCHPDDM then uses the local matrices with these conditions on its
 first level, and the Neumann matrices for its coarse space (GenEO, whose
 local eigenproblems are not Hermitian for a complex wave problem: see
 @code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
-Maxwell equations this coarse space hardly improves on ORAS alone, which
-coarse spaces of their own would (e.g. H-GenEO, with a positive definite
-operator on the right-hand side of the eigenproblems). Options for ORAS are
+Maxwell equations this coarse space hardly improves on ORAS alone. The
+operators of the eigenproblems can be given as terms of the formulation kept
+apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix},
+@pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
+]} plus @code{[ k[]^2 * Dof@{u@}, @{u@} ]} on the right-hand side (H-GenEO,
+with the eigenvalues of smallest real part:
+@code{-pc_hpddm_levels_1_eps_target -1
+-pc_hpddm_levels_1_eps_target_real}), or the Laplacian on both sides
+(Delta-GenEO); see @file{tests/helmholtz_oras.pro} and
+@file{tests/maxwell_oras.pro} (with 40 eigenvectors per subdomain, H-GenEO
+saves a few iterations for Maxwell, none for Helmholtz). Options for ORAS are
 e.g.
 @code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
 @file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro}). The
@@ -4067,7 +4076,8 @@ Formulation @{
      < @var{local-term-type}
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
-           < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; > @} > @dots{}
+           < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
+           < MatrixIndex[@var{integer}]; > @} > @dots{}
      < GlobalTerm
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < SubType @var{equation-term-sub-type}; > @} > @dots{}
@@ -4134,6 +4144,12 @@ The @code{Jacobian} and the @code{Integration} of a local term are optional:
 by default they are @code{Jacobian Auto} and @code{Integration Auto}, the
 Jacobian and the quadrature being chosen for each element (@pxref{Jacobian},
 and @pxref{Integration}).
+@item
+@code{MatrixIndex[@var{integer}]} puts a local term in a block of the matrix
+of the system (0 by default): the blocks 1, 2 and 3 are those of
+@code{GenerateOnly}, and a block with a role given by @code{SetSolverMatrix}
+is kept apart from the system (@pxref{Resolution}). Otherwise the index is
+ignored.
 @end enumerate
 
 @cindex Formulation, types
@@ -4421,7 +4437,9 @@ operation (for solving generalized eigenvalue problems).
 
 Generate the system @var{system-id} by blocks: the equation terms with
 @code{MatrixIndex[@var{k}]} (@var{k} = 0, 1, 2 or 3; 0 if not given) form
-block @var{k}. Only the blocks listed in @var{expression-cst-list} are
+block @var{k} (and those of a block with a role, see
+@code{SetSolverMatrix}, a block apart). Only the blocks listed in
+@var{expression-cst-list} are
 rebuilt; the other blocks (e.g. linear or time-independent parts) are kept
 from a previous generation and added to the matrix and the right-hand side.
 Block 0 is not stored: it is zero if not listed. After a
@@ -4435,6 +4453,24 @@ of @code{SolveJac_AdaptRelax}, @code{IterativeLoopAdvanced} and
 
 Same as @code{GenerateOnly}, but also generate the Jacobian matrix (see
 @code{GenerateJac}).
+
+@item SetSolverMatrix
+@code{[@var{system-id}, @var{expression-cst}, @var{string}]}
+
+Give the role @var{string} to the block @var{expression-cst} (> 0) of the
+system @var{system-id}, i.e.@: to its equation terms with
+@code{MatrixIndex[@var{expression-cst}]}, before it is generated. The block is
+then kept apart from the system: its terms are not assembled in the matrix
+nor in the right-hand side, but only, on the subdomain of each process, for
+the domain decomposition preconditioner PCHPDDM with
+@code{-getdp_mesh_overlap} (@pxref{Running GetDP in parallel}), and not at
+all otherwise. With the role @code{"GenEO"}, its local matrix on the rows and
+columns of the unknowns that the process owns is the right-hand side of the
+GenEO eigenproblems of the coarse space of PCHPDDM (instead of the
+restriction of the system matrix); with the role @code{"Neumann"}, its local
+matrix is their left-hand side (instead of the local Neumann matrix of the
+system). A role moves from the block that had it. With @code{GenerateOnly},
+the block is rebuilt when it is listed.
 
 @item GenerateGroup
 

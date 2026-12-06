@@ -429,10 +429,14 @@ static void Get_DofOfElementForLocalTerm(
   }
 }
 
-// The block of a local term for GenerateOnly (MatrixIndex, 0 if not given)
+// The block of a local term (MatrixIndex): 0 (the system) if not given, or if
+// it is neither a block of GenerateOnly (1, 2 or 3) nor a block with a role
+// (SetSolverMatrix)
 static int Get_MatrixIndex(struct EquationTerm *EquationTerm_P)
 {
-  return std::max(EquationTerm_P->Case.LocalTerm.MatrixIndex, 0);
+  const int k = EquationTerm_P->Case.LocalTerm.MatrixIndex;
+  if(k <= 0) return 0;
+  return (k <= 3 || Dof_GetBlockRoles(Current.DofData, k)) ? k : 0;
 }
 
 // Assembles a local term for an element
@@ -444,17 +448,25 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
   gMatrix A = Current.DofData->A;
   gVector b = Current.DofData->b;
 
-  // with GenerateOnly, the terms of block k > 0 are assembled in {Ak, bk}
-  // (which take the place of A and b meanwhile)
-  if(Current.DofData->Flag_Only) {
-    const int k = Get_MatrixIndex(EquationTerm_P);
-    if(k >= 1 && k <= 3) {
-      gMatrix *Ak;
-      gVector *bk;
-      Dof_GetOnlyMatrix(Current.DofData, k, &Ak, &bk);
-      Current.DofData->A = *Ak;
-      Current.DofData->b = *bk;
-    }
+  // the terms of a block with a role (SetSolverMatrix) are kept apart: they
+  // only go to the local matrix of the block (see LinAlg_SubdomainBlock). With
+  // GenerateOnly, the terms of the other blocks k > 0 are assembled in {Ak,
+  // bk}, which take the place of A and b meanwhile, and in the local matrix of
+  // the block. (The elementary matrices of the terms of different blocks must
+  // not be summed: the pending one is assembled first.)
+  const int k = Get_MatrixIndex(EquationTerm_P);
+  const bool apart = k && Dof_GetBlockRoles(Current.DofData, k);
+  const bool only = !apart && k && Current.DofData->Flag_Only;
+  if(apart || only) {
+    Dof_FlushElementaryMatrix();
+    LinAlg_SubdomainBlock(k, apart);
+  }
+  if(only) {
+    gMatrix *Ak;
+    gVector *bk;
+    Dof_GetOnlyMatrix(Current.DofData, k, &Ak, &bk);
+    Current.DofData->A = *Ak;
+    Current.DofData->b = *bk;
   }
 
   if(EquationTerm_P->Type == GALERKIN) {
@@ -476,10 +488,11 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
     }
   }
 
-  if(Current.DofData->Flag_Only) {
+  if(apart || only) {
     // (the elementary matrix of the term is assembled before A and b are
     // put back)
     Dof_FlushElementaryMatrix();
+    LinAlg_SubdomainBlock(0, false);
     Current.DofData->A = A;
     Current.DofData->b = b;
   }
@@ -492,11 +505,16 @@ static void Treatment_LocalTerm(struct Element *Element,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct Formulation *Formulation_P)
 {
-  // with GenerateOnly, the terms of the blocks that are kept are skipped,
-  // before their Dofs are searched
-  if(Run.Status == STATUS_CAL && Current.DofData->Flag_Only) {
+  // the terms of a block with a role are only assembled with the local
+  // matrices of the subdomains, and with GenerateOnly, the terms of the blocks
+  // that are kept are skipped, before their Dofs are searched
+  if(Run.Status == STATUS_CAL) {
     int k = Get_MatrixIndex(EquationTerm_P);
-    if(List_ISearchSeq(Current.DofData->OnlyTheseMatrices, &k, fcmp_int) < 0)
+    if(k && Dof_GetBlockRoles(Current.DofData, k) &&
+       !LinAlg_AssemblesSubdomainMatrix())
+      return;
+    if(Current.DofData->Flag_Only &&
+       List_ISearchSeq(Current.DofData->OnlyTheseMatrices, &k, fcmp_int) < 0)
       return;
   }
 

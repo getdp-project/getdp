@@ -743,7 +743,7 @@ struct EquationTerm {
 
       int ExpressionIndexForMetricTensor;
 
-      int MatrixIndex;
+      int MatrixIndex; // block of the system (-1 if not given, see GenerateOnly)
       struct FemLocalTermActive *Active;
     } LocalTerm;
 
@@ -1315,6 +1315,9 @@ struct Operation {
       char *String;
     } SetGlobalSolverOptions;
     struct {
+      int MatrixIndex, Role;
+    } SetSolverMatrix;
+    struct {
       List_T *ViewTags;
     } BroadcastFields;
     struct {
@@ -1522,6 +1525,11 @@ struct IterativeLoopSystem {
 #define OPERATION_EXIT 118
 #define OPERATION_GENERATELISTOFRHS 119
 #define OPERATION_READTABLE 120
+#define OPERATION_SETSOLVERMATRIX 121
+
+// The roles of the blocks of a system given by SetSolverMatrix
+#define SOLVERMATRIX_GENEO 1 // right-hand side of the GenEO eigenproblems
+#define SOLVERMATRIX_NEUMANN 2 // left-hand side (local Neumann matrices)
 
 // ChangeOfState.Type
 #define CHANGEOFSTATE_NOCHANGE 0

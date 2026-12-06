@@ -156,6 +156,10 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_GenerateOnly(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                              Resolution2_P, DofData2_P0);
       break;
+    case OPERATION_SETSOLVERMATRIX:
+      Operation_SetSolverMatrix(Resolution_P, Operation_P, DofData_P0,
+                                GeoData_P0, Resolution2_P, DofData2_P0);
+      break;
     case OPERATION_UPDATE: {
       struct DefineSystem *DefineSystem_P;
       struct DofData *DofData_P;
