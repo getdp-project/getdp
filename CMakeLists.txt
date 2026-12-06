@@ -474,6 +474,21 @@ if(ENABLE_PETSC)
     endif()
   endforeach()
   if(PETSC_VARIABLES)
+    # the libraries and the SLEPc paths are cached, while the includes are read
+    # from petscvariables at each configure: look for them again if PETSc or
+    # SLEPc changed (e.g. another PETSC_ARCH), so that they are not mixed
+    if(SLEPC_DIR)
+      set(PETSC_SLEPC_PATHS "${ENV_PETSC_DIR}/${ENV_PETSC_ARCH};${SLEPC_DIR}")
+    else()
+      set(PETSC_SLEPC_PATHS "${ENV_PETSC_DIR}/${ENV_PETSC_ARCH};$ENV{SLEPC_DIR}")
+    endif()
+    if(NOT "${PETSC_SLEPC_PATHS}" STREQUAL "${GETDP_PETSC_SLEPC_PATHS}")
+      unset(PETSC_LIBS CACHE)
+      unset(SLEPC_LIB CACHE)
+      unset(SLEPC_INC CACHE)
+      unset(SLEPC_INC2 CACHE)
+      set(GETDP_PETSC_SLEPC_PATHS "${PETSC_SLEPC_PATHS}" CACHE INTERNAL "")
+    endif()
     # the includes (PETSC_CC_INCLUDES)
     string(REGEX MATCH "PETSC_CC_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
            ${PETSC_VARIABLES})
