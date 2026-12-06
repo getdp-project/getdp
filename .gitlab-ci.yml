@@ -20,9 +20,14 @@ variables:
 linux_ci:
   image: onelab/ci
   script:
+    # the tests run the latest Gmsh snapshot (the executable only: GetDP is
+    # built without the Gmsh library, whose private headers are not in it)
+    - curl -sSL https://gmsh.info/bin/Linux/gmsh-git-Linux64.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${CI_PROJECT_DIR}/gmsh-*-Linux64/bin/gmsh)
+    - ${GMSH_EXE} --version
     - mkdir build
     - cd build
-    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 ${EXTRA_OPTION} ..
+    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 -DGMSH=${GMSH_EXE} ${EXTRA_OPTION} ..
     - make -j 8
     - ctest -j 8 --output-on-failure
   tags:
