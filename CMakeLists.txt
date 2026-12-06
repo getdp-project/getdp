@@ -827,6 +827,13 @@ if(NOT ENABLE_BUILD_DYNAMIC AND NOT ENABLE_BUILD_SHARED)
       list(APPEND LINK_LIBRARIES2 ${STR2})
     endforeach()
     set(LINK_LIBRARIES ${LINK_LIBRARIES2})
+    # the static libgfortran needs libquadmath, if gfortran was built with it
+    # (otherwise it only comes with the link libraries of PETSc)
+    get_filename_component(GFORTRAN_STATIC_DIR ${GFORTRAN_STATIC} DIRECTORY)
+    find_library(QUADMATH_STATIC libquadmath.a HINTS ${GFORTRAN_STATIC_DIR})
+    if(QUADMATH_STATIC)
+      list(APPEND LINK_LIBRARIES ${QUADMATH_STATIC})
+    endif()
   endif()
 endif()
 
