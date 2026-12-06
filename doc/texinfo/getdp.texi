@@ -3385,8 +3385,15 @@ for @code{BF_H1Legendre} and @code{BF_PerpendicularHcurlLegendre}, the
 Whitney functions for @code{BF_HcurlLegendre}
 and @code{BF_HdivLegendre}), the other functions being set to zero; values
 that are not represented exactly in this way should be imposed through a
-resolution (@code{AssignFromResolution}). A @code{SubSpace} that lists such
-a @code{BasisFunction} contains all its functions.
+resolution (@code{AssignFromResolution}). A tree gauge (@code{EntityType
+EdgesOfTreeIn} or @code{FacetsOfTreeIn}) applies to the Whitney functions
+only. On simplices, the other functions of the edges of
+@code{BF_HcurlLegendre} (@code{_E@var{k}}, @var{k} > 0) are gradients too,
+which a constraint of value 0 on their coefficients (e.g. @code{u_E1}) removes;
+on tetrahedra, the functions of order 1 that are added to the Whitney functions
+are all gradients, so that their curls are those of order 0. A
+@code{SubSpace} that lists such a @code{BasisFunction} contains all its
+functions.
 @item
 A global basis function (@code{BF_Global} or @code{BF_dGlobal}) needs
 parameters, i.e., it is given by the quantity (@var{quantity-id})
@@ -3560,7 +3567,8 @@ the edges, facets and volumes
 
 @item BF_HdivLegendre
 Hierarchical functions of the space H(div) of the given @code{Order} (0 or
-more; order 0 gives the Whitney functions @code{BF_Facet}), associated with
+more; order 0 gives the Whitney functions @code{BF_Facet}, up to the
+orientation of the facets), associated with
 the facets and volumes; on surface elements, their normal trace
 (on @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value @code{Form2}).
 

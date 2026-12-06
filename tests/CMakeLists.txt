@@ -215,6 +215,14 @@ if(HAVE_GMSH_HIERARCHICAL)
   legendre_test(hcurl_2d hcurl "-setnumber dim 2 -setnumber shape 3 -setnumber per 1 -setnumber p 2")
   legendre_test(hdiv hdiv "-setnumber dim 3 -setnumber shape 2 -setnumber p 1")
   legendre_test(l2 l2 "-setnumber dim 2 -setnumber shape 3 -setnumber p 2")
+  # BF_HcurlLegendre of order 0 is BF_Edge, with a tree gauge and a non-zero
+  # value on the boundary, on tetrahedra and prisms and on hexahedra and prisms
+  # (see legendre_whitney.pro)
+  foreach(s 3 4)
+    getdp_test(NAME legendre_whitney_${s}
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
+               GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
+  endforeach()
 endif()
 
 # Print with Order: a field exported on Lagrange elements of a given order (in

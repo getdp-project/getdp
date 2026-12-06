@@ -3164,8 +3164,17 @@ ConstraintInFSs :
         if(bf->Parent >= 0) {
           int own = ((struct Group *)
                      List_Pointer(Problem_S.Group, bf->EntityIndex))->FunctionType;
-          if(Flag_EntityType && Type_Function != own) continue;
-          Type_Function = own;
+          // a tree gauge (EntityType EdgesOfTreeIn or FacetsOfTreeIn) applies
+          // to the Whitney functions only, on the edges or facets of the tree
+          const int tree = (Type_Function == EDGESOFTREEIN) ? EDGESOF :
+                           (Type_Function == FACETSOFTREEIN) ? FACETSOF : -1;
+          if(Flag_EntityType && tree >= 0) {
+            if(own != tree || bf->HigherOrder) continue;
+          }
+          else {
+            if(Flag_EntityType && Type_Function != own) continue;
+            Type_Function = own;
+          }
           Flag_Volume = (own == VOLUMESOF);
           ConstraintInFS_S.ReferenceIndex = targets[target];
           ConstraintInFS_S.ZeroValue = bf->HigherOrder;

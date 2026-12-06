@@ -23,7 +23,9 @@
 // coefficient (NameOfCoef u) applies to all the functions, each on its type
 // of entity; the value of an Assign or Init constraint is given to the
 // functions of lowest order (the nodal functions of H1, the Whitney functions
-// of H(curl) and H(div)) and the other functions are set to zero.
+// of H(curl) and H(div)) and the other functions are set to zero. A tree gauge
+// (EntityType EdgesOfTreeIn or FacetsOfTreeIn) applies to the Whitney
+// functions only (see ConstraintInFSs in ProParser.y).
 //
 // BF_PerpendicularHcurlLegendre (p >= 1) gives the functions (0, 0, N) of
 // H(curl) of a 2D problem (Form1P), with N the functions of H1 of order p,
@@ -63,21 +65,21 @@
 // The functions of an entity are sorted by increasing order: the space of
 // order p is made of the n first functions of each entity, with n given by
 //
-//                      H1                    H(curl)              H(div)
-//   edge               p - 1                 p + 1                -
-//   triangle           (p-2)(p-1)/2          (p-1)(p+1)           (p+1)(p+2)/2
-//   quadrangle         (p-1)^2               2p(p+1)              (p+1)^2
-// tetrahedron        (p-3)(p-2)(p-1)/6     (p-2)(p-1)(p+1)/2
-// (p-1)(p+1)(p+2)/2
-//   hexahedron         (p-1)^3               3p^2(p+1)            3p(p+1)^2
-// prism              (p-2)(p-1)^2/2        3(p-1)p(p+1)/2       p(p+1)(3p+4)/2
+//                  H1                    H(curl)              H(div)
+//   edge           p - 1                 p + 1                -
+//   triangle       (p-2)(p-1)/2          (p-1)(p+1)           (p+1)(p+2)/2
+//   quadrangle     (p-1)^2               2p(p+1)              (p+1)^2
+//   tetrahedron    (p-3)(p-2)(p-1)/6     (p-2)(p-1)(p+1)/2    (p-1)(p+1)(p+2)/2
+//   hexahedron     (p-1)^3               3p^2(p+1)            3p(p+1)^2
+//   prism          (p-2)(p-1)^2/2        3(p-1)p(p+1)/2       p(p+1)(3p+4)/2
 //
 // with one function per node in H1, and for
 // L2 p+1, (p+1)(p+2)/2, (p+1)^2, (p+1)(p+2)(p+3)/6, (p+1)^3 and (p+1)^2(p+2)/2
 // functions on a line, a triangle, a quadrangle, a tetrahedron, a hexahedron
 // and a prism. In H(curl), E0 is the Whitney function (BF_Edge) and on the
 // simplices Ek, k > 0, is the gradient of order k; in H(div), F0 is the Whitney
-// function (BF_Facet).
+// function (BF_Facet, up to the orientation of the facet); in L2, V0 is 1 (and
+// not 1 over the measure of the reference element, as BF_Volume).
 //
 // The interior functions of a triangle or a quadrangle are facet functions,
 // and those of a line edge functions, so that the functions of H1 and H(curl)
@@ -412,6 +414,14 @@ namespace {
       }
       else
         store(_space, derivative, p.bubble[index], s);
+      // the Whitney functions of Gmsh (the first function of an edge in
+      // H(curl), and of a quadrangular facet in H(div)) have a circulation
+      // along their edge, or a flux through their facet, of 2: they are scaled
+      // to be those of GetDP (BF_Edge, BF_Facet), of circulation or flux 1, to
+      // which the values of the constraints are given
+      if(position == 0 && ((_space == HCURL && type == 1) ||
+                           (_space == HDIV && type == 2 && !_triangle(entity))))
+        for(int i = 0; i < nc; i++) s[i] *= 0.5;
     }
 
     int order(int type, int numNodes, int position, bool &kernel)
