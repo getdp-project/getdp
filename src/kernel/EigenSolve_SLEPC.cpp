@@ -14,39 +14,25 @@
 
 #if defined(HAVE_SLEPC)
 
-// SLEPc interface for solving eigenvalue problems
+// SLEPc interface for solving eigenvalue problems: linear (EPS), polynomial
+// (PEP) and rational (NEP) ones.
 //
-// SLEPc can solve both linear and quadratic eigenvalue
-// problems. SLEPc options can be specified in the .petscrc file, or
-// directly on the command line.
-//
-// For example, to use MUMPs for a linear evp:
-//   -eps_type krylovschur
-//   -st_ksp_type preonly -st_pc_type lu
-//   -st_pc_factor_mat_solver_package mumps
-//
-// With SLEPc < 3.5, to solve a quadratic evp by linearization, using the first
-// canonic form, and building the operator explicitly so we can use a direct
-// solver:
-//   -qep_type linear -qep_linear_cform 1 -qep_linear_explicitmatrix
-//   -qep_eps_type krylovschur
-//   -qep_st_ksp_type preonly -qep_st_pc_type lu
-//   -qep_st_pc_factor_mat_solver_package mumps
-// Or to solve the quadratic evp directly using arnoldi iter:
-//   -qep_type qarnoldi -qep_eps_type krylovschur
-//   -qep_st_ksp_type gmres -qep_st_pc_type ilu
-//
-// SLEPc >= 3.5 options are similar, but with pep instead of qep
-//
-// SLEPc >= 3.7 options are similar, new nep (non-linear class of solvers)
+// The three solvers are set up in the same way. The arguments of EigenSolve in
+// the .pro file (the number of eigenvalues, and the shift, which is the target
+// of a shift-and-invert transformation done with a direct solver) and the
+// other default choices are set first; the options of the command line or of
+// ~/.petscrc are applied after them, and thus win: e.g. -eps_nev, -eps_target,
+// -eps_smallest_real, -eps_ncv, -eps_tol, -st_type, -st_pc_type (with -pep_
+// and -nep_ for the polynomial and the rational problems).
 
 #include <sstream>
-#include <cstring>
+#include <string>
 #include "ProData.h"
 #include "DofData.h"
 #include "Cal_Quantity.h"
 #include "Message.h"
 #include "MallocUtils.h"
+#include "Cal_AssembleTerm.h"
 #include <slepceps.h>
 #include <slepcpep.h>
 #include <slepcnep.h>
@@ -103,8 +89,8 @@ static PetscErrorCode _myPepMonitor(PEP pep, PetscInt its, PetscInt nconv,
   return _myMonitor("PEP", its, nconv, eigr, eigi, errest, nest, st);
 }
 
-// Sets the number of eigenvalues given in the .pro file, and keeps the sizes
-// of the subspace given as options (-eps_ncv, -eps_mpd)
+// Changes the number of eigenvalues to compute, and keeps the sizes of the
+// subspace given as options (-eps_ncv, -eps_mpd)
 static void _setNumEigenValues(EPS eps, PetscInt nev)
 {
   PetscInt ncv, mpd;
@@ -315,18 +301,7 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
       Message::Info("          f = %s%.16e %s%.16e", (fre < 0) ? "" : " ", fre,
                     (fim < 0) ? "" : " ", fim);
     }
-    else if(pep) {
-      // lambda = iw
-      ore = im;
-      oim = -re;
-      Message::Info("EIG %03d   w = %s%.16e %s%.16e  %3.6e", i,
-                    (ore < 0) ? "" : " ", ore, (oim < 0) ? "" : " ", oim,
-                    error);
-      double fre = ore / 2. / M_PI, fim = oim / 2. / M_PI;
-      Message::Info("          f = %s%.16e %s%.16e", (fre < 0) ? "" : " ", fre,
-                    (fim < 0) ? "" : " ", fim);
-    }
-    else if(nep) {
+    else {
       // lambda = iw
       ore = im;
       oim = -re;
@@ -446,315 +421,183 @@ static void _storeExpansion(struct DofData *DofData_P,
 }
 #endif
 
+// The shift given in the .pro file, as the target of the solver
+static PetscScalar _target(double shift_r, double shift_i)
+{
+#if defined(PETSC_USE_COMPLEX)
+  return shift_r + PETSC_i * shift_i;
+#else
+  if(shift_i)
+    Message::Warning(
+      "Imaginary part of shift discarded: use PETSc with complex numbers");
+  return shift_r;
+#endif
+}
+
+// Shift-and-invert with a direct solver (MUMPS if PETSc has it), by default
+static void _setShiftAndInvert(ST st)
+{
+  _try(STSetType(st, STSINVERT));
+  KSP ksp;
+  _try(STGetKSP(st, &ksp));
+  _try(KSPSetType(ksp, KSPPREONLY));
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+  _try(PCSetType(pc, PCLU));
+#if defined(PETSC_HAVE_MUMPS)
+  _try(PCFactorSetMatSolverType(pc, "mumps"));
+#endif
+}
+
+// Prints what a solver is about to do
+static void _printSetup(const char *type, PetscInt nev, PetscReal tol,
+                        PetscInt maxit)
+{
+  Message::Info("SLEPc solution method: %s", type);
+  Message::Info("SLEPc number of requested eigenvalues: %d", (int)nev);
+  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, (int)maxit);
+  Message::Info("SLEPc solving...");
+}
+
+// Prints how a solve ended (reason is negative if it did not converge)
+static void _printConvergence(PetscInt its, int reason, const char *text,
+                              PetscInt nconv)
+{
+  if(reason > 0)
+    Message::Info("SLEPc converged in %d iterations", (int)its);
+  else
+    Message::Error("SLEPc did not converge (%s after %d iterations)", text,
+                   (int)its);
+  Message::Info("SLEPc number of converged eigenpairs: %d", (int)nconv);
+}
+
 static void _linearEVP(struct DofData *DofData_P, int numEigenValues,
                        double shift_r, double shift_i,
                        int filterExpressionIndex)
 {
   Message::Info("Solving linear eigenvalue problem");
 
-  // GetDP notation: -w^2 M3 x (+ iw M2 x) + M1 x = 0
-  // SLEPC notation for generalized linear EVP: A x - \lambda B x = 0
+  // GetDP notation: -w^2 M3 x + M1 x = 0
+  // SLEPc notation: A x - lambda B x = 0, with lambda = w^2 (the shift is on
+  // w^2)
   Mat A = DofData_P->M1.M;
   Mat B = DofData_P->M3.M;
   EPS eps;
-  _try(EPSCreate(PETSC_COMM_WORLD, &eps));
+  _try(EPSCreate(PetscObjectComm((PetscObject)A), &eps));
   _try(EPSSetOperators(eps, A, B));
   _try(EPSSetProblemType(eps, EPS_GNHEP));
-
-  // set some default options
   if(numEigenValues)
     _try(EPSSetDimensions(eps, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(EPSSetTolerances(eps, 1.e-6, 100));
   _try(EPSSetType(eps, EPSKRYLOVSCHUR));
-  _try(EPSSetWhichEigenpairs(eps, EPS_SMALLEST_MAGNITUDE));
+  _try(EPSSetWhichEigenpairs(eps, EPS_TARGET_MAGNITUDE));
+  _try(EPSSetTarget(eps, _target(shift_r, shift_i)));
   _try(EPSMonitorSet(eps, _myEpsMonitor, NULL, NULL));
-
-  // apply shift-and-invert transformation, with a direct solver by default
   ST st;
   _try(EPSGetST(eps, &st));
-  _try(STSetType(st, STSINVERT));
-  KSP ksp;
-  _try(STGetKSP(st, &ksp));
-  _try(KSPSetType(ksp, "preonly"));
-  PC pc;
-  _try(KSPGetPC(ksp, &pc));
-  _try(PCSetType(pc, PCLU));
-#if defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverType(pc, "mumps"));
-#endif
-
-  // override these options at runtime, petsc-style (e.g. -st_ksp_type and
-  // -st_pc_type for the linear solver of the spectral transformation)
+  _setShiftAndInvert(st);
   _try(EPSSetFromOptions(eps));
 
-  // force options specified directly as arguments
-  if(numEigenValues) _setNumEigenValues(eps, numEigenValues);
-  _try(EPSSetWhichEigenpairs(eps, EPS_TARGET_MAGNITUDE));
-  if(shift_r || shift_i) {
-#if defined(PETSC_USE_COMPLEX)
-    PetscScalar shift = shift_r + PETSC_i * shift_i;
-#else
-    PetscScalar shift = shift_r;
-    if(shift_i)
-      Message::Warning(
-        "Imaginary part of shift discarded: use PETSc with complex numbers");
-#endif
-    _try(EPSSetTarget(eps, shift));
-  }
-
-  // print info
   const char *type = "";
   _try(EPSGetType(eps, &type));
-  Message::Info("SLEPc solution method: %s", type);
-  PetscInt nev;
+  PetscInt nev, maxit;
   _try(EPSGetDimensions(eps, &nev, NULL, NULL));
+  PetscReal tol;
+  _try(EPSGetTolerances(eps, &tol, &maxit));
+  _printSetup(type, nev, tol, maxit);
   // twice the eigenpairs of a complex system in real arithmetic (see
   // _realified)
-  if(_realified())
-    _try(EPSSetDimensions(eps, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
-  Message::Info("SLEPc number of requested eigenvalues: %d", nev);
-  PetscReal tol;
-  PetscInt maxit;
-  _try(EPSGetTolerances(eps, &tol, &maxit));
-  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
+  if(_realified()) _setNumEigenValues(eps, 2 * nev);
 
-  // solve
-  Message::Info("SLEPc solving...");
   _try(EPSSolve(eps));
 
-  // check convergence
-  PetscInt its;
+  PetscInt its, nconv;
   _try(EPSGetIterationNumber(eps, &its));
   EPSConvergedReason reason;
   _try(EPSGetConvergedReason(eps, &reason));
-  if(reason == EPS_CONVERGED_TOL)
-    Message::Info("SLEPc converged in %d iterations", (int)its);
-  else if(reason == EPS_DIVERGED_ITS)
-    Message::Error("SLEPc diverged after %d iterations", (int)its);
-  else if(reason == EPS_DIVERGED_BREAKDOWN)
-    Message::Error("SLEPc generic breakdown in method");
-
-  // get number of converged approximate eigenpairs
-  PetscInt nconv;
   _try(EPSGetConverged(eps, &nconv));
-  Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
+  _printConvergence(its, reason, EPSConvergedReasons[reason], nconv);
 
-  // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > (_realified() ? 2 * nev : nev))
-    nconv = _realified() ? 2 * nev : nev;
-
-  // print eigenvalues and store eigenvectors in DofData
+  // (no more eigenpairs than what was asked)
+  nconv = std::min(nconv, _realified() ? 2 * nev : nev);
   _storeEigenVectors(DofData_P, nconv, eps, NULL, NULL,
                      filterExpressionIndex, nev);
 
   _try(EPSDestroy(&eps));
 }
 
-static void _quadraticEVP(struct DofData *DofData_P, int numEigenValues,
-                          double shift_r, double shift_i,
-                          int filterExpressionIndex)
-{
-  Message::Info("Solving quadratic eigenvalue problem using PEP");
-
-  // GetDP notation: -w^2 M3 x + iw M2 x + M1 x = 0
-  // SLEPC notations for quadratic EVP: (\lambda^2 A[2] + \lambda A[1] + A[0]) x
-  // = 0
-
-  PEP pep;
-  ST st;
-  KSP ksp;
-  PC pc;
-  PEPType type;
-
-  Mat A[3] = {DofData_P->M1.M, DofData_P->M2.M, DofData_P->M3.M};
-
-  _try(PEPCreate(PETSC_COMM_WORLD, &pep));
-  _try(PEPSetOperators(pep, 3, A));
-  _try(PEPSetProblemType(pep, PEP_GENERAL));
-
-  // set some default options
-  if(numEigenValues)
-    _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
-  _try(PEPSetTolerances(pep, 1.e-6, 100));
-  _try(PEPSetType(pep, PEPTOAR));
-  _try(PEPGetST(pep, &st));
-  _try(STSetType(st, STSINVERT));
-  _try(PEPSetWhichEigenpairs(pep, PEP_TARGET_MAGNITUDE));
-  _try(STGetKSP(st, &ksp));
-  _try(KSPSetType(ksp, KSPPREONLY));
-  _try(KSPGetPC(ksp, &pc));
-  _try(PCSetType(pc, PCLU));
-#if defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverType(pc, "mumps"));
-#endif
-  _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
-#if defined(PETSC_USE_COMPLEX)
-  PetscScalar shift = shift_r + PETSC_i * shift_i;
-#else
-  PetscScalar shift = shift_r;
-  Message::Warning(
-    "Imaginary part of shift discarded: use PETSc with complex numbers");
-#endif
-  _try(PEPSetTarget(pep, shift));
-
-  _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, NULL, NULL,
-                   PETSC_DECIDE, PETSC_DECIDE));
-
-  // override these options at runtime, petsc-style
-  _try(PEPSetFromOptions(pep));
-
-  // force options specified directly as arguments
-  if(numEigenValues) _setNumEigenValues(pep, numEigenValues);
-
-  // print info
-  _try(PEPGetType(pep, &type));
-  Message::Info("SLEPc solution method: %s", type);
-  PetscInt nev;
-  _try(PEPGetDimensions(pep, &nev, NULL, NULL));
-  // twice the eigenpairs of a complex system in real arithmetic (see
-  // _realified)
-  if(_realified())
-    _try(PEPSetDimensions(pep, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
-  Message::Info("SLEPc number of requested eigenvalues: %d", nev);
-  PetscReal tol;
-  PetscInt maxit;
-  _try(PEPGetTolerances(pep, &tol, &maxit));
-  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
-
-  // solve
-  _try(PEPSolve(pep));
-
-  // check convergence
-  PetscInt its;
-  _try(PEPGetIterationNumber(pep, &its));
-  PEPConvergedReason reason;
-  _try(PEPGetConvergedReason(pep, &reason));
-  if(reason == PEP_CONVERGED_TOL)
-    Message::Info("SLEPc converged in %d iterations", (int)its);
-  else if(reason == PEP_DIVERGED_ITS)
-    Message::Error("SLEPc diverged after %d iterations", (int)its);
-  else if(reason == PEP_DIVERGED_BREAKDOWN)
-    Message::Error("SLEPc generic breakdown in method");
-
-  // get number of converged approximate eigenpairs
-  PetscInt nconv;
-  _try(PEPGetConverged(pep, &nconv));
-  Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
-
-  // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > (_realified() ? 2 * nev : nev))
-    nconv = _realified() ? 2 * nev : nev;
-
-  // print eigenvalues and store eigenvectors in DofData
-  _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
-                     filterExpressionIndex, nev);
-
-  _try(PEPDestroy(&pep));
-}
-
 static void _polynomialEVP(struct DofData *DofData_P, int numEigenValues,
                            double shift_r, double shift_i,
                            int filterExpressionIndex)
 {
+  // GetDP notation: M1 x + iw M2 x - w^2 M3 x - iw^3 M4 x + w^4 M5 x + iw^5 M6
+  // x = 0
+  // SLEPc notation: sum_k lambda^k A[k] x = 0, with lambda = iw (the shift is
+  // on iw)
+
+  // the degree is the highest order that has a matrix; a lower order without
+  // term (e.g. the odd orders of a problem in w^2) gets an empty matrix
+  int degree = 2;
+  for(int k = 3; k <= 5; k++)
+    if(DofData_P->Flag_Init[k + 1]) degree = k;
+  std::vector<Mat> A(degree + 1);
+  for(int k = 0; k <= degree; k++) {
+    gMatrix *M;
+    gVector *m;
+    List_T **ms;
+    Cal_GetSeparate(DofData_P, k + 1, &M, &m, &ms);
+    if(!DofData_P->Flag_Init[k + 1]) {
+      struct DofData *current = Current.DofData;
+      Current.DofData = DofData_P;
+      Cal_InitSeparate(k + 1);
+      Current.DofData = current;
+      LinAlg_AssembleMatrix(M);
+    }
+    A[k] = M->M;
+  }
+  Message::Info("Solving polynomial eigenvalue problem of degree %d using PEP",
+                degree);
+
   PEP pep;
-  ST st;
-  KSP ksp;
-  PC pc;
-
-  Message::Info("Solving polynomial eigenvalue problem using PEP");
-
-  _try(PEPCreate(PETSC_COMM_WORLD, &pep));
-  if(DofData_P->Flag_Init[6]) {
-    Message::Info(
-      "Solving polynomial i*w^5 M6 x + w^4 M5 x + -iw^3 M4 x +"
-      " -w^2 M3 x + iw M2 x + M1 x = 0 eigenvalue problem using PEP");
-    Mat A[6] = {DofData_P->M1.M, DofData_P->M2.M, DofData_P->M3.M,
-                DofData_P->M4.M, DofData_P->M5.M, DofData_P->M6.M};
-    _try(PEPSetOperators(pep, 6, A));
-  }
-  if(DofData_P->Flag_Init[5] && !DofData_P->Flag_Init[6]) {
-    Message::Info("Solving polynomial w^4 M5 x + -iw^3 M4 x + -w^2 M3 x + "
-                  "iw M2 x + M1 x = 0 eigenvalue problem using PEP");
-    Mat A[5] = {DofData_P->M1.M, DofData_P->M2.M, DofData_P->M3.M,
-                DofData_P->M4.M, DofData_P->M5.M};
-    _try(PEPSetOperators(pep, 5, A));
-  }
-  if(!DofData_P->Flag_Init[5] && !DofData_P->Flag_Init[6]) {
-    Message::Info("Solving polynomial -iw^3 M4 x + -w^2 M3 x + iw M2 x + "
-                  "M1 x = 0 eigenvalue problem using PEP");
-    Mat A[4] = {DofData_P->M1.M, DofData_P->M2.M, DofData_P->M3.M,
-                DofData_P->M4.M};
-    _try(PEPSetOperators(pep, 4, A));
-  }
+  _try(PEPCreate(PetscObjectComm((PetscObject)A[0]), &pep));
+  _try(PEPSetOperators(pep, degree + 1, A.data()));
   _try(PEPSetProblemType(pep, PEP_GENERAL));
-
-  // set some default options
   if(numEigenValues)
     _try(PEPSetDimensions(pep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(PEPSetTolerances(pep, 1.e-6, 100));
   _try(PEPSetType(pep, PEPTOAR));
-  _try(PEPGetST(pep, &st));
-  _try(STSetType(st, STSINVERT));
   _try(PEPSetWhichEigenpairs(pep, PEP_TARGET_MAGNITUDE));
-  _try(STGetKSP(st, &ksp));
-  _try(KSPSetType(ksp, KSPPREONLY));
-  _try(KSPGetPC(ksp, &pc));
-  _try(PCSetType(pc, PCLU));
-#if defined(PETSC_HAVE_MUMPS)
-  _try(PCFactorSetMatSolverType(pc, "mumps"));
-#endif
-  _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
-#if defined(PETSC_USE_COMPLEX)
-  PetscScalar shift = shift_r + PETSC_i * shift_i;
-#else
-  PetscScalar shift = shift_r;
-#endif
-  _try(PEPSetTarget(pep, shift));
-  _try(PEPSetFromOptions(pep));
-
-  // force options specified directly as arguments
-  if(numEigenValues) _setNumEigenValues(pep, numEigenValues);
-
-  // print info
-  PetscInt nev;
-  _try(PEPGetDimensions(pep, &nev, NULL, NULL));
-  // twice the eigenpairs of a complex system in real arithmetic (see
-  // _realified)
-  if(_realified())
-    _try(PEPSetDimensions(pep, 2 * nev, PETSC_DECIDE, PETSC_DECIDE));
-  Message::Info("SLEPc number of requested eigenvalues: %d", nev);
-  PetscReal tol;
-  PetscInt maxit;
-  _try(PEPGetTolerances(pep, &tol, &maxit));
-  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
+  _try(PEPSetTarget(pep, _target(shift_r, shift_i)));
   _try(PEPSetScale(pep, PEP_SCALE_SCALAR, PETSC_DECIDE, NULL, NULL,
                    PETSC_DECIDE, PETSC_DECIDE));
+  _try(PEPMonitorSet(pep, _myPepMonitor, NULL, NULL));
+  ST st;
+  _try(PEPGetST(pep, &st));
+  _setShiftAndInvert(st);
+  _try(PEPSetFromOptions(pep));
 
-  // solve
+  PEPType type = "";
+  _try(PEPGetType(pep, &type));
+  PetscInt nev, maxit;
+  _try(PEPGetDimensions(pep, &nev, NULL, NULL));
+  PetscReal tol;
+  _try(PEPGetTolerances(pep, &tol, &maxit));
+  _printSetup(type, nev, tol, maxit);
+  // twice the eigenpairs of a complex system in real arithmetic (see
+  // _realified)
+  if(_realified()) _setNumEigenValues(pep, 2 * nev);
+
   _try(PEPSolve(pep));
 
-  // check convergence
-  PetscInt its;
+  PetscInt its, nconv;
   _try(PEPGetIterationNumber(pep, &its));
   PEPConvergedReason reason;
   _try(PEPGetConvergedReason(pep, &reason));
-  if(reason == PEP_CONVERGED_TOL)
-    Message::Info("SLEPc converged in %d iterations", (int)its);
-  else if(reason == PEP_DIVERGED_ITS)
-    Message::Error("SLEPc diverged after %d iterations", (int)its);
-  else if(reason == PEP_DIVERGED_BREAKDOWN)
-    Message::Error("SLEPc generic breakdown in method");
-
-  // get number of converged approximate eigenpairs
-  PetscInt nconv;
   _try(PEPGetConverged(pep, &nconv));
-  Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
+  _printConvergence(its, reason, PEPConvergedReasons[reason], nconv);
 
-  // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > (_realified() ? 2 * nev : nev))
-    nconv = _realified() ? 2 * nev : nev;
-
-  // print eigenvalues and store eigenvectors in DofData
+  // (no more eigenpairs than what was asked)
+  nconv = std::min(nconv, _realified() ? 2 * nev : nev);
   _storeEigenVectors(DofData_P, nconv, NULL, pep, NULL,
                      filterExpressionIndex, nev);
 
@@ -770,6 +613,40 @@ static PetscErrorCode _myNepMonitor(NEP nep, PetscInt its, PetscInt nconv,
   return _myMonitor("NEP", its, nconv, eigr, eigi, errest, nest, NULL);
 }
 
+// The coefficients of the polynomials of the rational functions (one list per
+// operator, highest degree first)
+static std::vector<std::vector<PetscScalar> > _coefficients(List_T *lists,
+                                                            int num)
+{
+  std::vector<std::vector<PetscScalar> > c(num);
+  for(int i = 0; i < std::min(num, List_Nbr(lists)); i++) {
+    List_T *coefs;
+    List_Read(lists, i, &coefs);
+    for(int j = 0; j < List_Nbr(coefs); j++) {
+      double v;
+      List_Read(coefs, j, &v);
+      c[i].push_back(v);
+    }
+  }
+  return c;
+}
+
+static void _printPolynomial(const char *name, int num,
+                             const std::vector<PetscScalar> &c)
+{
+  std::string str;
+  for(std::size_t i = 0; i < c.size(); i++) {
+    char tmp[64];
+    if(i + 1 < c.size())
+      snprintf(tmp, sizeof(tmp), " (%+.2e)*(iw)^%d +", PetscRealPart(c[i]),
+               (int)(c.size() - 1 - i));
+    else
+      snprintf(tmp, sizeof(tmp), " (%+.2e)", PetscRealPart(c[i]));
+    str += tmp;
+  }
+  Message::Info("%s%d(iw)=%s", name, num, str.c_str());
+}
+
 static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                          double shift_r, double shift_i,
                          int filterExpressionIndex, List_T *RationalCoefsNum,
@@ -777,272 +654,114 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
                          List_T *ApplyResolventRealFreqs,
                          struct DofData *DofData_P2)
 {
-  NEP nep;
-  NEPType type;
-  const int max_Nchar = 1000;
-  char str_coefsNum[6][max_Nchar];
-  char str_coefsDen[6][max_Nchar];
-  char str_buff[50];
-  int NumOperators = 2;
+  // GetDP notation: sum_k num_k(iw) / den_k(iw) A[k] x = 0, where A[0], A[1],
+  // ... are the matrices of the terms NLEig1Dof (M7), NLEig2Dof (M6), ...
+  // SLEPc notation: sum_k f_k(lambda) A[k] x = 0, with lambda = iw (the shift
+  // is on iw)
 
-  int Flag_ApplyResolvent = 0;
-
-  int nbApplyResolventRealFreqs = (int)List_Nbr(ApplyResolventRealFreqs);
-
-#if defined(PETSC_USE_COMPLEX)
-  PetscScalar shift = shift_r + PETSC_i * shift_i;
-#else
-  Message::Warning("Discarding imaginary part in shift");
-  PetscScalar shift = shift_r;
-#endif
-
-  if(List_Nbr(RationalCoefsNum) > 6 || List_Nbr(RationalCoefsDen) > 6) {
-    Message::Error(
-      "Too many rational terms in nonlinear eigenvalue problem (max = 6)");
+  // the operators: 2 to 6 of them, without gap
+  int num = 0;
+  while(num < 6 && DofData_P->Flag_Init[7 - num]) num++;
+  for(int k = 7 - num; k >= 2; k--)
+    if(DofData_P->Flag_Init[k]) num = 0;
+  if(num < 2) {
+    Message::Error("Illegal use of Rational...");
     return;
   }
 
-  if(nbApplyResolventRealFreqs > 0) {
-    Flag_ApplyResolvent = 1;
-    if(nbApplyResolventRealFreqs != DofData_P2->CounterOfRHS)
-      Message::Error("Please provide a number of RHS terms equal to the number "
-                     "of real pulsations");
+  std::vector<PetscReal> freqs(List_Nbr(ApplyResolventRealFreqs));
+  for(std::size_t i = 0; i < freqs.size(); i++) {
+    double w;
+    List_Read(ApplyResolventRealFreqs, i, &w);
+    freqs[i] = w;
   }
-
-  std::vector<PetscScalar> tabCoefsNum[6], tabCoefsDen[6];
-  for(int i = 0; i < List_Nbr(RationalCoefsNum); i++) {
-    List_T *coefs;
-    List_Read(RationalCoefsNum, i, &coefs);
-    for(int j = 0; j < List_Nbr(coefs); j++) {
-      double c;
-      List_Read(coefs, j, &c);
-      tabCoefsNum[i].push_back(c);
-    }
-  }
-  for(int i = 0; i < List_Nbr(RationalCoefsDen); i++) {
-    List_T *coefs;
-    List_Read(RationalCoefsDen, i, &coefs);
-    for(int j = 0; j < List_Nbr(coefs); j++) {
-      double c;
-      List_Read(coefs, j, &c);
-      tabCoefsDen[i].push_back(c);
-    }
-  }
-
-  std::vector<PetscReal> tabApplyResolventRealFreqs;
-  if(Flag_ApplyResolvent) {
-    for(int i = 0; i < List_Nbr(ApplyResolventRealFreqs); i++) {
-      double c;
-      List_Read(ApplyResolventRealFreqs, i, &c);
-      tabApplyResolventRealFreqs.push_back(c);
-    }
-  }
-  _try(NEPCreate(PETSC_COMM_WORLD, &nep));
-
-  // NLEig1Dof and NLEig2Dof
-  if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
-     !DofData_P->Flag_Init[5] && !DofData_P->Flag_Init[4] &&
-     !DofData_P->Flag_Init[3] && !DofData_P->Flag_Init[2]) {
-    NumOperators = 2;
-    Mat A[2] = {DofData_P->M7.M, DofData_P->M6.M};
-    FN funs[2];
-    for(int i = 0; i < 2; i++) {
-      _try(FNCreate(PETSC_COMM_WORLD, &funs[i]));
-      _try(FNSetType(funs[i], FNRATIONAL));
-      _try(FNRationalSetNumerator(funs[i], tabCoefsNum[i].size(),
-                                  &tabCoefsNum[i][0]));
-      _try(FNRationalSetDenominator(funs[i], tabCoefsDen[i].size(),
-                                    &tabCoefsDen[i][0]));
-    }
-    _try(NEPSetSplitOperator(nep, 2, A, funs, SUBSET_NONZERO_PATTERN));
-    for(int i = 0; i < 2; i++) _try(FNDestroy(&funs[i]));
-  }
-  // NLEig1Dof, NLEig2Dof and  NLEig3Dof
-  else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
-          DofData_P->Flag_Init[5] && !DofData_P->Flag_Init[4] &&
-          !DofData_P->Flag_Init[3] && !DofData_P->Flag_Init[2]) {
-    NumOperators = 3;
-    Mat A[3] = {DofData_P->M7.M, DofData_P->M6.M, DofData_P->M5.M};
-    FN funs[3];
-    for(int i = 0; i < 3; i++) {
-      _try(FNCreate(PETSC_COMM_WORLD, &funs[i]));
-      _try(FNSetType(funs[i], FNRATIONAL));
-      _try(FNRationalSetNumerator(funs[i], tabCoefsNum[i].size(),
-                                  &tabCoefsNum[i][0]));
-      _try(FNRationalSetDenominator(funs[i], tabCoefsDen[i].size(),
-                                    &tabCoefsDen[i][0]));
-    }
-    _try(NEPSetSplitOperator(nep, 3, A, funs, SUBSET_NONZERO_PATTERN));
-    for(int i = 0; i < 3; i++) _try(FNDestroy(&funs[i]));
-  }
-  // NLEig1Dof, NLEig2Dof, NLEig3Dof and NLEig4Dof
-  else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
-          DofData_P->Flag_Init[5] && DofData_P->Flag_Init[4] &&
-          !DofData_P->Flag_Init[3] && !DofData_P->Flag_Init[2]) {
-    NumOperators = 4;
-    Mat A[4] = {DofData_P->M7.M, DofData_P->M6.M, DofData_P->M5.M,
-                DofData_P->M4.M};
-    FN funs[4];
-    for(int i = 0; i < 4; i++) {
-      _try(FNCreate(PETSC_COMM_WORLD, &funs[i]));
-      _try(FNSetType(funs[i], FNRATIONAL));
-      _try(FNRationalSetNumerator(funs[i], tabCoefsNum[i].size(),
-                                  &tabCoefsNum[i][0]));
-      _try(FNRationalSetDenominator(funs[i], tabCoefsDen[i].size(),
-                                    &tabCoefsDen[i][0]));
-    }
-    _try(NEPSetSplitOperator(nep, 4, A, funs, SUBSET_NONZERO_PATTERN));
-    for(int i = 0; i < 4; i++) _try(FNDestroy(&funs[i]));
-  }
-
-  // NLEig1Dof, NLEig2Dof, NLEig3Dof, NLEig4Dof and NLEig5Dof
-  else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
-          DofData_P->Flag_Init[5] && DofData_P->Flag_Init[4] &&
-          DofData_P->Flag_Init[3] && !DofData_P->Flag_Init[2]) {
-    NumOperators = 5;
-    Mat A[5] = {DofData_P->M7.M, DofData_P->M6.M, DofData_P->M5.M,
-                DofData_P->M4.M, DofData_P->M3.M};
-    FN funs[5];
-    for(int i = 0; i < 5; i++) {
-      _try(FNCreate(PETSC_COMM_WORLD, &funs[i]));
-      _try(FNSetType(funs[i], FNRATIONAL));
-      _try(FNRationalSetNumerator(funs[i], tabCoefsNum[i].size(),
-                                  &tabCoefsNum[i][0]));
-      _try(FNRationalSetDenominator(funs[i], tabCoefsDen[i].size(),
-                                    &tabCoefsDen[i][0]));
-    }
-    _try(NEPSetSplitOperator(nep, 5, A, funs, SUBSET_NONZERO_PATTERN));
-    for(int i = 0; i < 5; i++) _try(FNDestroy(&funs[i]));
-  }
-
-  // NLEig1Dof, NLEig2Dof, NLEig3Dof, NLEig4Dof, NLEig5Dof and NLEig6Dof
-  else if(DofData_P->Flag_Init[7] && DofData_P->Flag_Init[6] &&
-          DofData_P->Flag_Init[5] && DofData_P->Flag_Init[4] &&
-          DofData_P->Flag_Init[3] && DofData_P->Flag_Init[2]) {
-    NumOperators = 6;
-    Mat A[6] = {DofData_P->M7.M, DofData_P->M6.M, DofData_P->M5.M,
-                DofData_P->M4.M, DofData_P->M3.M, DofData_P->M2.M};
-    FN funs[6];
-    for(int i = 0; i < 6; i++) {
-      _try(FNCreate(PETSC_COMM_WORLD, &funs[i]));
-      _try(FNSetType(funs[i], FNRATIONAL));
-      _try(FNRationalSetNumerator(funs[i], tabCoefsNum[i].size(),
-                                  &tabCoefsNum[i][0]));
-      _try(FNRationalSetDenominator(funs[i], tabCoefsDen[i].size(),
-                                    &tabCoefsDen[i][0]));
-    }
-    _try(NEPSetSplitOperator(nep, 6, A, funs, SUBSET_NONZERO_PATTERN));
-    for(int i = 0; i < 6; i++) _try(FNDestroy(&funs[i]));
-  }
-  else {
-    Message::Error("Illegal use of Rational...");
-    _try(NEPDestroy(&nep));
+  if(freqs.size() && (int)freqs.size() != DofData_P2->CounterOfRHS) {
+    Message::Error("Please provide a number of RHS terms equal to the number "
+                   "of real pulsations");
     return;
   }
 
   Message::Info("Solving non-linear eigenvalue problem using slepc NEP");
   Message::Info("Number of Operators %d - Setting %d Rational functions :",
-                NumOperators, NumOperators);
-  for(int k = 0; k < NumOperators; k++) {
-    sprintf(str_coefsNum[k], "num%d(iw)=", k + 1);
-    sprintf(str_coefsDen[k], "den%d(iw)=", k + 1);
-    for(unsigned int i = 0; i < tabCoefsNum[k].size() - 1; i++) {
-      sprintf(str_buff, " (%+.2e)*(iw)^%d +", PetscRealPart(tabCoefsNum[k][i]),
-              int(tabCoefsNum[k].size() - 1 - i));
-      strcat(str_coefsNum[k], str_buff);
-    }
-    sprintf(str_buff, " (%+.2e)",
-            PetscRealPart(tabCoefsNum[k][tabCoefsNum[k].size() - 1]));
-    strcat(str_coefsNum[k], str_buff);
-    for(unsigned int i = 0; i < tabCoefsDen[k].size() - 1; i++) {
-      sprintf(str_buff, " (%+.2e)*(iw)^%d +", PetscRealPart(tabCoefsDen[k][i]),
-              int(tabCoefsDen[k].size() - 1 - i));
-      strcat(str_coefsDen[k], str_buff);
-    }
-    sprintf(str_buff, " (%+.2e)",
-            PetscRealPart(tabCoefsDen[k][tabCoefsDen[k].size() - 1]));
-    strcat(str_coefsDen[k], str_buff);
-    Message::Info(str_coefsNum[k]);
-    Message::Info(str_coefsDen[k]);
+                num, num);
+  std::vector<std::vector<PetscScalar> > numerators =
+    _coefficients(RationalCoefsNum, num);
+  std::vector<std::vector<PetscScalar> > denominators =
+    _coefficients(RationalCoefsDen, num);
+  std::vector<Mat> A(num);
+  std::vector<FN> f(num);
+  for(int i = 0; i < num; i++) {
+    gMatrix *M;
+    gVector *m;
+    List_T **ms;
+    Cal_GetSeparate(DofData_P, 7 - i, &M, &m, &ms);
+    A[i] = M->M;
+    _try(FNCreate(PetscObjectComm((PetscObject)A[i]), &f[i]));
+    _try(FNSetType(f[i], FNRATIONAL));
+    _try(FNRationalSetNumerator(f[i], numerators[i].size(),
+                                numerators[i].data()));
+    _try(FNRationalSetDenominator(f[i], denominators[i].size(),
+                                  denominators[i].data()));
+    _printPolynomial("num", i + 1, numerators[i]);
+    _printPolynomial("den", i + 1, denominators[i]);
   }
 
+  NEP nep;
+  _try(NEPCreate(PetscObjectComm((PetscObject)A[0]), &nep));
+  _try(NEPSetSplitOperator(nep, num, A.data(), f.data(),
+                           SUBSET_NONZERO_PATTERN));
+  for(int i = 0; i < num; i++) _try(FNDestroy(&f[i]));
   if(numEigenValues)
     _try(NEPSetDimensions(nep, numEigenValues, PETSC_DECIDE, PETSC_DECIDE));
   _try(NEPSetTolerances(nep, 1.e-6, PETSC_DEFAULT));
   _try(NEPSetType(nep, NEPNLEIGS));
   _try(NEPSetProblemType(nep, NEP_RATIONAL));
   _try(NEPSetWhichEigenpairs(nep, NEP_TARGET_MAGNITUDE));
-  _try(NEPMonitorSet(nep, _myNepMonitor, NULL, NULL));
-  _try(NEPSetTarget(nep, shift));
+  _try(NEPSetTarget(nep, _target(shift_r, shift_i)));
   _try(NEPSetConvergenceTest(nep, NEP_CONV_REL));
-
-  if(Flag_ApplyResolvent) {
+  _try(NEPMonitorSet(nep, _myNepMonitor, NULL, NULL));
+  if(freqs.size()) {
     Message::Info("Using full basis variant (required for ApplyResolvent)");
     Message::Info("Using two sided variant  (required for ApplyResolvent)");
     _try(NEPNLEIGSSetFullBasis(nep, PETSC_TRUE));
     _try(NEPNLEIGSSetRestart(nep, 0.5));
     _try(NEPSetTwoSided(nep, PETSC_TRUE));
   }
-
   _try(NEPSetFromOptions(nep));
 
-  // print info
+  NEPType type = "";
   _try(NEPGetType(nep, &type));
-  Message::Info("SLEPc solution method: %s", type);
-  PetscInt nev;
+  PetscInt nev, maxit;
   _try(NEPGetDimensions(nep, &nev, NULL, NULL));
-  Message::Info("SLEPc number of requested eigenvalues: %d", nev);
   PetscReal tol;
-  PetscInt maxit;
   _try(NEPGetTolerances(nep, &tol, &maxit));
-  Message::Info("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
+  _printSetup(type, nev, tol, maxit);
 
-  // solve
   _try(NEPSolve(nep));
 
-  // check convergence
-  PetscInt its;
+  PetscInt its, nconv;
   _try(NEPGetIterationNumber(nep, &its));
   NEPConvergedReason reason;
   _try(NEPGetConvergedReason(nep, &reason));
-  if(reason == NEP_CONVERGED_TOL)
-    Message::Info("SLEPc converged in %d iterations", (int)its);
-  else if(reason == NEP_DIVERGED_ITS)
-    Message::Error("SLEPc diverged after %d iterations", (int)its);
-  else if(reason == NEP_DIVERGED_BREAKDOWN)
-    Message::Error("SLEPc generic breakdown in method");
-
-  // TODO : we could also check left residual here
-
-  // get number of converged approximate eigenpairs
-  PetscInt nconv;
   _try(NEPGetConverged(nep, &nconv));
-  Message::Info("SLEPc number of converged eigenpairs: %d", nconv);
+  _printConvergence(its, reason, NEPConvergedReasons[reason], nconv);
 
-  // ignore additional eigenvalues if we get more than what we asked
-  if(nconv > nev) nconv = nev;
-
+  // (no more eigenpairs than what was asked)
+  nconv = std::min(nconv, nev);
   _storeEigenVectors(DofData_P, nconv, NULL, NULL, nep,
                      filterExpressionIndex);
-  // TODO ? : we could print the left eigenvectors as well
 
-  PetscComplex Lambda;
-  std::vector<Vec> ListOfExpansionResults;
-
-  if(Flag_ApplyResolvent) {
+  if(freqs.size()) {
     Message::Info("A RHS term is available for ApplyResolvent!");
-    ListOfExpansionResults.resize(nbApplyResolventRealFreqs);
-    for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
-      _try(
-        MatCreateVecs(DofData_P->M7.M, NULL, &ListOfExpansionResults[i]));
-      Lambda = PETSC_i * tabApplyResolventRealFreqs[i];
+    std::vector<Vec> results(freqs.size());
+    for(std::size_t i = 0; i < freqs.size(); i++) {
+      _try(MatCreateVecs(A[0], NULL, &results[i]));
       Message::Info("Applying Resolvent with real angular frequency : %f",
-                    tabApplyResolventRealFreqs[i]);
-      _try(NEPApplyResolvent(nep, NULL, Lambda, DofData_P2->ListOfRHS[i].V,
-                             ListOfExpansionResults[i]));
+                    freqs[i]);
+      _try(NEPApplyResolvent(nep, NULL, PETSC_i * freqs[i],
+                             DofData_P2->ListOfRHS[i].V, results[i]));
     }
-    _storeExpansion(DofData_P, nbApplyResolventRealFreqs,
-                    tabApplyResolventRealFreqs, ListOfExpansionResults);
+    _storeExpansion(DofData_P, (int)freqs.size(), freqs, results);
   }
   _try(NEPDestroy(&nep));
 }
@@ -1070,35 +789,10 @@ void EigenSolve_SLEPC(struct DofData *DofData_P, int numEigenValues,
   }
 #endif
 
-  // GenerateSeparate[] can create up to six matrices M6, M5, M4, M3, M2, M1
-  // such that i*w^5 M6 x + w^4 M5 x + -iw^3 M4 x + -w^2 M3 x + iw M2 x + M1 x =
-  // 0 check Flag_Init[i] to see which operators exist.
-  if(!DofData_P->Flag_Init[7]) {
-    if(!DofData_P->Flag_Init[1] || !DofData_P->Flag_Init[3]) {
-      Message::Error("No System available for EigenSolve: check 'DtDt' and "
-                     "'GenerateSeparate'");
-      return;
-    }
-    if(!DofData_P->Flag_Init[4] && !DofData_P->Flag_Init[5] &&
-       !DofData_P->Flag_Init[6]) {
-      if(!DofData_P->Flag_Init[2]) {
-        // the shift refers to w^2
-        _linearEVP(DofData_P, numEigenValues, shift_r, shift_i,
-                   FilterExpressionIndex);
-      }
-      else {
-        // the shift refers to w
-        _quadraticEVP(DofData_P, numEigenValues, shift_r, shift_i,
-                      FilterExpressionIndex);
-      }
-    }
-    else {
-      // the shift refers to w
-      _polynomialEVP(DofData_P, numEigenValues, shift_r, shift_i,
-                     FilterExpressionIndex);
-    }
-  }
-  else {
+  // the matrices of GenerateSeparate that exist (see Flag_Init) tell the
+  // problem apart
+  const int *init = DofData_P->Flag_Init;
+  if(init[7]) {
 #if defined(PETSC_USE_COMPLEX)
     _rationalEVP(DofData_P, numEigenValues, shift_r, shift_i,
                  FilterExpressionIndex, RationalCoefsNum, RationalCoefsDen,
@@ -1108,6 +802,15 @@ void EigenSolve_SLEPC(struct DofData *DofData_P, int numEigenValues,
                    "linear EVP support!");
 #endif
   }
+  else if(!init[1] || !init[3])
+    Message::Error("No System available for EigenSolve: check 'DtDt' and "
+                   "'GenerateSeparate'");
+  else if(init[2] || init[4] || init[5] || init[6])
+    _polynomialEVP(DofData_P, numEigenValues, shift_r, shift_i,
+                   FilterExpressionIndex);
+  else
+    _linearEVP(DofData_P, numEigenValues, shift_r, shift_i,
+               FilterExpressionIndex);
 }
 
 #endif

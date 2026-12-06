@@ -47,7 +47,9 @@ after SetFrequency) and, for an eigenvector, its eigenvalue, apart from the
 time, which EigenSolve no longer changes and which is now real (.res format 1.2;
 $TimeImag, $ReOmega, $ImOmega, $wr and $wi are now aliases of the eigenvalue);
 SLEPc is the default eigensolver when GetDP is built with both SLEPc and Arpack
-(-arpack to use Arpack); the Distance function returns a signed distance;
+(-arpack to use Arpack), and its command line options win over the arguments
+of EigenSolve (-eps_nev, -eps_target, ...; the arguments won); the Distance
+function returns a signed distance;
 renamed IterativeLoopN[] as IterativeLoopAdvanced[]; iterative solvers chosen
 from the basis functions of the unknowns (-getdp_solver auto: BoomerAMG, AMS
 with its discrete gradient, or a block preconditioner with both), inexact Newton

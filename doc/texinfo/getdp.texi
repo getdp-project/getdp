@@ -4750,7 +4750,14 @@ SLEPc or with the @code{-arpack} command-line option, Arpack. The parameters
 are: the system (which has to be generated with
 @code{GenerateSeparate[]}), the number of eigenvalues/eigenvectors to
 compute and the real and imaginary spectral shift (around which to look
-for eigenvalues). The last optional argument lets you filter which
+for eigenvalues: the shift is on the square of the pulsation for a linear
+problem, with terms of order 0 and 2 in time only, and on i times the
+pulsation for the polynomial and rational problems). With SLEPc these
+arguments are defaults, like the shift-and-invert transformation with a direct
+solver and the tolerance (1e-6): the options of the command line win over them
+(e.g. @code{-eps_nev}, @code{-eps_target}, @code{-eps_tol}, @code{-st_type};
+with @code{-pep_} and @code{-nep_} for the polynomial and rational
+problems). The last optional argument lets you filter which
 eigenvalue/eigenvector pairs will be saved. For example,
 @code{($EigenvalueReal > 0)} would only keep pairs corresponding to
 eigenvalues with a strictly positive real part. Each eigenvector is stored as

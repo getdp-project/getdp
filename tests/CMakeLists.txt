@@ -307,6 +307,21 @@ if(HAVE_SLEPC AND HAVE_ARPACK)
                    "eigen_solve.pro -msh parallel.msh -solve FromRes")
 endif()
 
+# EigenSolve of polynomial and rational eigenvalue problems (SLEPc PEP and
+# NEP): a quadratic problem, a problem of degree 4 without the terms of order
+# 1 and 3, and a rational one, whose eigenvalues are checked against those
+# known from the eigenvalues of the linear problem (see
+# eigen_solve_polynomial.pro)
+if(HAVE_SLEPC)
+  foreach(r Quadratic Quartic RationalFunction)
+    string(TOLOWER ${r} name)
+    string(REPLACE "function" "" name ${name})
+    getdp_test(NAME eigen_solve_${name} GMSH "parallel.geo -2"
+               GETDP "eigen_solve_polynomial.pro -msh parallel.msh -solve ${r}"
+               REQUIRES "complex arithmetic")
+  endforeach()
+endif()
+
 # the moving band of a multi-harmonic problem (GenerateMHMoving and
 # GenerateMHMovingSeparate), which only works in real arithmetic (see
 # mh_moving_band.pro)
