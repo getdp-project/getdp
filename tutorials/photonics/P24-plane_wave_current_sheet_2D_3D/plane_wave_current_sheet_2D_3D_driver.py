@@ -38,12 +38,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import NullLocator
 
-# Branch performance-improvements: GetDP in serial or on MPI ranks, according
-# to the environment variable GETDP_MODE (see ../tests/getdp_mode.py):
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                os.pardir, "tests"))
-import getdp_mode  # noqa: E402
-
 # scipy (1.15 or later, for "sph_legendre_p") is only needed by the study
 # "scatterer", for the Mie series:
 try:
@@ -58,9 +52,8 @@ except ImportError:
 GMSH = "/Applications/Gmsh.app/Contents/MacOS/gmsh"
 GETDP = "/Applications/Gmsh.app/Contents/MacOS/getdp"
 
-# (with GETDP_MODE, ../tests/getdp_mode.py runs its own Gmsh and GetDP)
 for exe in (GMSH, GETDP):
-    if not getdp_mode.MODE and shutil.which(exe) is None:
+    if shutil.which(exe) is None:
         sys.exit(f"Cannot run '{exe}': check GMSH and GETDP paths at the top of "
                  f"{os.path.basename(__file__)}")
 
@@ -87,9 +80,9 @@ def run(dim, **params):
     for name in RESULTS:
         if os.path.exists(name + ".txt"):
             os.remove(name + ".txt")
-    getdp_mode.run([GMSH, MODEL + ".geo", f"-{dim}", "-v",
+    subprocess.run([GMSH, MODEL + ".geo", f"-{dim}", "-v",
                     str(GMSH_VERBOSITY)] + args, check=True)
-    getdp_mode.run([GETDP, MODEL + ".pro", "-solve", "Wav", "-pos",
+    subprocess.run([GETDP, MODEL + ".pro", "-solve", "Wav", "-pos",
                     "Map_and_Errors", "-v", str(GETDP_VERBOSITY)] + args,
                    check=True)
 

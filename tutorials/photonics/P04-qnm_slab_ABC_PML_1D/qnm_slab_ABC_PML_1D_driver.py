@@ -33,20 +33,13 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 
-# Branch performance-improvements: GetDP in serial or on MPI ranks, according
-# to the environment variable GETDP_MODE (see ../tests/getdp_mode.py):
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                os.pardir, "tests"))
-import getdp_mode  # noqa: E402
-
 # Location of the Gmsh and GetDP executables: adapt these two lines to your
 # installation (see the driver of photonics tutorial P01 for examples):
 GMSH = "/Applications/Gmsh.app/Contents/MacOS/gmsh"
 GETDP = "/Applications/Gmsh.app/Contents/MacOS/getdp"
 
-# (with GETDP_MODE, ../tests/getdp_mode.py runs its own Gmsh and GetDP)
 for exe in (GMSH, GETDP):
-    if not getdp_mode.MODE and shutil.which(exe) is None:
+    if shutil.which(exe) is None:
         sys.exit(f"Cannot run '{exe}': check GMSH and GETDP paths at the top of "
                  f"{os.path.basename(__file__)}")
 
@@ -74,9 +67,9 @@ def run(**params):
     for name in RESULTS:
         if os.path.exists(name + ".txt"):
             os.remove(name + ".txt")
-    getdp_mode.run([GMSH, MODEL + ".geo", "-1", "-v",
+    subprocess.run([GMSH, MODEL + ".geo", "-1", "-v",
                     str(GMSH_VERBOSITY)] + args, check=True)
-    getdp_mode.run([GETDP, MODEL + ".pro", "-solve", "Wav_Eig", "-pos",
+    subprocess.run([GETDP, MODEL + ".pro", "-solve", "Wav_Eig", "-pos",
                     "Modes_and_Eigenvalues", "-slepc", "-v",
                     str(GETDP_VERBOSITY)] + args, check=True)
 
