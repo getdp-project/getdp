@@ -5,7 +5,7 @@ Function { uex[] = Sin[2*X[]+Y[]+Z[]]; }
 FunctionSpace {
   { Name L2; Type Form3;
     BasisFunction {
-      { Name s; NameOfCoef u; Function BF_L2Legendre; Order p; Support Omega; Entity Auto; }
+      { Name s; NameOfCoef u; Function BF_L2Legendre; Order p; Support Omega; }
     }
   }
 }

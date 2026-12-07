@@ -156,13 +156,14 @@ FunctionSpace {
         // 1. The automatic definition.
         //
         // A function space of order "p" is requested by giving the name of
-        // the space as "Function", together with its "Order". With "Entity
-        // Auto" the functions are associated with all the entities that bear
-        // functions in this space: the edges, the facets and the volumes of
-        // the mesh for "H(curl)". This single line is all that is needed in
-        // most cases, whatever the order and the shape of the elements:
+        // the space as "Function", together with its "Order". With no
+        // "Entity" (or with "Entity Auto") the functions are associated with
+        // all the entities that bear functions in this space: the edges, the
+        // facets and the volumes of the mesh for "H(curl)". This single line
+        // is all that is needed in most cases, whatever the order and the
+        // shape of the elements:
         { Name se; NameOfCoef ee; Function BF_HcurlLegendre; Order p;
-          Support Dom_Hcurl_e_Wav; Entity Auto; }
+          Support Dom_Hcurl_e_Wav; }
         // The same holds for the other spaces: "BF_H1Legendre" (of order "p
         // >= 1", associated with the nodes, edges, facets and volumes),
         // "BF_HdivLegendre" (facets and volumes) and "BF_L2Legendre"
@@ -188,9 +189,9 @@ FunctionSpace {
         // and there are no "volumes"; the functions of the elements are thus
         // those of the facets.)
         //
-        // With "EdgesOf", "FacetsOf" or "VolumesOf" as "Entity" instead of
-        // "Auto", only the functions of the space of order "p" associated
-        // with that type of entity are selected. The three following basis
+        // With "EdgesOf", "FacetsOf" or "VolumesOf" as "Entity", only the
+        // functions of the space of order "p" associated with that type of
+        // entity are selected. The three following basis
         // functions thus define exactly the same space as above:
         { Name se; NameOfCoef ee; Function BF_HcurlLegendre; Order p;
           Support Dom_Hcurl_e_Wav; Entity EdgesOf[All]; }

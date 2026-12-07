@@ -3,12 +3,22 @@
 # See the LICENSE.txt file for license information. Please report all
 # issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-# The tests of GetDP (run with ctest in the build directory; see README.md).
+# The tests of GetDP, run with ctest in the build directory (see README.md).
 #
 # A test runs gmsh and then getdp in a copy of a directory of the sources (see
-# run_test.py), and passes if they succeed. In a build with MPI each test is
-# also run on several ranks (test <name>_mpi), and the results of the parallel
-# runs are compared with those of the run without MPI.
+# run_test.py), and passes if they succeed and if a summary of the results
+# matches the reference of the test (ref/<name>.json); most .pro files of this
+# directory also check their results themselves (Error[...]). In a build with
+# MPI each test is also run on several ranks (test <name>_mpi), and the
+# results of the parallel runs are compared with those of the run without MPI.
+#
+#   1. Tutorials
+#   2. Function spaces and constraints
+#   3. Assembly
+#   4. Post-processing
+#   5. Solvers
+#   6. Parallel computing
+#   7. Domain decomposition
 
 find_package(Python3 COMPONENTS Interpreter)
 find_program(GMSH gmsh)
@@ -27,27 +37,36 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
     --gmsh ${GMSH} --getdp $<TARGET_FILE:getdp>)
 
 # getdp_test(NAME <name>
-#            [DIR <dir>]            directory of the files, relative to the
-#                                   sources (default: tests)
-#            [GMSH "<options>" ...] the gmsh command(s), run one after the other
-#            [GETDP "<options>" ...] the getdp command(s), run one after the
-#                                   other
-#            [BINARY]               the run without MPI writes binary files
-#            [MPI_ONLY]             only the parallel test
-#            [NO_MPI]               no parallel test
-#            [RANKS "<n>,<m>"]      the numbers of ranks of the parallel test
-#                                   (default: TEST_MPI_RANKS)
-#            [IGNORE <file> ...]    result files not compared in parallel
+#            [DIR <dir>]              directory of the files, relative to the
+#                                     sources (default: tests)
+#            [GMSH "<options>" ...]   the gmsh command(s), run one after the
+#                                     other
+#            [GETDP "<options>" ...]  the getdp command(s), the same
+#            [BINARY]                 the run without MPI writes binary files
+#            [MPI_ONLY]               only the parallel test
+#            [NO_MPI]                 no parallel test
+#            [RANKS "<n>,<m>"]        the numbers of ranks of the parallel test
+#                                     (default: TEST_MPI_RANKS)
+#            [IGNORE <file> ...]      result files that are not compared
+#            [TOLERANCE <value>]      the largest relative difference with the
+#                                     reference (default: 1e-6)
+#            [LOOSE_TOLERANCE <value>]
+#                                     the same on other meshes than those of
+#                                     the reference (default: none, the
+#                                     differences are only printed)
 #            [EXTRA_FILES <path> ...] files outside DIR that the test needs
-#            [REQUIRES "<text>" ...] what "getdp -info" must print for the
-#                                   test to run, e.g. "real arithmetic" (the
-#                                   test is otherwise reported as skipped))
+#            [REQUIRES "<text>" ...]  what "getdp -info" must print for the
+#                                     test to run, e.g. "real arithmetic" (the
+#                                     test is otherwise reported as skipped)
 #
 # adds the test <name> (unless MPI_ONLY) and, in a build with MPI, the test
-# <name>_mpi. The parallel runs write text files, which are compared with
-# those of the run without MPI.
+# <name>_mpi (unless NO_MPI). The parallel runs write text files, which are
+# compared with those of the run without MPI. The text files of the run without
+# MPI are compared with the reference ref/<name>.json, by the test <name>, and
+# by <name>_mpi if there is no test <name> or if it writes binary files.
 function(getdp_test)
-  cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI" "NAME;DIR;RANKS"
+  cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
+                        "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -62,20 +81,27 @@ function(getdp_test)
   foreach(r ${T_REQUIRES})
     list(APPEND args --requires "${r}")
   endforeach()
-  set(getdp "")
-  set(getdp_bin "")
   foreach(c ${T_GETDP})
-    list(APPEND getdp --getdp-options "${c}")
-    list(APPEND getdp_bin --getdp-options "${c} -bin")
+    list(APPEND args --getdp-options "${c}")
   endforeach()
+  foreach(f ${T_IGNORE})
+    list(APPEND args --ignore ${f})
+  endforeach()
+  set(reference --reference ${CMAKE_CURRENT_SOURCE_DIR}/ref/${T_NAME}.json)
+  if(T_TOLERANCE)
+    list(APPEND reference --reference-tolerance ${T_TOLERANCE})
+  endif()
+  if(T_LOOSE_TOLERANCE)
+    list(APPEND reference --loose-tolerance ${T_LOOSE_TOLERANCE})
+  endif()
   if(NOT T_MPI_ONLY)
+    set(binary "")
     if(T_BINARY)
-      set(getdp_serial ${getdp_bin})
-    else()
-      set(getdp_serial ${getdp})
+      set(binary --binary)
     endif()
     add_test(NAME ${T_NAME}
-             COMMAND ${RUN_TEST} --name ${T_NAME} ${args} ${getdp_serial})
+             COMMAND ${RUN_TEST} --name ${T_NAME} ${args} ${binary}
+                     ${reference})
     set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   if(TEST_MPI AND NOT T_NO_MPI)
@@ -83,14 +109,12 @@ function(getdp_test)
     if(T_RANKS)
       set(ranks "${T_RANKS}")
     endif()
-    set(ignore "")
-    foreach(f ${T_IGNORE})
-      list(APPEND ignore --ignore ${f})
-    endforeach()
+    if(NOT T_MPI_ONLY AND NOT T_BINARY)
+      set(reference "")
+    endif()
     add_test(NAME ${T_NAME}_mpi
-             COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${getdp}
-                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}"
-                     ${ignore})
+             COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${reference}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}")
     string(REPLACE "," ";" n "${ranks}")
     list(SORT n COMPARE NATURAL ORDER DESCENDING)
     list(GET n 0 n)
@@ -99,23 +123,48 @@ function(getdp_test)
   endif()
 endfunction()
 
+# what the tests need from PETSc: hypre, and the HPDDM library of SLEPc (in
+# the directory of the SLEPc library)
+if(PETSC_VARIABLES MATCHES "HYPRE_LIB = [^\n\r]*-lHYPRE")
+  set(TEST_HYPRE TRUE)
+endif()
+if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
+  get_filename_component(slepc_lib_dir "${SLEPC_LIB}" DIRECTORY)
+  file(GLOB hpddm_lib "${slepc_lib_dir}/libhpddm_petsc.*")
+  if(hpddm_lib)
+    set(TEST_HPDDM TRUE)
+  endif()
+endif()
+
+# Most tests of the features use one of two small meshes: the unit square of
+# parallel.geo (parallel.msh), or the unit cube of legendre.geo with a given
+# shape of elements (legendre.msh; shape 0: tetrahedra, 3: tetrahedra and
+# prisms, 4: hexahedra and prisms)
+set(cube "legendre.geo -3 -setnumber dim 3 -setnumber shape")
+
 # ---------------------------------------------------------------------------
-# The tutorials: the first resolution and post-operation of each one (#1),
-# with some of their parameters
+# 1. Tutorials: the first resolution and post-operation of each one (#1), with
+# some of their parameters; the heavier ones on a coarser mesh than the
+# tutorial's (MESH), as their parallel tests compare all their fields
 # ---------------------------------------------------------------------------
 
 # tutorial_test(<name> <directory in tutorials> <file> "<parameters>"
-#               [options of getdp_test])
+#               [MESH "<options of gmsh only>"] [options of getdp_test])
 function(tutorial_test name dir file opts)
+  cmake_parse_arguments(T "" "MESH" "" ${ARGN})
   getdp_test(NAME tutorial_${name} DIR tutorials/${dir} BINARY
-             GMSH "${file}.geo -3 ${opts} -bin"
-             GETDP "${file}.pro -solve \#1 -pos \#1 ${opts}" ${ARGN})
+             GMSH "${file}.geo -3 ${opts} ${T_MESH} -bin"
+             GETDP "${file}.pro -solve \#1 -pos \#1 ${opts}"
+             ${T_UNPARSED_ARGUMENTS})
 endfunction()
 
 tutorial_test(01a 01-Electrostatics microstrip "")
+
 tutorial_test(02a 02-Thermal radiator "")
 tutorial_test(02b 02-Thermal radiator "-setnumber dim 3 -setnumber N 2")
-tutorial_test(02c 02-Thermal radiator "-setnumber AnalysisType 1")
+tutorial_test(02c 02-Thermal radiator "-setnumber AnalysisType 1"
+              MESH "-setnumber s 2")
+
 tutorial_test(03a 03-Magnetostatics electromagnet "")
 tutorial_test(03b 03-Magnetostatics electromagnet "-setnumber SymmetryType 1")
 tutorial_test(03c 03-Magnetostatics electromagnet "-setnumber NonlinearCore 1")
@@ -123,65 +172,82 @@ tutorial_test(03d 03-Magnetostatics electromagnet
               "-setnumber NonlinearCore 1 -setnumber Current 100")
 tutorial_test(03e 03-Magnetostatics electromagnet
               "-setnumber NonlinearCore 1 -setnumber NewtonRaphson 0")
+
 tutorial_test(04a 04-Magneto-quasistatics electromagnet "")
-tutorial_test(04b 04-Magneto-quasistatics electromagnet "-setnumber AnalysisType 0")
-tutorial_test(04c 04-Magneto-quasistatics electromagnet "-setnumber Axisymmetric 1")
+tutorial_test(04b 04-Magneto-quasistatics electromagnet
+              "-setnumber AnalysisType 0" MESH "-setnumber s 3")
+tutorial_test(04c 04-Magneto-quasistatics electromagnet
+              "-setnumber Axisymmetric 1")
+
 tutorial_test(05a 05-Full_wave full_wave "")
-tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3 -setnumber res 0.5")
+tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3"
+              MESH "-setnumber res 1")
 # (on 4 ranks some ranks have Dofs of the port, constrained by a
 # pre-resolution, without having an element of the port in their partition)
 tutorial_test(05b_4ranks 05-Full_wave full_wave
               "-setnumber dim 3 -setnumber res 0.5" MPI_ONLY RANKS 4)
+
 tutorial_test(06a 06-Global_quantities microstrip "")
 tutorial_test(06b 06-Global_quantities microstrip "-setnumber TypeBC 1")
 tutorial_test(06c 06-Global_quantities microstrip
               "-setnumber DisplayGlobalBasisFunctions 1")
-tutorial_test(07a 07-Coupled_problems busbar "")
-tutorial_test(07b 07-Coupled_problems busbar "-setnumber NonLinear 0")
+
+tutorial_test(07a 07-Coupled_problems busbar "" MESH "-clscale 2")
+tutorial_test(07b 07-Coupled_problems busbar "-setnumber NonLinear 0"
+              MESH "-clscale 2")
+
 tutorial_test(08a 08-Circuit_coupling circuit "")
 # (in 3D the two electrodes of the second conductor are not grounded: their
 # voltages in U.txt are only known up to a constant, their difference is)
-tutorial_test(08b 08-Circuit_coupling circuit "-setnumber dim 3 -setnumber s 1.5"
-              IGNORE U.txt)
-tutorial_test(08c 08-Circuit_coupling circuit "-setnumber AnalysisType 0")
-tutorial_test(09a 09-Template_library transfo "")
-tutorial_test(09b 09-Template_library transfo "-setnumber LoadType 1")
-tutorial_test(09c 09-Template_library transfo "-setnumber LoadType 2")
-tutorial_test(10a 10-Gauging transfo "")
-tutorial_test(10b 10-Gauging transfo "-setnumber GaugeType 1")
+tutorial_test(08b 08-Circuit_coupling circuit "-setnumber dim 3"
+              MESH "-setnumber s 3" IGNORE U.txt)
+tutorial_test(08c 08-Circuit_coupling circuit "-setnumber AnalysisType 0"
+              MESH "-setnumber s 2")
+
+tutorial_test(09a 09-Template_library transfo "" MESH "-setnumber s 2")
+tutorial_test(09b 09-Template_library transfo "-setnumber LoadType 1"
+              MESH "-setnumber s 2")
+tutorial_test(09c 09-Template_library transfo "-setnumber LoadType 2"
+              MESH "-setnumber s 2")
+
+tutorial_test(10a 10-Gauging transfo "" MESH "-setnumber s 6")
+tutorial_test(10b 10-Gauging transfo "-setnumber GaugeType 1"
+              MESH "-setnumber s 6")
+
 if(HAVE_GMSH_HIERARCHICAL)
   tutorial_test(11a 11-High_order high_order "")
   tutorial_test(11b 11-High_order high_order "-setnumber def 1 -setnumber p 3")
   tutorial_test(11c 11-High_order high_order
-                "-setnumber dim 3 -setnumber shape 1 -setnumber def 2")
+                "-setnumber dim 3 -setnumber shape 1 -setnumber def 2"
+                MESH "-setnumber res 2")
   tutorial_test(11d 11-High_order/bonus ball "-setnumber order 2")
   tutorial_test(11e 11-High_order/bonus ball
-                "-setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3")
+                "-setnumber dim 3 -setnumber order 2 -setnumber form 1 \
+                 -setnumber p 3")
   tutorial_test(11f 11-High_order/bonus2 gauge "")
   tutorial_test(11g 11-High_order/bonus2 gauge
-                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3")
+                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
+                MESH "-setnumber res 0.5")
 endif()
 
 # ---------------------------------------------------------------------------
-# Features
+# 2. Function spaces and constraints
 # ---------------------------------------------------------------------------
 
 # the global basis functions of the cuts that Gmsh computes (Cohomology), in
 # the T-Omega and A-v formulations (the latter with a tree gauge), with the
-# current or the voltage of the coil imposed, on the global quantities or on the
-# coefficients of the basis functions (see cohomology.pro)
+# current or the voltage of the coil imposed, on the global quantities or on
+# the coefficients of the basis functions (see cohomology.pro)
+set(voltage "" _voltage)
+set(coef "" _coef)
 foreach(r TOmega Av)
   foreach(v 0 1)
     foreach(c 0 1)
-      set(name cohomology_${r})
-      if(v)
-        set(name ${name}_voltage)
-      endif()
-      if(c)
-        set(name ${name}_coef)
-      endif()
-      getdp_test(NAME ${name} GMSH "cohomology.geo -3"
-                 GETDP "cohomology.pro -setnumber voltage ${v} -setnumber coef ${c} -solve ${r} -pos ${r}")
+      list(GET voltage ${v} v_name)
+      list(GET coef ${c} c_name)
+      getdp_test(NAME cohomology_${r}${v_name}${c_name} GMSH "cohomology.geo -3"
+                 GETDP "cohomology.pro -setnumber voltage ${v} \
+                        -setnumber coef ${c} -solve ${r} -pos ${r}")
     endforeach()
   endforeach()
 endforeach()
@@ -191,90 +257,97 @@ endforeach()
 # fixed current of a cut in a time loop (see strands.pro)
 getdp_test(NAME strands GMSH "strands.geo -2"
            GETDP "strands.pro -solve Strands -pos Strands")
-getdp_test(NAME strands_cut GMSH "strands.geo -2" GETDP "strands.pro -solve Cut")
+getdp_test(NAME strands_cut GMSH "strands.geo -2"
+           GETDP "strands.pro -solve Cut")
 # the same cut, with its current given by a pre-resolution
 # (AssignFromResolution, see strands_from_resolution.pro)
 getdp_test(NAME strands_from_resolution GMSH "strands.geo -2"
-           GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut -pos Cut")
+           GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut \
+                  -pos Cut")
 
-# an assembly limited to a group before the assembly of the whole system (see
-# search.pro)
-getdp_test(NAME grouped_assembly GMSH "search.geo -3"
-           GETDP "search.pro -pre Grouped" "search.pro -cal")
-
-# the Legendre basis functions of Gmsh, in H1, H(curl), H(div) and L2, on
-# meshes with several shapes of elements, with and without periodicity (see
-# legendre_*.pro)
 if(HAVE_GMSH_HIERARCHICAL)
+  # the Legendre basis functions of Gmsh, in H1, H(curl), H(div) and L2, on
+  # meshes with several shapes of elements, with and without periodicity (see
+  # legendre_*.pro)
   function(legendre_test name space opts)
     getdp_test(NAME legendre_${name} GMSH "legendre.geo -3 ${opts}"
-               GETDP "legendre_${space}.pro -msh legendre.msh ${opts} -solve R -pos P")
+               GETDP "legendre_${space}.pro -msh legendre.msh ${opts} \
+                      -solve R -pos P")
   endfunction()
-  legendre_test(h1 h1 "-setnumber dim 3 -setnumber shape 3 -setnumber per 1 -setnumber p 3")
-  legendre_test(h1_2d h1 "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 -setnumber p 4")
-  # the functions (0, 0, u) of H(curl) of order p (BF_PerpendicularHcurlLegendre)
-  legendre_test(h1_perp h1 "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 -setnumber p 3 -setnumber perp 1")
-  legendre_test(hcurl hcurl "-setnumber dim 3 -setnumber shape 4 -setnumber per 1 -setnumber p 2")
-  legendre_test(hcurl_2d hcurl "-setnumber dim 2 -setnumber shape 3 -setnumber per 1 -setnumber p 2")
+  legendre_test(h1 h1
+                "-setnumber dim 3 -setnumber shape 3 -setnumber per 1 \
+                 -setnumber p 3")
+  legendre_test(h1_2d h1
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 \
+                 -setnumber p 4")
+  # (the functions (0, 0, u) of H(curl) of order p:
+  # BF_PerpendicularHcurlLegendre)
+  legendre_test(h1_perp h1
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 \
+                 -setnumber p 3 -setnumber perp 1")
+  legendre_test(hcurl hcurl
+                "-setnumber dim 3 -setnumber shape 4 -setnumber per 1 \
+                 -setnumber p 2")
+  legendre_test(hcurl_2d hcurl
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 1 \
+                 -setnumber p 2")
   legendre_test(hdiv hdiv "-setnumber dim 3 -setnumber shape 2 -setnumber p 1")
   legendre_test(l2 l2 "-setnumber dim 2 -setnumber shape 3 -setnumber p 2")
+
   # BF_HcurlLegendre of order 0 is BF_Edge, with a tree gauge and a non-zero
-  # value on the boundary, on tetrahedra and prisms and on hexahedra and prisms
-  # (see legendre_whitney.pro)
+  # value on the boundary (see legendre_whitney.pro)
   foreach(s 3 4)
-    getdp_test(NAME legendre_whitney_${s}
-               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
+    getdp_test(NAME legendre_whitney_${s} GMSH "${cube} ${s}"
                GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
   endforeach()
+
   # the gradients and the other functions of BF_HcurlLegendre
-  # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge:
-  # on tetrahedra (also as individual functions), on tetrahedra and prisms and
-  # on hexahedra and prisms (see legendre_gauge.pro)
-  getdp_test(NAME legendre_gauge_0
-             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape 0"
-             GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 3 -setnumber tets 1 -solve Check")
+  # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge;
+  # on tetrahedra also as individual functions (see legendre_gauge.pro)
+  getdp_test(NAME legendre_gauge_0 GMSH "${cube} 0"
+             GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 3 \
+                    -setnumber tets 1 -solve Check")
   foreach(s 3 4)
-    getdp_test(NAME legendre_gauge_${s}
-               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
-               GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 -solve Check")
+    getdp_test(NAME legendre_gauge_${s} GMSH "${cube} ${s}"
+               GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 \
+                      -solve Check")
   endforeach()
 endif()
 
-# Print with Order: a field exported on Lagrange elements of a given order (in
-# a mesh made on the fly) and read back by Gmsh, on tetrahedra and prisms and
-# on hexahedra and prisms; Depth on the same elements, and the field given on
-# the elements of the mesh with an interpolation scheme (see print_order.pro)
-if(HAVE_GMSH)
-  foreach(s 3 4)
-    getdp_test(NAME print_order_${s}
-               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape ${s}"
-               GETDP "print_order.pro -msh legendre.msh -solve Check")
-  endforeach()
-endif()
-
-# StoreInMeshBasedField: a field stored in a mesh-based Gmsh view and read
-# back, by each rank on the elements of its mesh partition in parallel (see
-# mesh_based_field.pro)
-if(HAVE_GMSH)
-  getdp_test(NAME mesh_based_field
-             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape 3"
-             GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
-endif()
-
-# the values per region of a post-processing (Print OnRegion and OnGlobal),
-# with Integral and Term values, in any order (see post_regions.pro)
-getdp_test(NAME post_regions GMSH "post_regions.geo -2"
-           GETDP "post_regions.pro -msh post_regions.msh -solve Check")
+# ---------------------------------------------------------------------------
+# 3. Assembly
+# ---------------------------------------------------------------------------
 
 # automatic Jacobian and integration: the default of the terms, 'Jacobian
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
 getdp_test(NAME auto GMSH "parallel.geo -2"
            GETDP "auto.pro -msh parallel.msh -solve Check -pos Check")
 
+# an assembly limited to a group before the assembly of the whole system (see
+# search.pro)
+getdp_test(NAME grouped_assembly GMSH "search.geo -3"
+           GETDP "search.pro -pre Grouped" "search.pro -cal")
+
 # GenerateOnly: a term in a matrix of its own (MatrixIndex), which has the
 # same Dofs as another term of the element (see generate_only.pro)
 getdp_test(NAME generate_only GMSH "parallel.geo -2"
            GETDP "generate_only.pro -msh parallel.msh -solve Check -pos Check")
+
+# the moving band of a multi-harmonic problem (GenerateMHMoving and
+# GenerateMHMovingSeparate), which only works in real arithmetic (see
+# mh_moving_band.pro)
+getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
+           GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
+           REQUIRES "real arithmetic")
+
+# ---------------------------------------------------------------------------
+# 4. Post-processing
+# ---------------------------------------------------------------------------
+
+# the values per region of a post-processing (Print OnRegion and OnGlobal),
+# with Integral and Term values, in any order (see post_regions.pro)
+getdp_test(NAME post_regions GMSH "post_regions.geo -2"
+           GETDP "post_regions.pro -msh post_regions.msh -solve Check")
 
 # Fourier transforms of a time history: the FourierTransform operation (into a
 # complex system), and the FourierTransform and CosineTransform options of
@@ -286,32 +359,45 @@ getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
                  "fourier_transform.pro -setnumber CheckPrint 1"
            IGNORE ft_mean.txt ct_mean.txt)
 
-# EigenSolve: the first modes of the Laplacian on the unit square, with the
-# default eigensolver (SLEPc if available) and with Arpack (-arpack, or by
-# default without SLEPc; without MPI: Arpack needs all the values on each
-# rank), checked in the run and from
-# the .res file, where each eigenvector stores its eigenvalue apart from its
-# time (see eigen_solve.pro)
-if(HAVE_SLEPC)
-  getdp_test(NAME eigen_solve GMSH "parallel.geo -2"
-             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen"
-                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
-elseif(HAVE_ARPACK)
-  getdp_test(NAME eigen_solve NO_MPI GMSH "parallel.geo -2"
-             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen"
-                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
-endif()
-if(HAVE_SLEPC AND HAVE_ARPACK)
-  getdp_test(NAME eigen_solve_arpack NO_MPI GMSH "parallel.geo -2"
-             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen -arpack"
-                   "eigen_solve.pro -msh parallel.msh -solve FromRes")
+if(HAVE_GMSH)
+  # Print with Order: a field exported on Lagrange elements of a given order
+  # (in a mesh made on the fly) and read back by Gmsh; Depth on the same
+  # elements, and the field given on the elements of the mesh with an
+  # interpolation scheme (see print_order.pro)
+  foreach(s 3 4)
+    getdp_test(NAME print_order_${s} GMSH "${cube} ${s}"
+               GETDP "print_order.pro -msh legendre.msh -solve Check")
+  endforeach()
+
+  # StoreInMeshBasedField: a field stored in a mesh-based Gmsh view and read
+  # back, by each rank on the elements of its mesh partition in parallel (see
+  # mesh_based_field.pro)
+  getdp_test(NAME mesh_based_field GMSH "${cube} 3"
+             GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
 endif()
 
-# the exchange of run-time variables and of fields between the ranks
-# (BroadcastVariables, GatherVariables, ScatterVariables, BroadcastFields),
-# checked in the run (see broadcast.pro)
-getdp_test(NAME broadcast GMSH "parallel.geo -2"
-           GETDP "broadcast.pro -msh parallel.msh -solve Broadcast")
+# ---------------------------------------------------------------------------
+# 5. Solvers
+# ---------------------------------------------------------------------------
+
+# EigenSolve: the first modes of the Laplacian on the unit square, checked in
+# the run and from the .res file, where each eigenvector stores its eigenvalue
+# apart from its time (see eigen_solve.pro); with the default eigensolver
+# (SLEPc if available) and with Arpack (-arpack, or by default without SLEPc),
+# which does not run with MPI (it needs all the values on each rank)
+function(eigen_test name opts)
+  getdp_test(NAME ${name} GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen ${opts}"
+                   "eigen_solve.pro -msh parallel.msh -solve FromRes" ${ARGN})
+endfunction()
+if(HAVE_SLEPC)
+  eigen_test(eigen_solve "")
+elseif(HAVE_ARPACK)
+  eigen_test(eigen_solve "" NO_MPI)
+endif()
+if(HAVE_SLEPC AND HAVE_ARPACK)
+  eigen_test(eigen_solve_arpack "-arpack" NO_MPI)
+endif()
 
 # EigenSolve of polynomial and rational eigenvalue problems (SLEPc PEP and
 # NEP): a quadratic problem, a problem of degree 4 without the terms of order
@@ -328,13 +414,6 @@ if(HAVE_SLEPC)
   endforeach()
 endif()
 
-# the moving band of a multi-harmonic problem (GenerateMHMoving and
-# GenerateMHMovingSeparate), which only works in real arithmetic (see
-# mh_moving_band.pro)
-getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
-           GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
-           REQUIRES "real arithmetic")
-
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and
   # of Newton and of fixed point iterations (where the JacNL term is
@@ -343,183 +422,222 @@ if(HAVE_PETSC)
     getdp_test(NAME solve_nl_${r} GMSH "parallel.geo -2"
                GETDP "solve_nl.pro -msh parallel.msh -solve ${r} -pos ${r}")
   endforeach()
+
   # the fields of the PETSc preconditioner fieldsplit, which are the unknowns
   # of each basis function and global quantity, with the voltage or the charge
   # of the global equation imposed (see fieldsplit.pro)
-  foreach(c 0 1)
-    set(name fieldsplit)
-    if(c)
-      set(name ${name}_charge)
-    endif()
-    getdp_test(NAME ${name} GMSH "parallel.geo -2"
-               GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge ${c} -solve FieldSplit -pos FieldSplit")
-  endforeach()
+  getdp_test(NAME fieldsplit GMSH "parallel.geo -2"
+             GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge 0 \
+                    -solve FieldSplit -pos FieldSplit")
+  getdp_test(NAME fieldsplit_charge GMSH "parallel.geo -2"
+             GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge 1 \
+                    -solve FieldSplit -pos FieldSplit")
+endif()
+
+if(TEST_HYPRE)
+  # the AMS preconditioner of hypre for edge elements, on the scaling
+  # benchmark (see parallel_scaling below)
+  set(ams "-ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10")
+  getdp_test(NAME parallel_ams MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
+             GETDP "scaling.pro -setnumber Space 1 -solve Solve ${ams}")
+  # AMS with periodic Link constraints along x and y (corners linked twice):
+  # the discrete gradient merges the periodic copies of the nodes, otherwise CG
+  # needs hundreds of iterations instead of about 20 (see ams_periodic.pro)
+  getdp_test(NAME ams_periodic
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 \
+                   -setnumber lc 0.1"
+             GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
+                    -solve R -pos P ${ams} -ksp_max_it 60 \
+                    -ksp_error_if_not_converged -getdp_ams_check")
 endif()
 
 # ---------------------------------------------------------------------------
-# Parallel computing (only run on several ranks)
+# 6. Parallel computing
 # ---------------------------------------------------------------------------
 
-# what is done differently on several ranks (see parallel.pro)
-getdp_test(NAME parallel_points MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Points")
-getdp_test(NAME parallel_elements MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Elements")
+# the exchange of run-time variables and of fields between the ranks
+# (BroadcastVariables, GatherVariables, ScatterVariables, BroadcastFields),
+# checked in the run (see broadcast.pro)
+getdp_test(NAME broadcast GMSH "parallel.geo -2"
+           GETDP "broadcast.pro -msh parallel.msh -solve Broadcast")
+
+# The other tests are only run on several ranks (MPI_ONLY)
+
+# what is done differently on several ranks (see parallel.pro):
+# parallel_test(<name> "<options of getdp>")
+function(parallel_test name opts)
+  getdp_test(NAME parallel_${name} MPI_ONLY GMSH "parallel.geo -2"
+             GETDP "parallel.pro ${opts}")
+endfunction()
+parallel_test(points "-solve Laplace -pos Points")
+parallel_test(elements "-solve Laplace -pos Elements")
 # Prints on the elements in other formats than mesh-based views, gathered on
 # the first rank
-getdp_test(NAME parallel_formats MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Steps -pos Formats")
+parallel_test(formats "-solve Steps -pos Formats")
 # operations done by a single process each (SingleProcess)
-getdp_test(NAME parallel_single_process MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Single")
+parallel_test(single_process "-solve Laplace -pos Single")
 # fields stored by each process for its part of the mesh (StoreInField), used
 # in the assembly of a second problem and in Prints
-getdp_test(NAME parallel_fields MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Fields -pos Fields")
-getdp_test(NAME parallel_transfer MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Transfer")
-getdp_test(NAME parallel_periodic MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Periodic -pos Periodic")
-getdp_test(NAME parallel_regions MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Regions")
+parallel_test(fields "-solve Fields -pos Fields")
+parallel_test(transfer "-solve Transfer")
+parallel_test(periodic "-solve Periodic -pos Periodic")
+parallel_test(regions "-solve Laplace -pos Regions")
+# all the Dofs on all the ranks
+parallel_test(points_all_dofs "-solve Laplace -pos Points -all-dofs")
+parallel_test(elements_all_dofs "-solve Laplace -pos Elements -all-dofs")
+
+# a pre-processing done by another run of getdp
+getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"
+                 "parallel.pro -pos Elements")
+# a mesh partitioned by Gmsh
+getdp_test(NAME parallel_partitioned MPI_ONLY GMSH "parallel_partitioned.geo -"
+           GETDP "parallel.pro -msh parallel_partitioned.msh -solve Laplace \
+                  -pos Elements")
+# each rank reads the mesh file of its partition
+getdp_test(NAME parallel_part_files MPI_ONLY GMSH "parallel_part_files.geo -"
+           GETDP "scaling.pro -msh parallel_part_files.msh \
+                  -setnumber Space 1 -solve Solve")
+# the same with a tree (the gauge of tutorial 10), which the ranks build
+# together, the same as in serial, and which each rank reads from the .pre file
+# in a later run
+getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
+           GMSH "transfo.geo -3 -setnumber s 6 -bin"
+                "transfo.msh -part 3 -part_split -part_ghosts \
+                 -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
+           GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
+
 # terms on surface elements with the trace of the unknown of the volume, on a
 # mesh that GetDP partitions itself: a rank needs the Dofs of the volume
 # elements next to its surface elements, whatever their partition
 getdp_test(NAME parallel_trace MPI_ONLY GMSH "parallel_trace.geo -3"
            GETDP "parallel_trace.pro -solve Surfaces -pos Surfaces")
-# a quantity evaluated at given coordinates, for which all the ranks define
-# all the Dofs
-getdp_test(NAME parallel_coordinates MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel_all_dofs.pro -msh parallel.msh -solve Laplace -pos Mirror")
-# an integral quantity and a moving band, for which all the ranks also define
-# all the Dofs, and a mesh that moves along a sliding surface
-getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
-           GETDP "integral_quantity.pro -solve MagSta_phi -pos phi")
-getdp_test(NAME moving_band MPI_ONLY DIR tests/moving_band GMSH "pmsm.geo -2"
-           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 -setnumber thetaMax_deg 6 -solve Analysis")
-getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
-           GMSH "mrvl.geo -2"
-           GETDP "mrvl.pro -setstring R_ QuasiStatic -setnumber NumStep 6 -solve QuasiStatic -pos \#1")
-# the same with all the Dofs on all the ranks, on a mesh partitioned by Gmsh
-# and with a pre-processing done by another run of getdp
-getdp_test(NAME parallel_points_all_dofs MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Points -all-dofs")
-getdp_test(NAME parallel_elements_all_dofs MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -solve Laplace -pos Elements -all-dofs")
-getdp_test(NAME parallel_partitioned MPI_ONLY GMSH "parallel_partitioned.geo -"
-           GETDP "parallel.pro -msh parallel_partitioned.msh -solve Laplace -pos Elements")
-getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
-           GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"
-                 "parallel.pro -pos Elements")
 # the search of the element of a point close to surfaces (see search.pro)
 getdp_test(NAME parallel_search MPI_ONLY GMSH "search.geo -3"
            GETDP "search.pro -solve Laplace -pos Points")
-# each rank reads the mesh file of its partition
-getdp_test(NAME parallel_part_files MPI_ONLY GMSH "parallel_part_files.geo -"
-           GETDP "scaling.pro -msh parallel_part_files.msh -setnumber Space 1 -solve Solve")
-# the same with a tree (the gauge of tutorial 10), which the ranks build
-# together, the same as in serial, and which each rank reads from the .pre file
-# in a later run
-getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
-           GMSH "transfo.geo -3 -bin"
-                "transfo.msh -part 3 -part_split -part_ghosts -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
-           GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
-# the subdomains of the domain decomposition preconditioners from the overlap
-# of the mesh partitions (gmsh -overlap, -getdp_mesh_overlap): restricted
-# additive Schwarz (PCASM) with Dirichlet conditions, with periodic Link
-# constraints (the subdomains follow the links), with all the Dofs on all the
-# ranks, and with edge elements in 3D, where the mesh overlap needs far fewer
-# iterations than the algebraic one (13-14 instead of 63-79); the 6 mesh
-# partitions are merged for 2 and 3 ranks. (The overlap meshes are not named
-# like the files of the partitions of another mesh, e.g. parallel_2.msh.)
-set(overlap_pc "-ksp_type gmres -ksp_rtol 1e-12 -getdp_mesh_overlap")
-set(overlap_asm "-pc_type asm -sub_pc_type lu ${overlap_pc}")
-set(overlap_msh "-part 6 -overlap 1 -save_all")
-getdp_test(NAME parallel_overlap MPI_ONLY
-           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
-           GETDP "parallel.pro -msh parallel_overlap.msh -solve Laplace -pos Points ${overlap_asm}")
-getdp_test(NAME parallel_overlap_periodic MPI_ONLY
-           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
-           GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic ${overlap_asm}")
-getdp_test(NAME parallel_overlap_all_dofs MPI_ONLY
-           GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
-           GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic -all-dofs ${overlap_asm}")
-getdp_test(NAME parallel_overlap_edges MPI_ONLY
-           GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
-           GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -solve Solve ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
+
+# what makes all the ranks define all the Dofs: a quantity evaluated at given
+# coordinates, an integral quantity, a moving band, and a mesh that moves
+# along a sliding surface
+getdp_test(NAME parallel_coordinates MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel_all_dofs.pro -msh parallel.msh -solve Laplace \
+                  -pos Mirror")
+getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
+           GETDP "integral_quantity.pro -solve MagSta_phi -pos phi")
+getdp_test(NAME moving_band MPI_ONLY DIR tests/moving_band GMSH "pmsm.geo -2"
+           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 \
+                  -setnumber thetaMax_deg 6 -solve Analysis")
+getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
+           GMSH "mrvl.geo -2"
+           GETDP "mrvl.pro -setstring R_ QuasiStatic -setnumber NumStep 6 \
+                  -solve QuasiStatic -pos \#1")
+
+# the scaling benchmark, with the default direct solver (see
+# utils/misc/scaling.py)
+getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
+           GETDP "scaling.pro -solve Solve")
+
+# ---------------------------------------------------------------------------
+# 7. Domain decomposition (only run on several ranks): the subdomains of the
+# preconditioners are the mesh partitions with their overlap (gmsh -overlap,
+# getdp -getdp_mesh_overlap). The 6 partitions of the meshes are merged for 2
+# and 3 ranks, and the tests fail above a number of GMRES iterations.
+# ---------------------------------------------------------------------------
+
+# the meshes (not named like the files of the partitions of another mesh,
+# e.g. parallel_2.msh) and the problems solved on them
+set(overlap "-part 6 -overlap 1 -save_all")
+set(square_msh "parallel.geo -2 ${overlap} -o parallel_overlap.msh")
+set(cube_msh "scaling.geo -3 -setnumber N 6 ${overlap} -o scaling_overlap.msh")
+set(helmholtz_msh "helmholtz_oras.geo -2 ${overlap} -o helmholtz_oras.msh")
+set(maxwell_msh "maxwell_oras.geo -3 -setnumber lc 0.1 ${overlap} \
+                 -o maxwell_oras.msh")
+set(laplace "parallel.pro -msh parallel_overlap.msh")
+set(edges "scaling.pro -msh scaling_overlap.msh -setnumber Space 1")
+set(helmholtz "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz \
+               -pos Helmholtz")
+set(maxwell "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell \
+             -pos Maxwell")
+
+# the solvers: restricted additive Schwarz (PCASM) and PCHPDDM, which adds a
+# coarse space (GenEO), and the largest number of iterations ("${max_it} <n>")
+set(gmres "-ksp_type gmres -ksp_rtol 1e-12 -getdp_mesh_overlap")
+set(asm "-pc_type asm -sub_pc_type lu ${gmres}")
+set(hpddm "-pc_type hpddm -hpddm_dir ${slepc_lib_dir}")
+string(APPEND hpddm " -pc_hpddm_levels_1_sub_pc_type lu")
+string(APPEND hpddm " -pc_hpddm_levels_1_eps_nev 10")
+string(APPEND hpddm " -pc_hpddm_coarse_pc_type lu ${gmres}")
+set(non_hermitian "-pc_hpddm_levels_1_eps_gen_non_hermitian")
+set(max_it "-ksp_error_if_not_converged -ksp_max_it")
+
+# PCASM with Dirichlet conditions, with periodic Link constraints (the
+# subdomains follow the links), with all the Dofs on all the ranks, and with
+# edge elements in 3D, where the mesh overlap needs far fewer iterations than
+# the algebraic one (13-14 instead of 63-79)
+getdp_test(NAME parallel_overlap MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Laplace -pos Points ${asm}")
+getdp_test(NAME parallel_overlap_periodic MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Periodic -pos Periodic ${asm}")
+getdp_test(NAME parallel_overlap_all_dofs MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Periodic -pos Periodic -all-dofs ${asm}")
+getdp_test(NAME parallel_overlap_edges MPI_ONLY GMSH "${cube_msh}"
+           GETDP "${edges} -solve Solve ${asm} ${max_it} 30")
 # the subdomains saved in the .pre file and read by a later run
-getdp_test(NAME parallel_overlap_separate MPI_ONLY
-           GMSH "scaling.geo -3 -setnumber N 6 ${overlap_msh} -o scaling_overlap.msh"
-           GETDP "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -pre Solve ${overlap_asm}"
-                 "scaling.pro -msh scaling_overlap.msh -setnumber Space 1 -cal ${overlap_asm} -ksp_max_it 30 -ksp_error_if_not_converged")
+getdp_test(NAME parallel_overlap_separate MPI_ONLY GMSH "${cube_msh}"
+           GETDP "${edges} -pre Solve ${asm}"
+                 "${edges} -cal ${asm} ${max_it} 30")
+
 # the optimized restricted additive Schwarz method (ORAS) for the Helmholtz
 # equation in two materials: the transmission conditions are terms of the
 # formulation on the boundaries of the subdomains (OverlapBoundary), with the
-# wave number of the material of the subdomain along them; 30-32 iterations on 2
-# and 3 ranks instead of more than 400 without them
-getdp_test(NAME helmholtz_oras MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
+# wave number of the material of the subdomain along them; 30-32 iterations on
+# 2 and 3 ranks instead of more than 400 without them
+getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
+           GETDP "${helmholtz} ${asm} ${max_it} 60")
 # with a second-order transmission condition, in the tangential derivatives on
 # the boundaries of the subdomains (31-32 iterations)
-getdp_test(NAME helmholtz_oras_order2 MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber TransmissionOrder 2 -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
+getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
+           GETDP "${helmholtz} -setnumber TransmissionOrder 2 ${asm} \
+                  ${max_it} 60")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
-# transmission condition being on the tangential trace of the electric field
-# (23-25 iterations on 2 and 3 ranks instead of 146-360)
-getdp_test(NAME maxwell_oras MPI_ONLY
-           GMSH "maxwell_oras.geo -3 ${overlap_msh} -o maxwell_oras.msh"
-           GETDP "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell -pos Maxwell ${overlap_asm} -ksp_max_it 50 -ksp_error_if_not_converged")
-# PCHPDDM on the same subdomains, with the GenEO coarse space from the local
-# Neumann matrices assembled with the system, on the periodic problem (16 and 20
-# iterations on 2 and 3 ranks, instead of 26 and 46 with PCASM); PCHPDDM needs
-# the HPDDM library of SLEPc (in serial, PCHPDDM is a direct solver)
-if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
-  get_filename_component(slepc_lib_dir "${SLEPC_LIB}" DIRECTORY)
-  file(GLOB hpddm_lib "${slepc_lib_dir}/libhpddm_petsc.*")
-  if(hpddm_lib)
-    getdp_test(NAME parallel_overlap_geneo MPI_ONLY
-               GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
-               GETDP "parallel.pro -msh parallel_overlap.msh -solve Periodic -pos Periodic -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 24 -ksp_error_if_not_converged")
-    # and with the ORAS local matrices on its first level (the coarse space,
-    # from the Neumann matrices, hardly helps here: 32-36 iterations, instead of
-    # 326 with the restricted ones, i.e. without transmission conditions)
-    getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY
-               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
-               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 60 -ksp_error_if_not_converged")
-    # the GenEO eigenproblems with operators of their own, from terms of the
-    # formulation kept apart from the system (MatrixIndex, SetSolverMatrix):
-    # H-GenEO, the positive operator -Delta + k^2 on the right-hand side, with
-    # the eigenvalues of smallest real part (31-34 iterations on 2 and 3
-    # ranks), and Delta-GenEO, the Laplacian on both sides, which is singular
-    # on the subdomains away from the absorbing boundary, hence the shift of
-    # its factorization (42-55 iterations)
-    getdp_test(NAME helmholtz_oras_hgeneo MPI_ONLY
-               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
-               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber GenEO 1 -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 45 -ksp_error_if_not_converged")
-    getdp_test(NAME helmholtz_oras_deltageneo MPI_ONLY
-               GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
-               GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber GenEO 2 -solve Helmholtz -pos Helmholtz -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_levels_1_eps_gen_non_hermitian -pc_hpddm_levels_1_st_pc_factor_shift_type nonzero -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 70 -ksp_error_if_not_converged")
-    # GenerateOnly: the local matrices of the blocks of the system are kept with
-    # the blocks (the solutions with Generate and GenerateOnly must agree, in
-    # the same 8 and 11 iterations)
-    getdp_test(NAME generate_only_overlap MPI_ONLY
-               GMSH "parallel.geo -2 ${overlap_msh} -o parallel_overlap.msh"
-               GETDP "generate_only.pro -msh parallel_overlap.msh -solve Check -pos Check -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 10 -pc_hpddm_coarse_pc_type lu -hpddm_dir ${slepc_lib_dir} ${overlap_pc} -ksp_max_it 16 -ksp_error_if_not_converged")
-  endif()
-endif()
-# the scaling benchmark (see utils/misc/scaling.py), with the default direct
-# solver and, if PETSc has hypre, with the AMS preconditioner for edge elements
-getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
-           GETDP "scaling.pro -solve Solve")
-if(PETSC_VARIABLES MATCHES "HYPRE_LIB = [^\n\r]*-lHYPRE")
-  getdp_test(NAME parallel_ams MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
-             GETDP "scaling.pro -setnumber Space 1 -solve Solve -ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10")
-  # AMS with periodic Link constraints along x and y (corners linked twice):
-  # the discrete gradient merges the periodic copies of the nodes, otherwise CG
-  # needs hundreds of iterations instead of about 20 (see ams_periodic.pro)
-  getdp_test(NAME ams_periodic
-             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 -setnumber lc 0.1"
-             GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 -solve R -pos P -ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10 -ksp_max_it 60 -ksp_error_if_not_converged -getdp_ams_check")
+# transmission condition being on the tangential trace of the electric field,
+# on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2
+# and 3 ranks instead of 99-333)
+getdp_test(NAME maxwell_oras MPI_ONLY GMSH "${maxwell_msh}"
+           GETDP "${maxwell} ${asm} ${max_it} 50")
+
+if(TEST_HPDDM)
+  # PCHPDDM with the GenEO coarse space from the local Neumann matrices
+  # assembled with the system, on the periodic problem (16 and 20 iterations
+  # on 2 and 3 ranks, instead of 26 and 46 with PCASM; in serial, PCHPDDM is a
+  # direct solver)
+  getdp_test(NAME parallel_overlap_geneo MPI_ONLY GMSH "${square_msh}"
+             GETDP "${laplace} -solve Periodic \
+                    -pos Periodic ${hpddm} ${max_it} 24")
+  # and with the ORAS local matrices on its first level (the coarse space,
+  # from the Neumann matrices, hardly helps here: 32-36 iterations, instead of
+  # 326 with the restricted ones, i.e. without transmission conditions)
+  getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} ${hpddm} ${non_hermitian} ${max_it} 60")
+  # the GenEO eigenproblems with operators of their own, from terms of the
+  # formulation kept apart from the system (MatrixIndex, SetSolverMatrix):
+  # H-GenEO, the positive operator -Delta + k^2 on the right-hand side, with
+  # the eigenvalues of smallest real part (31-34 iterations on 2 and 3
+  # ranks), and Delta-GenEO, the Laplacian on both sides, which is singular
+  # on the subdomains away from the absorbing boundary, hence the shift of
+  # its factorization (42-55 iterations)
+  getdp_test(NAME helmholtz_oras_hgeneo MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} -setnumber GenEO 1 ${hpddm} ${non_hermitian} \
+                    -pc_hpddm_levels_1_eps_target -1 \
+                    -pc_hpddm_levels_1_eps_target_real ${max_it} 45")
+  getdp_test(NAME helmholtz_oras_deltageneo MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} -setnumber GenEO 2 ${hpddm} ${non_hermitian} \
+                    -pc_hpddm_levels_1_st_pc_factor_shift_type nonzero \
+                    ${max_it} 70")
+  # GenerateOnly: the local matrices of the blocks of the system are kept with
+  # the blocks (the solutions with Generate and GenerateOnly must agree, in
+  # the same 8 and 11 iterations)
+  getdp_test(NAME generate_only_overlap MPI_ONLY GMSH "${square_msh}"
+             GETDP "generate_only.pro -msh parallel_overlap.msh -solve Check \
+                    -pos Check ${hpddm} ${max_it} 16")
 endif()

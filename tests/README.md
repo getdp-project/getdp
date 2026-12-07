@@ -10,19 +10,57 @@ ctest -E _mpi                       # all but the parallel tests
 ```
 
 A test runs `gmsh` and then `getdp` in a copy of a directory of the sources
-(see `run_test.py`), and passes if they succeed: it checks that a problem runs
-without error. A `.pro` file can check its own results, e.g. by comparing
-values with `Test[...]{ Error[...]; }` (see `auto.pro` or `print_order.pro`).
+(see `run_test.py`). It passes if
 
-In a build with MPI, each test also runs on 2 and 3 ranks (test `<name>_mpi`,
-see `TEST_MPI_RANKS`), and the results of the parallel runs (all the text files
-that the run without MPI wrote) are compared with those of the run without MPI.
+1. they succeed: the problem runs without error. A `.pro` file can check its
+   own results, e.g. by comparing values with `Test[...]{ Error[...]; }` (see
+   `auto.pro` or `print_order.pro`): the best check, when a solution is known;
+2. the results match the reference of the test, `ref/<name>.json` (see below);
+3. in a build with MPI, the results on 2 and 3 ranks (test `<name>_mpi`, see
+   `TEST_MPI_RANKS`) match those of the run without MPI, in all the text files
+   that it wrote.
+
+## References
+
+The reference of a test is a summary of the text files (`.txt`, `.dat`,
+`.pos`) that its run without MPI writes: for the lines of each length of each
+file, their number and the sum, the sum of the absolute values, the smallest
+and the largest value of each column. It also holds the numbers of nodes and
+elements of the meshes it was made on, with a checksum of their elements, and
+the version of Gmsh that made them.
+
+- On the meshes of the reference, all the values must match, to a relative
+  tolerance of 1e-6 (`TOLERANCE`); a file that is missing or new fails the
+  test.
+- On other meshes (another version of Gmsh, another machine) the results
+  cannot match: only the values whose number does not follow the mesh are
+  compared, and their differences are printed for information, as on the
+  coarse meshes of the tests values at points or norms of errors can change
+  by more than 100%. A test whose results hardly depend on the mesh can ask
+  for a check with `LOOSE_TOLERANCE`.
+
+`ctest -V -R <name>` shows the comparison (lines `[reference]`), and
+`grep -c "not the meshes" Testing/Temporary/LastTest.log` counts, after
+`ctest`, the tests that ran on other meshes than their reference's.
+
+After a change that is meant to change results, or for a new test, check the
+results and write the references of the tests concerned with
+
+```
+GETDP_TEST_UPDATE=1 ctest -R <name>
+```
+
+then commit the files of `ref/`. A reference does not depend on the build
+(real or complex arithmetic, MPI or not): write those of the tests that all
+builds run with one build, and only those of the others (`REQUIRES`, or what
+needs hypre) with another.
 
 ## Adding a test
 
 Put the `.geo` and `.pro` files in this directory (or in a directory of their
 own, e.g. `moving_band/`, or use those of a tutorial), and add a call to
-`getdp_test` in `CMakeLists.txt`, with a comment saying what is tested:
+`getdp_test` in `CMakeLists.txt`, in the section it belongs to, with a comment
+saying what is tested:
 
 ```cmake
 # the frobnication of the field (see frob.pro)
@@ -43,14 +81,20 @@ The options of `getdp_test` are:
 | `NO_MPI` | no parallel test (for what does not work on several ranks, e.g. Arpack) |
 | `RANKS "<n>,<m>"` | the numbers of ranks of the parallel test |
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
+| `TOLERANCE <value>` | the largest relative difference with the reference (default: 1e-6) |
+| `LOOSE_TOLERANCE <value>` | the same on other meshes than those of the reference (default: none, the differences are only printed) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
 | `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |
 
 For a tutorial, `tutorial_test(<name> <directory> <file> "<parameters>")` runs
 its first resolution and post-operation with the given parameters (e.g.
-`-setnumber dim 3`).
+`-setnumber dim 3`); `MESH "<options>"` gives options of `gmsh` only, e.g. a
+coarser mesh than the tutorial's (`-setnumber s 2`, `-clscale 2`).
 
-A parallel test only compares the results of the parallel runs with the run
-without MPI: write the results in text format (`Format Table`, `Format Gmsh`
-without `-bin`, ...), and keep the problem small (a test should take a few
-seconds).
+Then write its reference (see above). The references and the parallel tests
+only compare text files: write the results in text format (`Format Table`,
+`Format Gmsh` without `-bin`, ...), and keep the problem small (a test should take a few
+seconds): the comparison of large result files (e.g. fields at many time
+steps) can take longer than the runs. The commands of a test run with one
+thread per process (`OMP_NUM_THREADS` and `OPENBLAS_NUM_THREADS` are 1 unless
+they are set), as `ctest -j` runs several tests at the same time.

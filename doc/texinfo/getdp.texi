@@ -3377,9 +3377,9 @@ With one of the function spaces of arbitrary order
 all the functions of the space of the given @code{Order} that are associated
 with the entities of the @code{Entity} group, which must be of type
 @code{NodesOf}, @code{EdgesOf}, @code{FacetsOf} or @code{VolumesOf}. With
-@code{Entity Auto} it stands for the functions of all the types of entities
-that bear functions in the space, i.e., for the whole space on the
-@code{Support}:
+@code{Entity Auto}, which is the default when no @code{Entity} is given, it
+stands for the functions of all the types of entities that bear functions in
+the space, i.e., for the whole space on the @code{Support}:
 
 @example
 @{ Name s; NameOfCoef u; Function BF_HcurlLegendre; Order 2;

@@ -53,7 +53,7 @@ FunctionSpace {
   { Name H; Type Form1;
     BasisFunction {
       If(!whitney)
-        { Name s; NameOfCoef u; Function BF_HcurlLegendre; Order p; Support Dom; Entity Auto; }
+        { Name s; NameOfCoef u; Function BF_HcurlLegendre; Order p; Support Dom; }
       Else
         // the Whitney functions, with the other functions of the edges one by
         // one, and the functions of the space borne by the facets and the

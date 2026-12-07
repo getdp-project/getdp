@@ -74,7 +74,7 @@ FunctionSpace {
   { Name H1_u; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order pH1;
-        Support Region[{Vol, Sur}]; Entity Auto; }
+        Support Region[{Vol, Sur}]; }
     }
     Constraint {
       { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
@@ -87,7 +87,7 @@ FunctionSpace {
   { Name Hdiv_q; Type Form2;
     BasisFunction {
       { Name sf; NameOfCoef qf; Function BF_HdivLegendre; Order p;
-        Support Vol; Entity Auto; }
+        Support Vol; }
     }
   }
   // The space of "L2", with functions associated with the elements only: the
@@ -98,7 +98,7 @@ FunctionSpace {
   { Name L2_u; Type Form3;
     BasisFunction {
       { Name sv; NameOfCoef uv; Function BF_L2Legendre; Order pL2;
-        Support Vol; Entity Auto; }
+        Support Vol; }
     }
   }
 }

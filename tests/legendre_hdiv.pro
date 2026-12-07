@@ -23,7 +23,7 @@ lPri = (p+1)^2*(p+2)/2;
 FunctionSpace {
   { Name Hdiv; Type Form2;
     BasisFunction {
-      { Name s; NameOfCoef q; Function BF_HdivLegendre; Order p; Support Dom; Entity Auto; }
+      { Name s; NameOfCoef q; Function BF_HdivLegendre; Order p; Support Dom; }
     }
     Constraint {
       If(link)

@@ -30,6 +30,9 @@ linux_ci:
     - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 -DGMSH=${GMSH_EXE} ${EXTRA_OPTION} ..
     - make -j 8
     - ctest -j 8 --output-on-failure
+    # (the references are only compared on the meshes they were made on, see
+    # tests/README.md)
+    - echo $(grep -c "not the meshes" Testing/Temporary/LastTest.log) tests ran on other meshes than those of their reference
   tags:
     - linux64
     - docker
