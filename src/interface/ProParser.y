@@ -10979,9 +10979,9 @@ static void Add_BasisFunctionIndex(List_T *list, int i)
 
 // Add the functions of a Legendre space of a given order: one basis function
 // per function of the entities of the type of the Entity group, or of all the
-// types of entity bearing functions with Entity Auto. The first one keeps the
-// given Name and NameOfCoef, the next ones add _N, _E, _F or _V and their
-// position on the entity.
+// types of entity bearing functions with Entity Auto or with no Entity. The
+// first one keeps the given Name and NameOfCoef, the next ones add _N, _E, _F
+// or _V and their position on the entity.
 static void Add_LegendreBasisFunctions()
 {
   static const int types[4] = {NODESOF, EDGESOF, FACETSOF, VOLUMESOF};
@@ -10999,16 +10999,16 @@ static void Add_LegendreBasisFunctions()
     vyyerror(0, "Missing Support for BasisFunction '%s'", BasisFunction_S.Name);
     return;
   }
+  // no Entity: Entity Auto
+  const bool all = Legendre_Auto || BasisFunction_S.EntityIndex < 0;
   int first = 0, last = 3;
-  if(!Legendre_Auto) {
+  if(!all) {
     int t = -1;
-    if(BasisFunction_S.EntityIndex >= 0) {
-      int f = ((struct Group *)List_Pointer(Problem_S.Group,
-                                            BasisFunction_S.EntityIndex))
-                ->FunctionType;
-      for(int i = 0; i < 4; i++)
-        if(f == types[i]) t = i;
-    }
+    int f = ((struct Group *)List_Pointer(Problem_S.Group,
+                                          BasisFunction_S.EntityIndex))
+              ->FunctionType;
+    for(int i = 0; i < 4; i++)
+      if(f == types[i]) t = i;
     if(t < 0) {
       vyyerror(0, "Entity of BasisFunction '%s' should be Auto, NodesOf, "
                "EdgesOf, FacetsOf or VolumesOf", BasisFunction_S.Name);
@@ -11028,7 +11028,7 @@ static void Add_LegendreBasisFunctions()
     }
     if(functions.empty()) continue;
     int entity = BasisFunction_S.EntityIndex;
-    if(Legendre_Auto) {
+    if(all) {
       // all the entities of that type
       Group_S.Type = REGIONLIST;
       Group_S.FunctionType = types[t];
