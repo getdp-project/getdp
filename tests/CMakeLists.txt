@@ -527,6 +527,11 @@ getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
 getdp_test(NAME moving_band MPI_ONLY DIR tests/moving_band GMSH "pmsm.geo -2"
            GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 \
                   -setnumber thetaMax_deg 6 -solve Analysis")
+# the same with the nonlinear BH law: the Newton iterations of a time step
+# after the moving band is meshed again, i.e. with a new nonzero pattern
+getdp_test(NAME moving_band_nl DIR tests/moving_band GMSH "pmsm.geo -2"
+           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 -setnumber Flag_NL 1 \
+                  -setnumber thetaMax_deg 4 -solve Analysis")
 getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
            GMSH "mrvl.geo -2"
            GETDP "mrvl.pro -setstring R_ QuasiStatic -setnumber NumStep 6 \

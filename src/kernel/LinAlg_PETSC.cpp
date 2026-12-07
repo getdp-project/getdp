@@ -1664,13 +1664,35 @@ static MatStructure _getStructure(Mat X, Mat Y)
                    DIFFERENT_NONZERO_PATTERN;
 }
 
+// Y = a X + Y, or Y = a Y + X with aypx. If X has nonzeros that Y does not
+// have, PETSc makes the sum in a new matrix and merges it in Y, which then
+// takes the nonzero state of the new matrix: a solver set up with Y (the
+// matrix of a regenerated system is kept, see LinAlg_RecreateMatrix) can see
+// the state it had before, and reuse the symbolic factorization of the old
+// pattern (e.g. the Jacobian matrix, to which A is added, after the moving
+// band is meshed again). The sum is then made in a copy of Y, which replaces
+// it: the solvers see a new matrix.
+static void _addMatrix(gMatrix *Y, PetscScalar a, gMatrix *X, bool aypx)
+{
+  MatStructure s = _getStructure(X->M, Y->M);
+  Mat C = Y->M;
+  if(s == DIFFERENT_NONZERO_PATTERN)
+    _try(MatDuplicate(Y->M, MAT_COPY_VALUES, &C));
+  if(aypx)
+    _try(MatAYPX(C, a, X->M, s));
+  else
+    _try(MatAXPY(C, a, X->M, s));
+  if(C == Y->M) return;
+  LinAlg_DestroyMatrix(Y);
+  Y->M = C;
+}
+
 void LinAlg_AddMatrixMatrix(gMatrix *M1, gMatrix *M2, gMatrix *M3)
 {
-  PetscScalar tmp = 1.0;
   if(M3 == M1)
-    _try(MatAXPY(M1->M, tmp, M2->M, _getStructure(M2->M, M1->M)));
+    _addMatrix(M1, 1., M2, false);
   else if(M3 == M2)
-    _try(MatAXPY(M2->M, tmp, M1->M, _getStructure(M1->M, M2->M)));
+    _addMatrix(M2, 1., M1, false);
   else
     Message::Error("Wrong arguments in 'LinAlg_AddMatrixMatrix'");
 }
@@ -1678,11 +1700,10 @@ void LinAlg_AddMatrixMatrix(gMatrix *M1, gMatrix *M2, gMatrix *M3)
 void LinAlg_AddMatrixProdMatrixDouble(gMatrix *M1, gMatrix *M2, double d,
                                       gMatrix *M3)
 {
-  PetscScalar tmp = d;
   if(M3 == M1)
-    _try(MatAXPY(M1->M, tmp, M2->M, _getStructure(M2->M, M1->M)));
+    _addMatrix(M1, d, M2, false);
   else if(M3 == M2)
-    _try(MatAYPX(M2->M, tmp, M1->M, _getStructure(M1->M, M2->M)));
+    _addMatrix(M2, d, M1, true);
   else
     Message::Error("Wrong arguments in 'LinAlg_AddMatrixProdMatrixDouble'");
 }
