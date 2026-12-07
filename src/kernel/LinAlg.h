@@ -88,6 +88,9 @@ typedef struct {
   SNES snes[10];
   struct gSolverState *state;
 } gSolver;
+// Reports the error of a PETSc or SLEPc call, if any (ierr != 0): with an
+// error, or a warning inside TimeLoopAdaptive (see LinAlg_PETSC.cpp)
+void _try(int ierr);
 
 #else
 

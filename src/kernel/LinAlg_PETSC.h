@@ -31,80 +31,71 @@
 struct DofData;
 struct AMSField;
 
-namespace LinAlgPETSc {
+// ---- LinAlg_PETSC.cpp
 
-  // ---- LinAlg_PETSC.cpp
+bool _isSequential();
 
-  void _try(int ierr);
-  bool _isSequential();
+// the rows of a matrix while it is assembled (see LinAlg_PETSC.cpp)
+typedef SparseRows<PetscScalar, PetscInt> _Storage;
+void _setRow(Mat M, PetscInt i, _Storage::Row &r);
 
-  // the rows of a matrix while it is assembled (see LinAlg_PETSC.cpp)
-  typedef SparseRows<PetscScalar, PetscInt> _Storage;
-  void _setRow(Mat M, PetscInt i, _Storage::Row &r);
+// the rank that owns row i, given the ownership ranges of the size ranks
+inline int _ownerOf(const PetscInt *ranges, int size, PetscInt i)
+{ return (int)(std::upper_bound(ranges, ranges + size + 1, i) - ranges - 1); }
 
-  // the rank that owns row i, given the ownership ranges of the size ranks
-  inline int _ownerOf(const PetscInt *ranges, int size, PetscInt i)
-  {
-    return (int)(std::upper_bound(ranges, ranges + size + 1, i) - ranges - 1);
-  }
+// The local matrices of the subdomain of this rank, while they are assembled
+// (see LinAlg_StartSubdomainMatrix): the matrices whose entries they get (A,
+// and Jac if not NULL; A is NULL if none is assembled), whether the entries
+// only go to them (the elements of the subdomain that the rank does not
+// assemble), and to the transmission terms (on its boundary) instead of the
+// Neumann matrix, the global equations of the subdomain (sorted) and the rows
+// that the rank owns (lo to hi), and the rows of the Neumann matrix and of the
+// transmission terms, by position in them. The terms of the blocks of the
+// system (MatrixIndex) with GenerateOnly or a role (SetSolverMatrix) go to the
+// local matrix of their block (block), and only to it if the block is kept
+// apart from the system (apart).
+struct _SubdomainAssembly {
+  struct DofData *D = nullptr;
+  gMatrix *A = nullptr, *Jac = nullptr;
+  bool only = false, transmission = false, apart = false;
+  std::vector<PetscInt> rows;
+  PetscInt lo = 0, hi = 0;
+  _Storage local, boundary;
+  std::map<int, _Storage> blocks;
+  _Storage *block = nullptr;
+};
+extern _SubdomainAssembly _sub;
 
-  // The local matrices of the subdomain of this rank, while they are assembled
-  // (see LinAlg_StartSubdomainMatrix): the matrices whose entries they get (A,
-  // and Jac if not NULL; A is NULL if none is assembled), whether the entries
-  // only go to them (the elements of the subdomain that the rank does not
-  // assemble), and to the transmission terms (on its boundary) instead of the
-  // Neumann matrix, the global equations of the subdomain (sorted) and the rows
-  // that the rank owns (lo to hi), and the rows of the Neumann matrix and of the
-  // transmission terms, by position in them. The terms of the blocks of the
-  // system (MatrixIndex) with GenerateOnly or a role (SetSolverMatrix) go to the
-  // local matrix of their block (block), and only to it if the block is kept
-  // apart from the system (apart).
-  struct _SubdomainAssembly {
-    struct DofData *D = nullptr;
-    gMatrix *A = nullptr, *Jac = nullptr;
-    bool only = false, transmission = false, apart = false;
-    std::vector<PetscInt> rows;
-    PetscInt lo = 0, hi = 0;
-    _Storage local, boundary;
-    std::map<int, _Storage> blocks;
-    _Storage *block = nullptr;
-  };
-  extern _SubdomainAssembly _sub;
+void _fillseq(gVector *V);
+void _markseq(gVector *V);
+PetscScalar _getValue(gVector *V, PetscInt i);
 
-  void _fillseq(gVector *V);
-  void _markseq(gVector *V);
-  PetscScalar _getValue(gVector *V, PetscInt i);
+std::vector<int> _typesOfUnknowns(struct DofData *D, Mat A,
+                                  std::map<int, std::vector<PetscInt> > &rows);
+// A field of the fieldsplit preconditioner: a name and its types of Dofs
+struct DofField {
+  std::string name;
+  std::vector<int> types;
+};
+std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types);
+void _setDefaultOption(const std::string &name, const std::string &value);
 
-  std::vector<int> _typesOfUnknowns(struct DofData *D, Mat A,
-                                    std::map<int, std::vector<PetscInt> > &rows);
-  // A field of the fieldsplit preconditioner: a name and its types of Dofs
-  struct DofField {
-    std::string name;
-    std::vector<int> types;
-  };
-  std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types);
-  void _setDefaultOption(const std::string &name, const std::string &value);
+// ---- LinAlg_PETSC_AMS.cpp (they do nothing without hypre)
 
-  // ---- LinAlg_PETSC_AMS.cpp (they do nothing without hypre)
+bool _isHypre(PC pc);
+bool _needsAMSSetup(PC pc);
+void _setupAMS(struct DofData *D, PC pc, Mat A,
+               const AMSField *field = nullptr);
+void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A);
+bool _usesAMS(KSP ksp);
+void _gaugeOnTreeForAMS(PC pc, gVector *X);
+void _cleanRHSForAMS(PC pc, gVector *B);
 
-  bool _isHypre(PC pc);
-  bool _needsAMSSetup(PC pc);
-  void _setupAMS(struct DofData *D, PC pc, Mat A,
-                 const AMSField *field = nullptr);
-  void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A);
-  bool _usesAMS(KSP ksp);
-  void _gaugeOnTreeForAMS(PC pc, gVector *X);
-  void _cleanRHSForAMS(PC pc, gVector *B);
+// ---- LinAlg_PETSC_DDM.cpp
 
-  // ---- LinAlg_PETSC_DDM.cpp
-
-  void _clearSubdomainMatrices();
-  bool _subdomainMatrixChanged(int generation, gMatrix *A);
-  void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation);
-
-} // namespace LinAlgPETSc
-
-using namespace LinAlgPETSc;
+void _clearSubdomainMatrices();
+bool _subdomainMatrixChanged(int generation, gMatrix *A);
+void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation);
 
 #endif
 

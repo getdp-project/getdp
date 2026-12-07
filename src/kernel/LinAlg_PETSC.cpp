@@ -74,14 +74,14 @@
 
 static MPI_Comm MyComm = PETSC_COMM_SELF;
 
-void LinAlgPETSc::_try(int ierr)
+void _try(int ierr)
 {
   CHKERRCONTINUE(ierr);
   if(PetscUnlikely(ierr)) {
     const char *text;
     PetscErrorMessage(ierr, &text, 0);
-    // Do not produce an error in case of a PETSc-crash when we are in
-    // TimeLoopAdaptive loop
+    // TimeLoopAdaptive tries again with a smaller time step (it checks
+    // Message::GetLastPETScError())
     if(Run.InTimeLoopAdaptive)
       Message::Warning("PETSc error: %s", text);
     else
@@ -194,7 +194,7 @@ static void _destroyKSP(gSolver *Solver, int i)
 }
 
 // whether each rank works on its own: on a single rank, or after SetCommSelf
-bool LinAlgPETSc::_isSequential()
+bool _isSequential()
 {
   return Message::GetCommSize() == 1 || MyComm == PETSC_COMM_SELF;
 }
@@ -407,7 +407,7 @@ static void _dropAssembly(Mat M)
   _lastMat = NULL;
 }
 
-_SubdomainAssembly LinAlgPETSc::_sub;
+_SubdomainAssembly _sub;
 
 static _Storage &_subdomainStorage()
 {
@@ -448,7 +448,7 @@ static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
     _getAssembly(M->M).rows.add(i, j, v);
 }
 
-void LinAlgPETSc::_setRow(Mat M, PetscInt i, _Storage::Row &r)
+void _setRow(Mat M, PetscInt i, _Storage::Row &r)
 {
   const std::vector<PetscInt> &cols = r.cols();
   if(cols.empty()) return;
@@ -829,7 +829,7 @@ void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
 }
 
 // Copies the ghosts of a vector from the ranks that own them.
-void LinAlgPETSc::_fillseq(gVector *V)
+void _fillseq(gVector *V)
 {
   gGhosts *g = V->G;
   if(!g) return;
@@ -877,7 +877,7 @@ static void _setStaleSeq(gVector *V, bool stale)
     _seqStale.erase(it->second);
 }
 
-void LinAlgPETSc::_markseq(gVector *V)
+void _markseq(gVector *V)
 {
   if(V->G) _setStaleSeq(V, true);
 }
@@ -890,7 +890,7 @@ void LinAlg_UpdateGhosts()
 }
 
 // Returns the entry i of a vector, owned by the rank or one of its ghosts.
-PetscScalar LinAlgPETSc::_getValue(gVector *V, PetscInt i)
+PetscScalar _getValue(gVector *V, PetscInt i)
 {
   Vec VV = V->V;
   const gGhosts *g = V->G;
@@ -1944,9 +1944,8 @@ static std::vector<std::string> _namesOfDofTypes(const std::vector<int> &types)
 // The types of Dofs of the unknowns of all the ranks, in increasing order, and
 // the unknowns of each type that this rank owns, i.e. their rows in the matrix
 // A (all the ranks call it)
-std::vector<int>
-LinAlgPETSc::_typesOfUnknowns(struct DofData *D, Mat A,
-                              std::map<int, std::vector<PetscInt> > &rows)
+std::vector<int> _typesOfUnknowns(struct DofData *D, Mat A,
+                                  std::map<int, std::vector<PetscInt> > &rows)
 {
   PetscInt first, last;
   _try(MatGetOwnershipRange(A, &first, &last));
@@ -2023,7 +2022,7 @@ static DofKind _kindOfDofType(int numType)
 // -getdp_solver auto and no -getdp_fieldsplit_fields, the nodal and edge
 // unknowns have their own fields, and the others make "rest" (see
 // _kindOfDofType).
-std::vector<DofField> LinAlgPETSc::_fieldsOfTypes(const std::vector<int> &types)
+std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
 {
   std::vector<std::string> names = _namesOfDofTypes(types);
   char *keep[100];
@@ -2102,8 +2101,7 @@ static void _setFields(struct DofData *D, PC pc, Mat A)
 }
 
 // Sets the option name to value in the database, unless it is already set
-void LinAlgPETSc::_setDefaultOption(const std::string &name,
-                                    const std::string &value)
+void _setDefaultOption(const std::string &name, const std::string &value)
 {
   PetscBool set = PETSC_FALSE;
   _try(PetscOptionsHasName(NULL, NULL, name.c_str(), &set));

@@ -22,17 +22,6 @@
 #include <gmsh/PView.h>
 #include <gmsh/PViewData.h>
 
-static void _try(int ierr)
-{
-  CHKERRCONTINUE(ierr);
-  if(PetscUnlikely(ierr)) {
-    const char *text;
-    PetscErrorMessage(ierr, &text, 0);
-    Message::Error("PETSc error: %s", text);
-    Message::SetLastPETScError(ierr);
-  }
-}
-
 // The fields (Gmsh views) that make the unknown of the solver: those of the
 // rank, or those of all the ranks (ordered by rank)
 class ILSField {

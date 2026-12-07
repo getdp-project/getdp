@@ -37,17 +37,6 @@
 #include <slepcpep.h>
 #include <slepcnep.h>
 
-static void _try(int ierr)
-{
-  CHKERRCONTINUE(ierr);
-  if(PetscUnlikely(ierr)) {
-    const char *text;
-    PetscErrorMessage(ierr, &text, 0);
-    Message::Error("PETSc error: %s", text);
-    Message::SetLastPETScError(ierr);
-  }
-}
-
 // Prints the first eigenvalue that has not converged yet: the one of the
 // problem, i.e. after the back transformation of the spectral transformation
 // st, if any (the solver iterates on the transformed problem)

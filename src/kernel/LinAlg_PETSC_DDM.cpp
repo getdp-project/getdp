@@ -97,7 +97,7 @@ static void _dropSubdomainMatrix(int id)
   it->second.of = nullptr;
 }
 
-void LinAlgPETSc::_clearSubdomainMatrices()
+void _clearSubdomainMatrices()
 {
   for(auto &m : _subdomainMatrices) _dropSubdomainMatrix(m.first);
   _subdomainMatrices.clear();
@@ -298,7 +298,7 @@ void LinAlg_EndSubdomainMatrix()
 // generation of the system of A (generation is the one it uses, -1 if none):
 // it must then be set up anew, with the new one (PCHPDDM gets its local
 // matrices before its setup)
-bool LinAlgPETSc::_subdomainMatrixChanged(int generation, gMatrix *A)
+bool _subdomainMatrixChanged(int generation, gMatrix *A)
 {
   if(generation < 0) return false;
   auto m = _subdomainMatrices.find(A->D->Id);
@@ -351,7 +351,7 @@ static void _setORAS(PC pc, Mat ORAS)
 // without coarse space (the algebraic coarse spaces of PCHPDDM, e.g. with
 // -pc_hpddm_harmonic_overlap, build their own subdomains and ignore it). Done
 // once for a preconditioner.
-void LinAlgPETSc::_setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
+void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
 {
   struct DofData *D = A->D;
   if(!Opt.MeshOverlap || _isSequential() || !D) return;

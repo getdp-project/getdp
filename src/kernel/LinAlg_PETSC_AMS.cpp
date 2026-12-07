@@ -483,8 +483,7 @@ static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
 // Options read here: -getdp_ams_zero_beta for a matrix without mass term,
 // -getdp_ams_check (see _checkAMS). With a field, pc and A are those of the
 // field (see _setupAMSOfFields).
-void LinAlgPETSc::_setupAMS(struct DofData *D, PC pc, Mat A,
-                            const AMSField *field)
+void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
 {
   AMSEdges a;
   if(!_getAMSEdges(D, a, field)) return;
@@ -559,7 +558,7 @@ void LinAlgPETSc::_setupAMS(struct DofData *D, PC pc, Mat A,
 }
 
 // whether the preconditioner is one of hypre's
-bool LinAlgPETSc::_isHypre(PC pc)
+bool _isHypre(PC pc)
 {
   PetscBool hypre;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCHYPRE, &hypre));
@@ -576,7 +575,7 @@ static Mat _getAMSGradient(PC pc)
 
 // Whether pc is hypre's AMS and has not been set up yet: _setupAMS is done once
 // per preconditioner, to which it attaches G
-bool LinAlgPETSc::_needsAMSSetup(PC pc)
+bool _needsAMSSetup(PC pc)
 {
   if(!_isHypre(pc) || _getAMSGradient(pc)) return false;
   const char *hypreType = "";
@@ -707,7 +706,7 @@ static void _walkTree(std::vector<int> &allInts,
 // the tree edges of the elements of its partition, with the value of a, and
 // gets psi at the nodes of the tree, with which it corrects the rows of the
 // edges of its elements.
-void LinAlgPETSc::_gaugeOnTreeForAMS(PC pc, gVector *X)
+void _gaugeOnTreeForAMS(PC pc, gVector *X)
 {
   char name[256];
   PetscBool set = PETSC_FALSE;
@@ -784,7 +783,7 @@ void LinAlgPETSc::_gaugeOnTreeForAMS(PC pc, gVector *X)
 // current density that is not exactly divergence-free):
 // b <- b - G (G^T G)^-1 G^T b, with CG + BoomerAMG on the nodal Laplacian G^T G
 // (options prefix -getdp_ams_clean_)
-void LinAlgPETSc::_cleanRHSForAMS(PC pc, gVector *B)
+void _cleanRHSForAMS(PC pc, gVector *B)
 {
   PetscBool clean = PETSC_FALSE;
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs",
@@ -829,13 +828,11 @@ void LinAlgPETSc::_cleanRHSForAMS(PC pc, gVector *B)
 }
 #else
 // (no AMS without hypre)
-bool LinAlgPETSc::_isHypre(PC pc) { return false; }
-bool LinAlgPETSc::_needsAMSSetup(PC pc) { return false; }
-void LinAlgPETSc::_setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *)
-{
-}
-void LinAlgPETSc::_gaugeOnTreeForAMS(PC pc, gVector *X) {}
-void LinAlgPETSc::_cleanRHSForAMS(PC pc, gVector *B) {}
+bool _isHypre(PC pc) { return false; }
+bool _needsAMSSetup(PC pc) { return false; }
+void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *) {}
+void _gaugeOnTreeForAMS(PC pc, gVector *X) {}
+void _cleanRHSForAMS(PC pc, gVector *B) {}
 #endif
 
 #if defined(PETSC_HAVE_HYPRE)
@@ -843,7 +840,7 @@ void LinAlgPETSc::_cleanRHSForAMS(PC pc, gVector *B) {}
 // of each field that is hypre's AMS, e.g. with -fieldsplit_he_pc_type hypre
 // -fieldsplit_he_pc_hypre_type ams for the edge unknowns of the coefficients he
 // (the fields are set up here, their preconditioners in the solve)
-void LinAlgPETSc::_setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A)
+void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A)
 {
   PetscBool split;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCFIELDSPLIT, &split));
@@ -877,7 +874,7 @@ void LinAlgPETSc::_setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A)
 
 // Whether the preconditioner of ksp, or that of one of its fields, is hypre's
 // AMS set up by _setupAMS
-bool LinAlgPETSc::_usesAMS(KSP ksp)
+bool _usesAMS(KSP ksp)
 {
   PC pc;
   _try(KSPGetPC(ksp, &pc));
@@ -898,8 +895,8 @@ bool LinAlgPETSc::_usesAMS(KSP ksp)
   return ams;
 }
 #else
-void LinAlgPETSc::_setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A) {}
-bool LinAlgPETSc::_usesAMS(KSP ksp) { return false; }
+void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A) {}
+bool _usesAMS(KSP ksp) { return false; }
 #endif
 
 #endif
