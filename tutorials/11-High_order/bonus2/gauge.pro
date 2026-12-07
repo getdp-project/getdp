@@ -87,7 +87,7 @@ FunctionSpace {
         // are all gradients: "BF_HcurlLegendreNoGrad" of order 1 is
         // "BF_Edge", and order 2 is needed to improve "b".)
         { Name se; NameOfCoef ae; Function BF_HcurlLegendreNoGrad; Order p;
-          Support Vol_Mag; Entity Auto; }
+          Support Vol_Mag; }
         // The same functions can be given by type of entity or one by one
         // ("BF_HcurlLegendreNoGrad_E0", "_F<j>", "_V<j>", the "j"-th
         // function of an entity that is not a gradient), as in tutorial 11.
@@ -105,7 +105,7 @@ FunctionSpace {
       Else
         // The whole space of order "p", as in tutorial 11:
         { Name se; NameOfCoef ae; Function BF_HcurlLegendre; Order p;
-          Support Vol_Mag; Entity Auto; }
+          Support Vol_Mag; }
       EndIf
     }
     Constraint {
@@ -130,7 +130,7 @@ FunctionSpace {
     { Name H1_xi_Mag; Type Form0;
       BasisFunction {
         { Name sn; NameOfCoef xin; Function BF_H1Legendre; Order p + 1;
-          Support Vol_Mag; Entity Auto; }
+          Support Vol_Mag; }
       }
       Constraint {
         { NameOfCoef xin; EntityType Auto; NameOfConstraint xi_Mag; }
