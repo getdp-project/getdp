@@ -80,8 +80,10 @@ static int Gmsh_NumComponents(int Type)
 // of their nodes. A Print on the elements of the mesh is mesh-based (unless
 // -list-based); all the others, which create their own elements (cuts, grids,
 // skins, iso-values, values at Gauss points, ...), move the nodes or need what
-// only the list-based format has (several values per time step, legends),
-// are list-based.
+// only the list-based format has (several values per time step, the
+// frequencies of a FrequencyLegend), are list-based. (A mesh-based view needs
+// no TimeLegend nor EigenvalueLegend: the time or the eigenvalue of each step
+// is in the file, and Gmsh shows it with the scale.)
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
 {
   if(PSO_P->StoreInMeshBasedField >= 0) return true;
@@ -90,7 +92,7 @@ bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
          PSO_P->StoreInField < 0 && !PSO_P->Skin && !PSO_P->Iso &&
          !PSO_P->DecomposeInSimplex && !PSO_P->Gauss &&
          PSO_P->HarmonicToTime <= 1 && PSO_P->ChangeOfCoordinates[0] < 0 &&
-         PSO_P->Legend == LEGEND_NONE;
+         PSO_P->Legend != LEGEND_FREQUENCY;
 }
 
 void Gmsh_ResetStaticLists()
@@ -267,7 +269,10 @@ static void Gmsh_WriteInterpolationScheme(struct PostSubOperation *PSO_P)
 
 // The values of a mesh-based view, as $ElementNodeData sections of MSH 4.2
 // (one for each time step and harmonic): one block for the elements of each
-// shape, with their tags and then their values.
+// shape, with their tags and then their values. The real tags of a section are
+// the time value of its step, or for an eigenvector the real and imaginary
+// parts of its eigenvalue, followed for a complex one by the part of it the
+// section holds (0 for the real part, 1 for the imaginary part).
 static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
                                       int numTimeStep, int numComp,
                                       int Nb[GmshNumShapes],
@@ -298,8 +303,17 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       Gmsh_Printf("\"%s\"\n", View.Name);
       if(scheme)
         Gmsh_Printf("\"%s\"\n", Gmsh_InterpolationSchemeName(PSO_P).c_str());
-      Gmsh_Printf("1\n");
-      Gmsh_Printf("%.16g\n", Pos_StepValue());
+      struct Solution *Solution_P = Current.DofData->CurrentSolution;
+      if(Solution_P && Solution_P->HasEigenvalue) {
+        Gmsh_Printf(Current.NbrHar > 1 ? "3\n" : "2\n");
+        Gmsh_Printf("%.16g\n%.16g\n", Pos_StepValue(),
+                    Pos_StepValue(NULL, true));
+        if(Current.NbrHar > 1) Gmsh_Printf("%d\n", har % 2);
+      }
+      else {
+        Gmsh_Printf("1\n");
+        Gmsh_Printf("%.16g\n", Pos_StepValue());
+      }
       Gmsh_Printf("4\n");
       Gmsh_Printf("%d\n",
                   (PSO_P->OverrideTimeStepValue >= 0) ?

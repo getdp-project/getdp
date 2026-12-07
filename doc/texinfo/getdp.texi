@@ -499,7 +499,12 @@ Selects binary format for output files.
 Creates list-based Gmsh output files. By default the Gmsh output files are
 mesh-based when possible, i.e. when a quantity is printed on the elements of
 the mesh: they are then MSH files (version 4.2), with the mesh (its nodes, its
-elements and their physical groups) and the values on its elements.
+elements and their physical groups) and the values on its elements. Each step
+(and, for complex values, each of its real and imaginary parts) is an
+@code{$ElementNodeData} section, whose real tags are the time of the step, or
+for an eigenvector the real and imaginary parts of its eigenvalue, followed for
+a complex eigenvector by the part the section holds (0 for the real part, 1 for
+the imaginary part). Gmsh shows them below the name of the view in its scale.
 
 @item -check
 
@@ -5931,23 +5936,26 @@ parallel each process stores the field on the elements of its mesh partition.
 @item TimeLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
-Include a time legend in Gmsh plots. If the three optional expressions
-giving the position of the legend are not specified, the legend is centered
-on top of the plot.
+Include a time legend in list-based Gmsh plots. If the three optional
+expressions giving the position of the legend are not specified, the legend is
+centered on top of the plot. (A mesh-based Gmsh view has the time of each step,
+which Gmsh shows with the scale of the view: there the option is ignored.)
 
 @item FrequencyLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
 Include a frequency legend in Gmsh plots. If the three optional expressions
 giving the position of the legend are not specified, the legend is centered
-on top of the plot.
+on top of the plot. The Gmsh view is then list-based.
 
 @item EigenvalueLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
-Include an eigenvalue legend in Gmsh plots. If the three optional
-expressions giving the position of the legend are not specified, the legend
-is centered on top of the plot.
+Include an eigenvalue legend in list-based Gmsh plots. If the three optional
+expressions giving the position of the legend are not specified, the legend is
+centered on top of the plot. (A mesh-based Gmsh view has the eigenvalue of each
+step, which Gmsh shows with the scale of the view: there the option is
+ignored.)
 
 @end ftable
 
