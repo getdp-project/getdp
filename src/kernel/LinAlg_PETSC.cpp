@@ -2341,6 +2341,51 @@ static bool _solveDirect(gMatrix *A, gVector *B, gVector *X)
   return ok;
 }
 
+// A PETSc error in a solve that means that the solver failed on this matrix,
+// not that it was misused: an error of an external library (e.g. LAPACK, whose
+// SVD does not converge on a block with Inf values after a Newton iteration
+// that blew up, or hypre), a floating point exception, a zero pivot
+static bool _isSolverFailure(PetscErrorCode n)
+{
+  return n == PETSC_ERR_LIB || n == PETSC_ERR_FP ||
+         n == PETSC_ERR_MAT_LU_ZRPVT || n == PETSC_ERR_MAT_CH_ZRPVT;
+}
+
+// The error handler of KSPSolve: the failures of the solver (_isSolverFailure)
+// are only recorded (their message in ctx), as GetDP reports them as a failed
+// solve; the other errors are printed as usual
+static PetscErrorCode _solveErrorHandler(MPI_Comm comm, int line,
+                                         const char *func, const char *file,
+                                         PetscErrorCode n, PetscErrorType p,
+                                         const char *mess, void *ctx)
+{
+  if(!_isSolverFailure(n))
+    return PetscTraceBackErrorHandler(comm, line, func, file, n, p, mess,
+                                      NULL);
+  std::string *message = (std::string *)ctx;
+  if(p == PETSC_ERROR_INITIAL && message->empty()) {
+    if(mess && mess[0])
+      *message = std::string(mess) + " in " + func;
+    else {
+      const char *text = NULL;
+      PetscErrorMessage(n, &text, NULL);
+      *message = std::string(text ? text : "PETSc error") + " in " + func;
+    }
+  }
+  return n;
+}
+
+// Releases the read and write locks of a vector that a solve stopped by an
+// error left (e.g. the right-hand side, locked during KSPSolve), which would
+// make the next solve with it fail
+static void _unlock(Vec v)
+{
+  PetscInt state = 0;
+  _try(VecLockGet(v, &state));
+  for(; state > 0; state--) _try(VecLockReadPop(v));
+  if(state < 0) _try(VecLockWriteSet(v, PETSC_FALSE));
+}
+
 static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                    int precond, int kspIndex)
 {
@@ -2410,18 +2455,42 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                 stype ? " " : "", stype ? stype : "");
 
   if(_isHypre(pc)) _cleanRHSForAMS(pc, B);
-  _try(KSPSolve(ksp, B->V, X->V));
+  // a failure of the solver (see _solveErrorHandler) is reported as a failed
+  // solve, as when MUMPS fails, instead of a PETSc error with its traceback on
+  // every rank
+  std::string failure;
+  _try(PetscPushErrorHandler(_solveErrorHandler, &failure));
+  PetscErrorCode ierr = KSPSolve(ksp, B->V, X->V);
+  _try(PetscPopErrorHandler());
+  if(ierr && failure.empty()) _try(ierr);
+  bool failed = (ierr && !failure.empty());
+  if(failed) {
+    _unlock(B->V);
+    _unlock(X->V);
+  }
 
 #if defined(PETSC_HAVE_MUMPS)
-  if(stype && !strcmp(stype, "mumps")) _checkMumps(pc);
+  if(!failed && stype && !strcmp(stype, "mumps")) _checkMumps(pc);
 #endif
 
   // get the ghosts of the solution from the ranks that own them
   _fillseq(X);
 
-  if(_isHypre(pc)) _gaugeOnTreeForAMS(pc, X);
+  if(!failed && _isHypre(pc)) _gaugeOnTreeForAMS(pc, X);
 
-  bool ok = _report(ksp);
+  bool ok = false;
+  if(failed) {
+    Current.KSPIterations = 0;
+    Current.KSPConvergedReason = (double)KSP_DIVERGED_PC_FAILED;
+    // (as a PETSc error: the time step is tried again by TimeLoopAdaptive, and
+    // the run stops otherwise)
+    if(!Run.InTimeLoopAdaptive)
+      Message::Error("Linear solver failed (%s)", failure.c_str());
+    else if(MyComm == PETSC_COMM_SELF || !Message::GetCommRank())
+      Message::Warning("Linear solver failed (%s)", failure.c_str());
+  }
+  else
+    ok = _report(ksp);
   bool converged = ok && Current.KSPConvergedReason >= 0;
 
   if(reuseFactor > 0. && precond) {
