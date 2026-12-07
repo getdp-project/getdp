@@ -101,21 +101,25 @@ endfunction()
 
 # ---------------------------------------------------------------------------
 # The tutorials: the first resolution and post-operation of each one (#1),
-# with some of their parameters
+# with some of their parameters; the heavier ones on a coarser mesh than the
+# tutorial's (MESH), as their parallel tests compare all their fields
 # ---------------------------------------------------------------------------
 
 # tutorial_test(<name> <directory in tutorials> <file> "<parameters>"
-#               [options of getdp_test])
+#               [MESH "<options of gmsh only>"] [options of getdp_test])
 function(tutorial_test name dir file opts)
+  cmake_parse_arguments(T "" "MESH" "" ${ARGN})
   getdp_test(NAME tutorial_${name} DIR tutorials/${dir} BINARY
-             GMSH "${file}.geo -3 ${opts} -bin"
-             GETDP "${file}.pro -solve \#1 -pos \#1 ${opts}" ${ARGN})
+             GMSH "${file}.geo -3 ${opts} ${T_MESH} -bin"
+             GETDP "${file}.pro -solve \#1 -pos \#1 ${opts}"
+             ${T_UNPARSED_ARGUMENTS})
 endfunction()
 
 tutorial_test(01a 01-Electrostatics microstrip "")
 tutorial_test(02a 02-Thermal radiator "")
 tutorial_test(02b 02-Thermal radiator "-setnumber dim 3 -setnumber N 2")
-tutorial_test(02c 02-Thermal radiator "-setnumber AnalysisType 1")
+tutorial_test(02c 02-Thermal radiator "-setnumber AnalysisType 1"
+              MESH "-setnumber s 2")
 tutorial_test(03a 03-Magnetostatics electromagnet "")
 tutorial_test(03b 03-Magnetostatics electromagnet "-setnumber SymmetryType 1")
 tutorial_test(03c 03-Magnetostatics electromagnet "-setnumber NonlinearCore 1")
@@ -124,10 +128,12 @@ tutorial_test(03d 03-Magnetostatics electromagnet
 tutorial_test(03e 03-Magnetostatics electromagnet
               "-setnumber NonlinearCore 1 -setnumber NewtonRaphson 0")
 tutorial_test(04a 04-Magneto-quasistatics electromagnet "")
-tutorial_test(04b 04-Magneto-quasistatics electromagnet "-setnumber AnalysisType 0")
+tutorial_test(04b 04-Magneto-quasistatics electromagnet
+              "-setnumber AnalysisType 0" MESH "-setnumber s 3")
 tutorial_test(04c 04-Magneto-quasistatics electromagnet "-setnumber Axisymmetric 1")
 tutorial_test(05a 05-Full_wave full_wave "")
-tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3 -setnumber res 0.5")
+tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3"
+              MESH "-setnumber res 1")
 # (on 4 ranks some ranks have Dofs of the port, constrained by a
 # pre-resolution, without having an element of the port in their partition)
 tutorial_test(05b_4ranks 05-Full_wave full_wave
@@ -136,30 +142,37 @@ tutorial_test(06a 06-Global_quantities microstrip "")
 tutorial_test(06b 06-Global_quantities microstrip "-setnumber TypeBC 1")
 tutorial_test(06c 06-Global_quantities microstrip
               "-setnumber DisplayGlobalBasisFunctions 1")
-tutorial_test(07a 07-Coupled_problems busbar "")
-tutorial_test(07b 07-Coupled_problems busbar "-setnumber NonLinear 0")
+tutorial_test(07a 07-Coupled_problems busbar "" MESH "-clscale 2")
+tutorial_test(07b 07-Coupled_problems busbar "-setnumber NonLinear 0"
+              MESH "-clscale 2")
 tutorial_test(08a 08-Circuit_coupling circuit "")
 # (in 3D the two electrodes of the second conductor are not grounded: their
 # voltages in U.txt are only known up to a constant, their difference is)
-tutorial_test(08b 08-Circuit_coupling circuit "-setnumber dim 3 -setnumber s 1.5"
-              IGNORE U.txt)
-tutorial_test(08c 08-Circuit_coupling circuit "-setnumber AnalysisType 0")
-tutorial_test(09a 09-Template_library transfo "")
-tutorial_test(09b 09-Template_library transfo "-setnumber LoadType 1")
-tutorial_test(09c 09-Template_library transfo "-setnumber LoadType 2")
-tutorial_test(10a 10-Gauging transfo "")
-tutorial_test(10b 10-Gauging transfo "-setnumber GaugeType 1")
+tutorial_test(08b 08-Circuit_coupling circuit "-setnumber dim 3"
+              MESH "-setnumber s 3" IGNORE U.txt)
+tutorial_test(08c 08-Circuit_coupling circuit "-setnumber AnalysisType 0"
+              MESH "-setnumber s 2")
+tutorial_test(09a 09-Template_library transfo "" MESH "-setnumber s 2")
+tutorial_test(09b 09-Template_library transfo "-setnumber LoadType 1"
+              MESH "-setnumber s 2")
+tutorial_test(09c 09-Template_library transfo "-setnumber LoadType 2"
+              MESH "-setnumber s 2")
+tutorial_test(10a 10-Gauging transfo "" MESH "-setnumber s 6")
+tutorial_test(10b 10-Gauging transfo "-setnumber GaugeType 1"
+              MESH "-setnumber s 6")
 if(HAVE_GMSH_HIERARCHICAL)
   tutorial_test(11a 11-High_order high_order "")
   tutorial_test(11b 11-High_order high_order "-setnumber def 1 -setnumber p 3")
   tutorial_test(11c 11-High_order high_order
-                "-setnumber dim 3 -setnumber shape 1 -setnumber def 2")
+                "-setnumber dim 3 -setnumber shape 1 -setnumber def 2"
+                MESH "-setnumber res 2")
   tutorial_test(11d 11-High_order/bonus ball "-setnumber order 2")
   tutorial_test(11e 11-High_order/bonus ball
                 "-setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3")
   tutorial_test(11f 11-High_order/bonus2 gauge "")
   tutorial_test(11g 11-High_order/bonus2 gauge
-                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3")
+                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
+                MESH "-setnumber res 0.5")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -421,7 +434,7 @@ getdp_test(NAME parallel_part_files MPI_ONLY GMSH "parallel_part_files.geo -"
 # together, the same as in serial, and which each rank reads from the .pre file
 # in a later run
 getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
-           GMSH "transfo.geo -3 -bin"
+           GMSH "transfo.geo -3 -setnumber s 6 -bin"
                 "transfo.msh -part 3 -part_split -part_ghosts -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
            GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
 # the subdomains of the domain decomposition preconditioners from the overlap
@@ -466,10 +479,11 @@ getdp_test(NAME helmholtz_oras_order2 MPI_ONLY
            GMSH "helmholtz_oras.geo -2 ${overlap_msh} -o helmholtz_oras.msh"
            GETDP "helmholtz_oras.pro -msh helmholtz_oras.msh -setnumber TransmissionOrder 2 -solve Helmholtz -pos Helmholtz ${overlap_asm} -ksp_max_it 60 -ksp_error_if_not_converged")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
-# transmission condition being on the tangential trace of the electric field
-# (23-25 iterations on 2 and 3 ranks instead of 146-360)
+# transmission condition being on the tangential trace of the electric field,
+# on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2
+# and 3 ranks instead of 99-333)
 getdp_test(NAME maxwell_oras MPI_ONLY
-           GMSH "maxwell_oras.geo -3 ${overlap_msh} -o maxwell_oras.msh"
+           GMSH "maxwell_oras.geo -3 -setnumber lc 0.1 ${overlap_msh} -o maxwell_oras.msh"
            GETDP "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell -pos Maxwell ${overlap_asm} -ksp_max_it 50 -ksp_error_if_not_converged")
 # PCHPDDM on the same subdomains, with the GenEO coarse space from the local
 # Neumann matrices assembled with the system, on the periodic problem (16 and 20

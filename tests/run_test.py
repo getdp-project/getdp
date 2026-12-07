@@ -148,7 +148,11 @@ def read_numbers(path):
     if b'\0' in raw:
         return None
     text = raw.decode('utf-8', errors='replace').replace('\r', '')
-    if re.search(r'(?<![\w.])[-+]?(nan|inf)(?![\w.])', text, re.IGNORECASE):
+    # (the precise search is slow on large files: only if the letters are
+    # there)
+    low = raw.lower()
+    if (b'nan' in low or b'inf' in low) and \
+       re.search(r'(?<![\w.])[-+]?(nan|inf)(?![\w.])', text, re.IGNORECASE):
         return None
     lines = text.split('\n')
     if '$ElementNodeData' not in lines:
@@ -267,10 +271,22 @@ def compare_dirs(reference, other, tolerance, ignored=()):
     return 1 if nb_failed else 0
 
 
+def test_environment():
+    """Environment of the commands of a test: one thread per process, as ctest
+    runs several tests at the same time, some of them on several ranks. (A
+    threaded BLAS, e.g. the OpenBLAS of Debian that PETSc and MUMPS use,
+    otherwise starts as many threads as cores in each process, which wait
+    actively: the tests then take tens of times longer.)"""
+    env = dict(os.environ)
+    env.setdefault('OMP_NUM_THREADS', '1')
+    env.setdefault('OPENBLAS_NUM_THREADS', '1')
+    return env
+
+
 def mpi_environment():
     """Environment for mpiexec in a test: Open MPI refuses by default to run
     as root (as in a Docker container) or with more ranks than cores."""
-    env = dict(os.environ)
+    env = test_environment()
     env.setdefault('OMPI_ALLOW_RUN_AS_ROOT', '1')
     env.setdefault('OMPI_ALLOW_RUN_AS_ROOT_CONFIRM', '1')
     env.setdefault('OMPI_MCA_rmaps_base_oversubscribe', 'true')  # Open MPI 4
@@ -437,7 +453,8 @@ def main(argv=None):
     failing_step = None
     try:
         for c in gmsh_commands:
-            rc = run_step('gmsh', args.gmsh, c, run_dir)
+            rc = run_step('gmsh', args.gmsh, c, run_dir,
+                          test_environment())
             if rc != 0:
                 failing_step = 'gmsh'
                 break
@@ -456,7 +473,8 @@ def main(argv=None):
         for command in getdp_commands:
             if rc != 0:
                 break
-            rc = run_step('getdp', args.getdp, command, run_dir)
+            rc = run_step('getdp', args.getdp, command, run_dir,
+                          test_environment())
             if rc != 0:
                 failing_step = 'getdp'
 

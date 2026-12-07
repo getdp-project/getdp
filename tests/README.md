@@ -48,9 +48,13 @@ The options of `getdp_test` are:
 
 For a tutorial, `tutorial_test(<name> <directory> <file> "<parameters>")` runs
 its first resolution and post-operation with the given parameters (e.g.
-`-setnumber dim 3`).
+`-setnumber dim 3`); `MESH "<options>"` gives options of `gmsh` only, e.g. a
+coarser mesh than the tutorial's (`-setnumber s 2`, `-clscale 2`).
 
 A parallel test only compares the results of the parallel runs with the run
 without MPI: write the results in text format (`Format Table`, `Format Gmsh`
 without `-bin`, ...), and keep the problem small (a test should take a few
-seconds).
+seconds): the comparison of large result files (e.g. fields at many time
+steps) can take longer than the runs. The commands of a test run with one
+thread per process (`OMP_NUM_THREADS` and `OPENBLAS_NUM_THREADS` are 1 unless
+they are set), as `ctest -j` runs several tests at the same time.
