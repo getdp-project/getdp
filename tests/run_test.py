@@ -15,8 +15,9 @@ directory (with the files given by --extra-files, e.g. "../Lib.pro", at the
 same relative position), so that several tests can use the same directory at
 the same time. gmsh is run with each command of --gmsh-options, then getdp
 with each command of --getdp-options (each option can be repeated, and
-commands can also be separated by " ; "; either can be empty). The test passes if they all succeed; the temporary directory
-is then removed, and otherwise kept for inspection (its path is printed).
+commands can also be separated by " ; "; either can be empty). The test
+passes if they all succeed; the temporary directory is then removed, and
+otherwise kept for inspection (its path is printed).
 
 Parallel tests: with --mpiexec and --ranks, the getdp commands are also run
 on each number of ranks ("mpiexec -n N getdp ...", on the same mesh, in a
@@ -29,20 +30,38 @@ is stored: the run without MPI of the same executable is the reference, so
 the test does not depend on the machine or on the version of the solver. The
 results must be written in text format (no "-bin" in the getdp options).
 
+Reference: with --reference, a summary of the result files of the run without
+MPI (for the lines of each length of each text file, their number and the
+sum, the sum of the absolute values, the smallest and the largest value of
+each column) is compared with the one stored in the given JSON file, which
+also holds the numbers of nodes and elements of the meshes it was made on and
+a checksum of their elements.
+On the same meshes all the values must match, to --reference-tolerance. On
+other meshes (another version of Gmsh, another machine) only the values whose
+number does not follow the mesh are compared: their differences are printed,
+and fail the test only if they exceed --loose-tolerance, if it is given
+(values at points or norms of errors can change by more than 100% on the
+coarse meshes of the tests). --update (or the environment variable
+GETDP_TEST_UPDATE) writes the reference instead.
+
 A test that only makes sense with some builds of getdp gives, with
 --requires, a text that "getdp -info" must print (e.g. "real arithmetic");
 otherwise the test is skipped (exit code 77, see SKIP_RETURN_CODE in CMake).
 """
 
 import argparse
+import json
+import math
 import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 
 SKIPPED = 77  # the exit code of a skipped test
@@ -136,7 +155,8 @@ _NUMBER = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
 
 def read_numbers(path):
     """Return the numbers of a text file, as one list for each of its lines
-    that has numbers, or None if the file is binary or has a NaN or an Inf.
+    that has numbers (comment lines, which start with #, apart), or None if
+    the file is binary or has a NaN or an Inf.
 
     The values of a mesh-based Gmsh view ($ElementNodeData sections) are
     returned as one list for each element, sorted by view, time step and
@@ -156,7 +176,10 @@ def read_numbers(path):
         return None
     lines = text.split('\n')
     if '$ElementNodeData' not in lines:
-        rows = [[float(x) for x in _NUMBER.findall(line)] for line in lines]
+        # (not the comments: the header of a Gnuplot file has the version of
+        # GetDP, with its git hash)
+        rows = [[float(x) for x in _NUMBER.findall(line)] for line in lines
+                if not line.startswith('#')]
         return [row for row in rows if row]
     values = {}
     i = 0
@@ -191,6 +214,34 @@ def read_numbers(path):
                 values[key] = row
             i += 1 + 2 * n
     return [values[key] for key in sorted(values)]
+
+
+_numbers = {}
+
+
+def numbers_of(path):
+    """read_numbers(path), read once (the results of the run without MPI are
+    compared with the reference and with each parallel run)."""
+    if path not in _numbers:
+        _numbers[path] = read_numbers(path)
+    return _numbers[path]
+
+
+def is_binary(path):
+    with open(path, 'rb') as f:
+        return b'\0' in f.read()
+
+
+def result_files(directory):
+    """Return the result files of a run directory (.txt, .dat, .pos), relative
+    to it, sorted."""
+    paths = []
+    for root, _, files in os.walk(directory):
+        for name in files:
+            if name.lower().endswith(('.txt', '.dat', '.pos')):
+                path = os.path.relpath(os.path.join(root, name), directory)
+                paths.append(path.replace(os.sep, '/'))
+    return sorted(paths)
 
 
 def compare_numbers(a, b):
@@ -228,45 +279,257 @@ def compare_dirs(reference, other, tolerance, ignored=()):
     compare_numbers), and 0 otherwise.
     """
     nb_files = nb_failed = 0
-    for root, _, files in sorted(os.walk(reference)):
-        for name in sorted(files):
-            if not name.lower().endswith(('.txt', '.dat', '.pos')):
-                continue
-            ref = os.path.join(root, name)
-            rel = os.path.relpath(ref, reference)
-            if name in ignored:
-                print('[compare] {}: ignored'.format(rel))
-                continue
-            with open(ref, 'rb') as f:
-                if b'\0' in f.read():
-                    print('[compare] {}: binary file, skipped'.format(rel))
-                    continue
-            nb_files += 1
-            if not os.path.exists(os.path.join(other, rel)):
-                print('[compare] {}: FAILED, missing'.format(rel))
-                nb_failed += 1
-                continue
-            a = read_numbers(ref)
-            b = read_numbers(os.path.join(other, rel))
-            if a is None or b is None:
-                print('[compare] {}: FAILED, NaN, Inf or unreadable values'
-                      .format(rel))
-                nb_failed += 1
-                continue
-            diff = compare_numbers(a, b)
-            if diff is None:
-                print('[compare] {}: FAILED, not the same numbers of values'
-                      .format(rel))
-                nb_failed += 1
-                continue
-            ok = diff <= tolerance
-            print('[compare] {}: {} lines, max relative difference {:.1e}{}'
-                  .format(rel, len(a), diff, '' if ok else ' FAILED'))
-            if not ok:
-                nb_failed += 1
+    for rel in result_files(reference):
+        ref = os.path.join(reference, rel)
+        if os.path.basename(rel) in ignored:
+            print('[compare] {}: ignored'.format(rel))
+            continue
+        if is_binary(ref):
+            print('[compare] {}: binary file, skipped'.format(rel))
+            continue
+        nb_files += 1
+        if not os.path.exists(os.path.join(other, rel)):
+            print('[compare] {}: FAILED, missing'.format(rel))
+            nb_failed += 1
+            continue
+        a = numbers_of(ref)
+        b = read_numbers(os.path.join(other, rel))
+        if a is None or b is None:
+            print('[compare] {}: FAILED, NaN, Inf or unreadable values'
+                  .format(rel))
+            nb_failed += 1
+            continue
+        diff = compare_numbers(a, b)
+        if diff is None:
+            print('[compare] {}: FAILED, not the same numbers of values'
+                  .format(rel))
+            nb_failed += 1
+            continue
+        ok = diff <= tolerance
+        print('[compare] {}: {} lines, max relative difference {:.1e}{}'
+              .format(rel, len(a), diff, '' if ok else ' FAILED'))
+        if not ok:
+            nb_failed += 1
     if not nb_files:
         print('[compare] FAILED, no result file to compare')
         nb_failed = 1
+    sys.stdout.flush()
+    return 1 if nb_failed else 0
+
+
+def mesh_sizes(path):
+    """Return the numbers of nodes and of elements of a .msh file (MSH 4 or
+    2, text or binary) and a checksum of its elements (their tags and those
+    of their nodes: meshes with the same nodes can differ), or None if they
+    cannot be read. The coordinates of the nodes are left out: they can
+    differ by rounding errors from one machine to another."""
+    with open(path, 'rb') as f:
+        raw = f.read()
+    m = re.match(rb'\$MeshFormat\s+(\d+)[\d.]*[ \t]+(\d+)', raw)
+    if not m:
+        return None
+    version, binary = int(m.group(1)), m.group(2) == b'1'
+    sizes = []
+    for section in (b'$Nodes', b'$Elements'):
+        i = raw.find(b'\n' + section + b'\n')
+        if i < 0:
+            return None
+        i += len(section) + 2
+        try:
+            if version >= 4 and binary:
+                # the number of entity blocks, then the number
+                sizes.append(struct.unpack_from('<Q', raw, i + 8)[0])
+            else:
+                words = raw[i:raw.index(b'\n', i)].split()
+                sizes.append(int(words[1 if version >= 4 else 0]))
+        except (ValueError, IndexError, struct.error):
+            return None
+    end = raw.rfind(b'$EndElements')
+    if end < i:
+        return None
+    return sizes + [zlib.crc32(raw[i:end])]
+
+
+def mesh_fingerprint(run_dir):
+    """Return the numbers of nodes and elements and the checksum of the
+    elements of each mesh file of a run directory (see mesh_sizes): what
+    tells if results were computed on the same meshes."""
+    meshes = {}
+    for root, _, files in os.walk(run_dir):
+        for name in files:
+            if name.lower().endswith('.msh'):
+                path = os.path.join(root, name)
+                rel = os.path.relpath(path, run_dir).replace(os.sep, '/')
+                meshes[rel] = mesh_sizes(path)
+    return meshes
+
+
+def summarize(rows):
+    """Return the summary of the numbers of a file (see read_numbers): for
+    the lines of each length, their number and the sum, the sum of the
+    absolute values, the smallest and the largest value of each column."""
+    groups = {}
+    for n in sorted(set(len(row) for row in rows)):
+        columns = list(zip(*[row for row in rows if len(row) == n]))
+        groups[str(n)] = {
+            'lines': len(columns[0]),
+            'columns': [[math.fsum(c), math.fsum(map(abs, c)), min(c), max(c)]
+                        for c in columns]}
+    return groups
+
+
+def compare_summaries(new, ref, same_mesh):
+    """Return the largest relative difference between two summaries of a
+    file and the number of values compared, or None if they do not have the
+    same numbers of values.
+
+    On another mesh only the lines whose number is the same are compared.
+    As in compare_numbers the differences are relative to the largest number
+    of the column in the reference, or to 1e-6 times the largest number of the
+    file if the column is negligible; those of the sums are per line.
+    """
+    def same(k):
+        return (k in new and new[k]['lines'] == ref[k]['lines'] and
+                len(new[k]['columns']) == len(ref[k]['columns']))
+    keys = [k for k in sorted(ref) if same(k)]
+    if same_mesh and (set(new) != set(ref) or len(keys) != len(ref)):
+        return None
+    largest = max([max(abs(c[2]), abs(c[3]))
+                   for g in ref.values() for c in g['columns']] + [1e-300])
+    diff, nb = 0., 0
+    for k in keys:
+        n = ref[k]['lines']
+        nb += n * len(ref[k]['columns'])
+        for x, y in zip(new[k]['columns'], ref[k]['columns']):
+            scale = max(abs(y[2]), abs(y[3]), 1e-6 * largest)
+            diff = max(diff, abs(x[0] - y[0]) / (n * scale),
+                       abs(x[1] - y[1]) / (n * scale),
+                       abs(x[2] - y[2]) / scale, abs(x[3] - y[3]) / scale)
+    return diff, nb
+
+
+def write_reference(path, reference):
+    """Write a reference file, with the 4 numbers of a column on a line."""
+    text = json.dumps(reference, indent=1, sort_keys=True)
+    text = re.sub(r'\[\s+([^\[\]{}]*?)\s+\]',
+                  lambda m: '[' + ' '.join(m.group(1).split()) + ']', text)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    # (the tests <name> and <name>_mpi can write the same file at the same
+    # time)
+    tmp = '{}.{}.tmp'.format(path, os.getpid())
+    with open(tmp, 'w') as f:
+        f.write(text + '\n')
+    os.replace(tmp, path)
+
+
+def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
+                    loose_tolerance, update):
+    """Compare the summary of the text result files of a run directory with
+    the reference stored in ``path'' (see the top of the file), or write this
+    reference if ``update''. ``meshes'' is the mesh_fingerprint of the run.
+
+    Returns 1 if there is no reference, if a file is missing, new or has a
+    NaN, or if its values differ by more than the tolerance, and 0 otherwise.
+    """
+    files, binary = {}, []
+    for rel in result_files(run_dir):
+        if os.path.basename(rel) in ignored:
+            continue
+        full = os.path.join(run_dir, rel)
+        if is_binary(full):
+            binary.append(rel)
+            continue
+        rows = numbers_of(full)
+        files[rel] = None if rows is None else summarize(rows)
+    nb_failed = 0
+
+    if update:
+        for rel in sorted(files):
+            if files[rel] is None:
+                print('[reference] {}: FAILED, NaN, Inf or unreadable values'
+                      .format(rel))
+                nb_failed += 1
+        if binary:
+            print('[reference] FAILED, binary result files: {}'
+                  .format(', '.join(binary)))
+            nb_failed += 1
+        if not nb_failed:
+            version = ''
+            try:
+                p = subprocess.run([gmsh, '--version'], capture_output=True,
+                                   text=True, stdin=subprocess.DEVNULL)
+                version = (p.stdout + p.stderr).strip().split('\n')[-1]
+            except OSError:
+                pass
+            write_reference(path, {'gmsh': version, 'meshes': meshes,
+                                   'files': files})
+            print('[reference] written: {} ({} files)'
+                  .format(path, len(files)))
+        sys.stdout.flush()
+        return 1 if nb_failed else 0
+
+    try:
+        with open(path) as f:
+            ref = json.load(f)
+    except (OSError, ValueError) as exc:
+        print('[reference] FAILED, no reference ({}): check the results, then '
+              'write it with GETDP_TEST_UPDATE=1 (see tests/README.md)'
+              .format(exc), flush=True)
+        return 1
+    same_mesh = (meshes == ref['meshes'])
+    if same_mesh:
+        tol = tolerance
+    else:
+        tol = loose_tolerance
+        def sizes(m):
+            return ', '.join('{} {}'.format(k, (m[k] or ['?'] * 2)[:2])
+                             for k in sorted(m))
+        print('[reference] not the meshes of the reference (nodes and '
+              'elements: {}; reference, made with Gmsh {}: {}): only the '
+              'values whose number does not follow the mesh are compared, {}'
+              .format(sizes(meshes), ref.get('gmsh', '?'),
+                      sizes(ref['meshes']),
+                      'for information' if tol is None else
+                      'with tolerance {:g}'.format(tol)))
+    for rel in sorted(set(files) | set(ref['files'])):
+        if rel in binary:
+            print('[reference] {}: binary file, skipped'.format(rel))
+            continue
+        if rel not in files:
+            print('[reference] {}: FAILED, missing'.format(rel))
+            nb_failed += 1
+            continue
+        if rel not in ref['files']:
+            print('[reference] {}: FAILED, not in the reference'.format(rel))
+            nb_failed += 1
+            continue
+        if files[rel] is None:
+            print('[reference] {}: FAILED, NaN, Inf or unreadable values'
+                  .format(rel))
+            nb_failed += 1
+            continue
+        if ref['files'][rel] is None:
+            result = None
+        else:
+            result = compare_summaries(files[rel], ref['files'][rel],
+                                       same_mesh)
+        if result is None:
+            print('[reference] {}: FAILED, not the same numbers of values'
+                  .format(rel))
+            nb_failed += 1
+            continue
+        diff, nb = result
+        if not nb:
+            print('[reference] {}: not compared'.format(rel))
+            continue
+        ok = tol is None or diff <= tol
+        print('[reference] {}: {} values, max relative difference {:.1e}{}'
+              .format(rel, nb, diff, '' if ok else ' FAILED'))
+        if not ok:
+            nb_failed += 1
+    if nb_failed:
+        print('[reference] reference: {} (if the change of the results is '
+              'meant, write it with GETDP_TEST_UPDATE=1)'.format(path))
     sys.stdout.flush()
     return 1 if nb_failed else 0
 
@@ -381,8 +644,31 @@ def main(argv=None):
              '(default: 1e-5).')
     parser.add_argument(
         '--ignore', metavar='FILE', action='append', default=[],
-        help='Name of a result file that is not compared (a result that is '
-             'not unique, for example). May be given multiple times.')
+        help='Name of a result file that is not compared, with the parallel '
+             'runs or with the reference (a result that is not unique, for '
+             'example). May be given multiple times.')
+    parser.add_argument(
+        '--binary', action='store_true',
+        help='The run without MPI writes binary files ("-bin" is added to '
+             'the getdp commands), unless the test also runs in parallel or '
+             'writes its reference.')
+    parser.add_argument(
+        '--reference', metavar='FILE', default='',
+        help='JSON file with the reference summary of the results of the '
+             'run without MPI, which is compared with it.')
+    parser.add_argument(
+        '--update', action='store_true',
+        help='Write the file of --reference instead of comparing with it '
+             '(also with the environment variable GETDP_TEST_UPDATE).')
+    parser.add_argument(
+        '--reference-tolerance', metavar='VALUE', type=float, default=1e-6,
+        help='Largest accepted relative difference with the reference, on '
+             'the meshes of the reference (default: 1e-6).')
+    parser.add_argument(
+        '--loose-tolerance', metavar='VALUE', type=float, default=None,
+        help='Largest accepted relative difference with the reference on '
+             'other meshes than those of the reference (default: none, the '
+             'differences are only printed).')
     parser.add_argument(
         '--requires', metavar='TEXT', action='append', default=[],
         help='Text that "getdp -info" must print for the test to run (e.g. '
@@ -390,6 +676,9 @@ def main(argv=None):
              '77). May be given multiple times.')
     args = parser.parse_args(argv)
     ranks = [int(n) for n in args.ranks.split(',') if n.strip()]
+    update = bool(args.reference) and (
+        args.update or
+        os.environ.get('GETDP_TEST_UPDATE', '0') not in ('', '0'))
     if ranks and not args.mpiexec:
         sys.stderr.write('ERROR: --ranks needs --mpiexec\n')
         return 2
@@ -459,6 +748,8 @@ def main(argv=None):
                 failing_step = 'gmsh'
                 break
 
+        meshes = mesh_fingerprint(run_dir) if rc == 0 else {}
+
         # The parallel runs start from a copy of the meshed run directory,
         # next to it in the temp tree (so that ``..'' includes still resolve).
         parallel_dirs = []
@@ -473,10 +764,19 @@ def main(argv=None):
         for command in getdp_commands:
             if rc != 0:
                 break
+            if args.binary and not ranks and not update:
+                command = command + ['-bin']
             rc = run_step('getdp', args.getdp, command, run_dir,
                           test_environment())
             if rc != 0:
                 failing_step = 'getdp'
+
+        if rc == 0 and args.reference:
+            rc = check_reference(args.reference, run_dir, meshes, args.gmsh,
+                                 args.ignore, args.reference_tolerance,
+                                 args.loose_tolerance, update)
+            if rc != 0:
+                failing_step = 'comparison with the reference'
 
         for n, parallel_dir in parallel_dirs:
             if rc != 0:
@@ -489,7 +789,8 @@ def main(argv=None):
                               ['-n', str(n), args.getdp] + command,
                               parallel_dir, mpi_environment())
             if rc == 0:
-                step = 'comparison of {} ranks with the run without MPI'.format(n)
+                step = ('comparison of {} ranks with the run without MPI'
+                        .format(n))
                 rc = compare_dirs(run_dir, parallel_dir, args.tolerance,
                                   args.ignore)
             if rc != 0:
