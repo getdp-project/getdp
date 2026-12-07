@@ -421,10 +421,27 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
         Problem_S.Group, *((int *)List_Pointer(InitialSuppList, 0)));
       if(!GroupForSupport_P->ExtendedList)
         Generate_ExtendedGroup(GroupForSupport_P);
-      Nbr_Element = List_Nbr(GroupForSupport_P->ExtendedList);
+      List_T *Elements = GroupForSupport_P->ExtendedList;
+
+      // On a part of the mesh the elements on one side of a surface are those
+      // of the partition of the rank. An element of the partition that is not
+      // among them (e.g. in another region) can share an edge of the group
+      // with elements of the other partitions only: the edges are thus taken
+      // in the elements of the overlap too.
+      bool overlap =
+        Current.GeoData->IsPart &&
+        GroupForSupport_P->FunctionType == ELEMENTSOF &&
+        (GroupForSupport_P->SuppListType == SUPPLIST_ONPOSITIVESIDEOF ||
+         GroupForSupport_P->SuppListType == SUPPLIST_ONNEGATIVESIDEOF);
+      if(overlap)
+        Generate_Elements(
+          GroupForSupport_P->InitialList, GroupForSupport_P->SuppListType,
+          GroupForSupport_P->InitialSuppList, GroupForSupport_P->SuppListType2,
+          GroupForSupport_P->InitialSuppList2, &Elements, true);
+      Nbr_Element = List_Nbr(Elements);
 
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-        List_Read(GroupForSupport_P->ExtendedList, i_Element, &Num_Element);
+        List_Read(Elements, i_Element, &Num_Element);
         GeoElement = Geo_GetGeoElementOfNum(Num_Element);
 
         if(GeoElement->NbrEdges == 0) Geo_CreateEdgesOfElement(GeoElement);
@@ -453,6 +470,7 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
         }
       }
 
+      if(overlap) List_Delete(Elements);
       List_Delete(ExtendedAuxList);
     }
     *ExtendedList = Tree2List(Entity_Tr);
@@ -693,8 +711,9 @@ public:
 
 class GenEle_OnPositiveSideOf : public GenEle {
 public:
-  GenEle_OnPositiveSideOf(int side = 1)
-    : _side(side), _type_Dimension_Sur(-1), _nb_bubble(0)
+  GenEle_OnPositiveSideOf(int side = 1, bool withOverlap = false)
+    : _withOverlap(withOverlap), _side(side), _type_Dimension_Sur(-1),
+      _nb_bubble(0)
   {
     _bubble_perNum_P[0] = add_bubble(); // bubble #1
     _bubble_perNum_P[1] = add_bubble(); // bubble #2
@@ -734,6 +753,9 @@ private:
   // elements of the partition of the rank
   bool _isPart;
   std::unordered_set<int> _partitionNodes;
+  // whether the elements of the overlap that touch the surface at a node of
+  // the partition are kept too (see is_Kept)
+  bool _withOverlap;
 
   int _side, _type_Dimension_Sur;
   int _type_SuppList2, _flag_SuppList2_Type_Not, _flag_selectBubbleLater;
@@ -1308,9 +1330,21 @@ bool GenEle_OnPositiveSideOf::is_Complete(struct Geo_Element *geoElement,
   return false;
 }
 
+// With the overlap, the elements of the other partitions that touch the surface
+// at a node of the partition are kept too: the rank has all the facets of the
+// surface around this node, which give their side. They are needed for the
+// entities that these elements share with elements of the partition that are
+// not selected (see Generate_GroupsOfEdges).
 bool GenEle_OnPositiveSideOf::is_Kept(struct Geo_Element *geoElement)
 {
-  return !_isPart || Dof_IsPartitionOfThisRank(geoElement->Partition);
+  if(!_isPart || Dof_IsPartitionOfThisRank(geoElement->Partition)) return true;
+  if(!_withOverlap) return false;
+  for(int i = 0; i < geoElement->NbrNodes; i++) {
+    int n = geoElement->NumNodes[i];
+    if(_partitionNodes.count(n) && _facetsOnSurAroundNode.count(n))
+      return true;
+  }
+  return false;
 }
 
 void GenEle_OnPositiveSideOf::treat_ElementsOnBorder()
@@ -1322,7 +1356,8 @@ void GenEle_OnPositiveSideOf::treat_ElementsOnBorder()
 
 void Generate_Elements(List_T *InitialList, int Type_SuppList,
                        List_T *InitialSuppList, int Type_SuppList2,
-                       List_T *InitialSuppList2, List_T **ExtendedList)
+                       List_T *InitialSuppList2, List_T **ExtendedList,
+                       bool WithOverlap)
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement, *GeoElement2;
@@ -1394,7 +1429,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
   case SUPPLIST_ONNEGATIVESIDEOF: side = -1;
   case SUPPLIST_ONPOSITIVESIDEOF: {
-    class GenEle_OnPositiveSideOf genEle(side);
+    class GenEle_OnPositiveSideOf genEle(side, WithOverlap);
     *ExtendedList =
       genEle.gen_ExtendedList(InitialList, Type_SuppList, InitialSuppList,
                               Type_SuppList2, InitialSuppList2);

@@ -23,6 +23,7 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
                                       List_T **ExtendedList);
 void Generate_Elements(List_T *InitialList, int Type_SuppList,
                        List_T *InitialSuppList, int Type_SuppList2,
-                       List_T *InitialSuppList2, List_T **ExtendedList);
+                       List_T *InitialSuppList2, List_T **ExtendedList,
+                       bool WithOverlap = false);
 
 #endif
