@@ -431,6 +431,12 @@ if(HAVE_SLEPC)
   endforeach()
 endif()
 
+# the line search of IterativeLoopAdvanced (LineSearch): Newton's method on
+# atan(u) = 0 from u = 2 diverges without it and converges with it (see
+# line_search.pro)
+getdp_test(NAME line_search GMSH "line_search.geo -1"
+           GETDP "line_search.pro -solve Newton")
+
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and
   # of Newton and of fixed point iterations (where the JacNL term is

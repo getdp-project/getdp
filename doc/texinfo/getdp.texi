@@ -4880,7 +4880,8 @@ System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},
 @var{assessed-object} @var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},
 @var{norm-type}@} ... @} |@*
-LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} ]}@*
+LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} |@*
+LineSearch @{ @var{expression-cst} @} ]}@*
 @{ @var{resolution-op} @}
 
 Similar to @code{IterativeLoop[]} but lets the tolerances and the type
@@ -4930,6 +4931,21 @@ first iterations are then cheaper (e.g. @code{LinearSolverTolerance @{ 1e-1,
 1e-8 @}}), as long as the convergence of the loop is tested on the residual or
 the solution, and not on the iterations of the linear solver. A direct solver
 is not affected.
+
+With @code{LineSearch @{ @var{expression-cst} @}} each @code{SolveJac} of the
+loop first checks the iterate of the previous iteration, @code{x_k = x_k-1 +
+dx_k-1}: it is kept if the norm of its residual @code{r_k = b(x_k) - A(x_k)
+x_k}, which the generation of the system (@code{GenerateJac}) has just
+computed, is smaller than that of @code{x_k-1} (by @code{1e-4} times the factor
+of the increment); otherwise the increment is halved (@code{x_k = x_k-1 +
+dx_k-1 / 2}), the system and its Jacobian are generated again, and so on down
+to the smallest factor @var{expression-cst} (e.g. @code{1/16}), with which the
+loop goes on if the residual still does not decrease. Unlike
+@code{SolveJac_AdaptRelax}, which evaluates the residual of several factors at
+each iteration, this costs nothing more than a loop without line search as long
+as the full Newton steps decrease the residual: it keeps a Newton iteration that
+diverges from blowing up (e.g. when an adaptive time step grows too much),
+instead of rejecting the time step.
 
 This operation was called @code{IterativeLoopN[]} in earlier versions of
 GetDP. The old name is deprecated and kept only for backward
