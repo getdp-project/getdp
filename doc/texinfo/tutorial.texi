@@ -26,6 +26,8 @@ The following tutorials provide a progressive introduction to GetDP. Each tutori
 @strong{Gauging}: Tree-cotree vs. Coulomb gauge, 3D transformer model with global coil basis functions.
 @item
 @strong{High order}: Hierarchical basis functions of arbitrary order, defined automatically, by type of entity or function by function; error with respect to an exact solution; curved meshes; gauging at high order.
+@item
+@strong{Cuts and cohomology}: h-phi and a-v formulations of an induction heating device, cuts drawn by hand or computed by Gmsh, currents and voltages of massive conductors.
 @end enumerate
 
 Each @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/, tutorial directory} contains a @code{.geo} file (geometry and mesh), a @code{.pro} file (finite element model) and a @code{README.md} with instructions. The @code{.pro} and @code{.geo} files are heavily commented -- the comments are the tutorial.
@@ -48,6 +50,10 @@ The tutorials cover a fair amount of the underlying mathematics of the finite el
 @item
 @strong{D. Boffi, F. Brezzi, M. Fortin}, @emph{Mixed Finite Element Methods and Applications}, Springer Series in Computational Mathematics vol. 44, Springer, 2013 (ISBN 978-3-642-36518-8; @uref{https://doi.org/10.1007/978-3-642-36519-5, doi:10.1007/978-3-642-36519-5}). Theory of mixed methods and the de Rham complex underlying tutorials 5, 6, 7 and 10.
 @item
+@strong{M. Pellikka, S. Suuriniemi, L. Kettunen, C. Geuzaine}, @emph{Homology and cohomology computation in finite element modeling}, SIAM Journal on Scientific Computing 35(5), pp. 1195-1214, 2013. Computation of the cuts of tutorial 12, and their use in the h-phi and a-v formulations.
+@item
+@strong{P. Dular, C. Geuzaine, W. Legros}, @emph{A natural method for coupling magnetodynamic h-formulations and circuit equations}, and @strong{P. Dular, F. Henrotte, W. Legros}, @emph{A general and natural method to define circuit relations associated with magnetic vector potential formulations}, IEEE Transactions on Magnetics 35(3), pp. 1626-1629 and 1630-1633, 1999. Global basis functions of the currents and voltages of tutorials 8, 10 and 12, and the functions of the cuts drawn by hand of tutorial 12.
+@item
 @strong{A. Ern, J.-L. Guermond}, @emph{Theory and Practice of Finite Elements}, Applied Mathematical Sciences vol. 159, Springer, 2004 (ISBN 0-387-20574-8; @uref{https://doi.org/10.1007/978-1-4757-4355-5, doi:10.1007/978-1-4757-4355-5}). General-purpose graduate FE textbook; useful companion for the underlying FE machinery.
 @end itemize
 
@@ -63,6 +69,7 @@ The tutorials cover a fair amount of the underlying mathematics of the finite el
 * Tutorial Template library::
 * Tutorial Gauging::
 * Tutorial High order::
+* Tutorial Cohomology::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -661,7 +668,7 @@ Interactively with Gmsh: open @code{transfo.pro} with "File->Open", then press "
 @c -------------------------------------------------------------------------
 
 @page
-@node Tutorial High order, , Tutorial Gauging, GetDP tutorial
+@node Tutorial High order, Tutorial Cohomology, Tutorial Gauging, GetDP tutorial
 @section Tutorial 11: High order basis functions
 
 We revisit the full-wave model of the rectangular waveguide of tutorial 5 (@pxref{Tutorial Full wave}), on a deliberately coarse mesh, with hierarchical basis functions of arbitrary order. A straight section of the waveguide is considered, with a transparent boundary condition for the excited mode on the output port, so that the exact solution is known and the error can be measured. The same function space is defined in three ways, which can be selected at runtime: automatically (the whole space of a given order in one line), by type of entity (edges, facets and volumes), and function by function.
@@ -845,3 +852,66 @@ Interactively with Gmsh: open @code{gauge.pro} with "File->Open", then press "Ru
 
 @subsubheading File @file{gauge_common.pro}
 @verbatiminclude ../../tutorials/11-High_order/bonus2/gauge_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 12: Cuts and cohomology
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial Cohomology, , Tutorial High order, GetDP tutorial
+@section Tutorial 12: Cuts and cohomology
+
+We consider an induction heating device: a coil fed by an alternating current or voltage, around a conducting tube in which it induces currents. The eddy current problem is solved in the frequency domain with two formulations, h-phi and a-v. Both use a scalar potential that cannot be single-valued: the magnetic scalar potential "phi" in the air around the conductors, where it must jump by the current of each conductor, and the electric scalar potential "v" in the conductors that close on themselves, where it must jump by their voltage. These jumps take place on cuts, which bring one global basis function per conductor, and the currents and voltages as global quantities.
+
+The cuts are first drawn by hand, as surfaces, for a coil in the shape of a ring. They are then computed by Gmsh, as sets of edges of the mesh, for the same ring and for a helix whose terminals are on the boundary of the domain, for which drawing them would be tedious. Both kinds of cuts give the same results, and the two formulations give impedances of the coil that converge from both sides when the mesh is refined.
+
+The global function of a cut drawn by hand is written in two equivalent ways: as a group of edges, like for a computed cut, and as the gradient of a group of nodes on one side of the surface (with its trace on the skin of the conductors for the h-phi formulation), which is the form of the papers that introduced these functions:
+
+@itemize @bullet
+@item
+P. Dular, C. Geuzaine and W. Legros, @emph{A natural method for coupling magnetodynamic h-formulations and circuit equations}, IEEE Transactions on Magnetics 35(3), pp. 1626-1629, 1999.
+@item
+P. Dular, F. Henrotte and W. Legros, @emph{A general and natural method to define circuit relations associated with magnetic vector potential formulations}, IEEE Transactions on Magnetics 35(3), pp. 1630-1633, 1999.
+@end itemize
+
+@subheading Features
+
+@itemize @bullet
+@item
+Magneto-quasistatic h-phi formulation, with the magnetic scalar potential in the air
+@item
+Cuts drawn by hand, with @code{ElementsOf[..., OnPositiveSideOf ...]} and @code{GroupsOfEdgesOf[..., InSupport ...]}
+@item
+The same cuts with @code{BF_GradGroupOfNodes} on a transition layer, and basis functions in several parts that share a name
+@item
+Cuts computed by Gmsh, with @code{Cohomology}
+@item
+Currents and voltages of massive conductors with or without terminals, in the h-phi and a-v formulations
+@item
+Pipes along a circle and along a spline, with meshes extruded in layers (@code{Extrude ... Using Wire} and @code{Extrude @{ Volume@{...@}; Layers@{...@}; @}})
+@end itemize
+
+See the comments in @code{induction.pro} and @code{induction.geo} for details.
+
+@subheading Running the tutorial
+
+On the command line:
+@example
+> gmsh induction.geo -3
+> getdp induction.pro -solve Mag -pos Map
+@end example
+(add e.g. @code{-setnumber CoilType 1} to both commands for the helix, and @code{-setnumber FormulationType 1} to the second one for the a-v formulation, or @code{-setnumber CutFunction 1} for the second form of the cuts drawn by hand).
+
+Interactively with Gmsh: open @code{induction.pro} with "File->Open", then press "Run".
+
+@center@image{images/12-Cohomology,14cm,,Screenshot of tutorial 12-Cohomology}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/12-Cohomology,tutorials/12-Cohomology}.
+
+@subheading File @file{induction.geo}
+@verbatiminclude ../../tutorials/12-Cohomology/induction.geo
+
+@subheading File @file{induction.pro}
+@verbatiminclude ../../tutorials/12-Cohomology/induction.pro
+
+@subheading File @file{induction_common.pro}
+@verbatiminclude ../../tutorials/12-Cohomology/induction_common.pro

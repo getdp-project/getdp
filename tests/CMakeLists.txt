@@ -230,6 +230,23 @@ if(HAVE_GMSH_HIERARCHICAL)
                 MESH "-setnumber res 0.5")
 endif()
 
+tutorial_test(12a 12-Cohomology induction "" MESH "-setnumber s 2")
+tutorial_test(12b 12-Cohomology induction "-setnumber FormulationType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12c 12-Cohomology induction "-setnumber CutType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12d 12-Cohomology induction "-setnumber CoilType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12e 12-Cohomology induction
+              "-setnumber CoilType 1 -setnumber FormulationType 1 \
+               -setnumber SourceType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12f 12-Cohomology induction "-setnumber CutFunction 1"
+              MESH "-setnumber s 2")
+tutorial_test(12g 12-Cohomology induction
+              "-setnumber CutFunction 1 -setnumber FormulationType 1"
+              MESH "-setnumber s 2")
+
 # ---------------------------------------------------------------------------
 # 2. Function spaces and constraints
 # ---------------------------------------------------------------------------

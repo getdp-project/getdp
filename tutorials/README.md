@@ -29,6 +29,9 @@ order:
 11. **High order**: Hierarchical basis functions of arbitrary order, defined
    automatically, by type of entity or function by function; error with
    respect to an exact solution; curved meshes; gauging at high order.
+12. **Cuts and cohomology**: h-phi and a-v formulations of an induction heating
+   device, cuts drawn by hand or computed by Gmsh, currents and voltages of
+   massive conductors.
 
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)
@@ -70,6 +73,19 @@ topic to more general background.
   [doi:10.1007/978-3-642-36519-5](https://doi.org/10.1007/978-3-642-36519-5)).
   Theory of mixed methods and the de Rham complex underlying tutorials 5, 6, 7
   and 10.
+
+- **M. Pellikka, S. Suuriniemi, L. Kettunen, C. Geuzaine**, *Homology and
+  cohomology computation in finite element modeling*, SIAM Journal on
+  Scientific Computing 35(5), pp. 1195-1214, 2013. Computation of the cuts
+  of tutorial 12, and their use in the h-phi and a-v formulations.
+
+- **P. Dular, C. Geuzaine, W. Legros**, *A natural method for coupling
+  magnetodynamic h-formulations and circuit equations*, and **P. Dular,
+  F. Henrotte, W. Legros**, *A general and natural method to define circuit
+  relations associated with magnetic vector potential formulations*, IEEE
+  Transactions on Magnetics 35(3), pp. 1626-1629 and 1630-1633, 1999. Global
+  basis functions of the currents and voltages of tutorials 8, 10 and 12, and
+  the functions of the cuts drawn by hand of tutorial 12.
 
 - **A. Ern, J.-L. Guermond**, *Theory and Practice of Finite Elements*, Applied
   Mathematical Sciences vol. 159, Springer, 2004 (ISBN 0-387-20574-8;
