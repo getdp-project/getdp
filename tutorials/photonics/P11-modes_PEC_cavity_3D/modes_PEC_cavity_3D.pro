@@ -153,14 +153,15 @@ FunctionSpace {
   // well, e.g. the incomplete space of degree 2 ("order 1.5": "BF_Edge",
   // "BF_Edge_2E", "BF_Edge_3F_a" and "_b", 20 per tetrahedron), whose curl is
   // of degree 1 as that of the order 2. The PEC condition applies to all the
-  // functions of the edges and facets of the walls ("EntityType Auto").
+  // functions of the edges and facets of the walls (with the default
+  // "EntityType Auto").
   { Name Hcurl_E_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef ue; NameOfConstraint Dirichlet; }
     }
   }
 }

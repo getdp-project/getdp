@@ -348,7 +348,7 @@ FunctionSpace {
         Support Dom_Hcurl_Et_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef ue; NameOfConstraint Bloch; }
     }
   }
   // Longitudinal part: Form1P functions (see above), of order 1 to 8, those of
@@ -361,7 +361,7 @@ FunctionSpace {
         Support Dom_Hcurl_El_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef un; NameOfConstraint Bloch; }
     }
   }
 }

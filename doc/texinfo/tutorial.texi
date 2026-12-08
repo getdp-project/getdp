@@ -679,7 +679,7 @@ We revisit the full-wave model of the rectangular waveguide of tutorial 5 (@pxre
 @item
 High order hierarchical function spaces (@code{BF_HcurlLegendre}, and @code{BF_H1Legendre}, @code{BF_HdivLegendre}, @code{BF_L2Legendre}), on simplices, quadrangles and hexahedra
 @item
-Automatic definition with @code{Order}, on all the entities by default; constraints with @code{EntityType Auto}
+Automatic definition with @code{Order}, on all the entities by default, also for the constraints (@code{EntityType Auto})
 @item
 Definition by type of entity and function by function
 @item

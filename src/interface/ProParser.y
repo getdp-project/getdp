@@ -3305,16 +3305,17 @@ ConstraintInFSTerm :
         index_BF = i;
       }
 
-      // Auto selection of Type_Function
+      // Auto selection of Type_Function (EntityType Auto, the default), unless
+      // an EntityType was given before
       if(index_BF >= 0) {
-      int entity_index =
-        ((struct BasisFunction *)
-         List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
-      if(entity_index<0)
-        vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
-      else
-      Type_Function =
-        ((struct Group *)List_Pointer(Problem_S.Group, entity_index))->FunctionType;
+        int entity_index =
+          ((struct BasisFunction *)
+           List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
+        if(entity_index < 0)
+          vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
+        else if(!Flag_EntityType)
+          Type_Function = ((struct Group *)List_Pointer(
+            Problem_S.Group, entity_index))->FunctionType;
       }
 
       Free($2);

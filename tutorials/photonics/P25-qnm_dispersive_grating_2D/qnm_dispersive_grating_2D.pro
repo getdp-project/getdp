@@ -323,8 +323,8 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Bloch; }
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef ue; NameOfConstraint Bloch; }
+      { NameOfCoef ue; NameOfConstraint Dirichlet; }
     }
   }
   { Name Hcurl_Bloch_E2_Wav; Type Form1;
@@ -333,8 +333,8 @@ FunctionSpace {
         Support Dom_Hcurl_E2_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Bloch; }
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef ue; NameOfConstraint Bloch; }
+      { NameOfCoef ue; NameOfConstraint Dirichlet; }
     }
   }
   // The same edge elements in the rod, without constraint: the auxiliary
@@ -369,7 +369,7 @@ FunctionSpace {
         Support Dom_H1_u_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef un; NameOfConstraint Bloch; }
     }
   }
 }

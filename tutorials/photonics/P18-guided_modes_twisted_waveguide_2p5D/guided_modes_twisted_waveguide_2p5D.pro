@@ -234,7 +234,7 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef ue; NameOfConstraint Dirichlet; }
     }
   }
   { Name Hcurl_El_Wav; Type Form1P;
@@ -244,7 +244,7 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef un; NameOfConstraint Dirichlet; }
     }
   }
 }

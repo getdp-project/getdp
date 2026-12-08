@@ -269,7 +269,7 @@ FunctionSpace {
       }
       Constraint {
         If(s == 1)
-          { NameOfCoef ue; EntityType Auto; NameOfConstraint Axis; }
+          { NameOfCoef ue; NameOfConstraint Axis; }
         EndIf
       }
     }
@@ -280,7 +280,7 @@ FunctionSpace {
           Support Dom_Hcurl_E_Wav; Entity Auto; }
       }
       Constraint {
-        { NameOfCoef un; EntityType Auto; NameOfConstraint Axis; }
+        { NameOfCoef un; NameOfConstraint Axis; }
       }
     }
   EndFor

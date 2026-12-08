@@ -332,7 +332,7 @@ FunctionSpace {
         Support Dom_H1_u_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef un; NameOfConstraint Bloch; }
     }
   }
   // Coefficients "c_n" of the ports (see above): one unknown per order and per

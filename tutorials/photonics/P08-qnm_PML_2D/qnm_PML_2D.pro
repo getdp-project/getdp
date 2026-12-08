@@ -197,14 +197,15 @@ FunctionSpace {
   // Elements of photonics tutorial P03: curved (isoparametric, the default),
   // which follow the circle, on a mesh of the order of the elements (at most
   // 4); or straight. The Dirichlet condition applies to all the coefficients of
-  // "Sur_Dir_Wav" ("EntityType Auto"): those of its nodes and of its edges.
+  // "Sur_Dir_Wav" (the default "EntityType Auto"): those of its nodes and of
+  // its edges.
   { Name H1_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
         Support Dom_H1_u_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef un; NameOfConstraint Dirichlet; }
     }
   }
 }

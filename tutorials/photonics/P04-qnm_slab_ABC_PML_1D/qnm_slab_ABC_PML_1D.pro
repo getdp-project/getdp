@@ -171,7 +171,7 @@ FunctionSpace {
         Support Dom_H1_u_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef un; NameOfConstraint Dirichlet; }
     }
   }
 }

@@ -217,7 +217,7 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef ue; NameOfConstraint Dirichlet; }
     }
   }
   // Longitudinal part: Form1P functions of photonics tutorial P15, of order 1
@@ -229,7 +229,7 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; Entity Auto; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef un; NameOfConstraint Dirichlet; }
     }
   }
 }
