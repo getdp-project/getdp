@@ -1664,6 +1664,19 @@ static MatStructure _getStructure(Mat X, Mat Y)
                    DIFFERENT_NONZERO_PATTERN;
 }
 
+// Copies the values of X into Y, which has the same nonzero pattern. Before
+// PETSc 3.25 MatCopy leaves the data that Y caches from its values as they
+// are, i.e. the inverse of the diagonal of the local blocks that SOR uses:
+// a solver that keeps Y (see _getOperator) then relaxes with the diagonal of
+// its first matrix. Assembling Y, which is what a change of its values calls
+// for, discards them.
+static void _copyValues(Mat X, Mat Y)
+{
+  _try(MatCopy(X, Y, SAME_NONZERO_PATTERN));
+  _try(MatAssemblyBegin(Y, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(Y, MAT_FINAL_ASSEMBLY));
+}
+
 // Y = a X + Y, or Y = a Y + X with aypx. If X has nonzeros that Y does not
 // have, PETSc makes the sum in a new matrix and merges it in Y, which then
 // takes the nonzero state of the new matrix: a solver set up with Y (the
@@ -1840,7 +1853,7 @@ static Mat _getOperator(KSP ksp, Mat M)
   MPI_Allreduce(&reuse, &glob, 1, MPI_INT, MPI_MIN,
                 PetscObjectComm((PetscObject)M));
   if(!glob || _getStructure(M, Pmat) != SAME_NONZERO_PATTERN) return M;
-  _try(MatCopy(M, Pmat, SAME_NONZERO_PATTERN));
+  _copyValues(M, Pmat);
   return Pmat;
 }
 
@@ -2593,7 +2606,7 @@ static void _copyJacobian(SNES snes, Mat X, Mat Y)
   PetscBool assembled;
   _try(MatAssembled(Y, &assembled));
   if(assembled && _getStructure(X, Y) == SAME_NONZERO_PATTERN) {
-    _try(MatCopy(X, Y, SAME_NONZERO_PATTERN));
+    _copyValues(X, Y);
     return;
   }
   Mat C;
