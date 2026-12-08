@@ -271,7 +271,7 @@ FunctionSpace {
         Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
-      { NameOfCoef ue; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef ue; NameOfConstraint Bloch; }
     }
   }
 

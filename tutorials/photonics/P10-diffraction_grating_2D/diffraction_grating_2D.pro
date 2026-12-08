@@ -249,7 +249,7 @@ FunctionSpace {
         Support Dom_H1_u_Wav; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }
+      { NameOfCoef un; NameOfConstraint Bloch; }
     }
   }
 }
