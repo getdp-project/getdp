@@ -33,6 +33,13 @@ order:
    device, cuts drawn by hand or computed by Gmsh, currents and voltages of
    massive conductors.
 
+
+<!-- (tutorial 13, on linear solvers, is in preparation) -->
+
+14. **Nonlinear solvers**: convergence tests, relaxation, line search, inexact
+   Newton method, PETSc nonlinear solvers, continuation with an extrapolated
+   initial guess, on a hard-saturated electromagnet.
+
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)
 and a `README.md` with instructions. The `.pro` and `.geo` files are heavily

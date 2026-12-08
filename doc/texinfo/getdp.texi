@@ -4430,6 +4430,55 @@ compute the relative error @var{dx}/@var{x}.
 @c (A(x) + JacNL(x)) dx = b(x) - A(x) x ;
 @c x <- x + dx
 
+@item SolveJac_AdaptRelax
+@code{[@var{system-id}, @{ @var{expression-cst-list} @}, @var{expression-cst}]}
+
+Same as @code{SolveJac}, with a relaxation factor chosen so as to decrease
+the residual: the solution is incremented by @var{f} @var{dx}, with the
+factor @var{f} that gives the residual @code{b(x) - A(x) x} of smallest norm
+among those that are tried (the system is generated again for each of them).
+With the last argument equal to 0 the factors of the list are tried one after
+the other as long as the residual decreases, and with 1 they are all tried;
+with 2 the factor starts from 1 and is multiplied by the golden ratio as long
+as the residual decreases, or divided by it until the residual is smaller than
+that of the previous iteration (the list then only gives the number of
+tries). See also the @code{LineSearch} option of
+@code{IterativeLoopAdvanced}, which does not generate the system again as
+long as the full increments decrease the residual.
+
+@item SolveNL
+@code{[@var{system-id}]}
+
+Solve the nonlinear system of equations @var{system-id} with the nonlinear
+solvers of PETSc (SNES), starting from the current solution (the solution of
+the previous time step, or its extrapolation, in a time loop): PETSc drives
+the iterations, and GetDP generates the residual @code{A(x) x - b(x)} and the
+Jacobian matrix (the system matrix with the @code{JacNL} terms, as for
+@code{GenerateJac}) at the points that it asks for. By default this is
+Newton's method with a backtracking line search and a direct linear solver,
+which stops when the norm of the residual is @code{1e-8} times the initial one
+(or smaller than @code{1e-12}); the method and its parameters are changed with
+the options of PETSc (e.g. @code{-snes_type}, @code{-snes_linesearch_type},
+@code{-snes_rtol}, @code{-ksp_type}), on the command line or with
+@code{SetGlobalSolverOptions}.
+
+The Jacobian matrix can also be left to PETSc, so that Newton's method does
+not need the @code{JacNL} terms (i.e. the derivatives of the nonlinear laws).
+With @code{-snes_mf_operator} the matrix is not assembled: the linear systems
+are solved by GMRES, where its product by a vector is a finite difference of
+two residuals, and the matrix assembled by GetDP (the system matrix, with the
+@code{JacNL} terms that there are) only makes the preconditioner, a direct
+solver by default. With @code{-snes_fd_color} the Jacobian matrix is assembled
+by finite differences of the residual, with one residual per color of a
+coloring of the unknowns (@code{-snes_fd}, with one residual per unknown, is
+only meant for small tests). With @code{-snes_test_jacobian} PETSc compares
+the Jacobian matrix of GetDP with finite differences, which checks the
+@code{JacNL} terms of a formulation.
+
+A solver that does not converge gives a warning and leaves the last iterate as
+the solution; in a @code{TimeLoopAdaptive} the time step is rejected, as when
+an iterative loop does not converge.
+
 @item GenerateSeparate
 @code{[@var{system-id}]}
 
@@ -4832,7 +4881,7 @@ weak formulations as for @code{TimeLoopTheta}.
 @var{expression-cst},@var{integration-method},<@var{expression-cst-list}>,@*
 System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},@var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},@var{norm-type}@}
-... @} ]}@*
+... @} <,> ... ]}@*
 @code{@{ @var{resolution-op} @}}@*
 @code{@{ @var{resolution-op} @}}
 
@@ -4854,8 +4903,9 @@ correspond to backward differentiation formulas of order 2..6.
 Possible choices for @var{norm-type}: @code{L1Norm, MeanL1Norm, L2Norm,
 MeanL2Norm, LinfNorm}.
 
-@code{MeanL1Norm} and @code{MeanL2Norm} correspond to @code{L1Norm} and
-@code{L2Norm} divided by the number of degrees of freedom, respectively.
+@code{MeanL1Norm} is @code{L1Norm} divided by the number of degrees of
+freedom (arithmetic mean), and @code{MeanL2Norm} is @code{L2Norm} divided by
+the square root of this number (quadratic mean).
 
 The first @var{resolution-op} is executed every time step. The second
 one is only executed if the actual time step is accepted (LTE is in the
@@ -4881,13 +4931,17 @@ System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},
 @var{norm-type}@} ... @} |@*
 LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} |@*
-LineSearch @{ @var{expression-cst} @} ]}@*
+LineSearch @{ @var{expression-cst} @} <,> ... ]}@*
 @{ @var{resolution-op} @}
 
 Similar to @code{IterativeLoop[]} but lets the tolerances and the type
 of norm used for convergence assessment be specified in detail. The
 parameters are: the maximum number of iterations (if no convergence),
-the relaxation factor (multiplies the iterative correction @var{dx}).
+the relaxation factor (multiplies the iterative correction @var{dx}),
+followed by the options, separated by commas (the commas between the options
+can be omitted, as in earlier versions), e.g. @code{IterativeLoopAdvanced[20,
+1, System @{ @{A, 1e-6, 1e-12, Solution LinfNorm@} @}, LineSearch @{ 1/16 @}]
+@{ GenerateJac[A]; SolveJac[A]; @}}.
 
 The convergence assessment can be based on all DOFs of a system and/or
 on a PostOperation result. The parameters here are:
@@ -4911,13 +4965,18 @@ higher computational effort per iteration. Assessing the residual can
 only be used for Newton's method.
 
 For each quantity of interest @var{x_i} an error ratio @var{q_i = |Delta
-x_i| / tol_abs + |x_i| tol_rel}. As the error ratio is calculated for
-each quantity of interest (e.g. one @var{q_i} per DOF of a given system)
-we need a norm in order to assess the overall error ratio. Possible
-choices for @var{norm-type} are: @code{L1Norm, MeanL1Norm, L2Norm,
-MeanL2Norm, LinfNorm}. @code{MeanL1Norm} and @code{MeanL2Norm}
-correspond to @code{L1Norm} and @code{L2Norm} divided by the number of
-quantities of interest, respectively.
+x_i| / (tol_abs + |x_i| tol_rel)} is computed, where @var{Delta x_i} is the
+change of @var{x_i} during the iteration (for @code{Residual} and
+@code{RecalcResidual}: @var{q_i = |r_i| / (tol_abs + |b_i| tol_rel)}, with
+@var{r} the residual and @var{b} the right-hand side of the system). As the
+error ratio is calculated for each quantity of interest (e.g. one @var{q_i}
+per DOF of a given system) we need a norm in order to assess the overall error
+ratio: the loop has converged when it is smaller than 1 for all the systems
+and post-operations. Possible choices for @var{norm-type} are: @code{L1Norm,
+MeanL1Norm, L2Norm, MeanL2Norm, LinfNorm}. @code{MeanL1Norm} is @code{L1Norm}
+divided by the number of quantities of interest (arithmetic mean), and
+@code{MeanL2Norm} is @code{L2Norm} divided by the square root of this number
+(quadratic mean).
 
 With @code{LinearSolverTolerance} the relative tolerance of the iterative
 linear solvers of the iterations is set by the loop (inexact Newton method):
@@ -4939,8 +4998,10 @@ x_k}, which the generation of the system (@code{GenerateJac}) has just
 computed, is smaller than that of @code{x_k-1} (by @code{1e-4} times the factor
 of the increment); otherwise the increment is halved (@code{x_k = x_k-1 +
 dx_k-1 / 2}), the system and its Jacobian are generated again, and so on down
-to the smallest factor @var{expression-cst} (e.g. @code{1/16}), with which the
-loop goes on if the residual still does not decrease. Unlike
+to the smallest factor @var{expression-cst} (e.g. @code{1/16}). If the
+residual still does not decrease, the iterate goes back to @code{x_k-1} and
+the loop stops, as not converged (an enclosing @code{TimeLoopAdaptive} then
+rejects the time step). Unlike
 @code{SolveJac_AdaptRelax}, which evaluates the residual of several factors at
 each iteration, this costs nothing more than a loop without line search as long
 as the full Newton steps decrease the residual: it keeps a Newton iteration that

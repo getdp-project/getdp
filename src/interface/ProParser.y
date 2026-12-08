@@ -6550,14 +6550,16 @@ LTEdefinitions :
       Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = NULL;
     }
 
-  | LTEdefinitions tDefineSystem '{' TimeLoopAdaptiveSystems '}'
+  // (the comma between two definitions is optional: it was not accepted in
+  // earlier versions)
+  | LTEdefinitions Comma tDefineSystem '{' TimeLoopAdaptiveSystems '}'
     {
-      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptiveSystems_L = $4;
+      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptiveSystems_L = $5;
     }
 
-  | LTEdefinitions tPostOperation '{' TimeLoopAdaptivePOs '}'
+  | LTEdefinitions Comma tPostOperation '{' TimeLoopAdaptivePOs '}'
     {
-      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = $4;
+      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = $5;
     }
 
  ;
@@ -6619,39 +6621,42 @@ IterativeLoopDefinitions :
       Operation_P->Case.IterativeLoop.LineSearch = 0.;
     }
 
-  | IterativeLoopDefinitions tDefineSystem '{' IterativeLoopSystems '}'
+  // (the comma between two definitions is optional: it was not accepted in
+  // earlier versions)
+  | IterativeLoopDefinitions Comma tDefineSystem '{' IterativeLoopSystems '}'
     {
-      Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = $4;
+      Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = $5;
     }
 
-  | IterativeLoopDefinitions tPostOperation '{' IterativeLoopPOs '}'
+  | IterativeLoopDefinitions Comma tPostOperation '{' IterativeLoopPOs '}'
     {
-      Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = $4;
+      Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = $5;
     }
 
-  | IterativeLoopDefinitions tLinearSolverTolerance '{' FExpr '}'
+  | IterativeLoopDefinitions Comma tLinearSolverTolerance '{' FExpr '}'
     {
       Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 1;
-      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $4;
-      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $4;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $5;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $5;
     }
 
-  | IterativeLoopDefinitions tLinearSolverTolerance '{' FExpr ',' FExpr '}'
+  | IterativeLoopDefinitions Comma tLinearSolverTolerance
+    '{' FExpr ',' FExpr '}'
     {
-      if($4 < $6)
+      if($5 < $7)
         vyyerror(0, "LinearSolverTolerance: the maximum (%g) is smaller than "
-                 "the minimum (%g)", $4, $6);
+                 "the minimum (%g)", $5, $7);
       Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 2;
-      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $4;
-      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $6;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $5;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $7;
     }
 
-  | IterativeLoopDefinitions tLineSearch '{' FExpr '}'
+  | IterativeLoopDefinitions Comma tLineSearch '{' FExpr '}'
     {
-      if($4 <= 0. || $4 >= 1.)
+      if($5 <= 0. || $5 >= 1.)
         vyyerror(0, "LineSearch: the smallest factor (%g) must be between 0 "
-                 "and 1", $4);
-      Operation_P->Case.IterativeLoop.LineSearch = $4;
+                 "and 1", $5);
+      Operation_P->Case.IterativeLoop.LineSearch = $5;
     }
 
  ;

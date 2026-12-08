@@ -149,10 +149,11 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 {
   err;
 }
-void LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
-                    gSolver *Solver, gVector *X, int solverIndex)
+int LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
+                   gSolver *Solver, gVector *X, int solverIndex)
 {
   err;
+  return 0;
 }
 
 #endif

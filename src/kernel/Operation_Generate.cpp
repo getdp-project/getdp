@@ -210,7 +210,7 @@ void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
 
 // The solution of the current time step, created if needed: from the last
 // solution, or extrapolated from the previous ones (SetExtrapolationOrder)
-static void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
+void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
 {
   if(!DofData_P->Solutions)
     DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));

@@ -2606,15 +2606,45 @@ static void _copyJacobian(SNES snes, Mat X, Mat Y)
   _try(PCReset(pc));
 }
 
+// The Jacobian assembled by GetDP: the matrix of the system plus its JacNL
+// terms. SNES is given the same matrix as the Jacobian J and as the matrix P
+// the preconditioner is built from; J differs from P when PETSc has replaced
+// it by a matrix-free one (-snes_mf_operator), which applies the exact
+// Jacobian by finite differences of the residual and only needs to be told
+// that the point has changed, by assembling it. The assembled matrix is then
+// only the preconditioner: without JacNL terms, that of a fixed point
+// iteration.
 static PetscErrorCode _NLFormJacobian(SNES snes, Vec x, Mat J, Mat P,
                                       void *mctx)
 {
   gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
   gMatrix gJ;
   Generate_FullJacobian(&gx, &gJ);
-  _copyJacobian(snes, gJ.M, J);
-  if(P != J) _copyJacobian(snes, gJ.M, P);
+  _copyJacobian(snes, gJ.M, P);
+  if(J != P) {
+    _try(MatAssemblyBegin(J, MAT_FINAL_ASSEMBLY));
+    _try(MatAssemblyEnd(J, MAT_FINAL_ASSEMBLY));
+  }
   return 0;
+}
+
+// The Jacobian computed by PETSc by finite differences of the residual, with
+// a coloring of the matrix (-snes_fd_color): the residual is evaluated once
+// per color instead of once per unknown (-snes_fd). The coloring needs the
+// nonzero pattern of the Jacobian, which is that of the matrix assembled by
+// GetDP: it is copied in P the first time.
+static PetscErrorCode _NLFormJacobianColor(SNES snes, Vec x, Mat J, Mat P,
+                                           void *mctx)
+{
+  PetscBool assembled;
+  _try(MatAssembled(P, &assembled));
+  if(!assembled) {
+    gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
+    gMatrix gJ;
+    Generate_FullJacobian(&gx, &gJ);
+    _copyJacobian(snes, gJ.M, P);
+  }
+  return SNESComputeJacobianDefaultColor(snes, x, J, P, NULL);
 }
 
 static PetscErrorCode _mySnesMonitor(SNES snes, PetscInt it, PetscReal rnorm,
@@ -2624,19 +2654,20 @@ static PetscErrorCode _mySnesMonitor(SNES snes, PetscInt it, PetscReal rnorm,
   return 0;
 }
 
-static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
-                     gSolver *Solver, gVector *X, int precond, int solverIndex)
+// Returns 0 if the nonlinear solver did not converge, 1 otherwise.
+static int _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
+                    gSolver *Solver, gVector *X, int precond, int solverIndex)
 {
   if(solverIndex < 0 || solverIndex > 9) {
     Message::Error("NonLinear Solver index out of range (%d)", solverIndex);
-    return;
+    return 0;
   }
 
   PetscInt n, m;
   _try(MatGetSize(J->M, &n, &m));
   if(!n) {
     Message::Warning("Zero-size jacobian: skipping solve!");
-    return;
+    return 1;
   }
 
   Message::Info("N: %ld", (long)n);
@@ -2652,29 +2683,51 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
     _try(SNESSetTolerances(Solver->snes[solverIndex], 1.e-12, PETSC_DEFAULT,
                            PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
 
-    // the linear systems are solved by a direct solver by default
+    PetscBool fd_jacobian = PETSC_FALSE, snes_fd = PETSC_FALSE;
+    PetscBool snes_fd_color = PETSC_FALSE;
+    PetscBool snes_mf = PETSC_FALSE, snes_mf_operator = PETSC_FALSE;
+    PetscOptionsGetBool(NULL, NULL, "-fd_jacobian", &fd_jacobian, 0);
+    PetscOptionsGetBool(NULL, NULL, "-snes_fd", &snes_fd, 0);
+    PetscOptionsGetBool(NULL, NULL, "-snes_fd_color", &snes_fd_color, 0);
+    PetscOptionsGetBool(NULL, NULL, "-snes_mf", &snes_mf, 0);
+    PetscOptionsGetBool(NULL, NULL, "-snes_mf_operator", &snes_mf_operator,
+                        0);
+
+    // the linear systems are solved by a direct solver by default; with a
+    // matrix-free Jacobian the direct solver is the preconditioner of GMRES
+    // (-snes_mf_operator: alone it would never apply the Jacobian), or there
+    // is no preconditioner at all (-snes_mf: no matrix is assembled)
     KSP ksp;
     _try(SNESGetKSP(Solver->snes[solverIndex], &ksp));
     PC pc;
     _try(KSPGetPC(ksp, &pc));
-    _try(KSPSetType(ksp, "preonly"));
-    _try(PCSetType(pc, PCLU));
+    _try(KSPSetType(ksp, (snes_mf || snes_mf_operator) ? "gmres" : "preonly"));
+    _try(PCSetType(pc, snes_mf ? PCNONE : PCLU));
 #if defined(PETSC_HAVE_MUMPS)
-    _try(PCFactorSetMatSolverType(pc, "mumps"));
+    if(!snes_mf) _try(PCFactorSetMatSolverType(pc, "mumps"));
 #endif
 
     // override default options with those from database (if any)
     _try(SNESSetFromOptions(Solver->snes[solverIndex]));
 
-    PetscBool fd_jacobian = PETSC_FALSE, snes_fd = PETSC_FALSE;
-    PetscOptionsGetBool(NULL, NULL, "-fd_jacobian", &fd_jacobian, 0);
-    PetscOptionsGetBool(NULL, NULL, "-snes_fd", &snes_fd, 0);
+    // the Jacobian is set after the options, which would otherwise replace
+    // the routines below by those of PETSc (the matrix has no nonzero pattern
+    // yet, which the coloring needs)
     if(fd_jacobian || snes_fd) {
+      Message::Info("Jacobian computed by finite differences");
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
                            SNESComputeJacobianDefault, NULL));
     }
+    else if(snes_fd_color) {
+      Message::Info("Jacobian computed by finite differences with coloring");
+      _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
+                           _NLFormJacobianColor, J->D));
+    }
     else {
-      Message::Info("Jacobian computed by GetDP");
+      Message::Info(snes_mf ? "Matrix-free Jacobian" :
+                    snes_mf_operator ?
+                    "Matrix-free Jacobian, preconditioned by that of GetDP" :
+                    "Jacobian computed by GetDP");
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
                            _NLFormJacobian, J->D));
     }
@@ -2702,12 +2755,13 @@ static void _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
   if(reason < 0 && (MyComm == PETSC_COMM_SELF || !Message::GetCommRank()))
     Message::Warning("SolveNL did not converge (%s after %d iterations)",
                      SNESConvergedReasons[reason], (int)its);
+  return (reason < 0) ? 0 : 1;
 }
 
-void LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
-                    gSolver *Solver, gVector *X, int solverIndex)
+int LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
+                   gSolver *Solver, gVector *X, int solverIndex)
 {
-  _solveNL(A, B, J, R, Solver, X, 1, solverIndex);
+  return _solveNL(A, B, J, R, Solver, X, 1, solverIndex);
 }
 
 #endif

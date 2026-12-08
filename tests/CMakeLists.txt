@@ -253,6 +253,35 @@ tutorial_test(12g 12-Cohomology induction
               "-setnumber CutFunction 1 -setnumber FormulationType 1"
               MESH "-setnumber s 2")
 
+# (the nonlinear solvers of tutorial 14, which all give the same solution: the
+# three convergence tests; adaptive relaxation and the line search at a current
+# for which the plain iteration diverges; continuation at this current, and
+# with an extrapolated initial guess; and, with PETSc, the inexact Newton
+# method with an iterative linear solver and the Jacobian-free Newton method
+# of SNES, without the JacNL term, alone and in the time loop)
+tutorial_test(14a 14-Nonlinear_solvers electromagnet "")
+tutorial_test(14b 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 1")
+tutorial_test(14c 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 2")
+tutorial_test(14d 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 3 -setnumber Current 500")
+tutorial_test(14e 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 4 -setnumber Current 500")
+tutorial_test(14f 14-Nonlinear_solvers electromagnet
+              "-setnumber Current 500 -setnumber NbSteps 5")
+tutorial_test(14g 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 4 -setnumber NbSteps 20 \
+               -setnumber ExtrapolationOrder 2")
+if(HAVE_PETSC)
+  tutorial_test(14h 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 5")
+  tutorial_test(14i 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 6")
+  tutorial_test(14j 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 6 -setnumber NbSteps 5")
+endif()
+
 # ---------------------------------------------------------------------------
 # 2. Function spaces and constraints
 # ---------------------------------------------------------------------------
@@ -442,6 +471,10 @@ endif()
 # line_search.pro)
 getdp_test(NAME line_search GMSH "line_search.geo -1"
            GETDP "line_search.pro -solve Newton")
+# ... and the loop stops when no factor decreases the residual
+# (line_search_fail.pro)
+getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
+           GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
 
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and
@@ -450,6 +483,14 @@ if(HAVE_PETSC)
   foreach(r Linear NonLinear Picard)
     getdp_test(NAME solve_nl_${r} GMSH "parallel.geo -2"
                GETDP "solve_nl.pro -msh parallel.msh -solve ${r} -pos ${r}")
+  endforeach()
+  # ... and without the JacNL term, with a Jacobian matrix applied by finite
+  # differences of the residual (-snes_mf_operator: the matrix of the system
+  # is the preconditioner), or assembled by them with a coloring
+  # (-snes_fd_color)
+  foreach(o mf_operator fd_color)
+    getdp_test(NAME solve_nl_${o} GMSH "parallel.geo -2"
+               GETDP "solve_nl.pro -msh parallel.msh -solve NonLinear -pos NonLinear -setnumber NoJacNL 1 -snes_${o}")
   endforeach()
 
   # the fields of the PETSc preconditioner fieldsplit, which are the unknowns

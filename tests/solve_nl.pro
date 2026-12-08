@@ -15,6 +15,13 @@
      and Solve: the JacNL term is discarded, as there is no Jacobian matrix
      yet) and then by Newton iterations, which must not move the solution
 
+   getdp solve_nl.pro -msh parallel.msh -solve NonLinear -pos NonLinear
+         -setnumber NoJacNL 1 -snes_mf_operator (or -snes_fd_color)
+     the same nonlinear problem without its JacNL term, solved by SolveNL with
+     a Jacobian matrix applied by finite differences of the residual, or
+     assembled by them with a coloring, and then by fixed point iterations,
+     which must not move the solution of SolveNL
+
    SolveNL starts from zero, and the comparison stops getdp with an error if
    the solutions differ. The Prints are those of the solution of SolveNL. */
 
@@ -26,6 +33,7 @@ Group {
 }
 
 Function {
+  DefineConstant[ NoJacNL = 0 ];
   f[] = 10 * Sin[3 * X[]] * Cos[2 * Y[]];
   // conductivity of the nonlinear problem, and its derivative
   k[] = 1 + $1^2;
@@ -90,8 +98,10 @@ Formulation {
     Equation {
       Integral { [ k[{u}] * Dof{d u}, {d u} ]; In Domain; Jacobian Vol;
         Integration Int; }
-      Integral { JacNL [ dk[{u}] * {d u} * Dof{u}, {d u} ]; In Domain;
-        Jacobian Vol; Integration Int; }
+      If(!NoJacNL)
+        Integral { JacNL [ dk[{u}] * {d u} * Dof{u}, {d u} ]; In Domain;
+          Jacobian Vol; Integration Int; }
+      EndIf
       Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration Int; }
     }
   }

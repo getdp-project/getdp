@@ -248,8 +248,9 @@ Formulation {
 // its body may drive several systems in turn, which is how staggered coupled
 // problems are iterated to convergence (compare with tutorial 7).
 //
-// When more control is needed, "IterativeLoopAdvanced[]" takes the maximum
-// number of iterations and the relaxation factor, followed by a list of systems
+// When more control is needed (see tutorial 14 for the details),
+// "IterativeLoopAdvanced[]" takes the maximum number of iterations and the
+// relaxation factor, followed by a list of systems
 // (or post-operations) to assess, each with its own relative and absolute
 // tolerances, the quantity to test ("Solution", "Residual" or "RecalcResidual")
 // and the norm to use ("L1Norm", "MeanL1Norm", "L2Norm", "MeanL2Norm" or

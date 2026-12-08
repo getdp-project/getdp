@@ -211,16 +211,23 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
                          Operation_P, DofData_P0, GeoData_P0,
                          &DefineSystem_P, &DofData_P, Resolution2_P);
   Init_SystemData(DofData_P, 1);
+  // the solution of the current time step, which no generation of the system
+  // has created yet in a time loop (see Generate_System)
+  Init_CurrentSolution(DofData_P);
   if(!DofData_P->CurrentSolution) {
     Message::Error("No current solution available");
     return;
   }
   // SNES iterates on dx, from the current solution (see Generate_Residual)
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &DofData_P->dx);
-  LinAlg_SolveNL(&DofData_P->A, &DofData_P->b, &DofData_P->Jac,
-                 &DofData_P->res, &DofData_P->Solver, &DofData_P->dx,
-                 (Operation_P->Flag < 0) ? 0 : Operation_P->Flag);
+  // a solver that did not converge is reported as an iterative loop that did
+  // not, so that TimeLoopAdaptive rejects the time step
+  if(!LinAlg_SolveNL(&DofData_P->A, &DofData_P->b, &DofData_P->Jac,
+                     &DofData_P->res, &DofData_P->Solver, &DofData_P->dx,
+                     (Operation_P->Flag < 0) ? 0 : Operation_P->Flag))
+    Run.IterativeLoopConverged = 0;
   LinAlg_CopyVector(&DofData_P->dx, &DofData_P->CurrentSolution->x);
+  Free_UnusedSolutions(DofData_P);
 }
 
 // The line search of SolveJac in an IterativeLoopAdvanced with LineSearch: the
@@ -231,7 +238,11 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
 // halved, x_k = x_k-1 + dx_k-1 / 2, the system is generated again, and so on,
 // down to the smallest factor of LineSearch. The full Newton step thus costs
 // nothing more than without line search: only the iterations whose residual
-// does not decrease generate the system again.
+// does not decrease generate the system again. If even the smallest factor
+// does not decrease the residual, the iterate goes back to x_k-1 (the one with
+// the smallest residual) and the loop stops, as not converged (a Newton
+// direction that does not decrease the residual is not worth following, and
+// TimeLoopAdaptive then rejects the time step).
 struct LineSearchState {
   gVector x, dx; // the previous iterate and its increment
   int n = -1; // the size of the vectors (-1: not created)
@@ -242,11 +253,13 @@ struct LineSearchState {
 static std::map<struct DofData *, LineSearchState> lineSearchStates;
 
 // Before the solve: the line search on the increment of the previous iteration
-// (see above); returns the norm of the residual of the current iterate
+// (see above); returns the norm of the residual of the current iterate, and
+// sets failed if the residual did not decrease (the iterate is then x_k-1)
 static double LineSearch_Before(struct DefineSystem *DefineSystem_P,
                                 struct DofData *DofData_P,
-                                struct DofData *DofData_P0)
+                                struct DofData *DofData_P0, bool &failed)
 {
+  failed = false;
   LineSearchState &s = lineSearchStates[DofData_P];
   double norm;
   LinAlg_VectorNorm2(&DofData_P->res, &norm);
@@ -275,8 +288,10 @@ static double LineSearch_Before(struct DefineSystem *DefineSystem_P,
     if(norm <= (1. - 1e-4 * s.factor) * s.norm) return norm;
   }
   Message::Info("Line search: no decrease of the residual down to the factor "
-                "%g", s.factor);
-  return norm;
+                "%g: back to the previous iterate", s.factor);
+  LinAlg_CopyVector(&s.x, x);
+  failed = true;
+  return s.norm;
 }
 
 // After the solve: the new iterate x + dx, from which the line search of the
@@ -335,8 +350,14 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
   const bool lineSearch = (!again && Run.IterativeLoopAdvanced &&
                           Run.LineSearch > 0.);
   double resNorm = 0.;
-  if(lineSearch)
-    resNorm = LineSearch_Before(DefineSystem_P, DofData_P, DofData_P0);
+  if(lineSearch) {
+    bool failed;
+    resNorm = LineSearch_Before(DefineSystem_P, DofData_P, DofData_P0, failed);
+    if(failed) { // (the loop stops, see Operation_IterativeLoopAdvanced)
+      Run.LineSearchFailed = 1;
+      return;
+    }
+  }
 
   if(!again)
     LinAlg_Solve(&DofData_P->Jac, &DofData_P->res, &DofData_P->Solver,

@@ -64,10 +64,14 @@ def tex_escape(text):
 #
 # Handles the subset of Markdown actually used in the tutorial READMEs:
 # headings, bullet/numbered lists (with continuation lines and blank lines
-# between items), fenced code blocks, inline code, bold, italic, links.
+# between items; a numbered list starts at the number of its first item),
+# tables, fenced code blocks, inline code, bold, italic, links. HTML comments
+# on their own lines are dropped.
 # ---------------------------------------------------------------------------
 
 INLINE_CODE_RE = re.compile(r'`([^`]+)`')
+TABLE_RE = re.compile(r'^\s*\|.*\|\s*$')
+COMMENT_RE = re.compile(r'^\s*<!--.*-->\s*$')
 BOLD_RE = re.compile(r'\*\*([^*]+)\*\*')
 ITALIC_RE = re.compile(r'(?<!\*)\*([^*\n]+)\*(?!\*)')
 LINK_RE = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
@@ -219,18 +223,41 @@ def convert_markdown(md_text, level_offset=0, link_handler=None):
             continue
 
         if NUMBERED_RE.match(line):
+            start = int(re.match(r'^\s*(\d+)\.', line).group(1))
             items = consume_list_items(NUMBERED_RE,
                                        re.compile(r'^\s*\d+\.\s+'))
-            out.append('@enumerate')
+            out.append('@enumerate' if start == 1 else
+                       '@enumerate {}'.format(start))
             for it in items:
                 out.append('@item')
                 out.append(convert_inline(it, link_handler))
             out.append('@end enumerate')
             continue
 
-        if line.strip() == '':
+        if line.strip() == '' or COMMENT_RE.match(line):
             out.append('')
             i_ref[0] += 1
+            continue
+
+        if TABLE_RE.match(line):
+            rows = []
+            while i_ref[0] < n and TABLE_RE.match(lines[i_ref[0]]):
+                cells = [c.strip() for c in
+                         lines[i_ref[0]].strip().strip('|').split('|')]
+                # (the line of dashes under the header)
+                if not all(re.match(r'^:?-+:?$', c) for c in cells):
+                    rows.append(cells)
+                i_ref[0] += 1
+            widths = [max(len(r[k]) for r in rows if k < len(r))
+                      for k in range(max(len(r) for r in rows))]
+            out.append('@multitable @columnfractions ' + ' '.join(
+                '{:.2f}'.format(0.9 * w / sum(widths)) for w in widths))
+            for k, r in enumerate(rows):
+                out.append('{} {}'.format(
+                    '@headitem' if k == 0 else '@item',
+                    ' @tab '.join(convert_inline(c, link_handler)
+                                  for c in r)))
+            out.append('@end multitable')
             continue
 
         # Regular paragraph
@@ -242,7 +269,9 @@ def convert_markdown(md_text, level_offset=0, link_handler=None):
                     or FENCE_RE.match(nxt)
                     or HEADING_RE.match(nxt)
                     or BULLET_RE.match(nxt)
-                    or NUMBERED_RE.match(nxt)):
+                    or NUMBERED_RE.match(nxt)
+                    or TABLE_RE.match(nxt)
+                    or COMMENT_RE.match(nxt)):
                 break
             para.append(nxt)
             i_ref[0] += 1

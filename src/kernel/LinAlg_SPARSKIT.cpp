@@ -498,10 +498,11 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   Solver->Params.Re_Use_LU = tmp;
 }
 
-void LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
-                    gSolver *Solver, gVector *X, int solverIndex)
+int LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
+                   gSolver *Solver, gVector *X, int solverIndex)
 {
   Message::Error("'LinAlg_SolveNL' not yet implemented for Sparskit");
+  return 0;
 }
 
 #endif

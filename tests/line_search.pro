@@ -44,8 +44,8 @@ Resolution {
       InitSolution[A];
       If(LS)
         IterativeLoopAdvanced[20, 1,
-          System { { A, 1e-10, 1e-12, Residual MeanL2Norm } }
-          LineSearch{ 1/16 }] {
+          System { { A, 1e-10, 1e-12, Residual MeanL2Norm } },
+          LineSearch { 1/16 } ] {
           GenerateJac[A]; SolveJac[A];
         }
       Else

@@ -219,6 +219,7 @@ void Operation_IterativeLoopAdvanced
     static int loops = 0;
     Run.LineSearchLoop = ++loops;
   }
+  Run.LineSearchFailed = 0;
 
   // Iterative loop
   Save_Iteration = Current.Iteration;
@@ -274,6 +275,13 @@ void Operation_IterativeLoopAdvanced
       Message::Info("Flag Break detected. Aborting IterativeLoop");
       break;
     }
+    else if(Run.LineSearchFailed) {
+      Run.IterativeLoopConverged = 0;
+      Message::Warning("IterativeLoopAdvanced did NOT converge (no decrease "
+                       "of the residual at iteration %d)",
+                       (int)Current.Iteration);
+      break;
+    }
     else if(Message::GetLastPETScError()) {
       Message::Warning("No valid solution found (PETSc-Error: %d)! "
                        "Aborting IterativeLoopAdvanced",
@@ -325,6 +333,7 @@ void Operation_IterativeLoopAdvanced
   Run.LinearSolverToleranceLoop = saveLoop;
   Run.LineSearch = saveLineSearch;
   Run.LineSearchLoop = saveLineSearchLoop;
+  Run.LineSearchFailed = 0;
 
   // Finally destroy vectors and delete Lists
 

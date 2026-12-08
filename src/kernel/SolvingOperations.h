@@ -42,6 +42,7 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
 // Operation_Generate.cpp
 
 void Init_SystemData(struct DofData *DofData_P, int Flag_Jac);
+void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate = 0);
 void ExtrapolatingPolynomial(int degreewanted, struct DofData *DofData_P,
                              struct Solution *Solution_S);
 void Generate_System(struct DefineSystem *DefineSystem_P,

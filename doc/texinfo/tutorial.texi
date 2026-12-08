@@ -30,6 +30,11 @@ The following tutorials provide a progressive introduction to GetDP. Each tutori
 @strong{Cuts and cohomology}: h-phi and a-v formulations of an induction heating device, cuts drawn by hand or computed by Gmsh, currents and voltages of massive conductors.
 @end enumerate
 
+@enumerate 14
+@item
+@strong{Nonlinear solvers}: convergence tests, relaxation, line search, inexact Newton method, PETSc nonlinear solvers, continuation with an extrapolated initial guess, on a hard-saturated electromagnet.
+@end enumerate
+
 Each @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/, tutorial directory} contains a @code{.geo} file (geometry and mesh), a @code{.pro} file (finite element model) and a @code{README.md} with instructions. The @code{.pro} and @code{.geo} files are heavily commented -- the comments are the tutorial.
 
 All tutorials can be run interactively with Gmsh (open the @code{.pro} file, then press "Run") or from the command line (see the @code{README.md} in each directory).
@@ -70,6 +75,7 @@ The tutorials cover a fair amount of the underlying mathematics of the finite el
 * Tutorial Gauging::
 * Tutorial High order::
 * Tutorial Cohomology::
+* Tutorial Nonlinear solvers::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -858,7 +864,7 @@ Interactively with Gmsh: open @code{gauge.pro} with "File->Open", then press "Ru
 @c -------------------------------------------------------------------------
 
 @page
-@node Tutorial Cohomology, , Tutorial High order, GetDP tutorial
+@node Tutorial Cohomology, Tutorial Nonlinear solvers, Tutorial High order, GetDP tutorial
 @section Tutorial 12: Cuts and cohomology
 
 We consider an induction heating device: a coil fed by an alternating current or voltage, around a conducting tube in which it induces currents. The eddy current problem is solved in the frequency domain with two formulations, h-phi and a-v. Both use a scalar potential that cannot be single-valued: the magnetic scalar potential "phi" in the air around the conductors, where it must jump by the current of each conductor, and the electric scalar potential "v" in the conductors that close on themselves, where it must jump by their voltage. These jumps take place on cuts, which bring one global basis function per conductor, and the currents and voltages as global quantities.
@@ -915,3 +921,76 @@ Interactively with Gmsh: open @code{induction.pro} with "File->Open", then press
 
 @subheading File @file{induction_common.pro}
 @verbatiminclude ../../tutorials/12-Cohomology/induction_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 14: Nonlinear solvers
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial Nonlinear solvers, , Tutorial Cohomology, GetDP tutorial
+@section Tutorial 14: Nonlinear solvers
+
+The nonlinear magnetostatic model of tutorial 3 (@pxref{Tutorial Magnetostatics}) is solved with currents that saturate the core of the electromagnet hard. The reluctivity of the core grows exponentially with the square of the flux density, and the Newton-Raphson iteration of the bonus of tutorial 3 (@pxref{Tutorial Magnetostatics bonus}), started from zero, then overestimates the flux density by far: it needs many iterations at 300 A, and does not converge anymore at 500 A.
+
+The tutorial goes through the tools that make such an iteration converge, and converge faster: convergence tests on the solution, on the residual or on a post-processed quantity; relaxation, with a given factor, with the best of several factors or with a line search; iterative linear solves whose accuracy follows that of the nonlinear iteration (inexact Newton method); the nonlinear solvers of PETSc, which can do without the Jacobian matrix, i.e. without the derivative of the material law; and continuation, where the current is raised step by step, each step starting from the solution of the previous one or from an extrapolation of the previous ones.
+
+All the solvers give the same solution. Their numbers of nonlinear iterations, on the default mesh:
+
+@multitable @columnfractions 0.73 0.09 0.09
+@headitem Nonlinear solver @tab 300 A @tab 500 A
+@item Newton @tab 42 @tab fails
+@item Newton, relaxation factor 0.5 @tab 39 @tab 57
+@item Newton, adaptive relaxation @tab 10 @tab 10
+@item Newton, line search @tab 9 @tab 10
+@item Newton, line search, inexact linear solves @tab 10 @tab 11
+@item Jacobian-free Newton (PETSc SNES) @tab 18 @tab 17
+@item Newton, current raised in 5 steps @tab 30 @tab 38
+@end multitable
+
+At 300 A the inexact Newton method needs 423 iterations of the linear solver (conjugate gradients preconditioned by SSOR) in all, instead of 850 with a tolerance of 1e-10 for all the linear solves. With the current raised to 300 A in 20 steps, the plain Newton iteration needs 81 iterations in all when each step starts from the solution of the previous one, and 65 and 64 when it starts from a linear and from a quadratic extrapolation of the previous ones; in 5 steps the extrapolations do worse (33 and 41 iterations instead of 30).
+
+The Jacobian-free Newton method solves the formulation without its @code{JacNL} term: PETSc applies the Jacobian matrix by finite differences of the residual (@code{-snes_mf_operator}), with the matrix assembled by GetDP as preconditioner, at the price of about 15 more evaluations of the residual per iteration. Without the option the iteration fails; with @code{-snes_fd_color} PETSc assembles the Jacobian matrix by finite differences instead (about 10 evaluations of the residual per iteration), and a trust region method (@code{-snes_type newtontrdc}) then needs 14 and 15 iterations.
+
+@subheading Features
+
+@itemize @bullet
+@item
+Convergence tests of @code{IterativeLoopAdvanced[]} on a system (@code{Solution}, @code{Residual}, @code{RecalcResidual}) or on a @code{PostOperation}, with relative and absolute tolerances and a choice of norms
+@item
+Relaxation factor, adaptive relaxation with @code{SolveJac_AdaptRelax[]}
+@item
+Line search with the @code{LineSearch} option of @code{IterativeLoopAdvanced[]}
+@item
+Inexact Newton method with the @code{LinearSolverTolerance} option, and an iterative linear solver chosen with @code{SetGlobalSolverOptions[]}
+@item
+PETSc nonlinear solvers (SNES) with @code{SolveNL[]}: Newton's method without @code{JacNL} term (matrix-free or finite-difference Jacobian matrix), check of a @code{JacNL} term, line searches and trust regions
+@item
+Continuation with a time loop, and extrapolated initial guess with @code{SetExtrapolationOrder[]}
+@item
+Run-time variables to count the iterations (@code{$KSPIterations})
+@end itemize
+
+See the comments in @code{electromagnet.pro} for details.
+
+@subheading Running the tutorial
+
+On the command line:
+@example
+> gmsh electromagnet.geo -2
+> getdp electromagnet.pro -solve Mag -pos Map
+@end example
+(add e.g. @code{-setnumber NonlinearSolver 4} for the line search, with the solvers numbered from 0 to 6 as in @code{electromagnet.pro}, @code{-setnumber Current 500}, @code{-setnumber Relaxation 0.5}, or @code{-setnumber NbSteps 20 -setnumber ExtrapolationOrder 1}). The numbers of iterations are printed at the end of the resolution, and the flux of the coil as a function of its current is written in @code{flux.txt}.
+
+Interactively with Gmsh: open @code{electromagnet.pro} with "File->Open", then press "Run".
+
+@center@image{images/14-Nonlinear_solvers,14cm,,Screenshot of tutorial 14-Nonlinear_solvers}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/14-Nonlinear_solvers,tutorials/14-Nonlinear_solvers}.
+
+@subheading File @file{electromagnet.geo}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/electromagnet.geo
+
+@subheading File @file{electromagnet.pro}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/electromagnet.pro
+
+@subheading File @file{electromagnet_common.pro}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/electromagnet_common.pro

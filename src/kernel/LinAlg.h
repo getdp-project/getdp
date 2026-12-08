@@ -294,8 +294,8 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 
 // Solves the nonlinear system of residual R = A(X) X - B and Jacobian matrix
 // Jac with the nonlinear solver solverIndex (0 to 9) of the solver (PETSc
-// only)
-void LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *Jac, gVector *R,
-                    gSolver *Solver, gVector *X, int solverIndex = 0);
+// only); returns 0 if the solver did not converge, 1 otherwise
+int LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *Jac, gVector *R,
+                   gSolver *Solver, gVector *X, int solverIndex = 0);
 
 #endif

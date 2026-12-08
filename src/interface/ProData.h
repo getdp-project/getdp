@@ -1936,7 +1936,8 @@ struct RunState {
   // the Flag given to IterativeLoop (experimental: a non-zero value selects
   // another way of accepting the iterates in SolveJac)
   int IterativeLoopFlag = 0;
-  // whether the last IterativeLoop (or IterativeLoopN) has converged; read by
+  // whether the last IterativeLoop (or IterativeLoopN, or SolveNL) has
+  // converged; read by
   // TimeLoopAdaptive to accept or reject a time step
   int IterativeLoopConverged = 1;
   // set while the operations of an IterativeLoopN are performed: SolveJac
@@ -1954,6 +1955,9 @@ struct RunState {
   // same loop)
   double LineSearch = 0.;
   int LineSearchLoop = 0;
+  // set by SolveJac when the line search finds no decrease of the residual
+  // down to the smallest factor: the loop then stops, as not converged
+  int LineSearchFailed = 0;
   // the solutions of the post-operations that measure the error of
   // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
   // index of the one that is being computed (-1 if none)
