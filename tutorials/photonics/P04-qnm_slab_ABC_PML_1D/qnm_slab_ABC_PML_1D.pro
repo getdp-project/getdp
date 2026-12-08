@@ -168,7 +168,7 @@ FunctionSpace {
   { Name H1_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
     Constraint {
       { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }

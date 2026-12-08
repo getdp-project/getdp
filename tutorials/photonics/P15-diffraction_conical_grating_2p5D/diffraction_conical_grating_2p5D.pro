@@ -345,7 +345,7 @@ FunctionSpace {
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre;
         Order FE_order - 1;
-        Support Dom_Hcurl_Et_Wav; Entity Auto; }
+        Support Dom_Hcurl_Et_Wav; }
     }
     Constraint {
       { NameOfCoef ue; EntityType Auto; NameOfConstraint Bloch; }
@@ -358,7 +358,7 @@ FunctionSpace {
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_PerpendicularHcurlLegendre;
         Order FE_order;
-        Support Dom_Hcurl_El_Wav; Entity Auto; }
+        Support Dom_Hcurl_El_Wav; }
     }
     Constraint {
       { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }

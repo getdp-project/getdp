@@ -173,7 +173,7 @@ FunctionSpace {
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
     Constraint {
       { NameOfCoef un; EntityType Auto; NameOfConstraint Bloch; }
@@ -330,8 +330,10 @@ PostOperation {
       // each element) is the cheapest, and shows the modes well on meshes
       // resolving the wavelength; a higher order shows them better on coarse
       // meshes (with "Adapt visualization grid" in Gmsh, see photonics
-      // tutorial P01):
-      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos" ];
+      // tutorial P01). EigenvalueLegend displays the eigenvalue of each mode in 
+      // the Gmsh GUI.
+      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos",
+        EigenvalueLegend ];
       // Normalized frequencies of the eigenmodes (FEM), and residual of the
       // dispersion relation at these frequencies (analytical), for all the
       // eigenmodes:

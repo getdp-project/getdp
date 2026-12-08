@@ -265,7 +265,7 @@ FunctionSpace {
       BasisFunction {
         { Name se; NameOfCoef ue; Function BF_HcurlLegendre;
           Order FE_order - 1;
-          Support Dom_Hcurl_E_Wav; Entity Auto; }
+          Support Dom_Hcurl_E_Wav; }
       }
       Constraint {
         If(s == 1)
@@ -277,7 +277,7 @@ FunctionSpace {
       BasisFunction {
         { Name sn; NameOfCoef un; Function BF_PerpendicularHcurlLegendre;
           Order FE_order;
-          Support Dom_Hcurl_E_Wav; Entity Auto; }
+          Support Dom_Hcurl_E_Wav; }
       }
       Constraint {
         { NameOfCoef un; EntityType Auto; NameOfConstraint Axis; }

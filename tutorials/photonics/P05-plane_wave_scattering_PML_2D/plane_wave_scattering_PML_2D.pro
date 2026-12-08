@@ -254,7 +254,7 @@ FunctionSpace {
   { Name H1_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
   }
 }
@@ -412,7 +412,7 @@ FunctionSpace {
   { Name H1_dnu_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Sur_Flux_Wav; Entity Auto; }
+        Support Sur_Flux_Wav; }
     }
   }
 }
