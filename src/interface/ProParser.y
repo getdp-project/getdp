@@ -2633,6 +2633,8 @@ BasisFunction :
       BasisFunction_S.ExtendedSupport = false;
       BasisFunction_S.Parent = -1;
       BasisFunction_S.HigherOrder = 0;
+      BasisFunction_S.Legendre = 0;
+      BasisFunction_S.LegendreDerivative = 0;
       if(Legendre_Name) Free(Legendre_Name);
       Legendre_Name = NULL;
       Legendre_Order = -1.;
@@ -11053,9 +11055,8 @@ static void Add_LegendreBasisFunctions()
     }
     for(std::size_t k = 0; k < functions.size(); k++) {
       struct BasisFunction bf = BasisFunction_S;
-      bf.Function = functions[k].Function;
-      bf.dFunction = functions[k].dFunction;
-      bf.dInvFunction = functions[k].dInvFunction;
+      bf.Legendre = functions[k].Legendre;
+      bf.LegendreDerivative = functions[k].LegendreDerivative;
       bf.Order = functions[k].Order;
       bf.ElementType = functions[k].ElementType;
       bf.Orient = functions[k].Orient;

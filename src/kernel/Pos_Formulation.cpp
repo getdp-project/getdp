@@ -445,10 +445,9 @@ static void Pos_SetExportOrder(struct Formulation *Formulation_P,
             for(int type : types) {
               if(!(BF->ElementType & type)) continue;
               // (the order of a Legendre function depends on the element)
-              double o =
-                BF_GetLegendreOrder(BF->Function, type, BF->EntityFilter);
+              double o = BF_GetLegendreOrder(BF, type);
               if(o < 0.) {
-                if(BF_IsLegendre(BF->Function)) continue;
+                if(BF->Legendre) continue;
                 o = BF->Order;
               }
               // (the orders of the incomplete polynomials are half integers)

@@ -228,6 +228,12 @@ if(HAVE_GMSH_HIERARCHICAL)
   tutorial_test(11g 11-High_order/bonus2 gauge
                 "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
                 MESH "-setnumber res 0.5")
+  # (an order whose functions for all the shapes of elements do not fit in
+  # the table of Legendre functions: only those borne by the elements of the
+  # mesh take a place; the component of the field that should be zero is
+  # rounding noise at this order, hence the tolerance)
+  tutorial_test(11h 11-High_order high_order "-setnumber p 14"
+                MESH "-setnumber res 3" IGNORE error.txt NO_MPI TOLERANCE 1e-2)
 endif()
 
 tutorial_test(12a 12-Cohomology induction "" MESH "-setnumber s 2")

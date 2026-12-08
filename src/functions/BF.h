@@ -324,7 +324,7 @@ bool BF_HasExtendedSupport(const char *Name);
 
 // get the functions of the space of the given order borne by the nodes,
 // edges, facets or volumes (EntityType 0, 1, 2 or 3), in the order of their
-// position on the entity: their Function, dFunction, dInvFunction, Order,
+// position on the entity: their Legendre, LegendreDerivative, Order,
 // ElementType, Orient, EntityFilter and HigherOrder are set; return false on
 // error
 bool BF_GetLegendreSpace(const char *Name, int Order, int EntityType,
@@ -335,16 +335,20 @@ bool BF_GetLegendreSpace(const char *Name, int Order, int EntityType,
 // return false if it is not the name of such a function
 bool BF_GetLegendre(const char *Name, struct BasisFunction *Function);
 
-// whether Function is one of the Legendre functions
+// set the Function, dFunction and dInvFunction of a Legendre basis function
+// (BasisFunction.Legendre), if not done yet: to be called when the function is
+// first borne by an element, the number of different functions being limited
+void BF_SetLegendreFunction(struct BasisFunction *Function);
+
+// whether Function is one of the Legendre functions set above
 bool BF_IsLegendre(void (*Function)());
 
-// the order (as in BasisFunction.Order) of a Legendre function on the
-// elements of the given type, on the entities kept by the given filter
-// (ENTITYFILTER_); -1 if it is not a Legendre function or if it has no order
-// on these elements. (The order of a basis function is that on the first
-// shape bearing it, see BF_GetLegendreSpace.)
-double BF_GetLegendreOrder(void (*Function)(), int ElementType,
-                           int EntityFilter);
+// the order (as in BasisFunction.Order) of a Legendre basis function on the
+// elements of the given type; -1 if it is not a Legendre function or if it has
+// no order on these elements. (The order of a basis function is that on the
+// first shape bearing it, see BF_GetLegendreSpace.)
+double BF_GetLegendreOrder(const struct BasisFunction *Function,
+                           int ElementType);
 
 // The values of the Legendre functions in the reference element only depend,
 // for the elements of one type, on the orientation of the edges and facets,

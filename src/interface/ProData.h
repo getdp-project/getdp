@@ -400,6 +400,11 @@ struct BasisFunction {
   // the other basis functions), and whether the function is not one of the
   // functions of lowest order of the space
   int Parent, HigherOrder;
+  // for a Legendre function: its index (plus one; 0 for the other basis
+  // functions) and whether it is the derivative. Its Function, dFunction and
+  // dInvFunction are only set when it is first borne by an element (see
+  // BF_SetLegendreFunction)
+  int Legendre = 0, LegendreDerivative = 0;
   // whether the support of the function is not limited to the elements
   // around one entity: the functions of a region, of a global quantity or of
   // a group of entities (their Dofs belong to no partition of the mesh)

@@ -10,6 +10,7 @@
 #include "Get_DofOfElement.h"
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
+#include "BF.h"
 #include "Message.h"
 
 // What the functions of this file share while they associate, with an
@@ -622,6 +623,9 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
       BF->NumEntityInElement = i_Entity;
       BF->CodeBasisFunction = Code_BasisFunction;
       BF->CodeEntity = abs(Num_Entity[i_Entity]);
+      // (a Legendre function is only set when first borne by an element)
+      if(BasisFunction_P->Legendre && !BasisFunction_P->Function)
+        BF_SetLegendreFunction(BasisFunction_P);
       BF->BasisFunction = BasisFunction_P;
 
       // is there a constraint on it?

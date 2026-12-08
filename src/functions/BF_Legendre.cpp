@@ -130,8 +130,9 @@
 #include <gmsh/GmshDefines.h>
 #include "HierarchicalBasis.h"
 
-// the number of different functions that can be used in a problem
-#define MAX_FUNCTIONS 4096
+// the number of different functions that can be borne by the elements of a
+// problem (a function and its derivative count for two)
+#define MAX_FUNCTIONS 16384
 
 // the highest order of the function spaces of Gmsh
 #define MAX_ORDER 40
@@ -458,10 +459,10 @@ namespace {
       kernel = false;
       if(_space == L2) type = _shape->dim;
       for(int p = (_space == H1) ? 1 : 0; p <= MAX_ORDER; p++) {
-        if(!_has(spaceName[_space][0], p, type, numNodes, position)) continue;
+        if(!_has(ALL, p, type, numNodes, position)) continue;
         // only the simplices give the kernel of the derivative for all spaces
-        if(p > 0 && spaceName[_space][1] && _shape->simplex)
-          kernel = _has(spaceName[_space][1], p, type, numNodes, position);
+        if(p > 0 && _shape->simplex)
+          kernel = _has(KERNEL, p, type, numNodes, position);
         return p;
       }
       return -1;
@@ -470,17 +471,10 @@ namespace {
     int count(int type, int numNodes, int order, int part)
     {
       if(_space == L2) type = _shape->dim;
-      if(!spaceName[_space][part]) return 0;
-      HierarchicalBasis *b =
-        HierarchicalBasis::create(spaceName[_space][part], _shape->type, order);
-      if(!b) return 0;
-      // the first entity, or the first facet with that number of nodes
-      int entity = (type == 2 && numNodes == 3) ? b->getNumQuadFace() : 0;
-      int n = 0;
-      for(auto &f : b->getFunctions())
-        if(f.type == type && f.entity == entity) n++;
-      delete b;
-      return n;
+      const std::vector<unsigned int> *l = _functions(part, order);
+      if(!l) return 0;
+      auto r = _range(*l, type, numNodes);
+      return r.second - r.first;
     }
 
     int position(int type, int numNodes, int part, int position)
@@ -496,17 +490,11 @@ namespace {
       if(it != _positions.end()) return it->second;
       int found = -1;
       for(int p = 0; p <= MAX_ORDER && found < 0; p++) {
-        HierarchicalBasis *b =
-          HierarchicalBasis::create(spaceName[_space][part], _shape->type, p);
-        if(!b) break;
-        int entity = (type == 2 && numNodes == 3) ? b->getNumQuadFace() : 0;
-        std::vector<int> positions;
-        for(auto &f : b->getFunctions())
-          if(f.type == type && f.entity == entity)
-            positions.push_back(f.position);
-        delete b;
-        std::sort(positions.begin(), positions.end());
-        if((int)positions.size() > position) found = positions[position];
+        const std::vector<unsigned int> *l = _functions(part, p);
+        if(!l) break;
+        auto r = _range(*l, type, numNodes);
+        if(r.second - r.first > position)
+          found = *(r.first + position) & 0xffffff;
       }
       _positions[key] = found;
       return found;
@@ -543,24 +531,65 @@ namespace {
     Point *_last = nullptr;
     Key _lastKey;
 
-    bool _has(const char *name, int order, int type, int numNodes,
-              int position)
+    // The functions of a part of the space at a given order (nullptr if there
+    // is no such basis), on the first entity of each type and on the first
+    // triangular facet: sorted keys, made of the type of the entity, of
+    // whether it is the first triangular facet, and of the position of the
+    // function. They are kept: creating a basis of Gmsh for each function of
+    // a space would take too long at high order.
+    std::map<std::pair<int, int>, std::pair<bool, std::vector<unsigned int> > >
+      _functionLists;
+
+    static unsigned int _key(int type, int numNodes, int position)
     {
-      HierarchicalBasis *b = HierarchicalBasis::create(name, _shape->type, order);
-      if(!b) return false;
-      bool found = false;
-      for(auto &f : b->getFunctions()) {
-        if(f.type != type || f.position != position) continue;
-        // the first entity, or the first facet with that number of nodes
-        if(type == 2 && numNodes) {
-          if(f.entity == ((numNodes == 4) ? 0 : b->getNumQuadFace()))
-            found = true;
+      // the first entity, or the first facet with that number of nodes
+      return ((2 * type + ((type == 2 && numNodes == 3) ? 1 : 0)) << 24) |
+             position;
+    }
+
+    const std::vector<unsigned int> *_functions(int part, int order)
+    {
+      const std::pair<int, int> key(part, order);
+      auto it = _functionLists.find(key);
+      if(it == _functionLists.end()) {
+        std::pair<bool, std::vector<unsigned int> > l;
+        HierarchicalBasis *b =
+          spaceName[_space][part] ?
+            HierarchicalBasis::create(spaceName[_space][part], _shape->type,
+                                      order) :
+            nullptr;
+        l.first = (b != nullptr);
+        if(b) {
+          const int nq = b->getNumQuadFace();
+          for(auto &f : b->getFunctions()) {
+            if(f.entity == 0) l.second.push_back(_key(f.type, 0, f.position));
+            if(f.type == 2 && f.entity == nq)
+              l.second.push_back(_key(2, 3, f.position));
+          }
+          delete b;
+          std::sort(l.second.begin(), l.second.end());
         }
-        else if(f.entity == 0)
-          found = true;
+        it = _functionLists.emplace(key, std::move(l)).first;
       }
-      delete b;
-      return found;
+      return it->second.first ? &it->second.second : nullptr;
+    }
+
+    // the functions of the entities of a type (of the facets with that number
+    // of nodes) in a list, sorted by position
+    std::pair<std::vector<unsigned int>::const_iterator,
+              std::vector<unsigned int>::const_iterator>
+    _range(const std::vector<unsigned int> &l, int type, int numNodes) const
+    {
+      const unsigned int k = _key(type, numNodes, 0);
+      return {std::lower_bound(l.begin(), l.end(), k),
+              std::lower_bound(l.begin(), l.end(), k + (1 << 24))};
+    }
+
+    bool _has(int part, int order, int type, int numNodes, int position)
+    {
+      const std::vector<unsigned int> *l = _functions(part, order);
+      return l && std::binary_search(l->begin(), l->end(),
+                                     _key(type, numNodes, position));
     }
 
     bool _setOrder(int order)
@@ -783,7 +812,10 @@ namespace {
   // in the problem (a space or its derivative, a type of entity, a part of the
   // space and a position in that part, and whether it is a perpendicular
   // function) is given one of a set of functions with the signature of the
-  // basis functions
+  // basis functions. This is only done when the function is first borne by an
+  // element (BF_SetLegendreFunction): the functions that the mesh does not need
+  // (those of the volumes in 2D, of the shapes that it does not have, of the
+  // spaces that are not used) take none.
   struct Slot {
     Space space;
     int derivative, type, part, position;
@@ -851,8 +883,11 @@ namespace {
         break;
     if(i == slots.size()) {
       if(i == MAX_FUNCTIONS) {
-        Message::Error("Too many Legendre basis functions (maximum %d)",
-                       MAX_FUNCTIONS);
+        static bool first = true;
+        if(first)
+          Message::Error("Too many different Legendre basis functions on the "
+                         "elements (maximum %d)", MAX_FUNCTIONS);
+        first = false;
         return nullptr;
       }
       slots.push_back(
@@ -862,6 +897,24 @@ namespace {
       (void (*)())getTable(std::make_index_sequence<MAX_FUNCTIONS>())[i];
     usedFunctions.insert(f);
     return f;
+  }
+
+  // the Legendre functions of the basis functions (BasisFunction.Legendre is
+  // the index of the function, plus one)
+  typedef std::array<int, 5> Descriptor; // space, type, part, position,
+                                         // perpendicular
+  std::vector<Descriptor> descriptors;
+  std::map<Descriptor, int> descriptorIndex;
+
+  int getDescriptor(Space space, int type, int part, int position,
+                    bool perpendicular)
+  {
+    const Descriptor d = {(int)space, type, part, position, perpendicular};
+    auto it = descriptorIndex.find(d);
+    if(it != descriptorIndex.end()) return it->second;
+    descriptors.push_back(d);
+    descriptorIndex[d] = descriptors.size();
+    return descriptors.size();
   }
 } // namespace
 
@@ -919,16 +972,11 @@ namespace {
     bool kernel = false;
     int order = (p >= 0) ? family->order(type, numNodes, p, kernel) : -1;
     if(order < 0) return false;
-    void (*f)() = getFunction(space, 0, type, part, position, perpendicular);
-    // L2 has no derivative: the function itself, as BF_Volume
-    void (*df)() =
-      (space == L2) ?
-        f :
-        getFunction(space, 1, type, part, position, perpendicular);
-    if(!f || !df) return false;
-    bf->Function = derivative ? df : f;
-    bf->dFunction = (space == L2) ? f : derivative ? (void (*)())BF_Zero : df;
-    bf->dInvFunction = derivative ? f : (void (*)())BF_Zero;
+    // (Function, dFunction and dInvFunction are set when the function is first
+    // borne by an element, see BF_SetLegendreFunction)
+    bf->Function = bf->dFunction = bf->dInvFunction = nullptr;
+    bf->Legendre = getDescriptor(space, type, part, position, perpendicular);
+    bf->LegendreDerivative = derivative;
     bf->Order = getOrder(space, derivative, shape, order, kernel);
     bf->ElementType = elementType;
     // the functions are oriented here, from the tags of the nodes
@@ -951,22 +999,46 @@ bool BF_IsLegendre(void (*Function)())
 #endif
 }
 
-double BF_GetLegendreOrder(void (*Function)(), int ElementType,
-                           int EntityFilter)
+void BF_SetLegendreFunction(struct BasisFunction *Function)
 {
 #if defined(HAVE_GMSH_HIERARCHICAL) && defined(HAVE_KERNEL)
-  if(!usedFunctions.count(Function)) return -1.;
-  const BF_Pointer *table = getTable(std::make_index_sequence<MAX_FUNCTIONS>());
-  std::size_t i = 0;
-  while(i < slots.size() && (void (*)())table[i] != Function) i++;
-  if(i == slots.size()) return -1.;
-  const Slot &slot = slots[i];
+  if(Function->Legendre <= 0 || Function->Function) return;
+  const Descriptor &d = descriptors[Function->Legendre - 1];
+  const Space space = (Space)d[0];
+  const int derivative = Function->LegendreDerivative;
+  void (*f)() = getFunction(space, 0, d[1], d[2], d[3], d[4]);
+  // L2 has no derivative: the function itself, as BF_Volume
+  void (*df)() =
+    (space == L2) ? f : getFunction(space, 1, d[1], d[2], d[3], d[4]);
+  // (too many functions: an error, and no function to call)
+  if(!f || !df) f = df = (void (*)())BF_Zero;
+  Function->Function = derivative ? df : f;
+  Function->dFunction =
+    (space == L2) ? f : derivative ? (void (*)())BF_Zero : df;
+  Function->dInvFunction = derivative ? f : (void (*)())BF_Zero;
+#else
+  (void)Function;
+#endif
+}
+
+double BF_GetLegendreOrder(const struct BasisFunction *Function,
+                           int ElementType)
+{
+#if defined(HAVE_GMSH_HIERARCHICAL) && defined(HAVE_KERNEL)
+  if(Function->Legendre <= 0) return -1.;
+  const int i = Function->Legendre - 1;
+  const int EntityFilter = Function->EntityFilter;
+  const struct {
+    Space space;
+    int derivative, type, part, position;
+  } slot = {(Space)descriptors[i][0], Function->LegendreDerivative,
+            descriptors[i][1], descriptors[i][2], descriptors[i][3]};
   const int shape = getShape(ElementType);
   if(shape < 0) return -1.;
   // (the results are kept: finding the order of a function builds the bases
   // of the lower orders)
   static std::map<std::vector<int>, double> orders;
-  const std::vector<int> key = {(int)i, shape, EntityFilter};
+  const std::vector<int> key = {i, slot.derivative, shape, EntityFilter};
   auto it = orders.find(key);
   if(it != orders.end()) return it->second;
   double o = -1.;
