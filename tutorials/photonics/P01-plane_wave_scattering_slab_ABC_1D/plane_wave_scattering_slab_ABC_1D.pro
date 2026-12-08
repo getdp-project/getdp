@@ -249,8 +249,8 @@ FunctionSpace {
   //    edge functions are integrated Legendre polynomials).
   // All these functions are given by a single basis function of GetDP, of type
   // "BF_H1Legendre" (the space H1) with "Order p" (see GetDP tutorial 11):
-  // with "Entity Auto", each of its functions is associated with its own type
-  // of entity (the nodes or the edges).
+  // with no "Entity" given (the default, "Entity Auto"), each of its functions
+  // is associated with its own type of entity (the nodes or the edges).
   //
   // The order is a parameter of the model ("5Discretization/1Finite element
   // order", from 1 to 8). Raising it on a given mesh is the alternative to
@@ -292,14 +292,12 @@ FunctionSpace {
   }
 }
 
-// No Jacobian and no Integration objects are needed (see GetDP tutorial 5):
-// a term of a Formulation or of a PostProcessing that does not specify them
-// uses the Jacobian of its elements (in 1D, the one mapping the reference line
+// No Jacobian and no Integration objects are needed: the automatic ones are the
+// default (see GetDP tutorials 5 and 11). In 1D the Jacobian maps the reference
 // segment onto the line elements, and the reference point onto the boundary
-// points), and a Gauss rule chosen for each element: the one with the fewest
-// points that integrates exactly the polynomials of the degree of the term. A
-// Gauss rule with "n" points integrates polynomials of degree up to "2 n - 1"
-// exactly on a line, and an integral over a point is the value at that point:
+// points, where an integral is the value at that point. The Gauss rule is
+// chosen from the degree of each term (a rule with "n" points is exact up to
+// the degree "2 n - 1" on a line):
 //  - in the Formulation, the degree is that of the test functions times the
 //    shape functions, "2 p" for basis functions of order "p". Given data, as
 //    the non-polynomial incident field in the source terms, is integrated as
@@ -308,10 +306,9 @@ FunctionSpace {
 //    term, plus two (the integrand is not a polynomial in general). E.g. the
 //    L2 error integrates "|u - ut_ana|^2", whose leading part on each element
 //    is of degree "2 p + 2".
-// "Integration Auto{n}" instead of nothing adds "n" degrees, where more
-// accuracy is needed. Jacobian and Integration objects can still be defined
-// for special cases (see GetDP tutorials 1 to 5), e.g. the axisymmetric
-// Jacobian of photonics tutorial P22.
+// "Integration Auto{n}" adds "n" degrees, where more accuracy is needed.
+// Special cases still need their own objects, e.g. the axisymmetric Jacobian
+// of photonics tutorial P22.
 
 Formulation {
   // Multiplying the Helmholtz equation for the scattered field by a test
