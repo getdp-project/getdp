@@ -220,8 +220,8 @@ Constraint {
       { Region L_1; Branch {3, 4}; }
 
       If(dim == 2)
-        // In 2D, each conducting region has a single voltage drop and current
-        // flowing through it (in the direction perpendicular to the plane). It
+        // In 2D, each conducting region has a single voltage and a single
+        // current (in the direction perpendicular to the plane). It
         // behaves as a two-terminal circuit element and can be directly
         // inserted between two circuit nodes. Here both conductors are
         // connected in parallel between nodes 4 and 1:
@@ -229,19 +229,19 @@ Constraint {
         { Region Cond_2; Branch {4, 1} ; }
       Else
         // In 3D, each electrode surface carries a voltage (absolute potential)
-        // and a current. To impose a voltage drop across a conductor (say
+        // and a current. To impose a voltage across a conductor (say
         // "Cond_1") in the circuit -- rather than an absolute voltage on each
         // electrode surface independently -- we use an "anti-serial"
         // connection.  The key idea is to connect the top and bottom electrodes
         // with opposite node orderings, so that their absolute voltages are
         // subtracted:
         //
-        //   V_drop(Cond_1) = V(TopCond_1) - V(BotCond_1).
+        //   U(Cond_1) = V(TopCond_1) - V(BotCond_1).
         //
         // This is achieved by connecting "TopCond_1" from node 4 to an
         // intermediate node 10, and "BotCond_1" from node 1 to the same node 10
         // (note the reversed direction). The voltage between nodes 4 and 1 then
-        // corresponds to the voltage drop over "Cond_1", regardless of the
+        // corresponds to the voltage across "Cond_1", regardless of the
         // absolute voltage values. The current convention is also consistent:
         // the current flowing into "TopCond_1" equals the current flowing out
         // of "BotCond_1".
@@ -269,7 +269,9 @@ Constraint {
 FunctionSpace {
   If(dim == 2)
     // In 2D, the magnetic vector potential and the gradient of the electric
-    // scalar potential are discretized as in tutorial 7:
+    // scalar potential are discretized as in tutorial 7 (the degree of freedom
+    // "ur" of a conductor is its voltage over the thickness, in volts: the
+    // gradient is "ur / CoefGeo[]"):
     { Name Hcurl_a_Mag_2D; Type Form1P;
       BasisFunction {
         { Name se; NameOfCoef ae; Function BF_PerpendicularEdge;

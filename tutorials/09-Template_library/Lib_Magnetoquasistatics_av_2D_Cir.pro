@@ -151,7 +151,7 @@ FunctionSpace {
     }
   }
 
-  // Gradient of scalar electric potential
+  // Gradient of scalar electric potential, times CoefGeo (i.e. the voltage)
   { Name Hcurl_u_Mag_2D; Type Form1P;
     BasisFunction {
       { Name sr; NameOfCoef ur; Function BF_RegionZ;

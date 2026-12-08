@@ -22,16 +22,22 @@
 //
 //   e = -\partial_t a - grad v,
 //
-// where "grad v" is assumed to be a constant (region-wise) vector along the
-// z-axis in this 2D model. The current density in each conductor is then
+// where, in this 2D model, "e" and "a" are along the z-axis and do not depend
+// on "z". The potential "v" then only depends on "z", linearly, so that
+//
+//   grad v = (0, 0, \partial_z v)
+//
+// is a vector along the z-axis, constant in each conducting region. The
+// current density in each conductor is then
 //
 //   j = sigma e = sigma (-\partial_t a - grad v).
 //
 // Integrating "j" over the cross-section of a conductor yields the total
-// current, which can be imposed as a constraint. Similarly, the voltage drop
-// per unit length along "z" can be imposed or computed. This is the "a-v"
-// formulation, where "v" is discretized with a single global degree of freedom
-// per conducting region.
+// current, which can be imposed as a constraint. Similarly, the voltage over
+// the length "L" of the model along "z", i.e. "v(z = L) - v(z = 0) = L
+// \partial_z v", can be imposed or computed. This is the "a-v" formulation,
+// where "v" is discretized with a single global degree of freedom per
+// conducting region: this voltage.
 //
 // The thermal part solves the steady-state heat equation (as in tutorial 2),
 // with time-averaged Joule losses from the magnetic solution as a volumetric
@@ -158,8 +164,8 @@ Constraint {
     }
   }
 
-  // The shield is grounded, i.e. zero voltage drop along the z-axis. This
-  // allows induced (eddy) currents to flow freely in the shield, driven by the
+  // The shield is grounded, i.e. zero voltage along the z-axis. This allows
+  // induced (eddy) currents to flow freely in the shield, driven by the
   // time-varying magnetic flux:
   { Name Voltage_Mag_2D;
     Case {
@@ -233,13 +239,16 @@ FunctionSpace {
   // scalar "BF_GroupOfNodes" basis function introduced in tutorial 6 for global
   // quantities.
   //
-  // The finite element expansion of "grad v" thus reads
+  // The degree of freedom is not the gradient itself (in V/m), but the voltage
+  // (in V) by which "v" varies over the out-of-plane length "L" of the model.
+  // The finite element expansion thus reads
   //
-  //   grad v = Sum_{r in Vol_C_Mag} ur_r sr_r(x, y)
+  //   L grad v = Sum_{r in Vol_C_Mag} ur_r sr_r(x, y)
   //
-  // where "ur_r" is the (constant, complex-valued) z-component of the gradient
-  // of the electric potential in region r, and "sr_r(x, y)" is the unit vector
-  // along z, equal to 1 in region r and 0 elsewhere.
+  // where "ur_r" is the (constant, complex-valued) voltage of region r, and
+  // "sr_r(x, y)" is the unit vector along z, equal to 1 in region r and 0
+  // elsewhere. The gradient is "ur / L" in the formulation below, where "L" is
+  // given by "CoefGeo[]".
   //
   // As with the electrostatic global quantities in tutorial 6, the voltage
   // ("AliasOf") and the current ("AssociatedWith") are energy duals. The rule
@@ -302,7 +311,7 @@ Formulation {
   // hold for all test functions "a'" and "ur'", with "I(ur') = I_r", the
   // current in conductor "r", for each "r" in "Vol_C_Mag". For each test
   // function "sr_r" (the global basis function for conductor "r"), the second
-  // equation yields the circuit relation linking the voltage drop and the
+  // equation yields the circuit relation linking the voltage and the
   // current in region "r". In the first equation, as in tutorial 4, the
   // boundary term resulting from integration by parts vanishes since "a" is set
   // to 0 on the boundary of "Vol_Mag".
@@ -310,14 +319,15 @@ Formulation {
   // In order to account for the out-of-plane length "L" of the model, we define
   // "grad v = ur / CoefGeo[]". Here "{ur}" is the discrete DoF attached to
   // "BF_RegionZ" (a constant z-vector per conducting region); dividing by
-  // "CoefGeo[]" converts the region-wise voltage drop to the physical gradient
-  // that appears in the PDE. "CoefGeo[]" plays two roles:
+  // "CoefGeo[]" converts the region-wise voltage (in V) to the physical
+  // gradient (in V/m) that appears in the PDE. "CoefGeo[]" plays two roles:
   //  - Everywhere "grad v" enters an integrand, it is written as "{ur} /
   //    CoefGeo[]", with "CoefGeo == L" in planar 2D and "CoefGeo == 2 * Pi" in
-  //    axisymmetric. This is a modelling convention, not a Jacobian correction:
-  //    the "Vol" (resp. "VolAxi") Jacobian already rescales each surface
-  //    integrand to its 3D counterpart. So "CoefGeo" divides "{ur}" in
-  //    "Integral" terms only where "grad v" appears explicitly.
+  //    axisymmetric. The test function "{ur}" is not divided: the second
+  //    equation then integrates the current density on the cross-section of
+  //    the conductor, so that "I" is its current (in A) and "U" the voltage
+  //    (in V) over its length "L". A nonzero voltage is thus imposed in volts
+  //    in the "Voltage_Mag_2D" constraint.
   //  - The sign of "CoefGeo[]" lets the user flip the orientation of the
   //    current in a region (e.g. for a return conductor). This sign enters the
   //    circuit relation via the "GlobalTerm" with "Sign[CoefGeo[]]" below. In
