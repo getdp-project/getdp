@@ -109,7 +109,7 @@ FunctionSpace {
       EndIf
     }
     Constraint {
-      { NameOfCoef ae; EntityType Auto; NameOfConstraint a_Mag; }
+      { NameOfCoef ae; NameOfConstraint a_Mag; }
       If(GaugeType == 0)
         // The tree applies to the Whitney functions only, which are the only
         // ones with a circulation along the edges. (With the whole space of
@@ -133,7 +133,7 @@ FunctionSpace {
           Support Vol_Mag; }
       }
       Constraint {
-        { NameOfCoef xin; EntityType Auto; NameOfConstraint xi_Mag; }
+        { NameOfCoef xin; NameOfConstraint xi_Mag; }
       }
     }
   EndIf

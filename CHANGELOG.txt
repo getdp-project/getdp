@@ -57,7 +57,8 @@ function returns a signed distance;
 renamed IterativeLoopN[] as IterativeLoopAdvanced[]; iterative solvers chosen
 from the basis functions of the unknowns (-getdp_solver auto: BoomerAMG, AMS
 with its discrete gradient, or a block preconditioner with both), inexact Newton
-(LinearSolverTolerance in IterativeLoopAdvanced), preconditioners kept while
+(LinearSolverTolerance in IterativeLoopAdvanced) with a line search that costs
+nothing when the full step is taken (LineSearch), preconditioners kept while
 they work (-getdp_reuse_preconditioner) and direct solver if an iterative one
 fails (-getdp_fallback_direct); domain decomposition preconditioners (PCASM, and
 PCHPDDM with the GenEO coarse space from the local Neumann matrices assembled

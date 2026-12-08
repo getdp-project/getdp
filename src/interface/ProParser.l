@@ -312,6 +312,7 @@ LevelInclude                 return tLevelInclude;
 LevelTest                    return tLevelTest;
 LinSpace                     return tLinSpace;
 LinearSolverTolerance        return tLinearSolverTolerance;
+LineSearch                   return tLineSearch;
 List                         return tList;
 ListAlt                      return tListAlt;
 ListFromFile                 return tListFromFile;

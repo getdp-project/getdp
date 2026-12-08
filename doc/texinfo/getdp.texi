@@ -3306,7 +3306,7 @@ FunctionSpace @{
     @} >
   < Constraint @{
      @{ NameOfCoef @var{coef-id};
-       EntityType Auto | @var{group-type}; < EntitySubType @var{group-sub-type}; >
+       < EntityType Auto | @var{group-type}; > < EntitySubType @var{group-sub-type}; >
        NameOfConstraint @var{constraint-id} <@{@}>; @} @dots{}
     @} >
   @} @dots{}
@@ -3369,8 +3369,9 @@ defined for those fields.
 @item
 A constraint is associated with geometrical entities defined by an
 automatically created @code{Group} of type @var{group-type}
-(@code{Auto} automatically fixes it as the @code{Entity} @var{group-def}
-type of the related @code{BasisFunction}), using the
+(@code{Auto}, which is the default when no @code{EntityType} is given,
+automatically fixes it as the @code{Entity} @var{group-def} type of the
+related @code{BasisFunction}), using the
 @code{Region} defined in a @code{Constraint} object as its main
 argument, and the optional @code{SubRegion} in the same object as a
 @var{group-sub-type} argument.
@@ -3393,9 +3394,9 @@ the space, i.e., for the whole space on the @code{Support}:
 
 @noindent
 A constraint on the @code{NameOfCoef} of such a @code{BasisFunction} applies
-to all its functions, each on its own type of entity (use
-@code{EntityType Auto}). The value of an @code{Assign} or @code{Init}
-constraint is given to the functions of lowest order (the nodal functions
+to all its functions, each on its own type of entity (with
+@code{EntityType Auto}, the default). The value of an @code{Assign} or
+@code{Init} constraint is given to the functions of lowest order (the nodal functions
 for @code{BF_H1Legendre} and @code{BF_PerpendicularHcurlLegendre}, the
 Whitney functions for @code{BF_HcurlLegendre}
 and @code{BF_HdivLegendre}), the other functions being set to zero; values
@@ -3419,7 +3420,7 @@ BasisFunction @{
     Support Domain; Entity Auto; @}
 @}
 Constraint @{
-  @{ NameOfCoef a; EntityType Auto; NameOfConstraint Dirichlet; @}
+  @{ NameOfCoef a; NameOfConstraint Dirichlet; @}
   @{ NameOfCoef a; EntityType EdgesOfTreeIn; EntitySubType StartingOn;
     NameOfConstraint Gauge; @}
 @}
@@ -4879,7 +4880,8 @@ System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},
 @var{assessed-object} @var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},
 @var{norm-type}@} ... @} |@*
-LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} ]}@*
+LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} |@*
+LineSearch @{ @var{expression-cst} @} ]}@*
 @{ @var{resolution-op} @}
 
 Similar to @code{IterativeLoop[]} but lets the tolerances and the type
@@ -4929,6 +4931,21 @@ first iterations are then cheaper (e.g. @code{LinearSolverTolerance @{ 1e-1,
 1e-8 @}}), as long as the convergence of the loop is tested on the residual or
 the solution, and not on the iterations of the linear solver. A direct solver
 is not affected.
+
+With @code{LineSearch @{ @var{expression-cst} @}} each @code{SolveJac} of the
+loop first checks the iterate of the previous iteration, @code{x_k = x_k-1 +
+dx_k-1}: it is kept if the norm of its residual @code{r_k = b(x_k) - A(x_k)
+x_k}, which the generation of the system (@code{GenerateJac}) has just
+computed, is smaller than that of @code{x_k-1} (by @code{1e-4} times the factor
+of the increment); otherwise the increment is halved (@code{x_k = x_k-1 +
+dx_k-1 / 2}), the system and its Jacobian are generated again, and so on down
+to the smallest factor @var{expression-cst} (e.g. @code{1/16}), with which the
+loop goes on if the residual still does not decrease. Unlike
+@code{SolveJac_AdaptRelax}, which evaluates the residual of several factors at
+each iteration, this costs nothing more than a loop without line search as long
+as the full Newton steps decrease the residual: it keeps a Newton iteration that
+diverges from blowing up (e.g. when an adaptive time step grows too much),
+instead of rejecting the time step.
 
 This operation was called @code{IterativeLoopN[]} in earlier versions of
 GetDP. The old name is deprecated and kept only for backward

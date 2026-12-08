@@ -279,16 +279,17 @@ FunctionSpace {
     Constraint {
       If(def == 0)
         // A constraint on the coefficient of a function space defined by its
-        // order applies to all its functions, each on its own type of entity:
-        // "EntityType Auto" replaces the "EdgesOf" of tutorial 5. Here the
-        // functions of the edges and of the facets (in 3D) of the walls and
-        // of the port are constrained.
-        { NameOfCoef ee; EntityType Auto; NameOfConstraint e_Wav; }
+        // order applies to all its functions, each on its own type of entity
+        // (with no "EntityType", "EntityType Auto" is the default): it
+        // replaces the "EntityType EdgesOf" of tutorial 5. Here the functions
+        // of the edges and of the facets (in 3D) of the walls and of the port
+        // are constrained.
+        { NameOfCoef ee; NameOfConstraint e_Wav; }
       ElseIf(def == 1)
         // The functions of the volumes are not concerned by a constraint on
         // a boundary:
-        { NameOfCoef ee; EntityType Auto; NameOfConstraint e_Wav; }
-        { NameOfCoef ef; EntityType Auto; NameOfConstraint e_Wav; }
+        { NameOfCoef ee; NameOfConstraint e_Wav; }
+        { NameOfCoef ef; NameOfConstraint e_Wav; }
       Else
         // Function by function, each coefficient is constrained explicitly:
         { NameOfCoef ee; EntityType EdgesOf; NameOfConstraint e_Wav; }

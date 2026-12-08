@@ -7,6 +7,7 @@
 //   Johan Gyselinck
 //   Ruth Sabariego
 
+#include <map>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProParser.h"
@@ -222,6 +223,84 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
   LinAlg_CopyVector(&DofData_P->dx, &DofData_P->CurrentSolution->x);
 }
 
+// The line search of SolveJac in an IterativeLoopAdvanced with LineSearch: the
+// iterate x_k = x_k-1 + dx_k-1 of the previous iteration is accepted if its
+// residual r_k = b(x_k) - A(x_k) x_k, which the generation of the system has
+// just computed for this iteration, is smaller than that of x_k-1 (by a
+// fraction 1e-4 of the factor, Armijo's condition); otherwise the increment is
+// halved, x_k = x_k-1 + dx_k-1 / 2, the system is generated again, and so on,
+// down to the smallest factor of LineSearch. The full Newton step thus costs
+// nothing more than without line search: only the iterations whose residual
+// does not decrease generate the system again.
+struct LineSearchState {
+  gVector x, dx; // the previous iterate and its increment
+  int n = -1; // the size of the vectors (-1: not created)
+  double norm = 0.; // the norm of the residual at x
+  double factor = 1.; // the factor of dx of the current iterate
+  int loop = 0, iteration = 0; // the loop and the iteration of x
+};
+static std::map<struct DofData *, LineSearchState> lineSearchStates;
+
+// Before the solve: the line search on the increment of the previous iteration
+// (see above); returns the norm of the residual of the current iterate
+static double LineSearch_Before(struct DefineSystem *DefineSystem_P,
+                                struct DofData *DofData_P,
+                                struct DofData *DofData_P0)
+{
+  LineSearchState &s = lineSearchStates[DofData_P];
+  double norm;
+  LinAlg_VectorNorm2(&DofData_P->res, &norm);
+  const bool previous = (s.n == DofData_P->NbrDof &&
+                         s.loop == Run.LineSearchLoop &&
+                         s.iteration == (int)Current.Iteration - 1);
+  // (a NaN norm does not decrease either)
+  if(!previous || norm <= (1. - 1e-4 * s.factor) * s.norm) return norm;
+  gVector *x = &DofData_P->CurrentSolution->x;
+  while(s.factor / 2. >= Run.LineSearch * (1. - 1e-12)) {
+    s.factor /= 2.;
+    LinAlg_CopyVector(&s.x, x);
+    LinAlg_AddVectorProdVectorDouble(x, &s.dx, s.factor, x);
+    // the system and its Jacobian at the new iterate (see Operation_Generate)
+    ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0, 1);
+    if(Run.AddMHMoving)
+      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
+                             &DofData_P->A);
+    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+    LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
+    LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
+    LinAlg_DummyVector(&DofData_P->res);
+    LinAlg_VectorNorm2(&DofData_P->res, &norm);
+    Message::Info("Line search: factor %g of the Newton increment, residual "
+                  "%g (%g before the increment)", s.factor, norm, s.norm);
+    if(norm <= (1. - 1e-4 * s.factor) * s.norm) return norm;
+  }
+  Message::Info("Line search: no decrease of the residual down to the factor "
+                "%g", s.factor);
+  return norm;
+}
+
+// After the solve: the new iterate x + dx, from which the line search of the
+// next iteration starts
+static void LineSearch_After(struct DofData *DofData_P, double norm)
+{
+  LineSearchState &s = lineSearchStates[DofData_P];
+  if(s.n != DofData_P->NbrDof) {
+    if(s.n >= 0) {
+      LinAlg_DestroyVector(&s.x);
+      LinAlg_DestroyVector(&s.dx);
+    }
+    LinAlg_CreateVector(&s.x, DofData_P, DofData_P->NbrDof);
+    LinAlg_CreateVector(&s.dx, DofData_P, DofData_P->NbrDof);
+    s.n = DofData_P->NbrDof;
+  }
+  LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &s.x);
+  LinAlg_CopyVector(&DofData_P->dx, &s.dx);
+  s.norm = norm;
+  s.factor = 1.;
+  s.loop = Run.LineSearchLoop;
+  s.iteration = (int)Current.Iteration;
+}
+
 void Operation_SolveJac(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -252,6 +331,12 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
     return;
   }
+
+  const bool lineSearch = (!again && Run.IterativeLoopAdvanced &&
+                          Run.LineSearch > 0.);
+  double resNorm = 0.;
+  if(lineSearch)
+    resNorm = LineSearch_Before(DefineSystem_P, DofData_P, DofData_P0);
 
   if(!again)
     LinAlg_Solve(&DofData_P->Jac, &DofData_P->res, &DofData_P->Solver,
@@ -302,6 +387,8 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
       Message::Info("Mean error: %.3e", MeanError);
     }
   }
+
+  if(lineSearch) LineSearch_After(DofData_P, resNorm);
 
   LinAlg_AddVectorVector(&DofData_P->CurrentSolution->x, &DofData_P->dx,
                          &DofData_P->CurrentSolution->x);

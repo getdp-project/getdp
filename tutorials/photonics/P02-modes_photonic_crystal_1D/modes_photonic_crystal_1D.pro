@@ -163,12 +163,13 @@ FunctionSpace {
   // construct this space in GetDP, we just need to add the Bloch Constraint to
   // the hierarchical basis functions used in photonics tutorial P01, whatever
   // their order; the Bloch condition applies to all the degrees of freedom on
-  // the linked boundaries (see GetDP tutorial 11. Note that since the
-  // boundaries are points, only the functions of the nodes are linked: the edge
-  // functions vanish there! Note also that in higher dimensions, this discrete
-  // space requires identical meshes on the periodic boundaries. In 1D, each
-  // boundary reduces to a single point, and the two points are trivially
-  // periodic.
+  // the linked boundaries (the default "EntityType Auto", see GetDP tutorial
+  // 11: the functions of each type of entity of the boundaries). Note that
+  // since the boundaries are points, only the functions of the nodes are
+  // linked: the edge functions vanish there! Note also that in higher
+  // dimensions, this discrete space requires identical meshes on the periodic
+  // boundaries. In 1D, each boundary reduces to a single point, and the two
+  // points are trivially periodic.
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;

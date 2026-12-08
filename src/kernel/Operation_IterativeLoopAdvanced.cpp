@@ -210,6 +210,15 @@ void Operation_IterativeLoopAdvanced
     static int loops = 0;
     Run.LinearSolverToleranceLoop = ++loops;
   }
+  // the line search of SolveJac (see Operation_SolveJac), restored at the end
+  // for an enclosing loop
+  double saveLineSearch = Run.LineSearch;
+  int saveLineSearchLoop = Run.LineSearchLoop;
+  Run.LineSearch = Operation_P->Case.IterativeLoop.LineSearch;
+  if(Run.LineSearch > 0.) {
+    static int loops = 0;
+    Run.LineSearchLoop = ++loops;
+  }
 
   // Iterative loop
   Save_Iteration = Current.Iteration;
@@ -314,6 +323,8 @@ void Operation_IterativeLoopAdvanced
   Run.LinearSolverTolerance[0] = saveTol[0];
   Run.LinearSolverTolerance[1] = saveTol[1];
   Run.LinearSolverToleranceLoop = saveLoop;
+  Run.LineSearch = saveLineSearch;
+  Run.LineSearchLoop = saveLineSearchLoop;
 
   // Finally destroy vectors and delete Lists
 

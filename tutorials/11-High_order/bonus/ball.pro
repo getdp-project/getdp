@@ -77,7 +77,7 @@ FunctionSpace {
         Support Region[{Vol, Sur}]; }
     }
     Constraint {
-      { NameOfCoef un; EntityType Auto; NameOfConstraint Dirichlet; }
+      { NameOfCoef un; NameOfConstraint Dirichlet; }
     }
   }
   // The space of "H(div)", with functions associated with the facets (they

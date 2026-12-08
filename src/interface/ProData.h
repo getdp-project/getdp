@@ -1224,6 +1224,9 @@ struct Operation {
       // maximum and a minimum (2 values), or none (0 values)
       int NbrLinearSolverTolerance;
       double LinearSolverTolerance[2];
+      // IterativeLoopAdvanced: the smallest factor of the Newton increment of
+      // the line search of SolveJac (LineSearch), or 0 (no line search)
+      double LineSearch;
     } IterativeLoop;
     struct {
       double Criterion, DivisionCoefficient;
@@ -1940,6 +1943,12 @@ struct RunState {
   int NbrLinearSolverTolerance = 0;
   double LinearSolverTolerance[2] = {0., 0.};
   int LinearSolverToleranceLoop = 0;
+  // the LineSearch of the running IterativeLoopAdvanced (0 if none), and the
+  // number of the loops with a line search started so far (the line search of
+  // SolveJac only goes back to the increment of the previous iteration of the
+  // same loop)
+  double LineSearch = 0.;
+  int LineSearchLoop = 0;
   // the solutions of the post-operations that measure the error of
   // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
   // index of the one that is being computed (-1 if none)

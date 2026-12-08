@@ -138,11 +138,11 @@ FunctionSpace {
   // space of photonics tutorial P02: the hierarchical functions, on a mesh of
   // the order of the elements, at most 4 (the curved elements are more accurate
   // for the circular rods). The Bloch conditions apply to all the coefficients
-  // of the linked boundaries : those of their nodes and of their edges. The
-  // functions of an edge depend on its orientation, given by the tags of its
-  // nodes: GetDP takes the orientation of the periodic counterpart of each
-  // linked edge from the links of the nodes, so that both edges carry the same
-  // functions.
+  // of the linked boundaries (the default "EntityType Auto"): those of their
+  // nodes and of their edges. The functions of an edge depend on its
+  // orientation, given by the tags of its nodes: GetDP takes the orientation of
+  // the periodic counterpart of each linked edge from the links of the nodes,
+  // so that both edges carry the same functions.
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;

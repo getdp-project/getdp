@@ -359,6 +359,7 @@ struct doubleXstring{
 %token        tTime0 tTimeMax tTheta
 %token        tBeta tGamma
 %token      tIterativeLoop tIterativeLoopAdvanced tLinearSolverTolerance tIterativeLinearSolver
+%token      tLineSearch
 %token      tNbrMaxIteration tRelaxationFactor
 %token      tIterativeTimeReduction
 %token        tSetCommSelf tSetCommWorld tBarrier
@@ -3305,16 +3306,17 @@ ConstraintInFSTerm :
         index_BF = i;
       }
 
-      // Auto selection of Type_Function
+      // Auto selection of Type_Function (EntityType Auto, the default), unless
+      // an EntityType was given before
       if(index_BF >= 0) {
-      int entity_index =
-        ((struct BasisFunction *)
-         List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
-      if(entity_index<0)
-        vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
-      else
-      Type_Function =
-        ((struct Group *)List_Pointer(Problem_S.Group, entity_index))->FunctionType;
+        int entity_index =
+          ((struct BasisFunction *)
+           List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
+        if(entity_index < 0)
+          vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
+        else if(!Flag_EntityType)
+          Type_Function = ((struct Group *)List_Pointer(
+            Problem_S.Group, entity_index))->FunctionType;
       }
 
       Free($2);
@@ -6612,6 +6614,7 @@ IterativeLoopDefinitions :
       Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = NULL;
       Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = NULL;
       Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 0;
+      Operation_P->Case.IterativeLoop.LineSearch = 0.;
     }
 
   | IterativeLoopDefinitions tDefineSystem '{' IterativeLoopSystems '}'
@@ -6639,6 +6642,14 @@ IterativeLoopDefinitions :
       Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 2;
       Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $4;
       Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $6;
+    }
+
+  | IterativeLoopDefinitions tLineSearch '{' FExpr '}'
+    {
+      if($4 <= 0. || $4 >= 1.)
+        vyyerror(0, "LineSearch: the smallest factor (%g) must be between 0 "
+                 "and 1", $4);
+      Operation_P->Case.IterativeLoop.LineSearch = $4;
     }
 
  ;
