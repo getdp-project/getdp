@@ -144,8 +144,6 @@ Constraint {
   // Constraint: the values on the right boundary (Sur_Bloch_Right_Wav) are
   // "linked" to those on the left boundary (Sur_Bloch_Left_Wav), translated by
   // one period, up to a complex (LinkCplx) phase factor Exp[I[] * k_bloch * d].
-  // This is the "Link" constraint of the periodic condition of GetDP tutorial
-  // 2, "LinkCplx" being its version with a complex coefficient.
   { Name Bloch;
     Case {
       { Region Sur_Bloch_Right_Wav; Type LinkCplx; RegionRef Sur_Bloch_Left_Wav;

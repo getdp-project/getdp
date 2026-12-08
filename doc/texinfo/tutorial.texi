@@ -34,8 +34,6 @@ Each @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/, tutori
 
 All tutorials can be run interactively with Gmsh (open the @code{.pro} file, then press "Run") or from the command line (see the @code{README.md} in each directory).
 
-A further series, the @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/photonics/, photonics tutorials}, applies GetDP to electromagnetic wave problems in photonics: scattering, gratings, photonic crystals, quasi-normal modes, waveguides and T-matrices. It assumes tutorials 1 to 5.
-
 @subheading Further reading
 
 The tutorials cover a fair amount of the underlying mathematics of the finite element method and of the physics of the problems they address, but they do not aim to be a self-contained treatise on either. The following references are useful companions, grouped from most directly relevant to the tutorials' main topic to more general background.
