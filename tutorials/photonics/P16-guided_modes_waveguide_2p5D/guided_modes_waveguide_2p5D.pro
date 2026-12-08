@@ -214,7 +214,7 @@ FunctionSpace {
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre;
         Order FE_order - 1;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Dirichlet; }
@@ -226,7 +226,7 @@ FunctionSpace {
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_PerpendicularHcurlLegendre;
         Order FE_order;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef un; NameOfConstraint Dirichlet; }
@@ -355,9 +355,10 @@ PostOperation {
       // Electric field of the modes and its norm (two steps per mode in the
       // views, real and imaginary parts), exported on elements of order
       // "post_order" (see photonics tutorial P02 for both):
-      Print[ E, OnElementsOf Vol_Wav, Order post_order, File "E_modes.pos" ];
+      Print[ E, OnElementsOf Vol_Wav, Order post_order, File "E_modes.pos",
+        EigenvalueLegend ];
       Print[ norm_E, OnElementsOf Vol_Wav, Order post_order,
-        File "normE_modes.pos" ];
+        File "normE_modes.pos", EigenvalueLegend ];
 
       // Effective indices, attenuations and indicators, one line per mode in
       // the text files, and in the ONELAB GUI:

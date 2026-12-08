@@ -146,7 +146,7 @@ FunctionSpace {
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
     Constraint {
       { NameOfCoef un; NameOfConstraint Bloch; }
@@ -211,7 +211,8 @@ PostOperation {
       // Eigenmodes (two steps per eigenmode in the view, real and imaginary
       // parts), exported on elements of order "post_order" (see photonics
       // tutorial P02 for both):
-      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos" ];
+      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos",
+        EigenvalueLegend ];
 
       // Normalized frequencies of the eigenmodes, in a text file and in the
       // ONELAB GUI (one entry per eigenmode, see photonics tutorial P02):
