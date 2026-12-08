@@ -258,7 +258,10 @@ tutorial_test(12g 12-Cohomology induction
 # for which the plain iteration diverges; continuation at this current, and
 # with an extrapolated initial guess; and, with PETSc, the inexact Newton
 # method with an iterative linear solver and the Jacobian-free Newton method
-# of SNES, without the JacNL term, alone and in the time loop)
+# of SNES, without the JacNL term, alone and in the time loop; then the bonus,
+# the power law of a superconductor in the h-phi formulation with the line
+# search, in TimeLoopAdaptive, which rejects time steps and starts each
+# iteration from the previous solution, and with fixed time steps)
 tutorial_test(14a 14-Nonlinear_solvers electromagnet "")
 tutorial_test(14b 14-Nonlinear_solvers electromagnet
               "-setnumber NonlinearSolver 1")
@@ -273,6 +276,9 @@ tutorial_test(14f 14-Nonlinear_solvers electromagnet
 tutorial_test(14g 14-Nonlinear_solvers electromagnet
               "-setnumber NonlinearSolver 4 -setnumber NbSteps 20 \
                -setnumber ExtrapolationOrder 2")
+tutorial_test(14k 14-Nonlinear_solvers/bonus bulk "")
+tutorial_test(14l 14-Nonlinear_solvers/bonus bulk
+              "-setnumber TimeStepping 0 -setnumber NbSteps 10 -setnumber n 50")
 if(HAVE_PETSC)
   tutorial_test(14h 14-Nonlinear_solvers electromagnet
                 "-setnumber NonlinearSolver 5")

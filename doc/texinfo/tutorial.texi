@@ -975,8 +975,16 @@ On the command line:
 
 Interactively with Gmsh: open @code{electromagnet.pro} with "File->Open", then press "Run".
 
+@subheading Bonus
+
+The bonus tutorial (@pxref{Tutorial Nonlinear solvers bonus}) applies the line search to a much stiffer nonlinearity, the power law of a superconductor, in a time loop with adaptive time steps: the magnetization of a superconducting pellet.
+
 @center@image{images/14-Nonlinear_solvers,14cm,,Screenshot of tutorial 14-Nonlinear_solvers}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/14-Nonlinear_solvers,tutorials/14-Nonlinear_solvers}.
+
+@menu
+* Tutorial Nonlinear solvers bonus::
+@end menu
 
 @subheading File @file{electromagnet.geo}
 @verbatiminclude ../../tutorials/14-Nonlinear_solvers/electromagnet.geo
@@ -986,3 +994,66 @@ Interactively with Gmsh: open @code{electromagnet.pro} with "File->Open", then p
 
 @subheading File @file{electromagnet_common.pro}
 @verbatiminclude ../../tutorials/14-Nonlinear_solvers/electromagnet_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 14 bonus: Magnetization of a superconducting pellet
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial Nonlinear solvers bonus, , , Tutorial Nonlinear solvers
+@subsection Tutorial 14 bonus: Magnetization of a superconducting pellet
+
+A pellet of high-temperature superconductor is placed in a magnetic field along its axis, which is raised to 1 T and brought back to zero. The currents that the variation of the field induces in the pellet do not decay: the pellet is left magnetized. The superconductor follows a power law, with an electric field proportional to the power @code{n} (20 to 50) of the current density. This is a much stiffer nonlinearity than the saturation of the electromagnet of tutorial 14 (@pxref{Tutorial Nonlinear solvers}), and it is solved at each step of a time loop, with the magnetic field as unknown (h-phi formulation, see tutorial 12 (@pxref{Tutorial Cohomology})).
+
+The model combines the line search of @code{IterativeLoopAdvanced[]} with the adaptive time steps of @code{TimeLoopAdaptive[]}, which solves a step again with a smaller time step when the nonlinear iteration fails, and starts each nonlinear iteration from the solution of the previous time step. The numbers of time steps and of nonlinear iterations, on the default mesh:
+
+@multitable @columnfractions 0.14 0.54 0.10 0.12
+@headitem Time steps @tab Nonlinear iteration @tab n = 20 @tab n = 50
+@item Fixed @tab Newton @tab 40, 707 @tab fails
+@item Fixed @tab Newton, line search @tab 40, 460 @tab 40, 571
+@item Adaptive @tab Newton @tab 33, 976 @tab 106, 2808
+@item Adaptive @tab Newton, line search, from the predictor @tab 25, 571 @tab 105, 2950
+@item Adaptive @tab Newton, line search @tab 20, 276 @tab 23, 431
+@end multitable
+
+Without line search an iterate with too much current makes the electric field explode, and Newton's method takes many iterations to recover, or overflows. With the adaptive time steps, the starting point matters as much as the line search: the extrapolation of the previous solutions that @code{TimeLoopAdaptive[]} starts from (the predictor) is a worse starting point than the previous solution.
+
+@subsubheading Features
+
+@itemize @bullet
+@item
+h-phi formulation of an axisymmetric problem, without cut
+@item
+Power law of a superconductor, with its @code{JacNL} term
+@item
+@code{IterativeLoopAdvanced[]} with @code{LineSearch} in @code{TimeLoopAdaptive[]}
+@item
+Starting point of the nonlinear iteration, with @code{CopySolution[]}
+@item
+@code{Macro} and @code{Call}, to write the nonlinear iteration once for two time loops
+@end itemize
+
+See the comments in @code{bulk.pro} for details.
+
+@subsubheading Running the tutorial
+
+On the command line:
+@example
+> gmsh bulk.geo -2
+> getdp bulk.pro -solve Mag -pos Map
+@end example
+(add @code{-setnumber n 50} for the exponent of the power law, @code{-setnumber NonlinearSolver 0} for Newton's method without line search, or @code{-setnumber TimeStepping 0} for fixed time steps). The numbers of time steps and of nonlinear iterations are printed at the end of the resolution, and the magnetization of the pellet is written in @code{m.txt} as a function of time.
+
+Interactively with Gmsh: open @code{bulk.pro} with "File->Open", then press "Run".
+
+@center@image{images/14-Nonlinear_solvers_bonus,14cm,,Screenshot of tutorial 14-Nonlinear_solvers/bonus}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/14-Nonlinear_solvers/bonus,tutorials/14-Nonlinear_solvers/bonus}.
+
+@subsubheading File @file{bulk.geo}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/bonus/bulk.geo
+
+@subsubheading File @file{bulk.pro}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/bonus/bulk.pro
+
+@subsubheading File @file{bulk_common.pro}
+@verbatiminclude ../../tutorials/14-Nonlinear_solvers/bonus/bulk_common.pro

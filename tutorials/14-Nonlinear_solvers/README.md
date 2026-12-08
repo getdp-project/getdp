@@ -56,3 +56,9 @@ iterations are printed at the end of the resolution.
 
 Interactively with Gmsh: open `electromagnet.pro` with "File->Open", then press
 "Run".
+
+## Bonus
+
+The [bonus tutorial](bonus/) applies the line search to a much stiffer
+nonlinearity, the power law of a superconductor, in a time loop with adaptive
+time steps: the magnetization of a superconducting pellet.
