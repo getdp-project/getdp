@@ -713,7 +713,8 @@ h-phi formulation), AMS if they are all lowest order edge unknowns
 and a direct solver on the other unknowns (global quantities, other basis
 functions), which make the field @code{rest}: as its block alone can be
 singular (e.g. with the global quantities of an electrode and of a circuit),
-the pseudo-inverse of the block if it has at most 1000 unknowns, and MUMPS with
+the pseudo-inverse of the block if it has at most 1000 unknowns (block Jacobi:
+of the diagonal block of each process, without communication), and MUMPS with
 null pivot detection otherwise; the Krylov solver is GMRES with
 right preconditioning, whose convergence test is then on the true residual,
 and a relative tolerance of @code{1e-8}. A system without nodal or edge

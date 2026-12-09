@@ -2191,7 +2191,11 @@ static void _setBoomerAMGOptions(const std::string &prefix)
 // the rest (see _fieldsOfTypes): the pseudo-inverse (SVD) of its block if it
 // has at most 1000 unknowns, MUMPS with null pivot detection otherwise, as this
 // block alone can be singular (e.g. the global quantities of an electrode and
-// of a circuit, only defined with the field); in right-preconditioned GMRES
+// of a circuit, only defined with the field). The pseudo-inverse is that of the
+// diagonal block of each process (block Jacobi): the unknowns of the rest are
+// usually on one or a few processes, and a parallel SVD (or MUMPS), which
+// gathers the vector on all the processes at each iteration, is slow and hangs
+// on 1024 processes and more. The Krylov solver is right-preconditioned GMRES
 // (whose residual is the true residual) with a relative tolerance of 1e-8
 // (see also LinearSolverTolerance in IterativeLoopAdvanced); a system without
 // nodal or edge unknowns keeps the direct solver. These are defaults: the
@@ -2234,7 +2238,8 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
       MPI_Allreduce(&n, &nall, 1, MPIU_INT, MPI_SUM,
                     PetscObjectComm((PetscObject)A));
       if(nall <= 1000) {
-        _setDefaultOption(p + "pc_type", "svd");
+        _setDefaultOption(p + "pc_type", "bjacobi");
+        _setDefaultOption(p + "sub_pc_type", "svd");
         continue;
       }
       _setDefaultOption(p + "pc_type", "lu");
