@@ -288,6 +288,31 @@ if(HAVE_PETSC)
                 "-setnumber NonlinearSolver 6 -setnumber NbSteps 5")
 endif()
 
+# (the harmonic balance of tutorial 17, which needs a multi-harmonic build: with
+# 3 harmonics, and with 2 harmonics from the solution with 1 harmonic, as in the
+# README, which is completed with zeros when it is read; then the time
+# stepping, over 2 periods of 50 steps on a coarser mesh...)
+tutorial_test(17a 17-Multiharmonic inductor "" REQUIRES "Multi-Harmonic")
+getdp_test(NAME tutorial_17b DIR tutorials/17-Multiharmonic BINARY
+           GMSH "inductor.geo -2 -bin"
+           GETDP "inductor.pro -solve \#1 -setnumber NbHarmonics 1"
+                 "inductor.pro -solve \#1 -pos \#1 -setnumber NbHarmonics 2 \
+                  -restart -res inductor.res"
+           REQUIRES "Multi-Harmonic")
+tutorial_test(17c 17-Multiharmonic inductor
+              "-setnumber Analysis 0 -setnumber NbPeriods 2 \
+               -setnumber NbStepsPerPeriod 50" MESH "-setnumber s 2"
+              REQUIRES "Multi-Harmonic")
+# (and the time stepping from the steady state of the harmonic balance, which
+# is converted to time when it is read: one period of 50 steps)
+getdp_test(NAME tutorial_17d DIR tutorials/17-Multiharmonic BINARY
+           GMSH "inductor.geo -2 -setnumber s 2 -bin"
+           GETDP "inductor.pro -solve \#1 -setnumber NbHarmonics 3"
+                 "inductor.pro -solve \#1 -pos \#1 -setnumber Analysis 0 \
+                  -setnumber NbPeriods 1 -setnumber NbStepsPerPeriod 50 \
+                  -setnumber Ramp 0 -restart -res inductor.res"
+           REQUIRES "Multi-Harmonic")
+
 # The photonics tutorials (tutorials/photonics), which need complex arithmetic,
 # the Legendre basis functions and, for the eigenvalue problems, SLEPc: the
 # resolution and post-operation of their README, on coarser meshes or with

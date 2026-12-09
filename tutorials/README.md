@@ -41,6 +41,13 @@ approach, see "Photonics tutorials" below):
    Newton method, PETSc nonlinear solvers, continuation with an extrapolated
    initial guess, on a hard-saturated electromagnet.
 
+<!-- (tutorials 15 and 16, on forces and movement, are in preparation) -->
+
+17. **Multi-harmonic analysis**: harmonic balance of a nonlinear three-phase
+   inductor fed through a circuit, compared with time stepping; sources and
+   results as spectra, per frequency or in time; initial solution from fewer
+   harmonics.
+
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)
 and a `README.md` with instructions. The `.pro` and `.geo` files are heavily

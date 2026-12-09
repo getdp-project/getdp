@@ -35,6 +35,11 @@ The following tutorials provide a progressive introduction to GetDP. Each tutori
 @strong{Nonlinear solvers}: convergence tests, relaxation, line search, inexact Newton method, PETSc nonlinear solvers, continuation with an extrapolated initial guess, on a hard-saturated electromagnet.
 @end enumerate
 
+@enumerate 17
+@item
+@strong{Multi-harmonic analysis}: harmonic balance of a nonlinear three-phase inductor fed through a circuit, compared with time stepping; sources and results as spectra, per frequency or in time; initial solution from fewer harmonics.
+@end enumerate
+
 Each @uref{https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/, tutorial directory} contains a @code{.geo} file (geometry and mesh), a @code{.pro} file (finite element model) and a @code{README.md} with instructions. The @code{.pro} and @code{.geo} files are heavily commented -- the comments are the tutorial.
 
 All tutorials can be run interactively with Gmsh (open the @code{.pro} file, then press "Run") or from the command line (see the @code{README.md} in each directory).
@@ -82,6 +87,7 @@ The tutorials cover a fair amount of the underlying mathematics of the finite el
 * Tutorial High order::
 * Tutorial Cohomology::
 * Tutorial Nonlinear solvers::
+* Tutorial Multiharmonic::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -933,7 +939,7 @@ Interactively with Gmsh: open @code{induction.pro} with "File->Open", then press
 @c -------------------------------------------------------------------------
 
 @page
-@node Tutorial Nonlinear solvers, , Tutorial Cohomology, GetDP tutorial
+@node Tutorial Nonlinear solvers, Tutorial Multiharmonic, Tutorial Cohomology, GetDP tutorial
 @section Tutorial 14: Nonlinear solvers
 
 The nonlinear magnetostatic model of tutorial 3 (@pxref{Tutorial Magnetostatics}) is solved with currents that saturate the core of the electromagnet hard. The reluctivity of the core grows exponentially with the square of the flux density, and the Newton-Raphson iteration of the bonus of tutorial 3 (@pxref{Tutorial Magnetostatics bonus}), started from zero, then overestimates the flux density by far: it needs many iterations at 300 A, and does not converge anymore at 500 A.
@@ -1063,3 +1069,79 @@ Interactively with Gmsh: open @code{bulk.pro} with "File->Open", then press "Run
 
 @subsubheading File @file{bulk_common.pro}
 @verbatiminclude ../../tutorials/14-Nonlinear_solvers/bonus/bulk_common.pro
+
+@c -------------------------------------------------------------------------
+@c Tutorial 17: Multi-harmonic analysis
+@c -------------------------------------------------------------------------
+
+@page
+@node Tutorial Multiharmonic, , Tutorial Nonlinear solvers, GetDP tutorial
+@section Tutorial 17: Multi-harmonic analysis
+
+A three-phase inductor with a nonlinear iron core is fed by three-phase voltages through an electrical circuit, plus a small DC voltage on one phase. Its periodic steady state is computed in two ways: by time stepping, over enough periods for the transient to die out, and by the harmonic balance (multi-harmonic) method, which computes the steady state directly. Each unknown is then a truncated Fourier series, a DC term and the first harmonics of the 50 Hz of the source, and the amplitudes of all the harmonics are the unknowns of a single nonlinear system, solved by Newton's method. The nonlinear material law couples the harmonics: it is evaluated in the time domain, at a number of instants of the period, and transformed back to harmonics.
+
+The model is the two-dimensional inductor of J. Gyselinck, P. Dular, C. Geuzaine and W. Legros, "Harmonic-balance finite-element modeling of electromagnetic devices: a novel approach", IEEE Transactions on Magnetics 38(2), pp. 521-524, 2002, with the a-v formulation and the stranded coils of tutorial 9 (@pxref{Tutorial Template library}), the circuit of tutorial 8 (@pxref{Tutorial Circuit coupling}) and the material law and the line search of tutorial 14 (@pxref{Tutorial Nonlinear solvers}).
+
+The DC voltage makes the problem hard for time stepping: the DC current builds up with the time constant of the inductance of the core and of the resistance of the windings, much longer than the period. With the harmonic balance it is just the DC term of the solution. The harmonic balance converges to the solution of the time stepping (20 periods of 200 time steps) as harmonics are added; with the solution with one harmonic less as initial solution, Newton's method only needs a few iterations:
+
+@multitable @columnfractions 0.07 0.07 0.23 0.22 0.31
+@headitem Harmonics @tab Unknowns @tab Newton iterations, from zero @tab from the previous solution @tab Largest difference with time stepping
+@item 1 @tab 6540 @tab 12 @tab - @tab 46% of the peak current
+@item 3 @tab 13080 @tab 11 @tab 6 @tab 26%
+@item 5 @tab 19620 @tab 11 @tab 5 @tab 12%
+@item 7 @tab 26160 @tab 11 @tab 4 @tab 5.2%
+@item 9 @tab 32700 @tab 11 @tab 4 @tab 3.5%
+@end multitable
+
+@subheading Features
+
+@itemize @bullet
+@item
+Multi-harmonic systems (@code{Frequency} with several frequencies), including a DC term
+@item
+Harmonic balance of a nonlinear material law with @code{MHFromTime} (residual) and @code{MHCouplingFromTime} (Jacobian matrix)
+@item
+Sources given by their spectrum (@code{Complex_MH}), or by time functions for the time stepping
+@item
+Initial solution from a computation with fewer harmonics, and time stepping from the steady state of the harmonic balance (@code{-restart})
+@item
+Multi-harmonic results as spectra (@code{Format Table}), per frequency (@code{FrequencyLegend}) or in time (@code{HarmonicToTime})
+@end itemize
+
+See the comments in @code{inductor.pro} for details.
+
+@subheading Running the tutorial
+
+Multi-harmonic systems require a version of GetDP built with multi-harmonic support, in real arithmetic, as are the binaries on https://getdp.info (with CMake: @code{-DENABLE_MULTIHARMONIC=1} and PETSc in real arithmetic).
+
+On the command line:
+@example
+> gmsh inductor.geo -2
+> getdp inductor.pro -solve Mag -pos Map
+@end example
+(add @code{-setnumber NbHarmonics 5} for 5 harmonics, or @code{-setnumber Analysis 0} for the time stepping, which takes a minute). A computation can start from the solution of one with fewer harmonics, in @code{inductor.res}, e.g.
+@example
+> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 1
+> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 2 -restart -res inductor.res
+> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 3 -restart -res inductor.res
+@end example
+The time stepping can also start from the steady state given by the harmonic balance (without the ramp of the source), and then remains periodic: with 9 harmonics and 1000 time steps per period, the currents at the end of the first period are within 0.1% of those at its start.
+@example
+> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 9
+> getdp inductor.pro -solve Mag -pos Map -setnumber Analysis 0 -setnumber NbPeriods 1 -setnumber Ramp 0 -setnumber NbStepsPerPeriod 1000 -restart -res inductor.res
+@end example
+The currents of the three phases are in @code{I.txt} (time stepping), or in @code{I_<n>.txt} in time and @code{I_spectrum_<n>.txt} by frequency (harmonic balance with @code{<n>} harmonics).
+
+Interactively with Gmsh: open @code{inductor.pro} with "File->Open", then press "Run".
+
+@center@image{images/17-Multiharmonic,14cm,,Screenshot of tutorial 17-Multiharmonic}
+@center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/17-Multiharmonic,tutorials/17-Multiharmonic}.
+
+@subheading File @file{inductor.geo}
+@verbatiminclude ../../tutorials/17-Multiharmonic/inductor.geo
+
+@subheading File @file{inductor.pro}
+@verbatiminclude ../../tutorials/17-Multiharmonic/inductor.pro
+
+@subheading File @file{inductor_common.pro}
+@verbatiminclude ../../tutorials/17-Multiharmonic/inductor_common.pro
