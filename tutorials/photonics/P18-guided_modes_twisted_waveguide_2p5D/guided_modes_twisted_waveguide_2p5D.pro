@@ -231,7 +231,7 @@ FunctionSpace {
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre;
         Order FE_order - 1;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Dirichlet; }
@@ -241,7 +241,7 @@ FunctionSpace {
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_PerpendicularHcurlLegendre;
         Order FE_order;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef un; NameOfConstraint Dirichlet; }
@@ -360,9 +360,9 @@ PostOperation {
       // of the z component of the first mode (that of effective index
       // 1.43464 + 9.49e-4 i, at the default target):
       Print[ E_xyz, OnElementsOf Vol_Wav, Order post_order,
-        File "E_modes.pos" ];
+        File "E_modes.pos", EigenvalueLegend ];
       Print[ norm_E_xyz, OnElementsOf Vol_Wav, Order post_order,
-        File "normE_modes.pos" ];
+        File "normE_modes.pos", EigenvalueLegend ];
 
       // Effective indices, attenuations and indicators, one line per mode in
       // the text files, and in the ONELAB GUI:

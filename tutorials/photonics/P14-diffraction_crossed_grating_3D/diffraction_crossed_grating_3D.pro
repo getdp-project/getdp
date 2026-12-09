@@ -268,7 +268,7 @@ FunctionSpace {
   { Name Hcurl_Bloch_E_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Bloch; }
@@ -285,7 +285,7 @@ FunctionSpace {
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre;
         Order (FE_order > 1 ? FE_order : 1);
-        Support Sur_Orders_Wav; Entity Auto; }
+        Support Sur_Orders_Wav; }
     }
   }
 }

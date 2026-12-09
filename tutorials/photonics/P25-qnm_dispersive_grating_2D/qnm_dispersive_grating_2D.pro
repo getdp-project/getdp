@@ -320,7 +320,7 @@ FunctionSpace {
   { Name Hcurl_Bloch_E_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Bloch; }
@@ -330,7 +330,7 @@ FunctionSpace {
   { Name Hcurl_Bloch_E2_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_E2_Wav; Entity Auto; }
+        Support Dom_Hcurl_E2_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Bloch; }
@@ -342,13 +342,13 @@ FunctionSpace {
   { Name Hcurl_A_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_A_Wav; Entity Auto; }
+        Support Dom_Hcurl_A_Wav; }
     }
   }
   { Name Hcurl_E1_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_E1_Wav; Entity Auto; }
+        Support Dom_Hcurl_E1_Wav; }
     }
   }
   // Lagrange multiplier of Lag-E, on the lines of the boundary of the rod: the
@@ -357,7 +357,7 @@ FunctionSpace {
   { Name Hcurl_mu_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_mu_Wav; Entity Auto; }
+        Support Dom_Hcurl_mu_Wav; }
     }
   }
   // Hierarchical nodal elements of order 2 ("FE_order = 1") or 3, as in
@@ -366,7 +366,7 @@ FunctionSpace {
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order + 1;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
     Constraint {
       { NameOfCoef un; NameOfConstraint Bloch; }

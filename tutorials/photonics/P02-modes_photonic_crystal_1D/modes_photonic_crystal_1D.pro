@@ -144,6 +144,8 @@ Constraint {
   // Constraint: the values on the right boundary (Sur_Bloch_Right_Wav) are
   // "linked" to those on the left boundary (Sur_Bloch_Left_Wav), translated by
   // one period, up to a complex (LinkCplx) phase factor Exp[I[] * k_bloch * d].
+  // This is the "Link" constraint of the periodic condition of GetDP tutorial
+  // 2, "LinkCplx" being its version with a complex coefficient.
   { Name Bloch;
     Case {
       { Region Sur_Bloch_Right_Wav; Type LinkCplx; RegionRef Sur_Bloch_Left_Wav;
@@ -173,7 +175,7 @@ FunctionSpace {
   { Name H1_Bloch_u_Wav; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_H1Legendre; Order FE_order;
-        Support Dom_H1_u_Wav; Entity Auto; }
+        Support Dom_H1_u_Wav; }
     }
     Constraint {
       { NameOfCoef un; NameOfConstraint Bloch; }
@@ -330,8 +332,10 @@ PostOperation {
       // each element) is the cheapest, and shows the modes well on meshes
       // resolving the wavelength; a higher order shows them better on coarse
       // meshes (with "Adapt visualization grid" in Gmsh, see photonics
-      // tutorial P01):
-      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos" ];
+      // tutorial P01). EigenvalueLegend displays the eigenvalue of each mode in 
+      // the Gmsh GUI.
+      Print[ u, OnElementsOf Vol_Wav, Order post_order, File "modes.pos",
+        EigenvalueLegend ];
       // Normalized frequencies of the eigenmodes (FEM), and residual of the
       // dispersion relation at these frequencies (analytical), for all the
       // eigenmodes:

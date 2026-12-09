@@ -158,7 +158,7 @@ FunctionSpace {
   { Name Hcurl_E_Wav; Type Form1;
     BasisFunction {
       { Name se; NameOfCoef ue; Function BF_HcurlLegendre; Order FE_order;
-        Support Dom_Hcurl_E_Wav; Entity Auto; }
+        Support Dom_Hcurl_E_Wav; }
     }
     Constraint {
       { NameOfCoef ue; NameOfConstraint Dirichlet; }
