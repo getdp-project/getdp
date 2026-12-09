@@ -8,8 +8,11 @@
 //
 
 #include <math.h>
+#include <map>
 #include <vector>
+#include "GetDPConfig.h"
 #include "ProData.h"
+#include "ProDefine.h"
 #include "GeoData.h"
 #include "Get_Geometry.h"
 #include "Pos_Search.h"
@@ -17,6 +20,14 @@
 #include "Get_DofOfElement.h"
 #include "DofData.h"
 #include "Message.h"
+#include "BF.h"
+
+#if defined(HAVE_GMSH)
+#include <gmsh/BasisFactory.h>
+#include <gmsh/nodalBasis.h>
+#include <gmsh/bezierBasis.h>
+#include <gmsh/fullMatrix.h>
+#endif
 
 #define SQU(a) ((a) * (a))
 
@@ -27,22 +38,78 @@ static struct Geo_Element *LastGeoElement;
 static bool InPartitionOfThisRank = false;
 void Pos_SearchInPartitionOfThisRank(bool own) { InPartitionOfThisRank = own; }
 
-// Returns by how much the box of the nodes was made bigger in each direction.
+// The Bezier control points of a curved element, which bound it (a curved
+// face can bulge out of the box of the nodes), as a linear combination of its
+// nodes: one row of NbrNodes coefficients per control point, the same for all
+// the elements of a type (as in Gmsh, see MElementBB). Empty for a straight
+// element, bounded by its nodes.
+static const std::vector<double> &LagrangeToBezier(struct Element *Element)
+{
+  static std::map<int, std::vector<double> > cache;
+  auto it = cache.find(Element->Type);
+  if(it != cache.end()) return it->second;
+  std::vector<double> &m = cache[Element->Type];
+#if defined(HAVE_GMSH)
+  const nodalBasis *nb = BasisFactory::getNodalBasis(GetDP2Gmsh(Element->Type));
+  int n = Element->GeoElement->NbrNodes;
+  if(!nb || nb->order < 2 || nb->getNumShapeFunctions() != n) return m;
+  const bezierBasis *bb =
+    BasisFactory::getBezierBasis(nb->parentType, nb->order);
+  if(!bb) return m;
+  // the values of the shape functions at the sampling points of the Bezier
+  // basis, whose conversion to Bezier coefficients is linear, column by column
+  const fullMatrix<double> &uvw = bb->getSamplingPointsToComputeBezierCoeff();
+  fullMatrix<double> sf(uvw.size1(), n);
+  for(int i = 0; i < uvw.size1(); i++) {
+    double p[3] = {0., 0., 0.};
+    for(int j = 0; j < uvw.size2() && j < 3; j++) p[j] = uvw(i, j);
+    for(int j = 0; j < n; j++)
+      BF_Node(Element, j + 1, p[0], p[1], p[2], &sf(i, j));
+  }
+  bezierCoeff b(FuncSpaceData(nb->parentType, nb->order, false), sf);
+  if(b.getNumColumns() != n) return m;
+  m.resize((std::size_t)b.getNumCoeff() * n);
+  for(int i = 0; i < b.getNumCoeff(); i++)
+    for(int j = 0; j < n; j++) m[(std::size_t)i * n + j] = b(i, j);
+#endif
+  return m;
+}
+
+// Returns by how much the box of the element was made bigger in each
+// direction.
 static double ComputeElementBox(struct Element *Element,
                                 struct ElementBox *ElementBox)
 {
-  int i;
-
-  ElementBox->Xmin = ElementBox->Xmax = Element->x[0];
-  ElementBox->Ymin = ElementBox->Ymax = Element->y[0];
-  ElementBox->Zmin = ElementBox->Zmax = Element->z[0];
-  for(i = 1; i < Element->GeoElement->NbrNodes; i++) {
-    ElementBox->Xmin = std::min(ElementBox->Xmin, Element->x[i]);
-    ElementBox->Xmax = std::max(ElementBox->Xmax, Element->x[i]);
-    ElementBox->Ymin = std::min(ElementBox->Ymin, Element->y[i]);
-    ElementBox->Ymax = std::max(ElementBox->Ymax, Element->y[i]);
-    ElementBox->Zmin = std::min(ElementBox->Zmin, Element->z[i]);
-    ElementBox->Zmax = std::max(ElementBox->Zmax, Element->z[i]);
+  int n = Element->GeoElement->NbrNodes;
+  const std::vector<double> &m = LagrangeToBezier(Element);
+  int np = m.empty() ? n : (int)m.size() / n; // the points of the box
+  for(int i = 0; i < np; i++) {
+    double p[3] = {0., 0., 0.};
+    if(m.empty()) {
+      p[0] = Element->x[i];
+      p[1] = Element->y[i];
+      p[2] = Element->z[i];
+    }
+    else {
+      for(int j = 0; j < n; j++) {
+        double c = m[(std::size_t)i * n + j];
+        p[0] += c * Element->x[j];
+        p[1] += c * Element->y[j];
+        p[2] += c * Element->z[j];
+      }
+    }
+    if(!i) {
+      ElementBox->Xmin = ElementBox->Xmax = p[0];
+      ElementBox->Ymin = ElementBox->Ymax = p[1];
+      ElementBox->Zmin = ElementBox->Zmax = p[2];
+      continue;
+    }
+    ElementBox->Xmin = std::min(ElementBox->Xmin, p[0]);
+    ElementBox->Xmax = std::max(ElementBox->Xmax, p[0]);
+    ElementBox->Ymin = std::min(ElementBox->Ymin, p[1]);
+    ElementBox->Ymax = std::max(ElementBox->Ymax, p[1]);
+    ElementBox->Zmin = std::min(ElementBox->Zmin, p[2]);
+    ElementBox->Zmax = std::max(ElementBox->Zmax, p[2]);
   }
   double x = ElementBox->Xmax - ElementBox->Xmin;
   double y = ElementBox->Ymax - ElementBox->Ymin;
