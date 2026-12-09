@@ -3,7 +3,8 @@
 The following tutorials provide a progressive introduction to GetDP. Each
 tutorial builds on the previous ones, introducing new modelling concepts,
 formulation techniques and solver features. They are designed to be studied in
-order:
+order (a second series, on wave problems in photonics, follows the same
+approach, see "Photonics tutorials" below):
 
 1. **Electrostatics**: Scalar potential formulation, Lagrange elements,
    Dirichlet boundary conditions.
@@ -47,6 +48,25 @@ commented -- the comments are the tutorial.
 
 All tutorials can be run interactively with Gmsh (open the `.pro` file, then
 press "Run") or from the command line (see the `README.md` in each directory).
+
+## Photonics tutorials
+
+The [photonics](photonics/) directory contains a second series of 25
+tutorials, P01 to P25, on electromagnetic wave problems in photonics:
+scattering by isolated objects, gratings, photonic crystals, quasi-normal
+modes, modes of waveguides and fibers, Green functions and T-matrices, in 1D,
+2D, 2.5D and 3D. They are written in the same style, with the comments of the
+`.pro` files as the tutorial; each one is checked against a reference solution
+(a closed form, a series, a published result or an independent code), and comes
+with a Python driver for parameter studies.
+
+The series starts after tutorials 1 to 5 and uses the high order basis
+functions of tutorial 11 throughout (tutorial 6 is also needed for P23, and
+tutorial 10 for P19 and P22). Many of its techniques are useful beyond
+photonics: perfectly matched layers (P04, P05, P12, P17), Bloch conditions
+(P02, P06, P12, P13), linear, quadratic and nonlinear eigenvalue problems (P02,
+P04, P25), modal formulations on a cross-section (P16) and changes of
+coordinates (P18).
 
 ## Further reading
 

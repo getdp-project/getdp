@@ -288,6 +288,125 @@ if(HAVE_PETSC)
                 "-setnumber NonlinearSolver 6 -setnumber NbSteps 5")
 endif()
 
+# The photonics tutorials (tutorials/photonics), which need complex arithmetic,
+# the Legendre basis functions and, for the eigenvalue problems, SLEPc: the
+# resolution and post-operation of their README, on coarser meshes or with
+# fewer modes than the tutorial's for those that take more than a few seconds.
+# Not compared: the energy balances (balance*.txt), which are rounding errors
+# around zero, and the eigenvectors, which are only defined up to a factor (the
+# eigenvalues and the quantities that do not depend on the factor are)
+
+# photonics_test(<name> <directory in tutorials/photonics> <file>
+#                "<resolution and post-operation>" "<parameters>"
+#                [options of getdp_test])
+function(photonics_test name dir file run opts)
+  getdp_test(NAME photonics_${name} DIR tutorials/photonics/${dir} BINARY
+             GMSH "${file}.geo -3 ${opts} -bin"
+             GETDP "${file}.pro ${run} ${opts}"
+             REQUIRES "complex arithmetic" ${ARGN})
+endfunction()
+
+if(HAVE_GMSH_HIERARCHICAL)
+  set(wav "-solve Wav -pos")
+  photonics_test(p01 P01-plane_wave_scattering_slab_ABC_1D
+                 plane_wave_scattering_slab_ABC_1D "${wav} Map_and_Energy" "")
+  photonics_test(p03 P03-plane_wave_scattering_ABC_2D
+                 plane_wave_scattering_ABC_2D "${wav} Map_and_Cross_sections" ""
+                 IGNORE balance.txt)
+  photonics_test(p05 P05-plane_wave_scattering_PML_2D
+                 plane_wave_scattering_PML_2D "${wav} Map_and_Cross_sections" ""
+                 IGNORE balance.txt)
+  photonics_test(p07 P07-green_function_scattering_2D
+                 green_function_scattering_2D "${wav} Map_and_LDOS" ""
+                 IGNORE balance.txt)
+  photonics_test(p09 P09-plane_wave_scattering_substrate_2D
+                 plane_wave_scattering_substrate_2D
+                 "${wav} Map_and_Cross_sections" "" IGNORE balance.txt)
+  photonics_test(p10 P10-diffraction_grating_2D diffraction_grating_2D
+                 "${wav} Map_and_Efficiencies" "")
+  # (no absorption: A.txt is a rounding error)
+  photonics_test(p12 P12-plane_wave_biperiodic_3D plane_wave_biperiodic_3D
+                 "${wav} Map_and_Energy" "" IGNORE A.txt)
+  photonics_test(p14 P14-diffraction_crossed_grating_3D
+                 diffraction_crossed_grating_3D "${wav} Map_and_Efficiencies"
+                 "-setnumber nb_elem_wl 4 -setnumber nb_elem_cube 2")
+  photonics_test(p15 P15-diffraction_conical_grating_2p5D
+                 diffraction_conical_grating_2p5D
+                 "${wav} Map_and_Efficiencies" "")
+  # (the 3D scatterers, with thinner PMLs)
+  set(coarse "-setnumber nb_elem_wl 3 -setnumber h_pml_wl 0.5")
+  set(balance_ps balance_p.txt balance_s.txt)
+  photonics_test(p17 P17-plane_wave_scattering_3D plane_wave_scattering_3D
+                 "-solve Wav_polarizations" "${coarse} -setnumber nb_elem_sph 2"
+                 IGNORE ${balance_ps})
+  # (P19 also writes the times of its solutions)
+  photonics_test(p19 P19-tmatrix_scattering_3D tmatrix_scattering_3D
+                 "-solve Wav_T_matrix" "${coarse} -setnumber nb_elem_scat 2"
+                 IGNORE time_first.txt time_again.txt)
+  photonics_test(p20 P20-green_function_scattering_3D
+                 green_function_scattering_3D "-solve Wav_dipoles"
+                 "${coarse} -setnumber nb_elem_sph 2"
+                 IGNORE balance_x.txt balance_y.txt balance_z.txt)
+  photonics_test(p21 P21-plane_wave_scattering_substrate_3D
+                 plane_wave_scattering_substrate_3D "-solve Wav_polarizations"
+                 "${coarse} -setnumber nb_elem_cube 2" IGNORE ${balance_ps})
+  # (the views of the azimuthal modes have the same name and time step, in
+  # the same file: their values cannot be told apart in the comparisons)
+  photonics_test(p22 P22-plane_wave_scattering_axisymmetric_2p5D
+                 plane_wave_scattering_axisymmetric_2p5D
+                 "-solve Wav_azimuthal_modes" ""
+                 IGNORE E_tot_modes.pos ${balance_ps})
+  photonics_test(p23 P23-diffraction_grating_2D_modal_ports
+                 diffraction_grating_2D_modal_ports
+                 "${wav} Map_and_Efficiencies" "")
+  photonics_test(p24 P24-plane_wave_current_sheet_2D_3D
+                 plane_wave_current_sheet_2D_3D "${wav} Map_and_Errors" "")
+  photonics_test(p24b P24-plane_wave_current_sheet_2D_3D
+                 plane_wave_current_sheet_2D_3D "${wav} Map_and_Errors"
+                 "-setnumber dim 3 -setnumber nb_elem_wl 3 -setnumber n_max 8")
+
+  if(HAVE_SLEPC)
+    # (the eigenvalue problems: linear (SLEPc EPS) in P02, P04 with PMLs, P06,
+    # P08, P11, P13, P16 and P18; quadratic (PEP) in P04 with the Robin
+    # condition; rational (NEP) in P25, which is also solved as a polynomial
+    # problem of degree 4)
+    set(eig "-solve Wav_Eig -pos Modes_and_Eigenvalues -slepc")
+    set(eig_beta "-solve Wav_Eig_beta -pos Modes_and_Eigenvalues -slepc")
+    photonics_test(p02 P02-modes_photonic_crystal_1D modes_photonic_crystal_1D
+                   "${eig}" "" IGNORE modes.pos)
+    photonics_test(p04 P04-qnm_slab_ABC_PML_1D qnm_slab_ABC_PML_1D "${eig}" ""
+                   IGNORE modes.pos)
+    # (with the Robin condition, one of the eigenvalues is almost real: its
+    # quality factor, the ratio of its real and imaginary parts, is not
+    # compared)
+    photonics_test(p04b P04-qnm_slab_ABC_PML_1D qnm_slab_ABC_PML_1D "${eig}"
+                   "-setnumber truncation 0 -setnumber Neig 6"
+                   IGNORE modes.pos quality.txt)
+    # (with a smaller tolerance of the eigensolver, as the imaginary parts of
+    # the eigenvalues, zero, are compared)
+    photonics_test(p06 P06-modes_photonic_crystal_2D modes_photonic_crystal_2D
+                   "${eig}" "-setnumber eig_tol 1e-12" IGNORE modes.pos)
+    photonics_test(p08 P08-qnm_PML_2D qnm_PML_2D "${eig}"
+                   "-setnumber Neig 10 -setnumber symmetry 2" IGNORE modes.pos)
+    photonics_test(p11 P11-modes_PEC_cavity_3D modes_PEC_cavity_3D
+                   "-solve Wav_Eig -pos Mode_and_Errors -slepc" "" IGNORE E.pos)
+    photonics_test(p13 P13-modes_photonic_crystal_3D
+                   modes_photonic_crystal_cubic_3D "${eig}" ""
+                   IGNORE modes_cubic.pos)
+    photonics_test(p16 P16-guided_modes_waveguide_2p5D
+                   guided_modes_waveguide_2p5D "${eig_beta}"
+                   "-setnumber Neig 3 -setnumber FE_order 2" IGNORE E_modes.pos)
+    photonics_test(p18 P18-guided_modes_twisted_waveguide_2p5D
+                   guided_modes_twisted_waveguide_2p5D "${eig_beta}"
+                   "-setnumber nb_elem_wl 2 -setnumber Neig 3 \
+                    -setnumber FE_order 2" IGNORE E_modes.pos)
+    photonics_test(p25 P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
+                   "${eig}" "" IGNORE modes.pos)
+    photonics_test(p25b P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
+                   "${eig}" "-setnumber formulation 4" IGNORE modes.pos)
+  endif()
+endif()
+
 # ---------------------------------------------------------------------------
 # 2. Function spaces and constraints
 # ---------------------------------------------------------------------------
@@ -457,19 +576,16 @@ if(HAVE_SLEPC AND HAVE_ARPACK)
   eigen_test(eigen_solve_arpack "-arpack" NO_MPI)
 endif()
 
-# EigenSolve of polynomial and rational eigenvalue problems (SLEPc PEP and
-# NEP): a quadratic problem, a problem of degree 4 without the terms of order
-# 1 and 3, and a rational one, whose eigenvalues are checked against those
-# known from the eigenvalues of the linear problem (see
-# eigen_solve_polynomial.pro)
+# EigenSolve of a polynomial eigenvalue problem of degree 4 without the terms
+# of order 1 and 3 (SLEPc PEP, with empty matrices), whose eigenvalues are
+# checked against those known from the eigenvalues of the linear problem (see
+# eigen_solve_polynomial.pro). Its quadratic and rational problems (resolutions
+# Quadratic and RationalFunction) are not run: the photonics tutorials P04 and
+# P25 solve such problems (see above)
 if(HAVE_SLEPC)
-  foreach(r Quadratic Quartic RationalFunction)
-    string(TOLOWER ${r} name)
-    string(REPLACE "function" "" name ${name})
-    getdp_test(NAME eigen_solve_${name} GMSH "parallel.geo -2"
-               GETDP "eigen_solve_polynomial.pro -msh parallel.msh -solve ${r}"
-               REQUIRES "complex arithmetic")
-  endforeach()
+  getdp_test(NAME eigen_solve_quartic GMSH "parallel.geo -2"
+             GETDP "eigen_solve_polynomial.pro -msh parallel.msh -solve Quartic"
+             REQUIRES "complex arithmetic")
 endif()
 
 # the line search of IterativeLoopAdvanced (LineSearch): Newton's method on
