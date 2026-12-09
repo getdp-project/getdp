@@ -38,9 +38,9 @@ double F_Man(double He, double Ms, double a)
   // Anhysteretic magnetisation
   if(fabs(He) < 0.01 * a)
     return Ms *
-           (He / (3. * a) - 1 / 45 * CUB(He / a)); // Approx. up to 3rd order
+           (He / (3. * a) - 1. / 45 * CUB(He / a)); // Approx. up to 3rd order
   else
-    return Ms * (cosh(He / a) / sinh(He / a) - a / He);
+    return Ms * (1. / tanh(He / a) - a / He);
 }
 
 double F_dMandHe(double He, double Ms, double a)
@@ -50,7 +50,7 @@ double F_dMandHe(double He, double Ms, double a)
     return Ms / (3. * a) -
            Ms / (15 * a) * SQU(He / a); // Approx. up to 3rd order
   else
-    return Ms / a * (1 - SQU(cosh(He / a) / sinh(He / a)) + SQU(a / He));
+    return Ms / a * (1 - SQU(1. / tanh(He / a)) + SQU(a / He));
 }
 
 void FV_Man(double He[3], double Ms, double a, double Man[3])
