@@ -221,11 +221,14 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
   // SNES iterates on dx, from the current solution (see Generate_Residual)
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &DofData_P->dx);
   // a solver that did not converge is reported as an iterative loop that did
-  // not, so that TimeLoopAdaptive rejects the time step
-  if(!LinAlg_SolveNL(&DofData_P->A, &DofData_P->b, &DofData_P->Jac,
-                     &DofData_P->res, &DofData_P->Solver, &DofData_P->dx,
-                     (Operation_P->Flag < 0) ? 0 : Operation_P->Flag))
-    Run.IterativeLoopConverged = 0;
+  // not, so that TimeLoopAdaptive rejects the time step ($NonlinearConverged
+  // tells a time loop written in the .pro file)
+  const int converged =
+    LinAlg_SolveNL(&DofData_P->A, &DofData_P->b, &DofData_P->Jac,
+                   &DofData_P->res, &DofData_P->Solver, &DofData_P->dx,
+                   (Operation_P->Flag < 0) ? 0 : Operation_P->Flag);
+  if(!converged) Run.IterativeLoopConverged = 0;
+  Current.NonlinearConverged = converged ? 1. : 0.;
   LinAlg_CopyVector(&DofData_P->dx, &DofData_P->CurrentSolution->x);
   Free_UnusedSolutions(DofData_P);
 }

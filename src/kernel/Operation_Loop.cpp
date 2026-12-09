@@ -299,6 +299,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
       Current.RelativeDifference)) // NaN or Inf
   {
     Run.IterativeLoopConverged = 0;
+    Current.NonlinearConverged = 0.;
     Message::Warning(
       "IterativeLoop did NOT converge (%d iterations, residual %g)",
       Num_Iteration, Current.RelativeDifference);
@@ -307,6 +308,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
     Num_Iteration = Operation_P->Case.IterativeLoop.NbrMaxIteration;
   }
   else {
+    Current.NonlinearConverged = 1.;
     Message::Info(3,
                   "IterativeLoop converged (%d iteration%s, residual %g)",
                   Num_Iteration, Num_Iteration > 1 ? "s" : "",

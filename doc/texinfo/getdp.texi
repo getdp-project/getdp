@@ -1455,6 +1455,7 @@ functions allowed in a constant definition (see the definition of
 @tindex $TimeStep
 @tindex $Breakpoint
 @tindex $Iteration
+@tindex $NonlinearConverged
 @tindex $EigenvalueReal
 @tindex $EigenvalueImag
 @tindex $X
@@ -1515,6 +1516,14 @@ Convergence status of Krylov subspace solver (negative values indicate
 divergence; see PETSc @code{KSPConvergedReason}).
 @item $KSPSystemSize
 System size of Krylov subspace solver.
+@item $NonlinearConverged
+1 if the last nonlinear loop that ended (@code{IterativeLoop},
+@code{IterativeLoopAdvanced} or @code{SolveNL}) has converged, 0 otherwise
+(and before any). @code{IterativeLoopAdvanced} has converged only when its
+error ratio is below 1: not when its line search fails, when it reaches its
+maximum number of iterations, or when it is stopped by @code{Break} or by an
+error of the solver. A time loop written with @code{While} can thus reject a
+time step, as @code{TimeLoopAdaptive} does.
 @end table
 
 @noindent Note:
@@ -4477,7 +4486,7 @@ the Jacobian matrix of GetDP with finite differences, which checks the
 
 A solver that does not converge gives a warning and leaves the last iterate as
 the solution; in a @code{TimeLoopAdaptive} the time step is rejected, as when
-an iterative loop does not converge.
+an iterative loop does not converge (see also @code{$NonlinearConverged}).
 
 @item GenerateSeparate
 @code{[@var{system-id}]}
@@ -5001,7 +5010,7 @@ dx_k-1 / 2}), the system and its Jacobian are generated again, and so on down
 to the smallest factor @var{expression-cst} (e.g. @code{1/16}). If the
 residual still does not decrease, the iterate goes back to @code{x_k-1} and
 the loop stops, as not converged (an enclosing @code{TimeLoopAdaptive} then
-rejects the time step). Unlike
+rejects the time step; @code{$NonlinearConverged} is 0). Unlike
 @code{SolveJac_AdaptRelax}, which evaluates the residual of several factors at
 each iteration, this costs nothing more than a loop without line search as long
 as the full Newton steps decrease the residual: it keeps a Newton iteration that

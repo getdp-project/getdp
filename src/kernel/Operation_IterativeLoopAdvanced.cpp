@@ -223,6 +223,9 @@ void Operation_IterativeLoopAdvanced
 
   // Iterative loop
   Save_Iteration = Current.Iteration;
+  // (only an error ratio below 1 is a convergence: not a line search that
+  // fails, a PETSc error, a NaN, a Break or the maximum number of iterations)
+  bool converged = false;
 
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
     Run.IterativeLoopAdvanced = 1;
@@ -311,6 +314,7 @@ void Operation_IterativeLoopAdvanced
     // NB: MaxErrorRatio is what is used for IterativeLoopAdvanced stop
     // criterion
     if(MaxErrorRatio < 1.) {
+      converged = true;
       Message::Info(3,
                     "IterativeLoopAdvanced converged (%d iterations, error ratio %g)",
                     (int)Current.Iteration, MaxErrorRatio);
@@ -326,6 +330,7 @@ void Operation_IterativeLoopAdvanced
       (int)Current.Iteration, MaxErrorRatio);
   }
   Current.Iteration = Save_Iteration;
+  Current.NonlinearConverged = converged ? 1. : 0.;
   Run.IterativeLoopAdvanced = 0;
   Run.NbrLinearSolverTolerance = saveNbrTol;
   Run.LinearSolverTolerance[0] = saveTol[0];

@@ -140,7 +140,11 @@ Resolution {
     }
     Operation {
       InitSolution[A]; SolveNL[A]; CopySolution[A, "x_nl"];
+      Test[$NonlinearConverged == 1]{ }{
+        Error["SolveNL is not reported as converged"]; }
       IterativeLoop[20, 1e-12, 1] { GenerateJac[A]; SolveJac[A]; }
+      Test[$NonlinearConverged == 1]{ }{
+        Error["IterativeLoop is not reported as converged"]; }
       Evaluate[$tol = 1e-8];
       Call CompareWithSolveNL;
       SaveSolution[A];

@@ -338,6 +338,7 @@ const struct StringXPointer Current_Value[] = {
   {"KSPResidual", &Current.KSPResidual},
   {"KSPSystemSize", &Current.KSPSystemSize},
   {"KSPConvergedReason", &Current.KSPConvergedReason},
+  {"NonlinearConverged", &Current.NonlinearConverged},
   {NULL, NULL}};
 
 const struct StringXDefine PostQuantityTerm_EvaluationType[] = {

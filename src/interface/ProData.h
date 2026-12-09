@@ -2095,6 +2095,9 @@ struct CurrentData {
   double RelaxationFactor = 0., Residual = 0., ResidualN = 0.;
   double Residual_Iter1 = 1.; // (never set: $Residual_Iter1 is always 1)
   double RelaxFac = 0., NbrTestedFac = 0., SolveJacAdaptFailed = 0.;
+  // whether the last nonlinear loop that ended (IterativeLoop, IterativeLoopN
+  // or SolveNL) has converged ($NonlinearConverged: 1 or 0; 0 before any)
+  double NonlinearConverged = 0.;
 
   // the iterative linear solvers ($KSPIterations, ...)
   double KSPIterations = 0., KSPIteration = 0., KSPResidual = 0.;

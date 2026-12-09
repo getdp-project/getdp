@@ -65,7 +65,9 @@ TimeLoopAdaptive can be separated by commas; SolveNL creates the solution of
 each step of a time loop (it overwrote the first one), solves without JacNL
 terms with a matrix-free or a colored finite-difference Jacobian matrix
 (-snes_mf_operator, -snes_fd_color), and makes TimeLoopAdaptive reject the
-time step when it does not converge; domain decomposition preconditioners
+time step when it does not converge; $NonlinearConverged tells whether the last
+IterativeLoop, IterativeLoopAdvanced or SolveNL has converged (e.g. to reject a
+time step in a time loop written with While); domain decomposition preconditioners
 (PCASM, and
 PCHPDDM with the GenEO coarse space from the local Neumann matrices assembled
 with the system, ORAS with transmission conditions on the new OverlapBoundary

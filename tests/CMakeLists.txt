@@ -597,6 +597,15 @@ getdp_test(NAME line_search GMSH "line_search.geo -1"
 # (line_search_fail.pro)
 getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
            GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
+# ... which $NonlinearConverged reports as not converged, as IterativeLoop and
+# SolveNL on the same problem (without MPI: they print nothing, the Test of
+# the .pro file is the check)
+getdp_test(NAME line_search_fail_classic GMSH "line_search.geo -1" NO_MPI
+           GETDP "line_search_fail.pro -msh line_search.msh -solve Classic")
+if(HAVE_PETSC)
+  getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
+             GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
+endif()
 
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and

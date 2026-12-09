@@ -58,6 +58,8 @@ Resolution {
       PostOperation[U];
       // (also an error if u is NaN)
       Test[Abs[$u] < 1e-8]{ }{ Error["Newton did not converge to 0"]; }
+      Test[$NonlinearConverged == 1]{ }{
+        Error["The loop is not reported as converged"]; }
     }
   }
 }
