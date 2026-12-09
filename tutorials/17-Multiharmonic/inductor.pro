@@ -137,9 +137,13 @@ Function {
       V~{k}[] = Complex_MH[EE * Cos[phase~{k}], EE * Sin[phase~{k}]]{Freq};
     EndFor
     // The number of instants per period of the highest harmonic at which the
-    // nonlinear terms are evaluated: here 32, as in the paper, i.e. 32
-    // NbHarmonics instants per period of the source.
-    NbSamples = 32;
+    // nonlinear terms are evaluated, i.e. 8 NbHarmonics instants per period
+    // of the source. The paper uses 32, which only changes the currents here
+    // by 1e-12 of their largest amplitude, but costs more: the nonlinear terms
+    // are evaluated at each instant. With too few instants (here 4), the harmonics of the material
+    // law above the highest one of the system are no longer negligible, and
+    // they alias onto the lower ones.
+    NbSamples = 8;
   EndIf
 }
 

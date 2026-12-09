@@ -74,7 +74,11 @@ solution with fewer frequencies than the system is completed with zeros when it
 is read, which makes SaveSolutionExtendedMH unnecessary, and a multi-harmonic
 solution read for a system without frequencies gives its value in time, which
 makes SaveSolutionMHtoTime unnecessary (a time stepping can start from the
-steady state of a harmonic balance); a restart from
+steady state of a harmonic balance); MHCouplingFromTime is faster (the
+coupling of the harmonics from the Fourier coefficients of the function, and
+an elementary matrix for all the harmonics), its coupling with the DC
+frequency is right when it is not the first one, and $Time is the time of each
+instant in MHFromTime and MHCouplingFromTime; a restart from
 solutions of the same time step continues from the last one (it failed with
 "Incompatible time"); new tutorial 17 on multi-harmonic analysis (harmonic
 balance); domain decomposition preconditioners

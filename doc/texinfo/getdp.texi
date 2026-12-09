@@ -4279,8 +4279,12 @@ from its harmonics at @code{n} instants of the period of the highest
 frequency of the system, evaluates @code{f} there, and gives the harmonics of
 the result (its Fourier coefficients for the frequencies of the system). It
 is the reverse of @code{MHToTime}. It is used for the nonlinear terms of the
-residual, e.g. @code{[ MHFromTime[h[@{d a@}]]@{32@}, @{d a@} ]} for a
-nonlinear material law @code{h(b)}, and cannot contain a @code{Dof}.
+residual, e.g. @code{[ MHFromTime[h[@{d a@}]]@{8@}, @{d a@} ]} for a
+nonlinear material law @code{h(b)}, and cannot contain a @code{Dof}. The
+function is evaluated with @code{$Time} the time of each instant. The cost of
+the term is proportional to @code{n}: it should be just large enough for the
+harmonics of the function above the highest frequency of the system to be
+negligible.
 
 @item MHCouplingFromTime
 @code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst} <,@var{expression-cst}>@}}
@@ -4291,7 +4295,7 @@ with @code{MHFromTime}: the block of the matrix that couples each pair of
 harmonics is made of the Fourier coefficients of the function times the
 product of the two time functions, cosine or sine, of the harmonics. It is
 used for the Jacobian matrix of Newton's method, in a @code{JacNL} term,
-e.g. @code{JacNL[ MHCouplingFromTime[dhdb[@{d a@}]]@{32@} * Dof@{d a@}, @{d
+e.g. @code{JacNL[ MHCouplingFromTime[dhdb[@{d a@}]]@{8@} * Dof@{d a@}, @{d
 a@} ]} with @code{dhdb} the derivative of @code{h(b)}. With the optional
 second @var{expression-cst} @code{k} (0 by default), the couplings between
 the @code{k} highest frequencies and the lowest ones are left out (the
