@@ -526,11 +526,8 @@ PostOperation {
         // incidence for theta0 = 0), over the physical domain (see "npts_cut"
         // above, and "E_tot_cut" in the PostProcessing). On a curved mesh,
         // GetDP locates each point by inverting the curved transformation of
-        // the elements with Newton iterations, which do not converge for a
-        // few points near the curved interfaces (warnings "Maximum number of
-        // iterations exceeded in xyz2uvwInAnElement"): a point found in no
-        // element is printed as a scalar zero (one point per cut with the
-        // default mesh, none with straight elements):
+        // the elements with Newton iterations; a point found in no element is
+        // printed as a scalar zero:
         Print[ E_tot_cut, OnPlane { {-c_cut, 0, -c_cut} {c_cut, 0, -c_cut}
             {-c_cut, 0, c_cut} } {npts_cut, npts_cut},
           File StrCat["E_tot_cut_y0_", name_pol, ".pos"],

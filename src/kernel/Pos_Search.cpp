@@ -164,7 +164,10 @@ int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
     return (0);
   }
 
-  xyz2uvwInAnElement(Element, x, y, z, u, v, w);
+  // (on a curved element, the Newton iterations do not converge for some
+  // points outside of it, and stop at coordinates without meaning, which can
+  // be in the reference element)
+  if(!xyz2uvwInAnElement(Element, x, y, z, u, v, w)) return (0);
 
   if(!PointInRefElement(Element, *u, *v, *w)) {
     return (0);
@@ -354,7 +357,9 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
 #define NR_PRECISION 1.e-6 // to be compared with the range of variation of uvw
 #define NR_MAX_ITER 50
 
-void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
+// Computes the coordinates (u, v, w) of the point (x, y, z) in the reference
+// element by Newton iterations, and returns whether they converged
+bool xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
                         double *u, double *v, double *w)
 {
   double x_est, y_est, z_est;
@@ -382,7 +387,7 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
     ChainDim = DIM_0D;
   else {
     Message::Error("Unknown type of element in xyz2uvwInAnElement");
-    return;
+    return false;
   }
 
   if(ChainDim == DIM_1D && Current.GeoData->Dimension == DIM_3D)
@@ -439,11 +444,9 @@ void xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
     }
     else {
       Message::Warning("Zero determinant in 'xyz2uvwInAnElement'");
-      break;
+      return false;
     }
   }
 
-  if(iter == NR_MAX_ITER)
-    Message::Warning(
-      "Maximum number of iterations exceeded in xyz2uvwInAnElement");
+  return Error <= NR_PRECISION;
 }

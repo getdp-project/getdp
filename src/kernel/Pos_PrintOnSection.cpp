@@ -112,9 +112,11 @@ static int Pos_CutElement(struct Element *Element, double A, double B, double C,
       e[NbCut].yc = u * e[NbCut].y[0] + (1. - u) * e[NbCut].y[1];
       e[NbCut].zc = u * e[NbCut].z[0] + (1. - u) * e[NbCut].z[1];
 
-      if(uvw)
-        xyz2uvwInAnElement(Element, e[NbCut].xc, e[NbCut].yc, e[NbCut].zc,
-                           &e[NbCut].uc, &e[NbCut].vc, &e[NbCut].wc);
+      if(uvw &&
+         !xyz2uvwInAnElement(Element, e[NbCut].xc, e[NbCut].yc, e[NbCut].zc,
+                             &e[NbCut].uc, &e[NbCut].vc, &e[NbCut].wc))
+        Message::Warning("Maximum number of iterations exceeded in "
+                         "xyz2uvwInAnElement");
       NbCut++;
     }
   }

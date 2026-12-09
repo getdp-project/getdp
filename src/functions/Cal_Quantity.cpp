@@ -859,8 +859,11 @@ void Cal_WholeQuantity(struct Element *Element,
           Current.z += Element->z[j] * Element->n[j];
         }
 #if defined(HAVE_KERNEL)
-        xyz2uvwInAnElement(Element->ElementTrace, Current.x, Current.y,
-                           Current.z, &Current.ut, &Current.vt, &Current.wt);
+        if(!xyz2uvwInAnElement(Element->ElementTrace, Current.x, Current.y,
+                               Current.z, &Current.ut, &Current.vt,
+                               &Current.wt))
+          Message::Warning("Maximum number of iterations exceeded in "
+                           "xyz2uvwInAnElement");
 #else
         Message::Error("TODO xyz2uvwInAnElement");
 #endif
