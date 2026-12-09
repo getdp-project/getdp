@@ -485,6 +485,23 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       if(Dof_P->Type == DOF_UNKNOWN_INIT) Dof_P->Type = DOF_UNKNOWN;
     }
 
+    // The solutions read before the last one with its time step are
+    // superseded by it (e.g. a multi-harmonic computation restarted from a file
+    // that holds the solutions of the computations with fewer harmonics, all
+    // of time step 0): the time step of the restart has one solution, the
+    // last one, which the generation of the system then finds
+    int last = List_Nbr(DofData_P->Solutions) - 1;
+    int lastTimeStep = (last < 0) ? 0 :
+      ((struct Solution *)List_Pointer(DofData_P->Solutions, last))->TimeStep;
+    for(int i = last - 1; i >= 0; i--) {
+      Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, i);
+      if(Solution_P->TimeStep == lastTimeStep) {
+        LinAlg_DestroyVector(&Solution_P->x);
+        Free(Solution_P->TimeFunctionValues);
+        List_PSuppress(DofData_P->Solutions, i);
+      }
+    }
+
     for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
       Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, i);
       Free(Solution_P->TimeFunctionValues);

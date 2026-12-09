@@ -479,7 +479,7 @@ void Print_WholeQuantity(List_T *WholeQuantity, List_T *DQ_L)
     case WQ_CONSTANT: Message::Check(" %.8g", (WQ + k)->Case.Constant); break;
 
     case WQ_MHTRANSFORM:
-      Message::Check(" MHTransform[ ");
+      Message::Check(" MHFromTime[ ");
       Message::Check("%s",
                      Get_ExpressionName((WQ + k)->Case.MHTransform.Index));
       Message::Check("[");
@@ -493,7 +493,7 @@ void Print_WholeQuantity(List_T *WholeQuantity, List_T *DQ_L)
       break;
 
     case WQ_MHBILINEAR:
-      Message::Check(" MHBilinear[ ");
+      Message::Check(" MHCouplingFromTime[ ");
       Message::Check("%s", Get_ExpressionName((WQ + k)->Case.MHBilinear.Index));
       Message::Check("]{ %d, %d}", (WQ + k)->Case.MHBilinear.NbrPoints,
                      (WQ + k)->Case.MHBilinear.FreqOffSet);

@@ -1412,6 +1412,139 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
   List_Delete(l);
 }
 
+// A solution of a multi-harmonic system with only its first frequencies, e.g.
+// the solution of a computation with fewer harmonics, read as the initial
+// solution of one with more: the entries of the other frequencies are zero.
+// The unknowns are numbered in the order of their basis function, entity and
+// harmonic (by partition, see Dof_NumberUnknownDof), so that the unknowns of
+// the solution in the file are those of the system without the other
+// frequencies, in the same order: the k-th entry of the file is the k-th
+// unknown of the system, in the order of their numbers, among those of the
+// first NbrHarFile harmonics.
+static std::vector<int> NumDofsOfFirstHarmonics;
+static int NbrHarOfFile = 0;
+
+static void GetNumDofsOfFirstHarmonics(void *a, void *b)
+{
+  struct Dof *Dof_P = (struct Dof *)a;
+  if((Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT) &&
+     Dof_P->Harmonic < NbrHarOfFile)
+    NumDofsOfFirstHarmonics.push_back(Dof_P->Case.Unknown.NumDof - 1);
+}
+
+static void Dof_ReadSolutionOfFirstHarmonics(struct DofData *DofData_P,
+                                             int Format, int NbrHarFile,
+                                             gVector *x)
+{
+  // the unknowns of the first harmonics that this rank owns, in the order of
+  // their numbers, and the position of the first one among all those of the
+  // first harmonics
+  int lo, hi;
+  LinAlg_GetLocalVectorRange(x, &lo, &hi);
+  NumDofsOfFirstHarmonics.clear();
+  NbrHarOfFile = NbrHarFile;
+  if(DofData_P->DofList)
+    List_Action(DofData_P->DofList, GetNumDofsOfFirstHarmonics);
+  else if(DofData_P->DofTree)
+    Tree_Action(DofData_P->DofTree, GetNumDofsOfFirstHarmonics);
+  std::vector<int> num;
+  for(int n : NumDofsOfFirstHarmonics)
+    if(n >= lo && n < hi) num.push_back(n);
+  NumDofsOfFirstHarmonics.clear();
+  std::sort(num.begin(), num.end());
+  int first = 0, total = (int)num.size();
+#if defined(HAVE_MPI)
+  if(Message::GetCommSize() > 1) {
+    int mine = total;
+    MPI_Exscan(&mine, &first, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    if(!Message::GetCommRank()) first = 0;
+    MPI_Allreduce(&mine, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  }
+#endif
+
+  // all the ranks read the whole solution of the file
+  gVector xFile;
+  LinAlg_CreateVector(&xFile, DofData_P, total, true); // sequential
+  Format ? LinAlg_ReadVector(File_RES, &xFile) :
+           LinAlg_ScanVector(File_RES, &xFile);
+  LinAlg_ZeroVector(x);
+  for(std::size_t k = 0; k < num.size(); k++) {
+    gScalar v;
+    LinAlg_GetScalarInVector(&v, &xFile, first + (int)k);
+    LinAlg_SetScalarInVector(&v, x, num[k]);
+  }
+  LinAlg_AssembleVector(x);
+  LinAlg_DestroyVector(&xFile);
+}
+
+// A solution of a multi-harmonic system, with NbrPulsation frequencies, read
+// for a system without frequencies (e.g. the steady state of a harmonic
+// balance, as initial solution of a time stepping): the value in time of each
+// unknown at the time Time, the sum over the frequencies of "Re[c exp(j w
+// Time)]" with "c" its complex amplitude. In the multi-harmonic system, the
+// harmonics of each unknown are numbered one after the other, and the unknowns
+// in the same order as in the system without frequencies (see
+// Dof_NumberUnknownDof): the k-th unknown of the system, in the order of their
+// numbers, is the k-th block of harmonics in the file.
+static std::vector<int> NumDofsOfSystem;
+
+static void GetNumDofsOfSystem(void *a, void *b)
+{
+  struct Dof *Dof_P = (struct Dof *)a;
+  if(Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT)
+    NumDofsOfSystem.push_back(Dof_P->Case.Unknown.NumDof - 1);
+}
+
+static void Dof_ReadMultiHarmonicSolutionInTime(struct DofData *DofData_P,
+                                                int Format, int NbrPulsation,
+                                                double *Pulsation, double Time,
+                                                gVector *x)
+{
+  int lo, hi;
+  LinAlg_GetLocalVectorRange(x, &lo, &hi);
+  NumDofsOfSystem.clear();
+  if(DofData_P->DofList)
+    List_Action(DofData_P->DofList, GetNumDofsOfSystem);
+  else if(DofData_P->DofTree)
+    Tree_Action(DofData_P->DofTree, GetNumDofsOfSystem);
+  std::vector<int> num;
+  for(int n : NumDofsOfSystem)
+    if(n >= lo && n < hi) num.push_back(n);
+  NumDofsOfSystem.clear();
+  std::sort(num.begin(), num.end());
+  int first = 0, total = (int)num.size();
+#if defined(HAVE_MPI)
+  if(Message::GetCommSize() > 1) {
+    int mine = total;
+    MPI_Exscan(&mine, &first, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+    if(!Message::GetCommRank()) first = 0;
+    MPI_Allreduce(&mine, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  }
+#endif
+
+  // the entries of the harmonics of an unknown in the file: the real and the
+  // imaginary parts of each frequency (one complex entry per frequency in
+  // complex arithmetic)
+  const int nPer = NbrPulsation * gCOMPLEX_INCREMENT;
+  gVector xFile;
+  LinAlg_CreateVector(&xFile, DofData_P, total * nPer, true); // sequential
+  Format ? LinAlg_ReadVector(File_RES, &xFile) :
+           LinAlg_ScanVector(File_RES, &xFile);
+  LinAlg_ZeroVector(x);
+  for(std::size_t k = 0; k < num.size(); k++) {
+    double v = 0.;
+    for(int f = 0; f < NbrPulsation; f++) {
+      int i = (first + (int)k) * nPer + f * gCOMPLEX_INCREMENT;
+      double re, im;
+      LinAlg_GetComplexInVector(&re, &im, &xFile, i, i + 1);
+      v += re * cos(Pulsation[f] * Time) - im * sin(Pulsation[f] * Time);
+    }
+    LinAlg_SetDoubleInVector(v, x, num[k]);
+  }
+  LinAlg_AssembleVector(x);
+  LinAlg_DestroyVector(&xFile);
+}
+
 void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
                      int Read_DofData, double *Time, double *TimeStep)
 {
@@ -1514,8 +1647,40 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         Solution_S.TimeFunctionValues = NULL;
 
         LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
-        Format ? LinAlg_ReadVector(File_RES, &Solution_S.x) :
-                 LinAlg_ScanVector(File_RES, &Solution_S.x);
+        // a solution with fewer frequencies than the system, which must be
+        // its first ones, is completed with zeros (see above)
+        int nf = Solution_S.NbrPulsation;
+        int nh = (DofData_P->Val_Pulsation && DofData_P->NbrHar > 1) ?
+                   DofData_P->NbrHar / 2 : 0;
+        if(nf && nh > nf) {
+          for(int i = 0; i < nf; i++)
+            if(fabs(Solution_S.Pulsation[i] - DofData_P->Val_Pulsation[i]) >
+               1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
+              Message::Error("The frequencies of the solution (%d) are not "
+                             "the first ones of the system (%d)", nf, nh);
+              return;
+            }
+          Message::Info("Solution with %d frequencies, completed with zeros "
+                        "for the %d frequencies of the system", nf, nh);
+          Dof_ReadSolutionOfFirstHarmonics(DofData_P, Format, 2 * nf,
+                                           &Solution_S.x);
+          Solution_S.NbrPulsation = nh;
+          for(int i = 0; i < nh; i++)
+            Solution_S.Pulsation[i] = DofData_P->Val_Pulsation[i];
+        }
+        // a multi-harmonic solution read for a system without frequencies
+        // gives its value in time, at the time of the solution (see above)
+        else if(nf && !nh) {
+          Message::Info("Solution with %d frequencies, at time %g", nf,
+                        Val_Time);
+          Dof_ReadMultiHarmonicSolutionInTime(DofData_P, Format, nf,
+                                              Solution_S.Pulsation, Val_Time,
+                                              &Solution_S.x);
+          Solution_S.NbrPulsation = 0;
+        }
+        else
+          Format ? LinAlg_ReadVector(File_RES, &Solution_S.x) :
+                   LinAlg_ScanVector(File_RES, &Solution_S.x);
 
         if(DofData_P->Solutions == NULL)
           DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));

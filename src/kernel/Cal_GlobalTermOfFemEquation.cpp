@@ -89,11 +89,11 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
 
   if(i_WQ < List_Nbr(WholeQuantity_L)) { // Multi-harmonic case
     if(Message::GetVerbosity() == 10)
-      Message::Info("MHBilinear in Global term");
+      Message::Info("MHCouplingFromTime in Global term");
     // (assembled in the Jacobian matrix)
     if(!Cal_HasJacobianMatrix()) return;
     if(QuantityStorageEqu_P != QuantityStorageDof_P) {
-      Message::Error("Global term with MHBilinear is not symmetric ?!");
+      Message::Error("Global term with MHCouplingFromTime is not symmetric ?!");
       return;
     }
 
@@ -105,20 +105,20 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
          (WholeQuantity_P0 + 2)->Type != WQ_BINARYOPERATOR ||
          (WholeQuantity_P0 + 2)->Case.Operator.TypeOperator != OP_TIME) {
         Message::Error(
-          "Not allowed expression in Global term with MHBilinear (case 1)");
+          "Not allowed expression in Global term with MHCouplingFromTime (case 1)");
         return;
       }
       Factor = 1.;
     }
     else {
       Message::Error(
-        "Not allowed expression in Global term with MHBilinear (%d terms) ",
+        "Not allowed expression in Global term with MHCouplingFromTime (%d terms) ",
         List_Nbr(WholeQuantity_L));
       return;
     }
 
     if(EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative != JACNL_) {
-      Message::Error("MHBilinear can only be used with JACNL");
+      Message::Error("MHCouplingFromTime can only be used with JacNL");
       return;
     }
 

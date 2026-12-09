@@ -306,8 +306,8 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
   Dof_WriteFileRES_MHtoTime(FileName_exMH, DofData_P, Opt.Binary,
                             Operation_P->Case.SaveSolutionMHtoTime.Time);
 
-  Message::Direct("      > '%s'  (time = %e)", FileName_exMH,
-                  Operation_P->Case.SaveSolutionMHtoTime.Time);
+  Message::Direct("      > '%s'  (%d times)", FileName_exMH,
+                  List_Nbr(Operation_P->Case.SaveSolutionMHtoTime.Time));
 
   DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
     DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);

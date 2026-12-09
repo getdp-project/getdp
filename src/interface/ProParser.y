@@ -247,7 +247,7 @@ struct doubleXstring{
 %type <i>  GmshOperation GenerateGroupOperation
 %type <i>  CopyOperation GetOperation
 %type <i>  Append AppendOrNot
-%type <d>  FExpr OneFExpr DefineStruct NameStruct_Arg GetForced_Default
+%type <d>  FExpr OneFExpr DefineStruct NameStruct_Arg GetForced_Default MHFreqOffSet
 %type <l>  MultiFExpr ListOfFExpr RecursiveListOfFExpr
 %type <l>  MultiCharExpr RecursiveListOfListOfFExpr
 %type <l>  RecursiveListOfCharExpr Str_BracedRecursiveListOfCharExpr
@@ -295,7 +295,7 @@ struct doubleXstring{
 %token    tAtan tAtan2 tSinh tCosh tTanh tAtanh tFabs tFloor tCeil tRound tSign
 %token    tFmod tModulo tHypot tRand
 %token    tSolidAngle tTrace tOrder tCrossProduct tDofValue tRational
-%token    tMHTransform tMHBilinear
+%token    tMHFromTime tMHCouplingFromTime
 
 %token  tAppend
 
@@ -1422,6 +1422,12 @@ WholeQuantity :
     }
  ;
 
+// the offset of the frequencies of MHCouplingFromTime (0 if not given)
+MHFreqOffSet :
+    /* none */ { $$ = 0.; }
+  | ',' FExpr { $$ = $2; }
+ ;
+
 WholeQuantity_Single :
 
     '(' WholeQuantity ')'
@@ -1626,16 +1632,16 @@ WholeQuantity_Single :
 	vyyerror(0, "Dof{} definition out of context");
     }
 
-  | tMHTransform
+  | tMHFromTime
     '[' NameForFunction
      { Last_DofIndexInWholeQuantity = Current_DofIndexInWholeQuantity; }
     '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr '}'
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
-	vyyerror(0, "Undefined function '%s' used in MHTransform", $3);
+	vyyerror(0, "Undefined function '%s' used in MHFromTime", $3);
       if(Current_DofIndexInWholeQuantity != Last_DofIndexInWholeQuantity)
-	vyyerror(0, "Dof{} definition cannot be used in MHTransform");
+	vyyerror(0, "Dof{} definition cannot be used in MHFromTime");
       WholeQuantity_S.Type = WQ_MHTRANSFORM;
       WholeQuantity_S.Case.MHTransform.Index = i;
       WholeQuantity_S.Case.MHTransform.WholeQuantity_L = $6;
@@ -1644,21 +1650,23 @@ WholeQuantity_Single :
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }
 
-  | tMHBilinear
+  // (the offset of the frequencies, the second number, is optional: 0 by
+  // default)
+  | tMHCouplingFromTime
     '[' NameForFunction
      { Last_DofIndexInWholeQuantity = Current_DofIndexInWholeQuantity; }
-    '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr ',' FExpr '}'
+    '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr MHFreqOffSet '}'
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
-	vyyerror(0, "Undefined function '%s' used in MHBilinear", $3);
+	vyyerror(0, "Undefined function '%s' used in MHCouplingFromTime", $3);
       if(Current_DofIndexInWholeQuantity != Last_DofIndexInWholeQuantity)
-	vyyerror(0, "Dof{} definition cannot be used in MHBilinear");
+	vyyerror(0, "Dof{} definition cannot be used in MHCouplingFromTime");
       WholeQuantity_S.Type = WQ_MHBILINEAR;
       WholeQuantity_S.Case.MHBilinear.Index = i;
       WholeQuantity_S.Case.MHBilinear.WholeQuantity_L = $6;
       WholeQuantity_S.Case.MHBilinear.NbrPoints = (int)$10;
-      WholeQuantity_S.Case.MHBilinear.FreqOffSet = (int)$12;
+      WholeQuantity_S.Case.MHBilinear.FreqOffSet = (int)$11;
       List_Read(ListOfPointer_L, List_Nbr(ListOfPointer_L)-1, &Current_WholeQuantity_L);
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }

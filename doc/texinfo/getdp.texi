@@ -450,7 +450,11 @@ of mesh, pre-processing and processing files.
 @item -restart
 
 Restarts processing of a time stepping resolution interrupted before being
-complete.
+complete, from the solutions read with @code{-res}; the last one is the
+current solution (the solutions read before it with its time step are left
+out). A multi-harmonic resolution can also start from the solution of a
+computation with fewer harmonics, and a time stepping from the steady state of
+a multi-harmonic resolution (see @ref{Resolution}).
 
 @item -solve
 @var{resolution-id}
@@ -2391,7 +2395,20 @@ must be even.
 @item Complex_MH
 @code{[@var{expression-list}]@{@var{expression-cst-list}@}}
 
-Not documented yet.
+Creates a multi-harmonic complex expression that is zero except at the given
+frequencies: @code{Complex_MH[re_1, im_1, re_2, im_2, ...]@{f_1, f_2, ...@}}
+has the complex amplitude @code{re_i + j im_i} at the frequency @code{f_i},
+and zero at the other frequencies of the system (a frequency that is not one
+of the system is ignored). The time signal of a complex amplitude @code{c} at
+the frequency @code{f} is @code{Re[c exp(j 2 pi f t)]}. The number of
+expressions in @var{expression-list} must be twice the number of frequencies.
+
+@item MHToTime
+@code{[@var{expression},@var{expression}]}
+
+Value of the multi-harmonic expression given by the first @var{expression}
+at the time given by the second one: the sum of the time signals of its
+amplitudes (see @code{Complex_MH}). See also @code{MHFromTime}.
 
 @item Re
 @code{[@var{expression}]}
@@ -4252,6 +4269,36 @@ assembled for nonlinear analysis.
 Nonlinear part of the Jacobian matrix for the first order time
 derivative (tangent mass matrix) to be assembled for nonlinear analysis.
 
+@item MHFromTime
+@code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst}@}}
+
+In a multi-harmonic system (harmonic balance), the function
+@var{function-id} of quantities, evaluated in the time domain:
+@code{MHFromTime[f[@{d a@}]]@{n@}} makes the time signal of @code{@{d a@}}
+from its harmonics at @code{n} instants of the period of the highest
+frequency of the system, evaluates @code{f} there, and gives the harmonics of
+the result (its Fourier coefficients for the frequencies of the system). It
+is the reverse of @code{MHToTime}. It is used for the nonlinear terms of the
+residual, e.g. @code{[ MHFromTime[h[@{d a@}]]@{32@}, @{d a@} ]} for a
+nonlinear material law @code{h(b)}, and cannot contain a @code{Dof}.
+
+@item MHCouplingFromTime
+@code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst} <,@var{expression-cst}>@}}
+
+In a multi-harmonic system, the coupling between the harmonics of the
+function @var{function-id} of quantities, evaluated in the time domain as
+with @code{MHFromTime}: the block of the matrix that couples each pair of
+harmonics is made of the Fourier coefficients of the function times the
+product of the two time functions, cosine or sine, of the harmonics. It is
+used for the Jacobian matrix of Newton's method, in a @code{JacNL} term,
+e.g. @code{JacNL[ MHCouplingFromTime[dhdb[@{d a@}]]@{32@} * Dof@{d a@}, @{d
+a@} ]} with @code{dhdb} the derivative of @code{h(b)}. With the optional
+second @var{expression-cst} @code{k} (0 by default), the couplings between
+the @code{k} highest frequencies and the lowest ones are left out (the
+highest frequency is not coupled with the @code{k} lowest, the second highest
+with the @code{k-1} lowest, and so on): the matrix is then sparser, but only
+an approximation of the Jacobian matrix.
+
 @item NeverDt
 No time scheme applied to the term (e.g., Theta is always 1 even if a
 theta scheme is applied).
@@ -4369,6 +4416,22 @@ frequencies (@code{Frequency @var{expression-cst-list-item} | Frequency @{
 @var{expression-cst-list} @}}). Complex systems of equations with no
 predefined list of frequencies (e.g., in modal analyses) can be explicitly
 defined with @code{Type Complex}.
+@item
+A system with several frequencies is a multi-harmonic system: its unknowns
+are the real and imaginary parts of the amplitudes of all the frequencies
+(including a DC term, with the frequency 0), the time derivatives of the
+@code{DtDof} terms are products by @code{j 2 pi f} for each frequency
+@code{f}, and nonlinear terms are evaluated in the time domain with
+@code{MHFromTime} and @code{MHCouplingFromTime} (harmonic balance). This
+requires a version of GetDP built with multi-harmonic support
+(@code{ENABLE_MULTIHARMONIC}), in real arithmetic. A solution with fewer
+frequencies than the system, which must be its first ones, is completed with
+zeros when it is read (@code{-restart -res}, @code{ReadSolution}): the
+solution of a computation with fewer harmonics can thus be the initial
+solution of one with more. A multi-harmonic solution read for a system
+without frequencies gives its value in time, at the time of the solution (0
+for a harmonic balance): a time stepping can thus start from the steady state
+of a harmonic balance. See tutorial 17.
 @item
 @code{NameOfMesh} is used to specify explicitly the mesh to be used for the
 construction of the system of equations.
@@ -6301,8 +6364,8 @@ information message once the problem is read.
 @item @code{CurrentDir} @tab @code{CurrentDirectory}
 @item @code{DeformeMesh} @tab @code{DeformMesh}
 @item @code{IterativeLoopN} @tab @code{IterativeLoopAdvanced}
-@item @code{MHLinear} @tab @code{MHTransform}
-@item @code{MHJacNL} @tab @code{MHBilinear}
+@item @code{MHLinear}, @code{MHTransform} @tab @code{MHFromTime}
+@item @code{MHJacNL}, @code{MHBilinear} @tab @code{MHCouplingFromTime}
 @item @code{DummyFrequencies} @tab @code{FrequencySpectrum}
 @item @code{PostQuantity} @tab @code{Quantity}
 @item @code{OnCut} @tab @code{OnSection}

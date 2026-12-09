@@ -176,11 +176,11 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 
   if(Case == 1)
     Message::Info(
-      "MH_Get_InitData (MHTransform) => NbrHar = %d  NbrPoints = %d|%d", NbrHar,
+      "MH_Get_InitData (MHFromTime) => NbrHar = %d  NbrPoints = %d|%d", NbrHar,
       NbrPoints, NbrPointsX);
   if(Case == 2)
     Message::Info(
-      "MH_Get_InitData (MHBilinear) => NbrHar = %d  NbrPoints = %d|%d", NbrHar,
+      "MH_Get_InitData (MHCouplingFromTime) => NbrHar = %d  NbrPoints = %d|%d", NbrHar,
       NbrPoints, NbrPointsX);
   if(Case == 3)
     Message::Info(
@@ -379,21 +379,21 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 
   // check if Galerkin term produces symmetrical contribution to system matrix
   if(!FI->SymmetricalMatrix)
-    Message::Error("Galerkin term with MHBilinear must be symmetrical");
+    Message::Error("Galerkin term with MHCouplingFromTime must be symmetrical");
 
   if(EquationTerm_P->Case.LocalTerm.Term.CanonicalWholeQuantity_Equ != CWQ_NONE)
-    Message::Error("Not allowed expression in Galerkin term with MHBilinear");
+    Message::Error("Not allowed expression in Galerkin term with MHCouplingFromTime");
 
   if(List_Nbr(WholeQuantity_L) == 3) {
     if(i_WQ != 0 ||
        EquationTerm_P->Case.LocalTerm.Term.DofIndexInWholeQuantity != 1 ||
        (WholeQuantity_P0 + 2)->Type != WQ_BINARYOPERATOR ||
        (WholeQuantity_P0 + 2)->Case.Operator.TypeOperator != OP_TIME)
-      Message::Error("Not allowed expression in Galerkin term with MHBilinear");
+      Message::Error("Not allowed expression in Galerkin term with MHCouplingFromTime");
   }
   else {
     Message::Error(
-      "Not allowed expression in Galerkin term with MHBilinear (%d terms) ",
+      "Not allowed expression in Galerkin term with MHCouplingFromTime (%d terms) ",
       List_Nbr(WholeQuantity_L));
   }
 
@@ -404,13 +404,13 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   FI->MHBilinear_WholeQuantity_L =
     (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.WholeQuantity_L;
   if(Message::GetVerbosity() == 10)
-    Message::Info("FreqOffSet in 'MHBilinear' == %d ",
+    Message::Info("FreqOffSet in 'MHCouplingFromTime' == %d ",
                   (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.FreqOffSet);
   FI->MHBilinear_HarOffSet =
     2 * (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.FreqOffSet;
   if(FI->MHBilinear_HarOffSet > Current.NbrHar - 2) {
     Message::Warning(
-      "FreqOffSet in 'MHBilinear' cannot exceed %d => set to %d ",
+      "FreqOffSet in 'MHCouplingFromTime' cannot exceed %d => set to %d ",
       Current.NbrHar / 2 - 1, Current.NbrHar / 2 - 1);
     FI->MHBilinear_HarOffSet = Current.NbrHar - 2;
   }
@@ -521,7 +521,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
 
   switch(IntegrationCase_P->Type) {
   case ANALYTIC:
-    Message::Error("Analytical integration not implemented for MHBilinear");
+    Message::Error("Analytical integration not implemented for MHCouplingFromTime");
   }
 
   Quadrature_P = Get_QuadratureOfElement(

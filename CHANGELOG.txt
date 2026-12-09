@@ -67,7 +67,17 @@ terms with a matrix-free or a colored finite-difference Jacobian matrix
 (-snes_mf_operator, -snes_fd_color), and makes TimeLoopAdaptive reject the
 time step when it does not converge; $NonlinearConverged tells whether the last
 IterativeLoop, IterativeLoopAdvanced or SolveNL has converged (e.g. to reject a
-time step in a time loop written with While); domain decomposition preconditioners
+time step in a time loop written with While); MHTransform and MHBilinear renamed MHFromTime and
+MHCouplingFromTime (the offset of the frequencies of MHCouplingFromTime is
+optional), and documented with Complex_MH and MHToTime; a multi-harmonic
+solution with fewer frequencies than the system is completed with zeros when it
+is read, which makes SaveSolutionExtendedMH unnecessary, and a multi-harmonic
+solution read for a system without frequencies gives its value in time, which
+makes SaveSolutionMHtoTime unnecessary (a time stepping can start from the
+steady state of a harmonic balance); a restart from
+solutions of the same time step continues from the last one (it failed with
+"Incompatible time"); new tutorial 17 on multi-harmonic analysis (harmonic
+balance); domain decomposition preconditioners
 (PCASM, and
 PCHPDDM with the GenEO coarse space from the local Neumann matrices assembled
 with the system, ORAS with transmission conditions on the new OverlapBoundary

@@ -321,10 +321,12 @@ Log                          return tLog;
 Log10                        return tLog10;
 LogSpace                     return tLogSpace;
 
-MHBilinear                   return tMHBilinear;
-MHJacNL                      { Pro_NoteOlderName(NULL, yytext); return tMHBilinear; }
-MHLinear                     { Pro_NoteOlderName(NULL, yytext); return tMHTransform; }
-MHTransform                  return tMHTransform;
+MHBilinear                   { Pro_NoteOlderName(NULL, yytext); return tMHCouplingFromTime; }
+MHCouplingFromTime           return tMHCouplingFromTime;
+MHFromTime                   return tMHFromTime;
+MHJacNL                      { Pro_NoteOlderName(NULL, yytext); return tMHCouplingFromTime; }
+MHLinear                     { Pro_NoteOlderName(NULL, yytext); return tMHFromTime; }
+MHTransform                  { Pro_NoteOlderName(NULL, yytext); return tMHFromTime; }
 MPI_Barrier		     return tBarrier;
 MPI_BroadcastFields          return tBroadcastFields;
 MPI_BroadcastVariables       return tBroadcastVariables;

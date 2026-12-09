@@ -47,8 +47,8 @@ Formulation {
   { Name F; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
     Equation {
-      Integral { [ MHTransform[ h[{d u}] ]{16}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
-      Integral { JacNL [ MHBilinear[ dhdb[{d u}] ]{16, 0} * Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { [ MHFromTime[ h[{d u}] ]{16}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
+      Integral { JacNL [ MHCouplingFromTime[ dhdb[{d u}] ]{16} * Dof{d u}, {d u} ]; In Omega; Jacobian Vol; Integration I; }
       Integral { DtDof [ sigma * Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration I; }
       Integral { [ -src[], {u} ]; In Omega; Jacobian Vol; Integration I; }
     }

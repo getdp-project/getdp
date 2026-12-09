@@ -1073,7 +1073,7 @@ void Cal_WholeQuantity(struct Element *Element,
     case WQ_MHTRANSFORM:
       if(Current.NbrHar == 1) {
         Message::Error(
-          "MHTransform can only be used in complex (multi-harmonic)"
+          "MHFromTime can only be used in complex (multi-harmonic)"
           " calculations");
         break;
       }

@@ -159,8 +159,8 @@
      tCrossProduct = 375,
      tDofValue = 376,
      tRational = 377,
-     tMHTransform = 378,
-     tMHBilinear = 379,
+     tMHFromTime = 378,
+     tMHCouplingFromTime = 379,
      tAppend = 380,
      tGroup = 381,
      tDefineGroup = 382,
@@ -568,8 +568,8 @@
 #define tCrossProduct 375
 #define tDofValue 376
 #define tRational 377
-#define tMHTransform 378
-#define tMHBilinear 379
+#define tMHFromTime 378
+#define tMHCouplingFromTime 379
 #define tAppend 380
 #define tGroup 381
 #define tDefineGroup 382
