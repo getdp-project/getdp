@@ -234,6 +234,16 @@ if(HAVE_GMSH_HIERARCHICAL)
   # rounding noise at this order, hence the tolerance)
   tutorial_test(11h 11-High_order high_order "-setnumber p 14"
                 MESH "-setnumber res 3" IGNORE error.txt NO_MPI TOLERANCE 1e-2)
+  # -getdp_solver auto on the high order functions of 11d (BF_H1Legendre of
+  # order 2): BoomerAMG on the nodal functions and SOR on the others (16-19
+  # iterations), with the results of the direct solver (the reference of 11d)
+  if(TEST_HYPRE)
+    getdp_test(NAME tutorial_11i DIR tutorials/11-High_order/bonus BINARY
+               GMSH "ball.geo -3 -setnumber order 2 -bin"
+               GETDP "ball.pro -solve \#1 -pos \#1 -setnumber order 2 \
+                      -getdp_solver auto -ksp_rtol 1e-12 -ksp_max_it 200 \
+                      -ksp_error_if_not_converged")
+  endif()
 endif()
 
 tutorial_test(12a 12-Cohomology induction "" MESH "-setnumber s 2")
@@ -918,6 +928,20 @@ if(TEST_HYPRE)
              GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
                     -solve R -pos P ${ams} -ksp_max_it 60 \
                     -ksp_error_if_not_converged -getdp_ams_check")
+  # the same in BF_HcurlLegendreNoGrad of order 2 with -getdp_solver auto: AMS
+  # on the Whitney functions, with the discrete gradient of the periodic
+  # nodes, and SOR on the others (32 iterations, 65-68 on 2 and 3 ranks: on
+  # this coarse mesh the links tie much of each rank to the others; with lc
+  # 0.05, plain AMS takes 19-21 iterations on 1 to 8 ranks)
+  if(HAVE_GMSH_HIERARCHICAL)
+    getdp_test(NAME ams_periodic_legendre
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 \
+                     -setnumber lc 0.1"
+               GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
+                      -setnumber p 2 -solve R -pos P -getdp_solver auto \
+                      -ksp_rtol 1e-10 -ksp_max_it 120 \
+                      -ksp_error_if_not_converged -getdp_ams_check")
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------

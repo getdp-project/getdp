@@ -129,6 +129,7 @@ is the @cite{GetDP Reference Manual} for GetDP @value{GETDP-VERSION}
 * GetDP tutorial::              A step-by-step tutorial to learn GetDP
 * GetDP command-line interface::  Description of GetDP's command-line interface
 * GetDP problem definition language::  Description of GetDP's problem definition language (@file{.pro} files)
+* Solvers::                     Iterative solvers for large problems
 * Internal file formats::       Description of GetDP's internal file formats (@file{.pre} and @file{.res} files)
 * Compiling the source code::   Information on how to compile GetDP from source
 * Frequently asked questions::  The GetDP FAQ
@@ -673,166 +674,21 @@ without @code{File}), are done by the first process alone, which then gets all
 the degrees of freedom.
 @end itemize
 
-The linear solver is selected with the PETSc options given on the command
-line or with the @code{-solver} option; the default is a direct solver (MUMPS
-if PETSc was built with it), which is robust but whose time and memory grow
-faster than the size of the problem. For large problems an iterative solver
-with a multigrid preconditioner can be used when the problem allows it, e.g.
-with hypre (if PETSc was built with it):
-
-@itemize @bullet
-@item
-for a symmetric positive definite problem with nodal unknowns (a scalar
-potential): @code{-ksp_type cg -pc_type hypre -pc_hypre_type boomeramg}. In 3D
-the options @code{-pc_hypre_boomeramg_coarsen_type HMIS
--pc_hypre_boomeramg_interp_type ext+i -pc_hypre_boomeramg_P_max 4
--pc_hypre_boomeramg_agg_nl 1 -pc_hypre_boomeramg_strong_threshold 0.5} make
-each iteration much cheaper than with the default options, for a few more
-iterations, which pays off more and more as the number of processes grows;
-@item
-for a symmetric positive (semi-)definite problem whose unknowns are the
-circulations of a vector field on the edges of the mesh (lowest order edge
-elements, a single basis function): @code{-ksp_type cg -pc_type hypre
--pc_hypre_type ams}. GetDP gives the preconditioner the discrete gradient and
-the coordinates of the nodes that it needs. With @code{-getdp_ams_zero_beta}
-the matrix is declared to have no mass term (e.g. magnetostatics without
-gauge, whose right-hand side must then be compatible: see
-@code{-getdp_ams_clean_rhs}), and @code{-getdp_ams_check} prints a check of
-the discrete gradient. The edge unknowns can also be one of the fields of the
-block preconditioner @code{-pc_type fieldsplit}, whose fields are named by the
-coefficients of the basis functions: e.g. @code{-pc_type fieldsplit
--fieldsplit_phi_pc_type hypre -fieldsplit_h_pc_type hypre
--fieldsplit_h_pc_hypre_type ams} for an h-phi formulation whose coefficients
-are @code{h} on the edges of the conductors and @code{phi} on the nodes of the
-air.
-@end itemize
-
-With @code{-getdp_solver auto} (e.g. in @code{SetGlobalSolverOptions}, and if
-PETSc has hypre in real arithmetic) GetDP chooses such a solver from the basis
-functions of the unknowns: BoomerAMG with the options above if they are all
-nodal (@code{BF_Node}, or @code{BF_GradNode} as for the scalar potential of an
-h-phi formulation), AMS if they are all lowest order edge unknowns
-(@code{BF_Edge}), and otherwise the multiplicative block preconditioner
-@code{-pc_type fieldsplit} with BoomerAMG and AMS on the nodal and edge fields
-and a direct solver on the other unknowns (global quantities, other basis
-functions), which make the field @code{rest}: as its block alone can be
-singular (e.g. with the global quantities of an electrode and of a circuit),
-the pseudo-inverse of the block if it has at most 1000 unknowns (block Jacobi:
-of the diagonal block of each process, without communication), and MUMPS with
-null pivot detection otherwise; the Krylov solver is GMRES with
-right preconditioning, whose convergence test is then on the true residual,
-and a relative tolerance of @code{1e-8}. A system without nodal or edge
-unknowns keeps the direct solver. A complex system, whose real and
-imaginary parts are two unknowns in real arithmetic, i.e.@: the real system
-@code{[Ar, -Ai; Ai, Ar]} of @code{(Ar + i Ai) x = b}, gets the PRESB
-preconditioner @code{[Ar, -Ai; Ai, Ar + 2 Ai]} instead, for Ar and Ai
-symmetric positive semi-definite, e.g.@: eddy currents in the frequency
-domain (the curl-curl matrix and the conductivity mass matrix times the
-angular frequency): it is applied with two solves with the real matrix
-@code{Ar + Ai}, by AMS, BoomerAMG, or both in a fieldsplit, as above (with
-the prefix @code{-presb_}, e.g.@: @code{-presb_pc_hypre_ams_cycle_type}), the
-other unknowns making the field @code{rest} of a fieldsplit whose field
-@code{presb} has PRESB. On an induction heating problem (a helical coil
-around a tube, with an a-v formulation without gauge: 875,604 unknowns, 4
-processes), it solves in 100 iterations and 10 s, instead of 94 s with MUMPS
-(without gauge the formulation needs a small conductivity in the air, e.g.@:
-0.01 S/m, for the iterative solves). These are defaults, which the PETSc options
-given explicitly replace (e.g. @code{-ksp_rtol 1e-10} or
-@code{-fieldsplit_h_pc_type lu}). In a Newton iteration the tolerance of the
-linear solves can follow the decrease of the residual (see
-@code{LinearSolverTolerance} in @code{IterativeLoopAdvanced}). Two other
-options help with iterative solvers in nonlinear and time-dependent problems:
-with @code{-getdp_reuse_preconditioner @var{factor}} the preconditioner is
-kept for the next solves (with new matrices) as long as their convergence
-rate (the digits of the residual gained per iteration) is at least that of the
-solve that followed its setup divided by @var{factor} (e.g. 2), a solve that
-does not converge with it being done again with a new one (this pays off when
-the matrices change little between solves, but not in a strongly nonlinear
-problem whose Jacobian changes much from one Newton iteration to the next, nor
-when the setup is cheap, as with the options of @code{-getdp_solver auto}), and with @code{-getdp_fallback_direct} a solve that does not converge is
-done again with a direct solver (MUMPS if PETSc has it, with the options of
-prefix @code{-getdp_fallback_}).
-
-The domain decomposition preconditioners of PETSc (@code{-pc_type asm},
-@code{-pc_type hpddm}) build the subdomain of each process from its rows,
-extended algebraically through the graph of the matrix
-(@code{-pc_asm_overlap}). With a mesh partitioned by Gmsh with an overlap, one
-partition per process (or a multiple of their number) and layers of elements
-of the neighboring partitions around each one (e.g. @code{gmsh model.geo -3
--part 8 -overlap 1 -save_all}), and the option @code{-getdp_mesh_overlap}, the
-subdomain of a process is instead its mesh partition extended by its overlap:
-the unknowns of these elements, through the Link constraints if any (a periodic
-copy of an unknown stands for it), and those of the global quantities they
-involve. This is usually a much better subdomain for edge elements than the
-algebraic overlap. PCASM gets it as its local subdomain (restricted additive
-Schwarz by default, without algebraic overlap unless @code{-pc_asm_overlap} is
-given), e.g. @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
--getdp_mesh_overlap}. PCHPDDM gets it as the subdomain of its first level,
-with the matrix of the subdomain with natural (Neumann) conditions on its
-artificial boundary, which GetDP assembles with the system (from the elements
-of the subdomain only, including those of the overlap and the elements of
-lower dimension in it, e.g. with a boundary term; the system matrix is not
-changed): this gives the GenEO coarse space, built from local generalized
-eigenproblems, for symmetric positive (semi-)definite problems, e.g.
-@code{-ksp_type gmres -pc_type hpddm -pc_hpddm_levels_1_sub_pc_type lu
--pc_hpddm_levels_1_eps_nev 20 -pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}
-(PCHPDDM loads the library of HPDDM of SLEPc, which can need
-@code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib}; GetDP gives it the subdomains
-and their matrices with PETSc 3.25 or newer). The local matrices are only
-assembled with @code{-pc_type hpddm} (when the system is generated, without
-GenerateSeparate; with GenerateOnly, the local matrices of the blocks are
-kept with them). Without them PCHPDDM has a single level,
-whose options have the prefix @code{-pc_hpddm_coarse_} (its algebraic coarse
-spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build their own
-subdomains). With transmission conditions on the boundaries of the
-subdomains, i.e. @code{Integral} terms of the formulation on an
-@code{OverlapBoundary} group (@pxref{Group}), e.g. the absorbing condition
-@code{Integral @{ [ -Complex[0, 1] * k[] * Dof@{u@}, @{u@} ]; In Sigma; ... @}}
-with @code{Sigma = OverlapBoundary[Domain];} for the Helmholtz equation, or
-the same impedance condition on the electric field @code{e} of the
-time-harmonic Maxwell equations (an edge quantity being its tangential trace
-on these elements), PCASM
-uses the local matrices with these conditions (assembled with the system):
-this is the optimized restricted additive Schwarz method (ORAS). Conditions
-of higher order are written the same way, @code{@{d u@}} being the
-tangential gradient of a nodal quantity on the elements of
-@code{OverlapBoundary} and @code{@{d e@}} the surface curl of an edge
-quantity (with coefficients that depend on the problem, the mesh and the
-overlap). PCHPDDM then uses the local matrices with these conditions on its
-first level, and the Neumann matrices for its coarse space (GenEO, whose
-local eigenproblems are not Hermitian for a complex wave problem: see
-@code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
-Maxwell equations this coarse space hardly improves on ORAS alone. The
-operators of the eigenproblems can be given as terms of the formulation kept
-apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix},
-@pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
-]} plus @code{[ k[]^2 * Dof@{u@}, @{u@} ]} on the right-hand side (H-GenEO,
-with the eigenvalues of smallest real part:
-@code{-pc_hpddm_levels_1_eps_target -1
--pc_hpddm_levels_1_eps_target_real}), or the Laplacian on both sides
-(Delta-GenEO); see @file{tests/helmholtz_oras.pro} and
-@file{tests/maxwell_oras.pro} (with 40 eigenvectors per subdomain, H-GenEO
-saves a few iterations for Maxwell, none for Helmholtz). Options for ORAS are
-e.g.
-@code{-ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap} (see
-@file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro}). The
-option must be given on the command line, in the
-file of @code{-solver} or in @file{~/.petscrc} (not in
-@code{SetGlobalSolverOptions}): the overlap is read with the mesh, and the
-processes define the degrees of freedom of its elements in the
-pre-processing (with @code{-pre} then @code{-cal}, both runs need the option
-and the same number of processes; @pxref{File pre}).
+The linear solver is selected with PETSc options, as in a serial run, and
+the direct solver of the default does not scale to large problems: the
+iterative solvers that do, with multigrid and domain decomposition
+preconditioners, are described in @ref{Solvers}.
 
 The script @file{utils/misc/scaling.py} runs a model problem
-(@file{tests/scaling.pro}) on several numbers of processes with these solvers,
-and prints the time spent in each phase of the computation and the memory
-used by the processes.
+(@file{tests/scaling.pro}) on several numbers of processes with several of
+these solvers, and prints the time spent in each phase of the computation and
+the memory used by the processes.
 
 @c =========================================================================
 @c GetDP problem definition language
 @c =========================================================================
 
-@node GetDP problem definition language, Internal file formats, GetDP command-line interface, Top
+@node GetDP problem definition language, Solvers, GetDP command-line interface, Top
 @chapter GetDP problem definition language
 
 @cindex Syntax, rules
@@ -2043,7 +1899,7 @@ Facets of a tree of facets of @var{R1}
 @item OverlapBoundary
 Boundary of the subdomain of each process in the regions of @var{R1}, with a
 mesh partitioned with an overlap and @code{-getdp_mesh_overlap}
-(@pxref{Running GetDP in parallel}): the elements that Gmsh creates on the
+(@pxref{Domain decomposition}): the elements that Gmsh creates on the
 boundaries of the overlaps, each one with the region of the element of the
 subdomain on its side (a function defined by region, e.g. a wave number, is
 evaluated in the material of the subdomain along its boundary). An
@@ -4511,7 +4367,7 @@ multiple times.
 Set global PETSc solver options (with the same syntax as PETSc options
 specified on the command line, e.g. @code{"-ksp_type gmres -pc_type ilu"}),
 including those of GetDP (e.g. @code{"-getdp_solver auto"}: see
-@ref{GetDP command-line interface}).
+@ref{Automatic choice of the solver}).
 
 @item GenerateJac
 @code{[@var{system-id}]}
@@ -4629,7 +4485,7 @@ system @var{system-id}, i.e.@: to its equation terms with
 then kept apart from the system: its terms are not assembled in the matrix
 nor in the right-hand side, but only, on the subdomain of each process, for
 the domain decomposition preconditioner PCHPDDM with
-@code{-getdp_mesh_overlap} (@pxref{Running GetDP in parallel}), and not at
+@code{-getdp_mesh_overlap} (@pxref{Domain decomposition}), and not at
 all otherwise. With the role @code{"GenEO"}, its local matrix on the rows and
 columns of the unknowns that the process owns is the right-hand side of the
 GenEO eigenproblems of the coarse space of PCHPDDM (instead of the
@@ -6604,10 +6460,274 @@ information message once the problem is read.
 @end multitable
 
 @c =========================================================================
+@c Solvers
+@c =========================================================================
+
+@node Solvers, Internal file formats, GetDP problem definition language, Top
+@chapter Solvers
+
+@cindex Solvers
+@cindex Linear solvers
+@cindex PETSc
+
+GetDP solves its linear systems with PETSc (or Sparskit, @pxref{Frequently
+asked questions}). The PETSc solver is selected with PETSc options, given on
+the command line (e.g. @code{-ksp_type gmres -pc_type ilu}), in the file of
+the @code{-solver} option, in the file @file{~/.petscrc}, or in the
+@code{Resolution} with @code{SetGlobalSolverOptions}. The default is a direct
+solver (MUMPS if PETSc was built with it), which is robust but whose time and
+memory grow faster than the size of the problem. For large problems, in
+serial and in parallel (@pxref{Running GetDP in parallel}), GetDP helps with
+three kinds of iterative solvers: multigrid preconditioners, alone or in
+blocks (@pxref{Multigrid preconditioners}), chosen automatically from the
+unknowns of the problem (@pxref{Automatic choice of the solver}), and
+domain decomposition preconditioners on the partitions of the mesh
+(@pxref{Domain decomposition}).
+
+@menu
+* Multigrid preconditioners::
+* Automatic choice of the solver::
+* Domain decomposition::
+@end menu
+
+@c -------------------------------------------------------------------------
+@c Multigrid preconditioners
+@c -------------------------------------------------------------------------
+
+@node Multigrid preconditioners, Automatic choice of the solver, Solvers, Solvers
+@section Multigrid preconditioners
+
+@cindex Multigrid
+@cindex BoomerAMG
+@cindex AMS
+@cindex Fieldsplit
+
+An iterative solver with a multigrid preconditioner can be used when the
+problem allows it, e.g. with hypre (if PETSc was built with it):
+
+@itemize @bullet
+@item
+for a symmetric positive definite problem with nodal unknowns (a scalar
+potential): @code{-ksp_type cg -pc_type hypre -pc_hypre_type boomeramg}. In 3D
+the options @code{-pc_hypre_boomeramg_coarsen_type HMIS
+-pc_hypre_boomeramg_interp_type ext+i -pc_hypre_boomeramg_P_max 4
+-pc_hypre_boomeramg_agg_nl 1 -pc_hypre_boomeramg_strong_threshold 0.5} make
+each iteration much cheaper than with the default options, for a few more
+iterations, which pays off more and more as the number of processes grows;
+@item
+for a symmetric positive (semi-)definite problem whose unknowns are the
+circulations of a vector field on the edges of the mesh (lowest order edge
+elements, a single basis function): @code{-ksp_type cg -pc_type hypre
+-pc_hypre_type ams}. GetDP gives the preconditioner the discrete gradient and
+the coordinates of the nodes that it needs. With @code{-getdp_ams_zero_beta}
+the matrix is declared to have no mass term (e.g. magnetostatics without
+gauge, whose right-hand side must then be compatible: see
+@code{-getdp_ams_clean_rhs}), and @code{-getdp_ams_check} prints a check of
+the discrete gradient.
+@end itemize
+
+Unknowns of several kinds are the fields of the block preconditioner
+@code{-pc_type fieldsplit}: each field is made of the unknowns of a basis
+function (or of a global quantity), and is named by its coefficient (a name
+that several function spaces use being followed by the name of the space,
+e.g. @code{I_SpaceA} and @code{I_SpaceB}). E.g. @code{-pc_type fieldsplit
+-fieldsplit_phi_pc_type hypre -fieldsplit_h_pc_type hypre
+-fieldsplit_h_pc_hypre_type ams} for an h-phi formulation whose coefficients
+are @code{h} on the edges of the conductors and @code{phi} on the nodes of the
+air. With @code{-getdp_fieldsplit_fields phi,t} only the fields @code{phi} and
+@code{t} are kept, the other unknowns making a last field named @code{rest}
+(e.g. the global quantities and the unknowns of circuits, whose blocks alone
+can be singular).
+
+@c -------------------------------------------------------------------------
+@c Automatic choice of the solver
+@c -------------------------------------------------------------------------
+
+@node Automatic choice of the solver, Domain decomposition, Multigrid preconditioners, Solvers
+@section Automatic choice of the solver
+
+@cindex Automatic solver
+
+With @code{-getdp_solver auto} (e.g. in @code{SetGlobalSolverOptions}, and if
+PETSc has hypre in real arithmetic) GetDP chooses an iterative solver from the
+basis functions of the unknowns:
+
+@itemize @bullet
+@item
+BoomerAMG with the options above if they are all nodal (@code{BF_Node}, or
+@code{BF_GradNode} as for the scalar potential of an h-phi formulation);
+@item
+AMS if they are all lowest order edge unknowns (@code{BF_Edge});
+@item
+for the high order spaces (@code{BF_H1Legendre}, @code{BF_HcurlLegendre},
+@code{BF_HcurlLegendreNoGrad}, @dots{}), BoomerAMG or AMS on their functions
+of lowest order (the nodal functions, the Whitney functions), and SOR on the
+others, which make the field @code{high} (two levels in the order, as in
+p-multigrid). The iterations do not depend on the mesh, and grow moderately
+with the order: e.g.@: on the unit ball with @code{BF_H1Legendre}, 32, 47 and
+67 for the orders 2, 3 and 4 (330,537 unknowns at order 3, 4 processes: 2 s
+instead of 13 s with MUMPS), and on the unit cube with
+@code{BF_HcurlLegendreNoGrad} (curl-curl and a small mass term), 33 and 47
+for the orders 2 and 3. In H(curl), the space without the gradients of high
+order (@code{BF_HcurlLegendreNoGrad}) has fewer unknowns and needs fewer
+iterations when the right-hand side has a gradient part;
+@item
+otherwise the multiplicative block preconditioner @code{-pc_type fieldsplit}
+with BoomerAMG and AMS on the nodal and edge fields and a direct solver on the
+other unknowns (global quantities, other basis functions), which make the
+field @code{rest}: as its block alone can be singular (e.g. with the global
+quantities of an electrode and of a circuit), the pseudo-inverse of the block
+if it has at most 1000 unknowns (block Jacobi: of the diagonal block of each
+process, without communication), and MUMPS with null pivot detection
+otherwise;
+@item
+for a complex system, whose real and imaginary parts are two unknowns in
+real arithmetic, i.e.@: the real system @code{[Ar, -Ai; Ai, Ar]} of
+@code{(Ar + i Ai) x = b}, the PRESB preconditioner @code{[Ar, -Ai; Ai, Ar + 2
+Ai]}, for Ar and Ai symmetric positive semi-definite, e.g.@: eddy currents
+in the frequency domain (the curl-curl matrix and the conductivity mass
+matrix times the angular frequency). It is applied with two solves with the
+real matrix @code{Ar + Ai}, by AMS, BoomerAMG, or both in a fieldsplit, as
+above (with the prefix @code{-presb_}, e.g.@:
+@code{-presb_pc_hypre_ams_cycle_type}), the other unknowns making the field
+@code{rest} of a fieldsplit whose field @code{presb} has PRESB. On an
+induction heating problem (a helical coil around a tube, with an a-v
+formulation without gauge: 875,604 unknowns, 4 processes), it solves in 100
+iterations and 10 s, instead of 94 s with MUMPS (without gauge the
+formulation needs a small conductivity in the air, e.g.@: 0.01 S/m, for the
+iterative solves).
+@end itemize
+
+@noindent The Krylov solver is GMRES with right preconditioning, whose
+convergence test is then on the true residual, and a relative tolerance of
+@code{1e-8}. A system without nodal or edge unknowns keeps the direct solver.
+These are defaults, which the PETSc options given explicitly replace (e.g.
+@code{-ksp_rtol 1e-10} or @code{-fieldsplit_h_pc_type lu}).
+
+Three options help with iterative solvers in nonlinear and time-dependent
+problems:
+
+@itemize @bullet
+@item
+in a Newton iteration the tolerance of the linear solves can follow the
+decrease of the residual (@code{LinearSolverTolerance} in
+@code{IterativeLoopAdvanced}, @pxref{Resolution});
+@item
+with @code{-getdp_reuse_preconditioner @var{factor}} the preconditioner is
+kept for the next solves (with new matrices) as long as their convergence
+rate (the digits of the residual gained per iteration) is at least that of the
+solve that followed its setup divided by @var{factor} (e.g. 2), a solve that
+does not converge with it being done again with a new one. This pays off when
+the matrices change little between solves, but not in a strongly nonlinear
+problem whose Jacobian changes much from one Newton iteration to the next, nor
+when the setup is cheap, as with the options of @code{-getdp_solver auto};
+@item
+with @code{-getdp_fallback_direct} a solve that does not converge is done
+again with a direct solver (MUMPS if PETSc has it, with the options of prefix
+@code{-getdp_fallback_}).
+@end itemize
+
+@c -------------------------------------------------------------------------
+@c Domain decomposition
+@c -------------------------------------------------------------------------
+
+@node Domain decomposition,  , Automatic choice of the solver, Solvers
+@section Domain decomposition
+
+@cindex Domain decomposition
+@cindex PCASM
+@cindex PCHPDDM
+@cindex ORAS
+@cindex GenEO
+
+The domain decomposition preconditioners of PETSc (@code{-pc_type asm},
+@code{-pc_type hpddm}) build the subdomain of each process from its rows,
+extended algebraically through the graph of the matrix
+(@code{-pc_asm_overlap}).
+
+With a mesh partitioned by Gmsh with an overlap, one partition per process
+(or a multiple of their number) and layers of elements of the neighboring
+partitions around each one, and the option @code{-getdp_mesh_overlap}, the
+subdomain of a process is instead its mesh partition extended by its overlap:
+the unknowns of these elements, through the Link constraints if any (a periodic
+copy of an unknown stands for it), and those of the global quantities they
+involve. This is usually a much better subdomain for edge elements than the
+algebraic overlap. E.g.:
+
+@example
+> gmsh model.geo -3 -part 8 -overlap 1 -save_all
+> mpiexec -n 8 getdp model.pro -solve @var{resolution-id} -ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap
+@end example
+
+@noindent The option must be given on the command line, in the file of
+@code{-solver} or in @file{~/.petscrc} (not in @code{SetGlobalSolverOptions}):
+the overlap is read with the mesh, and the processes define the degrees of
+freedom of its elements in the pre-processing (with @code{-pre} then
+@code{-cal}, both runs need the option and the same number of processes;
+@pxref{File pre}). The subdomains are used as follows:
+
+@itemize @bullet
+@item
+PCASM gets it as its local subdomain (restricted additive Schwarz by
+default, without algebraic overlap unless @code{-pc_asm_overlap} is given).
+@item
+PCHPDDM gets it as the subdomain of its first level, with the matrix of the
+subdomain with natural (Neumann) conditions on its artificial boundary, which
+GetDP assembles with the system (from the elements of the subdomain only,
+including those of the overlap and the elements of lower dimension in it,
+e.g. with a boundary term; the system matrix is not changed): this gives the
+GenEO coarse space, built from local generalized eigenproblems, for symmetric
+positive (semi-)definite problems, e.g. @code{-ksp_type gmres -pc_type hpddm
+-pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 20
+-pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. PCHPDDM loads the library
+of HPDDM of SLEPc, which can need @code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib};
+GetDP gives it the subdomains and their matrices with PETSc 3.25 or newer. The
+local matrices are only assembled with @code{-pc_type hpddm} (when the system
+is generated, without @code{GenerateSeparate}; with @code{GenerateOnly}, the
+local matrices of the blocks are kept with them). Without them PCHPDDM has a
+single level, whose options have the prefix @code{-pc_hpddm_coarse_} (its
+algebraic coarse spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build
+their own subdomains).
+@end itemize
+
+Transmission conditions on the boundaries of the subdomains are @code{Integral}
+terms of the formulation on an @code{OverlapBoundary} group (@pxref{Group}),
+e.g. the absorbing condition @code{Integral @{ [ -Complex[0, 1] * k[] *
+Dof@{u@}, @{u@} ]; In Sigma; ... @}} with @code{Sigma =
+OverlapBoundary[Domain];} for the Helmholtz equation, or the same impedance
+condition on the electric field @code{e} of the time-harmonic Maxwell
+equations (an edge quantity being its tangential trace on these elements).
+PCASM then uses the local matrices with these conditions (assembled with the
+system): this is the optimized restricted additive Schwarz method (ORAS),
+e.g. with @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
+-getdp_mesh_overlap} (see @file{tests/helmholtz_oras.pro} and
+@file{tests/maxwell_oras.pro}). Conditions of higher order are written the
+same way, @code{@{d u@}} being the tangential gradient of a nodal quantity on
+the elements of @code{OverlapBoundary} and @code{@{d e@}} the surface curl of
+an edge quantity (with coefficients that depend on the problem, the mesh and
+the overlap).
+
+PCHPDDM uses the local matrices with these conditions on its first level, and
+the Neumann matrices for its coarse space (GenEO, whose local eigenproblems
+are not Hermitian for a complex wave problem: see
+@code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
+Maxwell equations this coarse space hardly improves on ORAS alone. The
+operators of the eigenproblems can be given as terms of the formulation kept
+apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix},
+@pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
+]} plus @code{[ k[]^2 * Dof@{u@}, @{u@} ]} on the right-hand side (H-GenEO,
+with the eigenvalues of smallest real part:
+@code{-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real}),
+or the Laplacian on both sides (Delta-GenEO); see
+@file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro} (with 40
+eigenvectors per subdomain, H-GenEO saves a few iterations for Maxwell, none
+for Helmholtz).
+
+@c =========================================================================
 @c Internal file Formats
 @c =========================================================================
 
-@node Internal file formats, Compiling the source code, GetDP problem definition language, Top
+@node Internal file formats, Compiling the source code, Solvers, Top
 @appendix Internal file formats
 
 GetDP uses two internal file formats to store pre-processing data and
@@ -6704,7 +6824,7 @@ associated basis function, entity and harmonic numbers, i.e.,
 @var{nnz} is not used at the moment.
 @item
 The @code{$SubdomainDofs} fields are only written in a parallel run with
-@code{-getdp_mesh_overlap} (@pxref{Running GetDP in parallel}): for each
+@code{-getdp_mesh_overlap} (@pxref{Domain decomposition}): for each
 process (numbered from 0, out of @var{number-of-processes}), the degrees of
 freedom of the elements of its subdomain (its mesh partition and the overlap of
 the partition), by their basis function and entity (all their harmonics). Each
@@ -6882,16 +7002,9 @@ command line (e.g. with @code{-ksp_type gmres -pc_type ilu}), through a
 specific option file (with @code{-solver file}), through the
 @file{.petscrc} file located in your home directly, or directly in the
 @code{Resolution} field using the @code{SetGlobalSolverOptions[]}
-command. With the block preconditioner @code{-pc_type fieldsplit}, each
-field is made of the unknowns of a basis function (or of a global
-quantity), and is named by its coefficient: e.g. @code{-fieldsplit_phi_pc_type
-gamg} sets the preconditioner of the unknowns of the coefficients
-@code{phi}. A name that several function spaces use is followed by the name of
-the space (e.g. @code{I_SpaceA} and @code{I_SpaceB}). With
-@code{-getdp_fieldsplit_fields phi,t} only the fields @code{phi} and @code{t}
-are kept, the other unknowns making a last field named @code{rest} (e.g. the
-global quantities and the unknowns of circuits, whose blocks alone can be
-singular).
+command. The iterative solvers for large problems (multigrid and block
+preconditioners, their automatic choice, domain decomposition) are described
+in @ref{Solvers}.
 
 With Sparskit-based linear solvers can either specify options directly
 on command line (e.g. with @code{-Nb_Fill 200}), specify an option file

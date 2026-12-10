@@ -2036,6 +2036,17 @@ DofKind _kindOfDofType(int numType)
       int n = bf->SubFunction ? List_Nbr(bf->SubFunction) : 1;
       if(numType < bf->Num || numType >= bf->Num + n) continue;
       if(bf->SubFunction) return DOF_KIND_OTHER;
+      // the functions of a Legendre space: those of lowest order are the
+      // nodal functions (H1) or the Whitney functions (H(curl)), the others
+      // are of higher order
+      if(bf->Legendre) {
+        if(bf->HigherOrder) return DOF_KIND_HIGH;
+        int t = ((struct Group *)List_Pointer(Problem_S.Group, bf->EntityIndex))
+                  ->FunctionType;
+        if(t == NODESOF) return DOF_KIND_NODE;
+        if(t == EDGESOF) return DOF_KIND_EDGE;
+        return DOF_KIND_OTHER;
+      }
       if(bf->Function == (void (*)())BF_Node ||
          bf->Function == (void (*)())BF_GradNode)
         return DOF_KIND_NODE;
@@ -2075,9 +2086,22 @@ std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
     }
   }
   else if(_autoSolverOn()) {
-    for(std::size_t i = 0; i < types.size(); i++)
-      if(_kindOfDofType(types[i]) != DOF_KIND_OTHER) kept.push_back(names[i]);
-    set = (kept.size() < types.size()) ? PETSC_TRUE : PETSC_FALSE;
+    // the nodal and edge unknowns of lowest order have their own fields, those
+    // of higher order make the field "high", and the others "rest"
+    std::vector<DofField> fields;
+    DofField high = {"high", {}}, rest = {"rest", {}};
+    for(std::size_t i = 0; i < types.size(); i++) {
+      DofKind k = _kindOfDofType(types[i]);
+      if(k == DOF_KIND_HIGH)
+        high.types.push_back(types[i]);
+      else if(k == DOF_KIND_OTHER)
+        rest.types.push_back(types[i]);
+      else
+        fields.push_back({names[i], {types[i]}});
+    }
+    if(high.types.size()) fields.push_back(high);
+    if(rest.types.size()) fields.push_back(rest);
+    return fields;
   }
   std::vector<DofField> fields;
   if(!set) {
@@ -2174,7 +2198,7 @@ static bool _report(KSP ksp)
 // The options of BoomerAMG with the given prefix for -getdp_solver auto: HMIS
 // coarsening with extended+i interpolation and aggressive coarsening, whose
 // setup is much cheaper than that of the default (Falgout) coarsening in 3D
-void _setBoomerAMGOptions(const std::string &prefix)
+static void _setBoomerAMGOptions(const std::string &prefix)
 {
   _setDefaultOption(prefix + "pc_hypre_boomeramg_coarsen_type", "HMIS");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_interp_type", "ext+i");
@@ -2200,6 +2224,34 @@ void _setRestOptions(const std::string &prefix, PetscInt n, MPI_Comm comm)
   _setDefaultOption(prefix + "pc_factor_mat_solver_type", "mumps");
   _setDefaultOption(prefix + "mat_mumps_icntl_24", "1");
 #endif
+}
+
+// The options of a field of the fieldsplit of -getdp_solver auto, with the
+// given prefix, n being the number of its unknowns on this rank: BoomerAMG for
+// the nodal unknowns of lowest order, AMS for the edge ones, a smoother for
+// the unknowns of higher order (the field "high"), and a direct solver for
+// the others (the field "rest", see _setRestOptions)
+void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
+                          PetscInt n, MPI_Comm comm)
+{
+  _setDefaultOption(prefix + "ksp_type", "preonly");
+  DofKind k = _kindOfDofType(field.types[0]);
+  for(int t : field.types)
+    if(_kindOfDofType(t) != k) k = DOF_KIND_OTHER;
+  if(field.types.size() > 1 && k != DOF_KIND_HIGH) k = DOF_KIND_OTHER;
+  switch(k) {
+  case DOF_KIND_NODE:
+    _setDefaultOption(prefix + "pc_type", "hypre");
+    _setDefaultOption(prefix + "pc_hypre_type", "boomeramg");
+    _setBoomerAMGOptions(prefix);
+    break;
+  case DOF_KIND_EDGE:
+    _setDefaultOption(prefix + "pc_type", "hypre");
+    _setDefaultOption(prefix + "pc_hypre_type", "ams");
+    break;
+  case DOF_KIND_HIGH: _setDefaultOption(prefix + "pc_type", "sor"); break;
+  default: _setRestOptions(prefix, n, comm); break;
+  }
 }
 
 // With -getdp_solver auto, sets up the new solver ksp of the matrix A from the
@@ -2248,20 +2300,10 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
   _try(PCFieldSplitSetType(pc, PC_COMPOSITE_MULTIPLICATIVE));
   std::vector<DofField> fields = _fieldsOfTypes(types);
   for(auto &field : fields) {
-    std::string p = "-fieldsplit_" + field.name + "_";
-    _setDefaultOption(p + "ksp_type", "preonly");
-    DofKind k = (field.types.size() == 1) ? _kindOfDofType(field.types[0]) :
-                                            DOF_KIND_OTHER;
-    if(k == DOF_KIND_OTHER) {
-      PetscInt n = 0;
-      for(int t : field.types) n += rows[t].size();
-      _setRestOptions(p, n, PetscObjectComm((PetscObject)A));
-      continue;
-    }
-    _setDefaultOption(p + "pc_type", "hypre");
-    _setDefaultOption(p + "pc_hypre_type", k == DOF_KIND_NODE ? "boomeramg" :
-                                                                "ams");
-    if(k == DOF_KIND_NODE) _setBoomerAMGOptions(p);
+    PetscInt n = 0;
+    for(int t : field.types) n += rows[t].size();
+    _setAutoFieldOptions("-fieldsplit_" + field.name + "_", field, n,
+                         PetscObjectComm((PetscObject)A));
   }
 }
 #else

@@ -4,8 +4,10 @@
 // linked to those at x = 0 (per = 1), and at y = 1 to those at y = 0 (per = 2,
 // with the edges of the corner lines linked twice). The discrete gradient must
 // merge the periodic copies of the nodes: otherwise A G != 0 and AMS needs
-// many more iterations (the test runs CG with a maximum number of iterations)
-DefineConstant[ dim = 3, eps = 1e-6 ];
+// many more iterations (the test runs CG with a maximum number of iterations).
+// With p > 0, the space is BF_HcurlLegendreNoGrad of order p, for
+// -getdp_solver auto: AMS on its Whitney functions and a smoother on the others
+DefineConstant[ dim = 3, eps = 1e-6, p = 0 ];
 Include "legendre_common.pro";
 Constraint {
   { Name Dirichlet; Case { { Region Bnd; Value 0; } } }
@@ -17,12 +19,17 @@ Function {
 FunctionSpace {
   { Name H; Type Form1;
     BasisFunction {
-      { Name s; NameOfCoef u; Function BF_Edge; Support Dom; Entity EdgesOf[All]; }
+      If(p == 0)
+        { Name s; NameOfCoef u; Function BF_Edge; Support Dom; Entity EdgesOf[All]; }
+      Else
+        { Name s; NameOfCoef u; Function BF_HcurlLegendreNoGrad; Order p;
+          Support Dom; }
+      EndIf
     }
     Constraint {
-      { NameOfCoef u; EntityType EdgesOf; NameOfConstraint Dirichlet; }
+      { NameOfCoef u; NameOfConstraint Dirichlet; }
       If(link)
-        { NameOfCoef u; EntityType EdgesOf; NameOfConstraint Periodic; }
+        { NameOfCoef u; NameOfConstraint Periodic; }
       EndIf
     }
   }

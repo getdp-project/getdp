@@ -15,8 +15,9 @@ solution stores its frequencies and eigenvalue apart from its (real) time (.res
 format 1.2); SLEPc is the default eigensolver (-arpack for Arpack), and its
 command line options win over the arguments of EigenSolve; Distance returns a
 signed distance; IterativeLoopN renamed IterativeLoopAdvanced; automatic
-iterative solvers (-getdp_solver auto: BoomerAMG, AMS, PRESB for complex
-systems in real arithmetic, e.g. eddy currents), inexact Newton with
+iterative solvers (-getdp_solver auto: BoomerAMG, AMS, also on the functions
+of lowest order of the high order spaces, PRESB for complex systems in real
+arithmetic, e.g. eddy currents), inexact Newton with
 line search, reuse of preconditioners and fallback to a direct solver; improved
 SolveNL (PETSc SNES, also with matrix-free or finite-difference Jacobians) and
 new $NonlinearConverged; multi-harmonic analysis: MHTransform and MHBilinear

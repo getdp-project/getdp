@@ -87,10 +87,11 @@ struct DofField {
 std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types);
 void _setDefaultOption(const std::string &name, const std::string &value);
 // the kind of the unknowns of a type of Dofs for -getdp_solver auto
-enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE };
+enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE, DOF_KIND_HIGH };
 DofKind _kindOfDofType(int numType);
 #if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
-void _setBoomerAMGOptions(const std::string &prefix);
+void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
+                          PetscInt n, MPI_Comm comm);
 void _setRestOptions(const std::string &prefix, PetscInt n, MPI_Comm comm);
 #endif
 

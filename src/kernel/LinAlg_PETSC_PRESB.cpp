@@ -200,11 +200,13 @@ static void _setupPRESBSolver(_PRESB *p)
     inA[p->rows.type[i]].push_back(p->rows.re[i]);
   }
   std::vector<DofField> fields;
-  if(types.size() == 1) {
-    DofKind k = _kindOfDofType(types[0]);
+  DofKind k0 = _kindOfDofType(types[0]);
+  if(types.size() == 1 && (k0 == DOF_KIND_NODE || k0 == DOF_KIND_EDGE)) {
+    DofKind k = k0;
     _try(PCSetType(pc, PCHYPRE));
     _try(PCHYPRESetType(pc, k == DOF_KIND_NODE ? "boomeramg" : "ams"));
-    if(k == DOF_KIND_NODE) _setBoomerAMGOptions("-presb_");
+    if(k == DOF_KIND_NODE)
+      _setAutoFieldOptions("-presb_", {"", {types[0]}}, 0, comm);
   }
   else {
     _try(PCSetType(pc, PCFIELDSPLIT));
@@ -220,15 +222,8 @@ static void _setupPRESBSolver(_PRESB *p)
                            PETSC_COPY_VALUES, &is));
       _try(PCFieldSplitSetIS(pc, field.name.c_str(), is));
       _try(ISDestroy(&is));
-      std::string prefix = "-presb_fieldsplit_" + field.name + "_";
-      _setDefaultOption(prefix + "ksp_type", "preonly");
-      DofKind k = (field.types.size() == 1) ? _kindOfDofType(field.types[0]) :
-                                              DOF_KIND_OTHER;
-      if(k == DOF_KIND_OTHER) continue;
-      _setDefaultOption(prefix + "pc_type", "hypre");
-      _setDefaultOption(prefix + "pc_hypre_type",
-                        k == DOF_KIND_NODE ? "boomeramg" : "ams");
-      if(k == DOF_KIND_NODE) _setBoomerAMGOptions(prefix);
+      _setAutoFieldOptions("-presb_fieldsplit_" + field.name + "_", field,
+                           (PetscInt)rows.size(), comm);
     }
   }
   _try(KSPSetFromOptions(p->ksp));
