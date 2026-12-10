@@ -29,7 +29,14 @@
 #endif
 
 struct DofData;
-struct AMSField;
+// A field of a fieldsplit preconditioner of the matrix A, or a matrix made of
+// some of its rows (e.g. by PRESB): the unknowns of the type of Dof numType,
+// which are the rows is of A (see _setupAMSOfFields)
+struct AMSField {
+  int numType;
+  Mat A;
+  IS is;
+};
 
 // ---- LinAlg_PETSC.cpp
 
@@ -79,6 +86,13 @@ struct DofField {
 };
 std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types);
 void _setDefaultOption(const std::string &name, const std::string &value);
+// the kind of the unknowns of a type of Dofs for -getdp_solver auto
+enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE };
+DofKind _kindOfDofType(int numType);
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
+void _setBoomerAMGOptions(const std::string &prefix);
+void _setRestOptions(const std::string &prefix, PetscInt n, MPI_Comm comm);
+#endif
 
 // ---- LinAlg_PETSC_AMS.cpp (they do nothing without hypre)
 
@@ -90,6 +104,12 @@ void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A);
 bool _usesAMS(KSP ksp);
 void _gaugeOnTreeForAMS(PC pc, gVector *X);
 void _cleanRHSForAMS(PC pc, gVector *B);
+
+// ---- LinAlg_PETSC_PRESB.cpp (they do nothing without hypre in real arithmetic)
+
+bool _autoSolverPRESB(struct DofData *D, KSP ksp, Mat A);
+bool _isPRESB(PC pc);
+void _setupPRESB(struct DofData *D, KSP ksp, PC pc, Mat A);
 
 // ---- LinAlg_PETSC_DDM.cpp
 

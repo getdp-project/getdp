@@ -722,7 +722,21 @@ of the diagonal block of each process, without communication), and MUMPS with
 null pivot detection otherwise; the Krylov solver is GMRES with
 right preconditioning, whose convergence test is then on the true residual,
 and a relative tolerance of @code{1e-8}. A system without nodal or edge
-unknowns keeps the direct solver. These are defaults, which the PETSc options
+unknowns keeps the direct solver. A complex system, whose real and
+imaginary parts are two unknowns in real arithmetic, i.e.@: the real system
+@code{[Ar, -Ai; Ai, Ar]} of @code{(Ar + i Ai) x = b}, gets the PRESB
+preconditioner @code{[Ar, -Ai; Ai, Ar + 2 Ai]} instead, for Ar and Ai
+symmetric positive semi-definite, e.g.@: eddy currents in the frequency
+domain (the curl-curl matrix and the conductivity mass matrix times the
+angular frequency): it is applied with two solves with the real matrix
+@code{Ar + Ai}, by AMS, BoomerAMG, or both in a fieldsplit, as above (with
+the prefix @code{-presb_}, e.g.@: @code{-presb_pc_hypre_ams_cycle_type}), the
+other unknowns making the field @code{rest} of a fieldsplit whose field
+@code{presb} has PRESB. On an induction heating problem (a helical coil
+around a tube, with an a-v formulation without gauge: 875,604 unknowns, 4
+processes), it solves in 100 iterations and 10 s, instead of 94 s with MUMPS
+(without gauge the formulation needs a small conductivity in the air, e.g.@:
+0.01 S/m, for the iterative solves). These are defaults, which the PETSc options
 given explicitly replace (e.g. @code{-ksp_rtol 1e-10} or
 @code{-fieldsplit_h_pc_type lu}). In a Newton iteration the tolerance of the
 linear solves can follow the decrease of the residual (see

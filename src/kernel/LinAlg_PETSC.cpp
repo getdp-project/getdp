@@ -2025,8 +2025,7 @@ static bool _autoSolverOn()
 // h-phi formulations) get BoomerAMG, those of lowest order edge basis functions
 // (BF_Edge) get AMS, and the others (global quantities, other basis functions)
 // a direct solver
-enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE };
-static DofKind _kindOfDofType(int numType)
+DofKind _kindOfDofType(int numType)
 {
   for(int i = 0; i < List_Nbr(Problem_S.FunctionSpace); i++) {
     struct FunctionSpace *fs =
@@ -2104,7 +2103,7 @@ static void _setFields(struct DofData *D, PC pc, Mat A)
 {
   PetscBool split;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCFIELDSPLIT, &split));
-  if(!split) return;
+  if(!split || _isPRESB(pc)) return;
 
   // all the ranks set the same fields, in the same order: those of the types of
   // Dofs of all the ranks
@@ -2175,13 +2174,32 @@ static bool _report(KSP ksp)
 // The options of BoomerAMG with the given prefix for -getdp_solver auto: HMIS
 // coarsening with extended+i interpolation and aggressive coarsening, whose
 // setup is much cheaper than that of the default (Falgout) coarsening in 3D
-static void _setBoomerAMGOptions(const std::string &prefix)
+void _setBoomerAMGOptions(const std::string &prefix)
 {
   _setDefaultOption(prefix + "pc_hypre_boomeramg_coarsen_type", "HMIS");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_interp_type", "ext+i");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_P_max", "4");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_agg_nl", "1");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_strong_threshold", "0.5");
+}
+
+// The options of the direct solver of the field "rest" of -getdp_solver auto
+// with the given prefix, n being the number of its unknowns on this rank (see
+// _autoSolver)
+void _setRestOptions(const std::string &prefix, PetscInt n, MPI_Comm comm)
+{
+  PetscInt nall = 0;
+  MPI_Allreduce(&n, &nall, 1, MPIU_INT, MPI_SUM, comm);
+  if(nall <= 1000) {
+    _setDefaultOption(prefix + "pc_type", "bjacobi");
+    _setDefaultOption(prefix + "sub_pc_type", "svd");
+    return;
+  }
+  _setDefaultOption(prefix + "pc_type", "lu");
+#if defined(PETSC_HAVE_MUMPS)
+  _setDefaultOption(prefix + "pc_factor_mat_solver_type", "mumps");
+  _setDefaultOption(prefix + "mat_mumps_icntl_24", "1");
+#endif
 }
 
 // With -getdp_solver auto, sets up the new solver ksp of the matrix A from the
@@ -2200,9 +2218,11 @@ static void _setBoomerAMGOptions(const std::string &prefix)
 // (see also LinearSolverTolerance in IterativeLoopAdvanced); a system without
 // nodal or edge unknowns keeps the direct solver. These are defaults: the
 // options of the database (e.g. -ksp_rtol, -fieldsplit_he_pc_type) are applied
-// after.
+// after. A complex system (in real arithmetic) gets PRESB instead (see
+// _autoSolverPRESB).
 static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
 {
+  if(D->NbrHar == 2 && _autoSolverPRESB(D, ksp, A)) return;
   std::map<int, std::vector<PetscInt> > rows;
   std::vector<int> types = _typesOfUnknowns(D, A, rows);
   int nnode = 0, nedge = 0;
@@ -2233,20 +2253,9 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
     DofKind k = (field.types.size() == 1) ? _kindOfDofType(field.types[0]) :
                                             DOF_KIND_OTHER;
     if(k == DOF_KIND_OTHER) {
-      PetscInt n = 0, nall = 0;
+      PetscInt n = 0;
       for(int t : field.types) n += rows[t].size();
-      MPI_Allreduce(&n, &nall, 1, MPIU_INT, MPI_SUM,
-                    PetscObjectComm((PetscObject)A));
-      if(nall <= 1000) {
-        _setDefaultOption(p + "pc_type", "bjacobi");
-        _setDefaultOption(p + "sub_pc_type", "svd");
-        continue;
-      }
-      _setDefaultOption(p + "pc_type", "lu");
-#if defined(PETSC_HAVE_MUMPS)
-      _setDefaultOption(p + "pc_factor_mat_solver_type", "mumps");
-      _setDefaultOption(p + "mat_mumps_icntl_24", "1");
-#endif
+      _setRestOptions(p, n, PetscObjectComm((PetscObject)A));
       continue;
     }
     _setDefaultOption(p + "pc_type", "hypre");
@@ -2459,6 +2468,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     _setupAMS(A->D, pc, A->M);
   else
     _setupAMSOfFields(A->D, ksp, pc, A->M);
+  _setupPRESB(A->D, ksp, pc, A->M);
 
   const char *ksptype = "";
   _try(KSPGetType(ksp, &ksptype));

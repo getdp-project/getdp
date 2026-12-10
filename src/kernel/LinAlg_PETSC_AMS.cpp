@@ -104,14 +104,6 @@ static void _askRanks(std::vector<std::vector<int> > &ask, F answer)
   Message::Exchange(recv, ask);
 }
 
-// A field of a fieldsplit preconditioner of the matrix A: the unknowns of the
-// type of Dof numType, which are the rows is of A (see _setupAMSOfFields)
-struct AMSField {
-  int numType;
-  Mat A;
-  IS is;
-};
-
 // Replaces the rows of A by the rows of the matrix of the field, or -1 for the
 // rows that are not in the field (all the ranks call it)
 static void _rowsInField(const AMSField &field, std::vector<int> &rows)

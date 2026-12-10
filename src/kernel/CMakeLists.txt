@@ -17,6 +17,7 @@ set(SRC
       GeoTree.cpp
     DofData.cpp
       LinAlg.cpp LinAlg_PETSC.cpp LinAlg_PETSC_AMS.cpp LinAlg_PETSC_DDM.cpp
+      LinAlg_PETSC_PRESB.cpp
       LinAlg_SPARSKIT.cpp
     SolvingAnalyse.cpp SolvingOperations.cpp
       Cal_SolutionErrorRatio.cpp

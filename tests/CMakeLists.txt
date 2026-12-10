@@ -252,6 +252,17 @@ tutorial_test(12f 12-Cohomology induction "-setnumber CutFunction 1"
 tutorial_test(12g 12-Cohomology induction
               "-setnumber CutFunction 1 -setnumber FormulationType 1"
               MESH "-setnumber s 2")
+# PRESB (-getdp_solver auto for a complex system in real arithmetic, with
+# hypre): the h-phi formulation of 12a, whose edge and nodal unknowns get AMS
+# and BoomerAMG in the solves of B, and its cuts a direct solver; the results
+# must be those of the direct solver (the reference of 12a: 83-87 iterations on
+# 1, 2 and 3 ranks)
+if(TEST_HYPRE)
+  getdp_test(NAME tutorial_12h DIR tutorials/12-Cohomology BINARY
+             GMSH "induction.geo -3 -setnumber s 2 -bin"
+             GETDP "induction.pro -solve \#1 -pos \#1 -getdp_solver auto \
+                    -ksp_rtol 1e-12 -ksp_max_it 200 -ksp_error_if_not_converged")
+endif()
 
 # (the nonlinear solvers of tutorial 14, which all give the same solution: the
 # three convergence tests; adaptive relaxation and the line search at a current
