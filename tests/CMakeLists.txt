@@ -632,6 +632,238 @@ if(HAVE_PETSC)
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
 
+# The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
+# TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,
+# TimeLoopBDF) on nonlinear and linear ordinary
+# differential equations and on a circuit, with the different ways of
+# generating and solving the systems (Newton and Picard iterations, built-in or
+# written by hand, SolveNL, GenerateOnly, GenerateCumulative, GenerateGroup,
+# GenerateSeparate and Update, GenerateRHS), and of controlling the time steps
+# (rejected time steps computed again with the same or with smaller time steps,
+# with or without RemoveLastSolution, variable time steps, two time loops, a
+# restart): each run checks its error, of second order (but where it is not
+# expected), and that the solutions of the same time steps are the same (see
+# time_schemes.pro). Each test runs several cases, whose solutions are
+# appended to u.txt.
+function(time_schemes_test name)
+  set(cmds)
+  foreach(c ${ARGN})
+    list(APPEND cmds "time_schemes.pro -msh time_schemes.msh ${c}")
+  endforeach()
+  getdp_test(NAME time_schemes_${name} GMSH "time_schemes.geo -1"
+             GETDP ${cmds})
+endfunction()
+time_schemes_test(theta
+  "-solve Ode"
+  "-solve Ode -setnumber Problem 1"
+  "-solve Ode -setnumber Problem 2"
+  "-solve Ode -setnumber Problem 3"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 12")
+time_schemes_test(theta_algorithms
+  "-solve Ode -setnumber Algorithm 1"
+  "-solve Ode -setnumber Algorithm 2"
+  "-solve Ode -setnumber Algorithm 3"
+  "-solve Ode -setnumber Algorithm 4"
+  "-solve Ode -setnumber Algorithm 5"
+  "-solve Ode -setnumber Algorithm 7"
+  "-solve Ode -setnumber Algorithm 8"
+  "-solve Ode -setnumber Algorithm 9"
+  "-solve Ode -setnumber Algorithm 10")
+time_schemes_test(theta_dt
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Problem 3 -setnumber Algorithm 2")
+time_schemes_test(theta_steps
+  "-solve Ode -setnumber Steps 1"
+  "-solve Ode -setnumber Steps 2"
+  "-solve Ode -setnumber Steps 3"
+  "-solve Ode -setnumber Steps 4"
+  "-solve Ode -setnumber Steps 5"
+  "-solve Ode -setnumber Steps 6"
+  "-solve Ode -setnumber Steps 7"
+  "-solve Ode -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res")
+time_schemes_test(theta_rejections
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 3"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 4"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Algorithm 7 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 8 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 9 -setnumber Steps 3"
+  "-solve Ode -setnumber Algorithm 1 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 3 -setnumber Steps 1"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 11 -setnumber Steps 2")
+time_schemes_test(midpoint
+  "-solve Ode -setnumber Scheme 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 3 -setnumber Algorithm 2")
+time_schemes_test(midpoint_algorithms
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 5"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 10")
+time_schemes_test(midpoint_steps
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 5"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 7 -setnumber Steps 2")
+time_schemes_test(newmark
+  "-solve Ode -setnumber Scheme 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 2 -setnumber Algorithm 2")
+time_schemes_test(newmark_algorithms
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 10")
+time_schemes_test(newmark_steps
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res")
+time_schemes_test(adaptive
+  "-solve Ode -setnumber Scheme 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 3")
+time_schemes_test(adaptive_algorithms
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 3 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 3 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 2 -setnumber AdaptiveFixed 1")
+time_schemes_test(euler
+  "-solve Ode -setnumber Scheme 4"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 4 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 4 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 5 -setnumber Problem 1")
+time_schemes_test(bdf
+  "-solve Ode -setnumber Scheme 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber BDFOrder 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber BDFOrder 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 7")
+time_schemes_test(bdf_algorithms
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 5"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 10")
+time_schemes_test(bdf_steps
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 7 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 9 -setnumber Steps 3")
+time_schemes_test(circuit_theta
+  "-solve Circuit"
+  "-solve Circuit -setnumber Source 1"
+  "-solve Circuit -setnumber Rule 1"
+  "-solve Circuit -setnumber Algorithm 1"
+  "-solve Circuit -setnumber Algorithm 2"
+  "-solve Circuit -setnumber Steps 1"
+  "-solve Circuit -setnumber Steps 2"
+  "-solve Circuit -setnumber Steps 3"
+  "-solve Circuit -setnumber Steps 4"
+  "-solve Circuit -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Circuit -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Circuit -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Algorithm 7 -setnumber Steps 2")
+time_schemes_test(circuit
+  "-solve Circuit -setnumber Scheme 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Steps 2"
+  "-solve Circuit -setnumber Scheme 3"
+  "-solve Circuit -setnumber Scheme 4"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 3 -setnumber Method 2 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 6"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Steps 2")
+time_schemes_test(staggered
+  "-solve Staggered"
+  "-solve Staggered -setnumber Scheme 1")
+if(HAVE_PETSC)
+  time_schemes_test(snes
+    "-solve Ode -setnumber Algorithm 6"
+    "-solve Ode -setnumber Problem 2 -setnumber Algorithm 6"
+    "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 6"
+    "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 6")
+endif()
+
 if(HAVE_PETSC)
   # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and
   # of Newton and of fixed point iterations (where the JacNL term is

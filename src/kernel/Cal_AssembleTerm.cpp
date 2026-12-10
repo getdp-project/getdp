@@ -16,7 +16,7 @@
 
 #define SQU(a) ((a) * (a))
 
-static MessageOnce Warning_Dt, Warning_DtStatic;
+static MessageOnce Warning_DtStatic;
 static MessageOnce Warning_DtDt, Warning_DtDtStatic, Warning_DtDtFirstOrder;
 
 // Matrices and vectors of GenerateSeparate
@@ -125,9 +125,10 @@ bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
   Factor[1] = 0.;
   *Vecs = NULL;
   if(type == 4) {
-    // the Jacobian matrix, without right-hand side
+    // the Jacobian matrix, without right-hand side, with the weight of the
+    // current time step (see Cal_AssembleTerm_JacNL)
     if(Run.TypeAssembly == ASSEMBLY_SEPARATE) return false;
-    if(Current.NbrHar == 1 && Run.TypeTime == TIME_NEWMARK) return false;
+    if(Current.NbrHar == 1) Factor[0] = Cal_CurrentStepWeight();
     *Mat = &D->Jac;
     *Vec = NULL;
     return true;
@@ -202,12 +203,130 @@ AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative)
   }
 }
 
+// Theta and Newmark schemes
+//
+// The theta scheme solves M dx/dt + F(x, t) = 0, with the terms with a first
+// order time derivative (DtDof) in M dx/dt and the others (NoDt) in F, as
+//
+//   M (x_n - x_n-1) / dt + theta F(x_n, t_n) + (1 - theta) F(x_n-1, t_n-1) = 0
+//
+// and the Newmark scheme M d2x/dt2 + C dx/dt + F(x, t) = 0 (DtDtDof, DtDof and
+// NoDt terms) with the weights beta, 1/2 + gamma - 2 beta and 1/2 - gamma +
+// beta of F at t_n, t_n-1 and t_n-2. The terms of F are assembled at the
+// current time step with the weight theta (or beta), and their values at the
+// past time steps are assembled apart (see Assemble_PastSteps), by evaluating
+// them with the solution and the time of these steps. This is what makes the
+// scheme of second order (Crank-Nicolson for theta = 1/2) when F is nonlinear
+// or depends on time (e.g. through a source), the past values of F being
+// otherwise those of the current time step.
+//
+// The coefficient of a DtDof term is that of the current time step: the term
+// is M(x_n, t_n) (x_n - x_n-1) / dt. The time derivative of a term as a whole,
+// coefficient included, is a Dt term: (f(x_n, t_n) - f(x_n-1, t_n-1)) / dt in
+// the theta scheme, with f(x_n-1, t_n-1) assembled with the past time steps
+// as well (see Cal_AssembleTerm_Dt).
+//
+// The equations without time derivative are algebraic (e.g. in the regions
+// without conductivity of an eddy current problem, or the equations of a
+// circuit without inductance or capacitance): F(x_n, t_n) = 0 at each time
+// step, the past values of F are not added to them (with them, an error in
+// F(x_n-1, t_n-1) = 0, e.g. of the initial solution, would never be damped
+// by the Crank-Nicolson scheme). The rows of the equations with a time
+// derivative are marked when their terms are assembled (Cal_MarkDtRow).
+//
+// With TimeLoopMidpoint (Run.Midpoint) the theta scheme is the generalised
+// midpoint rule instead,
+//
+//   M (x_n - x_n-1) / dt + F(theta x_n + (1 - theta) x_n-1, t_n-1 + theta dt)
+//     = 0
+//
+// with M evaluated at the same point: the terms are assembled in a single
+// pass, the quantities and the time of their coefficients being those of the
+// point of the scheme (see MidpointRule), so that a term K(x) x of F is
+// K (theta x_n + (1 - theta) x_n-1). All the equations, algebraic ones
+// included, hold at that point; only the Dt terms have past time steps.
+
+// The weight of the terms without time derivative at the current time step
+double Cal_CurrentStepWeight()
+{
+  if(Current.NbrHar != 1) return 1.;
+  switch(Run.TypeTime) {
+  case TIME_THETA: return Current.Theta;
+  case TIME_NEWMARK: return Current.Beta;
+  default: return 1.;
+  }
+}
+
+// Marks the row of an equation as having a time derivative, in the vector
+// that the system keeps for it (if it has past time steps, see
+// Assemble_PastSteps). The callers only mark a row for a nonzero value of the
+// term: a term that is zero there (e.g. DtDof[sigma[] * Dof{a}, {a}] with
+// sigma = 0 in the air) leaves the equation algebraic. The term itself is
+// assembled whatever its value, which keeps the sparsity pattern of the
+// matrix from one generation to the next.
+static void Cal_MarkDtRow(struct Dof *Equ)
+{
+  struct DofData *D = Current.DofData;
+  if(!D->Flag_PastSteps) return;
+  switch(Equ->Type) {
+  case DOF_UNKNOWN:
+  case DOF_FIXEDWITHASSOCIATE:
+    LinAlg_AddDoubleInVector(1., &D->DtRows, Equ->Case.Unknown.NumDof - 1);
+    break;
+  case DOF_LINK:
+  case DOF_LINKCPLX: Cal_MarkDtRow(Equ->Case.Link.Dof); break;
+  default: break;
+  }
+}
+
+// A term without time derivative at a past time step (Run.PastStep), whose
+// solution is the current one while the past time steps are assembled: its
+// value times this solution, with the weight of the time step, is added to
+// the vector of the past time steps
+static void Cal_AssembleTerm_PastStep(struct Dof *Equ, struct Dof *Dof,
+                                      double Val[])
+{
+  struct DofData *D = Current.DofData;
+  double tmp[2] = {Val[0] * Run.PastStepWeight, 0.};
+  Dof_AssembleInVec(Equ, Dof, 1, tmp, D->CurrentSolution,
+                    &D->CurrentSolution->x, &D->PastSteps);
+}
+
+// The parts of a term of a time scheme (a real one, NbrHar == 1): its value
+// times the factor w in the matrix (with the fixed Dofs in the right-hand
+// side), and times the solution "back" time steps before in the right-hand
+// side. The terms of the blocks of GenerateOnly, whose right-hand side is kept
+// from one generation to the next, leave out the solutions of the past time
+// steps: these are assembled alone at each time step, in the vector of the
+// past time steps (see Run.BlockPastSolutions and Assemble_PastSteps).
+static void Cal_AssembleCurrent(struct Dof *Equ, struct Dof *Dof, double w)
+{
+  if(Run.BlockPastSolutions == 2) return;
+  double tmp[2] = {w, 0.};
+  Dof_AssembleInMat(Equ, Dof, 1, tmp, &Current.DofData->A, &Current.DofData->b);
+}
+
+static void Cal_AssemblePast(struct Dof *Equ, struct Dof *Dof, double w,
+                             int back)
+{
+  if(Run.BlockPastSolutions == 1) return;
+  struct DofData *D = Current.DofData;
+  struct Solution *S = D->CurrentSolution - back;
+  double tmp[2] = {w, 0.};
+  Dof_AssembleInVec(Equ, Dof, 1, tmp, S, &S->x,
+                    (Run.BlockPastSolutions == 2) ? &D->PastSteps : &D->b);
+}
+
 // No Time Derivative
 
 void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   int k;
-  double tmp[2];
+
+  if(Run.PastStep) {
+    Cal_AssembleTerm_PastStep(Equ, Dof, Val);
+    return;
+  }
 
   if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Cal_AssembleInSeparate(1, Equ, Dof, Val);
@@ -220,26 +339,12 @@ void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[])
                           &Current.DofData->A, &Current.DofData->b);
         break;
       case TIME_THETA:
-        tmp[0] = Val[0] * Current.Theta;
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        tmp[0] = Val[0] * (Current.Theta - 1.);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
-        break;
       case TIME_NEWMARK:
-        tmp[0] = Val[0] * Current.Beta;
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        tmp[0] = Val[0] * (2 * Current.Beta - Current.Gamma - 0.5);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
-        tmp[0] = Val[0] * (Current.Gamma - Current.Beta - 0.5);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 2,
-          &(Current.DofData->CurrentSolution - 2)->x, &Current.DofData->b);
+        // (the past time steps are assembled apart, see Assemble_PastSteps)
+        Cal_AssembleCurrent(Equ, Dof, Val[0] * Cal_CurrentStepWeight());
+        // (the midpoint rule: the Dof at the point of the scheme)
+        if(Run.TypeTime == TIME_THETA && Run.AtMidpoint)
+          Cal_AssemblePast(Equ, Dof, Val[0] * (Current.Theta - 1.), 1);
         break;
       case TIME_GEAR:
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, Val, &Current.DofData->A,
@@ -275,38 +380,27 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
           Message::Info(3, "Discarded DtDof term in static analysis");
         break;
       case TIME_THETA:
-        tmp[0] = Val[0] / Current.DTime;
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        Cal_AssembleCurrent(Equ, Dof, Val[0] / Current.DTime);
+        Cal_AssemblePast(Equ, Dof, Val[0] / Current.DTime, 1);
         break;
       case TIME_NEWMARK:
-        tmp[0] = Val[0] * Current.Gamma / Current.DTime;
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        tmp[0] = Val[0] * (2. * Current.Gamma - 1.) / Current.DTime;
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
-        tmp[0] = Val[0] * (1. - Current.Gamma) / Current.DTime;
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 2,
-          &(Current.DofData->CurrentSolution - 2)->x, &Current.DofData->b);
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        Cal_AssembleCurrent(Equ, Dof, Val[0] * Current.Gamma / Current.DTime);
+        Cal_AssemblePast(Equ, Dof,
+                         Val[0] * (2. * Current.Gamma - 1.) / Current.DTime, 1);
+        Cal_AssemblePast(Equ, Dof,
+                         Val[0] * (1. - Current.Gamma) / Current.DTime, 2);
         break;
       case TIME_GEAR:
-        tmp[0] = Val[0] / (Run.bCorrCoeff * Current.DTime);
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        for(int i = 0; i < Run.CorrOrder; i++) {
-          tmp[0] =
-            Val[0] * Run.aCorrCoeff[i] / (Run.bCorrCoeff * Current.DTime);
-          Dof_AssembleInVec(Equ, Dof, Current.NbrHar, tmp,
-                            Current.DofData->CurrentSolution - 1 - i,
-                            &(Current.DofData->CurrentSolution - 1 - i)->x,
-                            &Current.DofData->b);
-        }
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        Cal_AssembleCurrent(Equ, Dof,
+                            Val[0] / (Run.bCorrCoeff * Current.DTime));
+        for(int i = 0; i < Run.CorrOrder; i++)
+          Cal_AssemblePast(Equ, Dof,
+                           Val[0] * Run.aCorrCoeff[i] /
+                             (Run.bCorrCoeff * Current.DTime),
+                           1 + i);
         break;
       }
     }
@@ -322,18 +416,40 @@ void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
   }
 }
 
+// Time derivative of the whole term
+//
+// In the theta, Newmark and Gear schemes the term is evaluated at the current
+// and at the past time steps (with the vector of the past time steps, see
+// Assemble_PastSteps), with the weights of the first order time derivative of
+// the scheme (those of the DtDof terms). In the other cases a Dt term is a
+// DtDof term, which is the same for a coefficient that does not change (in a
+// harmonic analysis or with separate matrices).
 void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  if(Warning_Dt.first())
-    Message::Warning("Dt not implemented, using DtDof instead");
+  struct DofData *D = Current.DofData;
+  if(Run.PastStep) {
+    if(Val[0]) Cal_MarkDtRow(Equ);
+    double tmp[2] = {Val[0] * Run.PastStepDtWeight, 0.};
+    Dof_AssembleInVec(Equ, Dof, 1, tmp, D->CurrentSolution,
+                      &D->CurrentSolution->x, &D->PastSteps);
+    return;
+  }
+  if(Run.TypeAssembly != ASSEMBLY_SEPARATE && Current.NbrHar == 1 &&
+     (Run.TypeTime == TIME_THETA || Run.TypeTime == TIME_NEWMARK ||
+      Run.TypeTime == TIME_GEAR)) {
+    if(Val[0]) Cal_MarkDtRow(Equ);
+    double w = Val[0] / Current.DTime;
+    if(Run.TypeTime == TIME_NEWMARK) w *= Current.Gamma;
+    if(Run.TypeTime == TIME_GEAR) w /= Run.bCorrCoeff;
+    Cal_AssembleCurrent(Equ, Dof, w);
+    return;
+  }
   Cal_AssembleTerm_DtDof(Equ, Dof, Val);
 }
 
 // Work in progress
 void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  double tmp[2];
-
   if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
     Message::Error("DtNL not implemented for separate assembly");
   }
@@ -345,12 +461,9 @@ void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
           Message::Info(3, "Discarded DtDof term in static analysis");
         break;
       case TIME_THETA:
-        tmp[0] = Val[0] / Current.DTime;
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        Cal_AssembleCurrent(Equ, Dof, Val[0] / Current.DTime);
+        Cal_AssemblePast(Equ, Dof, Val[0] / Current.DTime, 1);
         break;
       case TIME_NEWMARK:
         Message::Error(
@@ -393,17 +506,10 @@ void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[])
         Message::Error("DtDtDof not implemented for Gear's method");
         return;
       case TIME_NEWMARK:
-        tmp[0] = Val[0] / SQU(Current.DTime);
-        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->A,
-                          &Current.DofData->b);
-        tmp[0] = 2 * Val[0] / SQU(Current.DTime);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 1,
-          &(Current.DofData->CurrentSolution - 1)->x, &Current.DofData->b);
-        tmp[0] = -Val[0] / SQU(Current.DTime);
-        Dof_AssembleInVec(
-          Equ, Dof, Current.NbrHar, tmp, Current.DofData->CurrentSolution - 2,
-          &(Current.DofData->CurrentSolution - 2)->x, &Current.DofData->b);
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        Cal_AssembleCurrent(Equ, Dof, Val[0] / SQU(Current.DTime));
+        Cal_AssemblePast(Equ, Dof, 2 * Val[0] / SQU(Current.DTime), 1);
+        Cal_AssemblePast(Equ, Dof, -Val[0] / SQU(Current.DTime), 2);
         break;
       }
     }
@@ -517,14 +623,18 @@ void Cal_AssembleTerm_JacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
     if(Current.NbrHar == 1) {
       switch(Run.TypeTime) {
       case TIME_STATIC:
-      case TIME_THETA:
       case TIME_GEAR:
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, &Val[0],
                           &Current.DofData->Jac, NULL);
         break;
-      case TIME_NEWMARK:
-        Message::Error("JacNL not implemented for Newmark's method");
-        return;
+      case TIME_THETA:
+      case TIME_NEWMARK: {
+        // (the derivative of a term without time derivative, with its weight
+        // at the current time step)
+        double tmp[2] = {Val[0] * Cal_CurrentStepWeight(), 0.};
+        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->Jac,
+                          NULL);
+      } break;
       }
     }
     else {
@@ -553,19 +663,18 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof, double Val[])
           Message::Info(3, "Discarded DtDofJacNL term in static analysis");
         break;
       case TIME_THETA:
-        if(fabs(Current.Theta - 1.0) > 1e-3) {
-          Message::Error(
-            "Theta method not implemented for nonlinear problems when "
-            "Theta != 1.0");
-          return;
-        }
+        // (as the DtDof terms, see Cal_AssembleTerm_DtDof)
+        if(Val[0]) Cal_MarkDtRow(Equ);
         tmp[0] = Val[0] / Current.DTime;
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->Jac,
                           NULL);
         break;
       case TIME_NEWMARK:
-        Message::Error("DtDofJacNL not implemented for Newmark scheme");
-        return;
+        if(Val[0]) Cal_MarkDtRow(Equ);
+        tmp[0] = Val[0] * Current.Gamma / Current.DTime;
+        Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->Jac,
+                          NULL);
+        break;
       case TIME_GEAR:
         tmp[0] = Val[0] / (Run.bCorrCoeff * Current.DTime);
         Dof_AssembleInMat(Equ, Dof, Current.NbrHar, tmp, &Current.DofData->Jac,

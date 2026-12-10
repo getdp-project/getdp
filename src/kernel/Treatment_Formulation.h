@@ -9,5 +9,6 @@
 #include "ProData.h"
 
 void Treatment_Formulation(struct Formulation *Formulation_P);
+bool Is_BlockPastSolutionsTerm(int TypeTimeDerivative);
 
 #endif

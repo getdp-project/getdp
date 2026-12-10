@@ -212,6 +212,8 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->OnlyTheseMatrices = NULL;
   DofData_P->Flag_MHMoving = 0;
 
+  DofData_P->Flag_PastSteps = 0;
+
   DofData_P->Solutions = NULL;
   DofData_P->CurrentSolution = NULL;
 
@@ -261,6 +263,11 @@ void Dof_FreeDofData(struct DofData *DofData_P)
   }
 
   if(DofData_P->Flag_Init[0] == 2) { LinAlg_DestroyMatrix(&DofData_P->Jac); }
+
+  if(DofData_P->Flag_PastSteps) {
+    LinAlg_DestroyVector(&DofData_P->PastSteps);
+    LinAlg_DestroyVector(&DofData_P->DtRows);
+  }
 
   if(DofData_P->Flag_Init[1] == 1) {
     LinAlg_DestroyMatrix(&DofData_P->M1);
@@ -3083,14 +3090,39 @@ void Dof_TransferSolutionToConstraint(struct DofData *DofData_P)
   DofData_P->NbrDof = 0;
 }
 
+// The weight of the previous solution of a system in the values of its Dofs
+// at the point of the generalised midpoint rule (see MidpointRule), while
+// the terms of the scheme are assembled: 0 if the values are those of the
+// current solution (which is the case of a system that has not been generated
+// yet at the current time step)
+static double Dof_GetMidpointWeight(struct DofData *D)
+{
+  if(!Run.AtMidpoint) return 0.;
+  struct Solution *S = D->CurrentSolution;
+  if(!S || S->TimeStep != (int)Current.TimeStep ||
+     S == (struct Solution *)List_Pointer(D->Solutions, 0))
+    return 0.;
+  return 1. - Current.Theta;
+}
+
 gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P)
 {
   gScalar tmp;
+  const double w = Dof_GetMidpointWeight(DofData_P);
 
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
     if(!DofData_P->CurrentSolution->SolutionExist)
       Message::Error("Empty solution in DofData %d", DofData_P->Num);
+    else if(w) {
+      double d[2] = {0., 0.}, d1;
+      LinAlg_GetDoubleInVector(&d[0], &DofData_P->CurrentSolution->x,
+                               Dof_P->Case.Unknown.NumDof - 1);
+      LinAlg_GetDoubleInVector(&d1, &(DofData_P->CurrentSolution - 1)->x,
+                               Dof_P->Case.Unknown.NumDof - 1);
+      d[0] = (1. - w) * d[0] + w * d1;
+      LinAlg_SetScalar(&tmp, d);
+    }
     else
       LinAlg_GetScalarInVector(&tmp, &DofData_P->CurrentSolution->x,
                                Dof_P->Case.Unknown.NumDof - 1);
@@ -3098,6 +3130,15 @@ gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P)
 
   case DOF_FIXED:
   case DOF_FIXEDWITHASSOCIATE:
+    if(w && Dof_P->Case.FixedAssociate.TimeFunctionIndex) {
+      int i = Dof_P->Case.FixedAssociate.TimeFunctionIndex;
+      LinAlg_ProdScalarDouble(
+        &Dof_P->Val,
+        (1. - w) * DofData_P->CurrentSolution->TimeFunctionValues[i] +
+          w * (DofData_P->CurrentSolution - 1)->TimeFunctionValues[i],
+        &tmp);
+      break;
+    }
     LinAlg_ProdScalarDouble(
       &Dof_P->Val,
       ((Dof_P->Case.FixedAssociate.TimeFunctionIndex) ?

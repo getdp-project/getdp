@@ -490,6 +490,7 @@ static bool AnyOperation(List_T *Operations, bool (*test)(struct Operation *))
     case OPERATION_TIMELOOPTHETA:
       inner[0] = o->Case.TimeLoopTheta.Operation;
       break;
+    case OPERATION_TIMELOOPBDF: inner[0] = o->Case.TimeLoopBDF.Operation; break;
     case OPERATION_TIMELOOPNEWMARK:
       inner[0] = o->Case.TimeLoopNewmark.Operation;
       break;

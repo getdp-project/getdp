@@ -62,6 +62,7 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
 void Init_Solution(struct Solution *Solution_P,
                    struct DofData *DofData_P)
 {
+  Run.PastStepsEpoch++;
   Solution_P->TimeStep = (int)Current.TimeStep;
   Dof_SetSolutionAttributes(DofData_P, Solution_P);
   Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);

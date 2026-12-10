@@ -647,6 +647,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     Current.Time = Time0;
 
   Current.TimeStep += 1.0;
+  Run.PastStepsEpoch++;
   TLATimeStep = 1;
   // Starting with 1st order (Backward Euler corrector)
   Order = 1;
@@ -870,12 +871,16 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     // Limit the min step size
     if(Current.DTime < DTimeMin) Current.DTime = DTimeMin;
 
-    // Adjust order
+    // Adjust order: back to 1 after a nonlinear iteration that has not
+    // converged (or a solver error), and when the error is too large at the
+    // minimum time step (the step is then computed again at order 1 before
+    // giving up); otherwise increased after each accepted step (also at the
+    // minimum time step, e.g. with DTimeMin = DTimeMax for constant steps)
     if(Run.IterativeLoopConverged != 1 ||
-       DTimeMinAtLastStep)
+       (DTimeMinAtLastStep && !TimeStepAccepted))
       Order = 1;
-    else if(TLATimeStep > 2 && Current.DTime > DTimeMin && TimeStepAccepted &&
-            !BreakpointAtThisStep && Order < MaxOrder)
+    else if(TLATimeStep > 2 && TimeStepAccepted && !BreakpointAtThisStep &&
+            Order < MaxOrder)
       Order++;
 
     if(TypeTime == TIME_THETA) switch(Order) {

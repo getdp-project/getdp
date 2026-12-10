@@ -408,6 +408,10 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_SetFrequency(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                              Resolution2_P, DofData2_P0);
       break;
+    case OPERATION_TIMELOOPBDF:
+      Operation_TimeLoopBDF(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
+                            Resolution2_P, DofData2_P0);
+      break;
     case OPERATION_TIMELOOPTHETA:
       Operation_TimeLoopTheta(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                               Resolution2_P, DofData2_P0);

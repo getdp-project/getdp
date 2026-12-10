@@ -355,7 +355,9 @@ struct doubleXstring{
 %token      tSetSolverMatrix
 %token      tAddVector
 
-%token      tTimeLoopTheta tTimeLoopNewmark tTimeLoopRungeKutta tTimeLoopAdaptive
+%token      tTimeLoopTheta tTimeLoopMidpoint tTimeLoopNewmark tTimeLoopRungeKutta
+%token      tTimeLoopBDF
+%token      tTimeLoopAdaptive
 %token        tTime0 tTimeMax tTheta
 %token        tBeta tGamma
 %token      tIterativeLoop tIterativeLoopAdvanced tLinearSolverTolerance tIterativeLinearSolver
@@ -4763,7 +4765,10 @@ OperationTerm :
       if(Operation_P->Type == OPERATION_GENERATE ||
          Operation_P->Type == OPERATION_GENERATERHS ||
          Operation_P->Type == OPERATION_GENERATEJAC ||
-         Operation_P->Type == OPERATION_GENERATESEPARATE)
+         Operation_P->Type == OPERATION_GENERATESEPARATE ||
+         Operation_P->Type == OPERATION_GENERATE_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATERHS_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE)
 	Operation_P->Case.Generate.GroupIndex = -1;
     }
 
@@ -4825,7 +4830,10 @@ OperationTerm :
       if(Operation_P->Type == OPERATION_GENERATE ||
          Operation_P->Type == OPERATION_GENERATERHS ||
          Operation_P->Type == OPERATION_GENERATEJAC ||
-         Operation_P->Type == OPERATION_GENERATESEPARATE)
+         Operation_P->Type == OPERATION_GENERATESEPARATE ||
+         Operation_P->Type == OPERATION_GENERATE_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATERHS_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE)
 	Operation_P->Case.Generate.GroupIndex = -1;
       Operation_P->Flag = $4;
     }
@@ -5593,7 +5601,37 @@ OperationTerm :
       Operation_P->Case.TimeLoopTheta.TimeMax = $5;
       Operation_P->Case.TimeLoopTheta.DTimeIndex = $7;
       Operation_P->Case.TimeLoopTheta.ThetaIndex = $9;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 0;
       Operation_P->Case.TimeLoopTheta.Operation = $12;
+    }
+
+  | tTimeLoopMidpoint '[' FExpr ',' FExpr ',' Expression ',' Expression ']'
+                      '{' Operation '}'
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_TIMELOOPTHETA;
+      Operation_P->Case.TimeLoopTheta.Time0 = $3;
+      Operation_P->Case.TimeLoopTheta.TimeMax = $5;
+      Operation_P->Case.TimeLoopTheta.DTimeIndex = $7;
+      Operation_P->Case.TimeLoopTheta.ThetaIndex = $9;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 1;
+      Operation_P->Case.TimeLoopTheta.Operation = $12;
+    }
+
+  | tTimeLoopBDF '[' FExpr ',' FExpr ',' Expression ',' FExpr ']'
+                 '{' Operation '}'
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_TIMELOOPBDF;
+      Operation_P->Case.TimeLoopBDF.Time0 = $3;
+      Operation_P->Case.TimeLoopBDF.TimeMax = $5;
+      Operation_P->Case.TimeLoopBDF.DTimeIndex = $7;
+      Operation_P->Case.TimeLoopBDF.Order = (int)$9;
+      if($9 < 1 || $9 > 6)
+	vyyerror(0, "Order of TimeLoopBDF must be 1 to 6");
+      Operation_P->Case.TimeLoopBDF.Operation = $12;
     }
 
   | tTimeLoopNewmark '[' FExpr ',' FExpr ',' Expression ',' FExpr ',' FExpr ']'
@@ -6732,6 +6770,7 @@ TimeLoopTheta :
       Operation_P->Case.TimeLoopTheta.TimeMax = 1.;
       Operation_P->Case.TimeLoopTheta.DTimeIndex = -1;
       Operation_P->Case.TimeLoopTheta.ThetaIndex = -1;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 0;
       Operation_P->Case.TimeLoopTheta.Operation = NULL;
     }
 

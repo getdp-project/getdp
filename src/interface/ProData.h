@@ -1197,8 +1197,14 @@ struct Operation {
     struct {
       double Time0, TimeMax;
       int DTimeIndex, ThetaIndex;
+      int Midpoint; // (TimeLoopMidpoint: the generalised midpoint rule)
       List_T *Operation;
     } TimeLoopTheta;
+    struct {
+      double Time0, TimeMax;
+      int DTimeIndex, Order;
+      List_T *Operation;
+    } TimeLoopBDF;
     struct {
       double Time0, TimeMax, Beta, Gamma;
       int DTimeIndex;
@@ -1534,6 +1540,7 @@ struct IterativeLoopSystem {
 #define OPERATION_GENERATELISTOFRHS 119
 #define OPERATION_READTABLE 120
 #define OPERATION_SETSOLVERMATRIX 121
+#define OPERATION_TIMELOOPBDF 122
 
 // The roles of the blocks of a system given by SetSolverMatrix
 #define SOLVERMATRIX_GENEO 1 // right-hand side of the GenEO eigenproblems
@@ -1983,6 +1990,34 @@ struct RunState {
   // set while SolveJacAdaptRelax generates the system again for its
   // right-hand side only: the MHBilinear terms are then skipped
   int OnlyRHS = 0;
+  // the past time step whose terms the assembly is adding to the right-hand
+  // side of the theta or Newmark scheme (see Assemble_PastSteps): 1 for the
+  // previous time step, 2 for the one before, 0 when the current time step is
+  // assembled; and the weights of its terms without time derivative and of
+  // its Dt terms
+  int PastStep = 0;
+  double PastStepWeight = 0., PastStepDtWeight = 0.;
+  // incremented when a solution is created and when a time loop starts: the
+  // vectors of the past time steps that the systems keep are then assembled
+  // again
+  int PastStepsEpoch = 0;
+  // set by TimeLoopMidpoint: the theta scheme is the generalised midpoint
+  // rule; and set while the terms of its current time step are assembled
+  // (AtMidpoint, with the time of the step in StepTime): the quantities and
+  // the time are then those of the point of the scheme (see MidpointRule)
+  int Midpoint = 0, AtMidpoint = 0;
+  double StepTime = 0.;
+  // the solutions of the past time steps in the right-hand side of the terms
+  // of the blocks of GenerateOnly, which is kept from one generation to the
+  // next: 1 while they are left out (the terms of the blocks are assembled in
+  // their matrices), 2 while they are assembled alone, at each time step, in
+  // the vector of the past time steps (see Assemble_PastSteps)
+  int BlockPastSolutions = 0;
+  // the maximum order of TimeLoopBDF (0 outside it): the coefficients of the
+  // backward differentiation formula (aCorrCoeff, bCorrCoeff, CorrOrder) are
+  // then those of the solutions of the system that is generated (see
+  // Cal_BDFCoefficients)
+  int BDF = 0;
 
   // --- Files
 
@@ -2105,6 +2140,51 @@ struct CurrentData {
 };
 
 extern struct CurrentData Current;
+
+// The generalised midpoint rule (TimeLoopMidpoint) evaluates the terms of a
+// time step at the point of the scheme: while they are assembled (MidpointRule)
+// the time is t_n - (1 - theta) dt and the values of the Dofs are theta x_n +
+// (1 - theta) x_n-1 (see Dof_GetDofValue). The evaluations that are those of
+// a time step itself (the terms that the scheme does not weight, the values at
+// the previous time steps, the time derivatives) are done with AtTimeStep.
+struct MidpointRule {
+  bool on = false;
+  double time = Current.Time;
+  MidpointRule(int Flag_Separate)
+  {
+    if(Flag_Separate || Current.NbrHar != 1 || Run.TypeTime != TIME_THETA ||
+       !Run.Midpoint || Current.Theta == 1.)
+      return;
+    on = true;
+    Run.AtMidpoint = 1;
+    Run.StepTime = time;
+    Current.Time = time - (1. - Current.Theta) * Current.DTime;
+  }
+  ~MidpointRule()
+  {
+    if(!on) return;
+    Run.AtMidpoint = 0;
+    Current.Time = time;
+  }
+};
+
+struct AtTimeStep {
+  bool on;
+  double time = 0.;
+  AtTimeStep(bool atStep = true) : on(atStep && Run.AtMidpoint)
+  {
+    if(!on) return;
+    time = Current.Time;
+    Current.Time = Run.StepTime;
+    Run.AtMidpoint = 0;
+  }
+  ~AtTimeStep()
+  {
+    if(!on) return;
+    Current.Time = time;
+    Run.AtMidpoint = 1;
+  }
+};
 
 // Element
 

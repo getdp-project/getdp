@@ -435,6 +435,12 @@ void Operation_SetFrequency(struct Resolution *Resolution_P,
                             struct GeoData *GeoData_P0,
                             struct Resolution *Resolution2_P,
                             struct DofData *DofData2_P0);
+void Operation_TimeLoopBDF(struct Resolution *Resolution_P,
+                           struct Operation *Operation_P,
+                           struct DofData *DofData_P0,
+                           struct GeoData *GeoData_P0,
+                           struct Resolution *Resolution2_P,
+                           struct DofData *DofData2_P0);
 void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
                              struct Operation *Operation_P,
                              struct DofData *DofData_P0,

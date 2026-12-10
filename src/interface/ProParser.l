@@ -496,6 +496,8 @@ Time0                        return tTime0;
 TimeFunction                 return tTimeFunction;
 TimeLegend                   return tTimeLegend;
 TimeLoopAdaptive             return tTimeLoopAdaptive;
+TimeLoopBDF                  return tTimeLoopBDF;
+TimeLoopMidpoint             return tTimeLoopMidpoint;
 TimeLoopNewmark              return tTimeLoopNewmark;
 TimeLoopRungeKutta           return tTimeLoopRungeKutta;
 TimeLoopTheta                return tTimeLoopTheta;

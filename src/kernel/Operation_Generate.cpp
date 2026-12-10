@@ -19,6 +19,7 @@
 #include "SolvingOperations.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include <string.h>
 
 // The operations that generate (assemble) the systems.
 
@@ -336,6 +337,286 @@ static void Assemble_System(struct DefineSystem *DefineSystem_P,
   }
 }
 
+// Whether the formulations of the system have terms with the time derivative
+// of the whole term (Dt)
+static bool Has_DtTerms(struct DefineSystem *DefineSystem_P)
+{
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    struct Formulation *Formulation_P = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation);
+    for(int j = 0; j < List_Nbr(Formulation_P->Equation); j++) {
+      struct EquationTerm *EquationTerm_P =
+        (struct EquationTerm *)List_Pointer(Formulation_P->Equation, j);
+      if((EquationTerm_P->Type == GALERKIN || EquationTerm_P->Type == DERHAM) &&
+         EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative == DT_)
+        return true;
+      if(EquationTerm_P->Type == GLOBALTERM &&
+         EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative == DT_)
+        return true;
+    }
+  }
+  return false;
+}
+
+// Whether terms of the blocks of GenerateOnly (MatrixIndex[k], k = 1, 2, 3,
+// asked for or created) have solutions of past time steps in their right-hand
+// side, which is kept from one generation to the next: these are then
+// assembled at each time step (see Assemble_PastSteps)
+static bool Has_BlockPastSolutions(struct DefineSystem *DefineSystem_P,
+                                   struct DofData *DofData_P)
+{
+  if(!DofData_P->Flag_Only || Current.NbrHar != 1 ||
+     (Run.TypeTime != TIME_THETA && Run.TypeTime != TIME_NEWMARK &&
+      Run.TypeTime != TIME_GEAR))
+    return false;
+  for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
+    int Index_Formulation;
+    List_Read(DefineSystem_P->FormulationIndex, i, &Index_Formulation);
+    struct Formulation *Formulation_P = (struct Formulation *)List_Pointer(
+      Problem_S.Formulation, Index_Formulation);
+    for(int j = 0; j < List_Nbr(Formulation_P->Equation); j++) {
+      struct EquationTerm *EquationTerm_P =
+        (struct EquationTerm *)List_Pointer(Formulation_P->Equation, j);
+      if(EquationTerm_P->Type != GALERKIN && EquationTerm_P->Type != DERHAM)
+        continue;
+      const int k = EquationTerm_P->Case.LocalTerm.MatrixIndex;
+      if(k >= 1 && k <= 3 && DofData_P->Flag_InitOnly[k - 1] &&
+         !Dof_GetBlockRoles(DofData_P, k) &&
+         Is_BlockPastSolutionsTerm(
+           EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative))
+        return true;
+    }
+  }
+  return false;
+}
+
+// The coefficients of the backward differentiation formula of TimeLoopBDF,
+// for the system DofData_P: the time derivative at the current time t_0 is
+// that of the polynomial through the current solution and the k past ones
+// (k = Run.BDF, or fewer if the system has fewer solutions of earlier times,
+// e.g. at the first time steps), at times t_0 > t_1 > ... > t_k, i.e.
+//
+//   dx/dt(t_0) = sum_j l_j'(t_0) x_j
+//
+// with the Lagrange polynomials l_j, written as (x_0 - sum_i a_i x_i+1) / (b
+// dt) with dt = $DTime (see Cal_AssembleTerm_DtDof). The time steps can thus
+// change from one step to the next (BDF2 is stable for ratios of successive
+// time steps smaller than 1 + sqrt(2)).
+static void Cal_BDFCoefficients(struct DofData *DofData_P)
+{
+  if(!Run.BDF || Run.TypeTime != TIME_GEAR || !DofData_P->CurrentSolution)
+    return;
+  struct Solution *S0 =
+    (struct Solution *)List_Pointer(DofData_P->Solutions, 0);
+  // the times of the past solutions, relative to the current one (decreasing)
+  double tau[7] = {0.};
+  int k = 0;
+  for(struct Solution *S = DofData_P->CurrentSolution - 1;
+      S >= S0 && k < Run.BDF && k < 6; S--) {
+    const double t = S->Time - Current.Time;
+    if(t >= tau[k]) break;
+    tau[++k] = t;
+  }
+  if(!k) {
+    Message::Error("No solution before time %g for TimeLoopBDF", Current.Time);
+    return;
+  }
+  // l_0'(t_0) and l_j'(t_0)
+  double l0 = 0.;
+  for(int m = 1; m <= k; m++) l0 -= 1. / tau[m];
+  Run.CorrOrder = k;
+  Run.bCorrCoeff = 1. / (l0 * Current.DTime);
+  for(int i = 0; i < 6; i++) Run.aCorrCoeff[i] = 0.;
+  for(int j = 1; j <= k; j++) {
+    double lj = 1. / tau[j];
+    for(int m = 1; m <= k; m++)
+      if(m != j) lj *= -tau[m] / (tau[j] - tau[m]);
+    Run.aCorrCoeff[j - 1] = -lj / l0;
+  }
+}
+
+// The terms of the theta, Newmark and Gear schemes at the past time steps (see
+// Cal_AssembleTerm.cpp): the terms without time derivative (theta and
+// Newmark), and those with the time derivative of the whole term (Dt), are
+// evaluated with the solutions and the time of these steps and assembled in
+// the vector of the past time steps, before the terms of the current time step
+// (so that the functions that keep a state when they are evaluated, e.g. with
+// SetVariable, end with that of the current time step). The vector is then
+// added to the right-hand side of the rows with a time derivative
+// (Add_PastSteps).
+//
+// The past time steps do not change while a time step is solved: the vector
+// is kept, and assembled again only for another time step, time step size or
+// scheme, i.e. once per time step and not once per iteration of a nonlinear
+// problem. (It is always assembled again with GenerateGroup and cumulative
+// generations, for the part that they generate.)
+//
+// Returns whether the vector is to be added to the right-hand side.
+static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
+                               struct DofData *DofData_P,
+                               struct DofData *DofData_P0, int Flag_Separate,
+                               int Flag_Cumulative)
+{
+  if(Flag_Separate || Current.NbrHar != 1) return false;
+
+  // the weights of the terms without time derivative (wF) and of the Dt terms
+  // (wDt) at the past time steps (1 to 6 steps back), in the right-hand side
+  const int nPast = 6;
+  double wF[nPast] = {0.}, wDt[nPast] = {0.};
+  const bool dt = Has_DtTerms(DefineSystem_P);
+  if(Run.TypeTime == TIME_THETA) {
+    // (the midpoint rule has no past terms without time derivative)
+    if(!Run.Midpoint) wF[0] = Current.Theta - 1.;
+    if(dt) wDt[0] = 1. / Current.DTime;
+  }
+  else if(Run.TypeTime == TIME_NEWMARK) {
+    wF[0] = 2. * Current.Beta - Current.Gamma - 0.5;
+    wF[1] = Current.Gamma - Current.Beta - 0.5;
+    if(dt) {
+      wDt[0] = (2. * Current.Gamma - 1.) / Current.DTime;
+      wDt[1] = (1. - Current.Gamma) / Current.DTime;
+    }
+  }
+  else if(Run.TypeTime == TIME_GEAR) {
+    // (the backward differentiation formula of the DtDof terms)
+    if(dt)
+      for(int i = 0; i < Run.CorrOrder && i < nPast; i++)
+        wDt[i] = Run.aCorrCoeff[i] / (Run.bCorrCoeff * Current.DTime);
+  }
+  const bool blocks = Has_BlockPastSolutions(DefineSystem_P, DofData_P);
+  bool any = blocks;
+  for(int s = 0; s < nPast; s++)
+    if(wF[s] || wDt[s]) any = true;
+  if(!any) return false;
+
+  if(!DofData_P->Flag_PastSteps) {
+    DofData_P->Flag_PastSteps = 1;
+    LinAlg_CreateVector(&DofData_P->PastSteps, DofData_P, DofData_P->NbrDof);
+    LinAlg_CreateVector(&DofData_P->DtRows, DofData_P, DofData_P->NbrDof);
+    LinAlg_ZeroVector(&DofData_P->DtRows);
+  }
+  else if(DofData_P->Flag_PastSteps == 2 && !Run.Midpoint) {
+    // no row with a time derivative in the systems generated so far: the
+    // system is algebraic
+    double norm;
+    LinAlg_VectorNorm2(&DofData_P->DtRows, &norm);
+    if(!norm) return false;
+  }
+
+  // the vector that is kept
+  const bool gear = (Run.TypeTime == TIME_GEAR);
+  double key[8 + 2 * nPast] = {(double)Run.PastStepsEpoch,
+                               Current.TimeStep,
+                               Current.Time,
+                               Current.DTime,
+                               Current.Theta,
+                               (double)blocks,
+                               gear ? Run.bCorrCoeff : 0.,
+                               gear ? (double)Run.CorrOrder : 0.};
+  for(int s = 0; s < nPast; s++) {
+    key[8 + s] = wF[s];
+    key[8 + nPast + s] = wDt[s];
+  }
+  const bool keep = !Flag_Cumulative && !Run.GenerateGroup;
+  if(keep && DofData_P->Flag_PastSteps == 2 &&
+     !memcmp(key, DofData_P->PastStepsKey, sizeof(key)))
+    return true;
+  // (not kept if its assembly fails)
+  DofData_P->PastStepsKey[0] = -1.;
+
+  LinAlg_ZeroVector(&DofData_P->PastSteps);
+
+  const double Save_Time = Current.Time, Save_TimeStep = Current.TimeStep;
+  for(int s = 1; s <= nPast; s++) {
+    if(!wF[s - 1] && !wDt[s - 1]) continue;
+    struct Solution *Solution_P0 =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, 0);
+    if(DofData_P->CurrentSolution - Solution_P0 < s) {
+      Message::Error("No solution %d time step%s back for the %s scheme", s,
+                     (s > 1) ? "s" : "",
+                     (Run.TypeTime == TIME_THETA)   ? "theta" :
+                     (Run.TypeTime == TIME_NEWMARK) ? "Newmark" :
+                                                      "Gear");
+      return false;
+    }
+    // the solutions of the past time step, of the systems that have one: a
+    // system that has not been generated yet at the current time step (its
+    // solution is that of a previous one) is taken back by fewer steps
+    std::vector<int> shifted(Current.NbrSystem, 0);
+    for(int k = 0; k < Current.NbrSystem; k++) {
+      struct DofData *D = Current.DofData_P0 + k;
+      if(!D->Solutions || !List_Nbr(D->Solutions) || !D->CurrentSolution)
+        continue;
+      int shift = s;
+      if(D != DofData_P) {
+        int behind = (int)Save_TimeStep - D->CurrentSolution->TimeStep;
+        if(behind > 0) shift -= behind;
+      }
+      struct Solution *S0 = (struct Solution *)List_Pointer(D->Solutions, 0);
+      if(shift > 0 && D->CurrentSolution - S0 >= shift) {
+        D->CurrentSolution -= shift;
+        shifted[k] = shift;
+      }
+    }
+    Current.Time = DofData_P->CurrentSolution->Time;
+    Current.TimeStep = DofData_P->CurrentSolution->TimeStep;
+    Run.PastStep = s;
+    Run.PastStepWeight = wF[s - 1];
+    Run.PastStepDtWeight = wDt[s - 1];
+    Assemble_System(DefineSystem_P, DofData_P0);
+    Run.PastStep = 0;
+    Run.PastStepWeight = Run.PastStepDtWeight = 0.;
+    for(int k = 0; k < Current.NbrSystem; k++)
+      (Current.DofData_P0 + k)->CurrentSolution += shifted[k];
+    Current.Time = Save_Time;
+    Current.TimeStep = Save_TimeStep;
+  }
+  // the solutions of the past time steps in the right-hand side of the terms
+  // of the blocks of GenerateOnly, at the current time step
+  if(blocks) {
+    Run.BlockPastSolutions = 2;
+    {
+      MidpointRule midpoint(0);
+      Assemble_System(DefineSystem_P, DofData_P0);
+    }
+    Run.BlockPastSolutions = 0;
+  }
+  LinAlg_AssembleVector(&DofData_P->PastSteps);
+  if(keep && !Message::GetErrorCount())
+    memcpy(DofData_P->PastStepsKey, key, sizeof(key));
+  return true;
+}
+
+// Adds the vector of the past time steps (see Assemble_PastSteps) to the
+// right-hand side, in the rows with a time derivative (those that the terms
+// with a time derivative have marked in the systems generated so far, see
+// Cal_MarkDtRow): the others are algebraic. (With the midpoint rule, whose
+// algebraic equations hold at the point of the scheme, the vector only has
+// rows with a time derivative, but for the terms of the blocks of
+// GenerateOnly without time derivative.)
+static void Add_PastSteps(struct DofData *DofData_P, bool past)
+{
+  if(!DofData_P->Flag_PastSteps) return;
+  DofData_P->Flag_PastSteps = 2;
+  LinAlg_AssembleVector(&DofData_P->DtRows);
+  if(!past) return;
+
+  // (the entries are added together, as those of an element)
+  int low, high;
+  LinAlg_GetLocalVectorRange(&DofData_P->PastSteps, &low, &high);
+  LinAlg_StartElementCache();
+  for(int i = low; i < high; i++) {
+    double marked = 1., d;
+    if(!Run.Midpoint) LinAlg_GetDoubleInVector(&marked, &DofData_P->DtRows, i);
+    if(!marked) continue;
+    LinAlg_GetDoubleInVector(&d, &DofData_P->PastSteps, i);
+    if(d) LinAlg_AddDoubleInVector(d, &DofData_P->b, i);
+  }
+  LinAlg_FlushElementCache();
+}
+
 // Whether the formulations of the system have terms on the boundaries of the
 // subdomains (OverlapBoundary groups): the transmission conditions of an
 // optimized Schwarz method (see LinAlg_StartSubdomainMatrix)
@@ -432,6 +713,9 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   LinAlg_UpdateGhosts();
 
   Zero_System(DofData_P, Flag_Jac, Flag_Separate, Flag_Cumulative);
+  Cal_BDFCoefficients(DofData_P);
+  const bool past = Assemble_PastSteps(DefineSystem_P, DofData_P, DofData_P0,
+                                       Flag_Separate, Flag_Cumulative);
   // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
   // matrix is generated (with GenerateOnly, from the local matrices of the
   // blocks, see LinAlg_StartSubdomainMatrix)
@@ -441,8 +725,12 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
                               Flag_Jac ? &DofData_P->Jac : NULL,
                               Has_TransmissionTerms(DefineSystem_P));
-  Assemble_System(DefineSystem_P, DofData_P0);
+  {
+    MidpointRule midpoint(Flag_Separate);
+    Assemble_System(DefineSystem_P, DofData_P0);
+  }
   LinAlg_EndSubdomainMatrix();
+  if(!Flag_Separate) Add_PastSteps(DofData_P, past);
   if(Flag_Separate) {
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues =
@@ -469,13 +757,20 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
   LinAlg_ZeroVector(&DofData_P->b);
   if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
+  Cal_BDFCoefficients(DofData_P);
+  const bool past =
+    Assemble_PastSteps(DefineSystem_P, DofData_P, DofData_P0, 0, 0);
 
   // (see Generate_System)
   LinAlg_StartSubdomainMatrix(DofData_P, &DofData_P->A,
                               Flag_Jac ? &DofData_P->Jac : NULL,
                               Has_TransmissionTerms(DefineSystem_P));
-  Assemble_System(DefineSystem_P, DofData_P0);
+  {
+    MidpointRule midpoint(0);
+    Assemble_System(DefineSystem_P, DofData_P0);
+  }
   LinAlg_EndSubdomainMatrix();
+  Add_PastSteps(DofData_P, past);
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);

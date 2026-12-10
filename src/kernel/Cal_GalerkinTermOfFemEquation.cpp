@@ -1362,8 +1362,17 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
   // this point in the assembly process. For best performance use
   // GenerateRHSGroup instead of GenerateRHS, and include any RHS-contributions
   // (elements containing fixed dofs or non-dof expressions) in the given
-  // groups
-  if(Current.DofData->Flag_RHS &&
+  // groups. In a time scheme the terms with a time derivative also add the
+  // solutions of the past time steps to the right-hand side, and so do the
+  // terms without time derivative at the past time steps (see
+  // Cal_AssembleTerm.cpp) and with the midpoint rule.
+  const int typeTime = EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative;
+  const bool pastSolutions =
+    Run.PastStep ||
+    (Run.TypeTime != TIME_STATIC &&
+     ((typeTime != NODT_ && typeTime != NEVERDT_ && typeTime != JACNL_) ||
+      (typeTime == NODT_ && Run.AtMidpoint)));
+  if(Current.DofData->Flag_RHS && !pastSolutions &&
      FI->Type_DefineQuantityDof == LOCALQUANTITY) {
     struct QuantityStorage *Q = FI->QuantityStorageDof_P;
     bool skip = true;

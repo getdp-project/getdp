@@ -4239,11 +4239,23 @@ local quantity before its use in an @code{Equation} term.
 @ftable @code
 
 @item Dt
-Time derivative applied to the whole term of the equation. (Not
-implemented yet.)
+Time derivative applied to the whole term of the equation, with or without
+@code{Dof@{@}}: the term is evaluated at the current and at the previous
+time steps, with the solutions and the times of these steps, e.g.
+@code{Dt[ b[@{h@}], @{h@} ]} is @code{(b(h_n) - b(h_n-1)) / dt} in a theta
+scheme (@pxref{Resolution}, @code{TimeLoopTheta}, @code{TimeLoopMidpoint},
+@code{TimeLoopNewmark}, @code{TimeLoopBDF} and @code{TimeLoopAdaptive}, whose
+Gear methods evaluate it at as many past time steps as their order). This is the time
+derivative to use for a quantity that depends nonlinearly on the unknown, or
+whose coefficient depends on time; the corresponding term of the Jacobian
+matrix is a @code{DtDofJacNL} term. (In a harmonic analysis and with
+@code{GenerateSeparate}, @code{Dt} is the same as @code{DtDof}.)
 
 @item DtDof
-Time derivative applied only to the @code{Dof@{@}} term of the equation.
+Time derivative applied only to the @code{Dof@{@}} term of the equation:
+the other factors of the term are a coefficient, evaluated at the current
+time step, e.g. @code{DtDof[ c[@{u@}] * Dof@{u@}, @{u@} ]} is @code{c(u_n)
+(u_n - u_n-1) / dt} in a theta scheme.
 
 @item DtDt
 Time derivative of 2nd order applied to the whole term of the
@@ -4304,8 +4316,11 @@ with the @code{k-1} lowest, and so on): the matrix is then sparser, but only
 an approximation of the Jacobian matrix.
 
 @item NeverDt
-No time scheme applied to the term (e.g., Theta is always 1 even if a
-theta scheme is applied).
+No time scheme applied to the term: the term is assembled at the current time
+step only, with a weight of 1 (e.g., Theta is always 1 even if a theta scheme
+is applied, and the term is evaluated at the time step, not at the point of
+the midpoint rule; @pxref{Resolution}, @code{TimeLoopTheta} and
+@code{TimeLoopMidpoint}).
 
 @end ftable
 
@@ -4579,7 +4594,11 @@ Block 0 is not stored: it is zero if not listed. After a
 @code{GenerateOnly}, any other generation of the system (@code{Generate},
 @code{GenerateJac}, @code{GenerateGroup}, ..., or the residual computations
 of @code{SolveJac_AdaptRelax}, @code{IterativeLoopAdvanced} and
-@code{SolveNL}) rebuilds block 0 only.
+@code{SolveNL}) rebuilds block 0 only. In a time loop, the solutions of the
+past time steps in the right-hand side of the terms of the blocks (e.g. of
+their @code{DtDof} terms) are assembled again at each time step: only the
+matrices of the blocks and the rest of their right-hand sides (e.g. sources)
+are kept, which must then not change from one time step to the next.
 
 @item GenerateOnlyJac
 @code{[@var{system-id}, @var{expression-cst-list}]}
@@ -4799,7 +4818,11 @@ Change the current time step number (1, 2, 3, ...)
 @item SetDTime
 @code{[@var{expression}]}
 
-Change the current time step value (dt).
+Change the current time step value (dt). In @code{TimeLoopTheta},
+@code{TimeLoopMidpoint} and @code{TimeLoopBDF} the new time step is kept for
+the next time steps if the time step of the loop is a constant (numbers and
+arithmetic operators, e.g. @code{T / N}); otherwise the expression of the loop
+is evaluated again at each time step.
 
 @item SetFrequency
 @code{[@var{system-id}, @var{expression}]}
@@ -4929,19 +4952,120 @@ number of samples is unknown a priori).
 
 Time loop of a theta scheme. The parameters are: the initial time, the end
 time, the time step and the theta parameter (e.g., 1 for implicit
-Euler, 0.5 for Crank-Nicholson).
+Euler, 0.5 for Crank-Nicolson).
 
-Warning: GetDP automatically handles time-dependent constraints when
-they are provided using the @code{TimeFunction} mechanism in an
-@code{Assign}-type @code{Constraint} (@pxref{Constraint}). However,
-GetDP cannot automatically transform general time-dependent source terms
-in weak formulations (time-dependent functions written in a
-@code{Integral} term). Such source terms will be correctly treated only
-for implicit Euler, as the expression in the @code{Integral} term is
-evaluated at the current time step. For other schemes, the source term
-should be written explicitly, by splitting it in two (@code{theta f_n+1
-+ (1-theta) f_n}), making use of @code{AtAnteriorTimeStep[]} for the
-second part, and specifying @code{NeverDt} in the @code{Integral} term.
+The scheme solves @code{M dx/dt + F(x,t) = 0}, with the @code{DtDof} terms
+in @code{M dx/dt} and the terms without time derivative in @code{F}, as
+@code{M (x_n - x_n-1) / dt + theta F(x_n,t_n) + (1-theta) F(x_n-1,t_n-1) =
+0}. The terms of @code{F} are weighted by @code{theta} (their @code{JacNL}
+terms as well), and their values at the previous time step are evaluated
+with the solution and the time (@code{$Time}) of that step: of all the
+terms, linear or not, with or without @code{Dof}, e.g. the sources written
+in @code{Integral} or @code{GlobalTerm} terms, the nonlinear terms written
+as residuals or as @code{nu[@{d a@}] * Dof@{d a@}}, and the constraints
+given with a @code{TimeFunction} (@pxref{Constraint}). The scheme with
+theta = 0.5 is thus of second order, also for nonlinear problems. (These
+values are assembled once per time step, when the system is first generated
+for it, and used again for the following generations, e.g. at each iteration
+of a nonlinear loop, written with @code{IterativeLoop} or by hand. When two
+systems are solved one after the other, the system generated first uses the
+solution of the previous time step of the other one, at the current time step
+as at the previous one.)
+
+In practice, a formulation written for implicit Euler can be used as it is
+with theta = 0.5, but in three cases:
+
+@itemize @bullet
+@item
+Equations without time derivative (e.g. in the regions without conductivity
+of an eddy current problem, or the equations of the resistors of a circuit)
+need nothing: they are satisfied at each time step, even if the initial
+solution does not satisfy them (they would otherwise oscillate from one time
+step to the next), and so are the equations of a circuit
+(@code{GlobalEquation}) and the @code{NeverDt} terms. An equation has a time
+derivative if it has a @code{DtDof}, @code{Dt} or @code{DtDofJacNL} term: a
+time derivative only written in an expression (e.g. with @code{Dt[]} or
+@code{@{u@}[1]}) is not seen, and should be written as a @code{Dt} term.
+
+@item
+A time derivative whose coefficient depends on the unknown or on time, e.g.
+the derivative of a nonlinear flux @code{b(h)}, should be written
+@code{Dt[ b[@{h@}], @{h@} ]} (with @code{DtDofJacNL[ dbdh[@{h@}] *
+Dof@{h@}, @{h@} ]} for Newton's method), not @code{DtDof[ dbdh[@{h@}] *
+Dof@{h@}, @{h@} ]}, whose coefficient is that of the current time step only,
+which makes the scheme of first order. (With @code{TimeLoopMidpoint} and
+@code{TimeLoopBDF}, both are of second order.)
+
+@item
+Terms that already average the two time steps by hand, as was needed for a
+second order scheme before, e.g. @code{0.5 * (f[@{u@}] + f[@{u@}[1]])},
+should now simply be written @code{f[@{u@}]}: the scheme does it. Otherwise
+they must be @code{NeverDt} terms, which the scheme does not weight.
+@end itemize
+
+@item TimeLoopMidpoint
+@code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst}]}
+@code{@{ @var{resolution-op} @}}
+
+Time loop of the generalized midpoint rule, with the parameters of
+@code{TimeLoopTheta} (theta = 0.5 for the implicit midpoint rule, of second
+order; 1 for implicit Euler).
+
+The scheme solves @code{M dx/dt + F(x,t) = 0} as @code{M (x_n - x_n-1) / dt +
+F(theta x_n + (1-theta) x_n-1, t_n-1 + theta dt) = 0}, with @code{M}
+evaluated at the same point: where @code{TimeLoopTheta} weights the values of
+@code{F} at the two time steps, the terms are evaluated once, in the middle
+of the time step. While the systems are generated, the quantities
+(@code{@{u@}}, @code{@{d a@}}, global quantities, ...) and @code{$Time} are
+thus those of that point, in all the terms but the @code{NeverDt} and
+@code{Dt} ones; @code{@{u@}[1]}, @code{AtAnteriorTimeStep[]} and @code{Dt[]}
+still give the values at the time steps, and the solution that is saved and
+post-processed is @code{x_n}. @code{JacNL} terms are weighted by theta.
+Both schemes are the same for a linear problem whose sources are linear in
+time; with @code{GenerateSeparate} and @code{Update}, which are meant for
+linear problems, @code{TimeLoopMidpoint} is @code{TimeLoopTheta}.
+
+The midpoint rule preserves the quadratic invariants of the equations (e.g.
+the energy balance of a system with a quadratic energy), and is of second
+order also for the nonlinear coefficient of a @code{DtDof} term. All the
+equations hold at the point of the scheme, the algebraic ones included
+(e.g. the equations of a circuit, with their sources at that time): their
+unknowns at the time steps are extrapolated from it, with an error of second
+order, which alternates in sign from one time step to the next if the
+initial solution does not satisfy them. An algebraic equation holds at the
+time steps instead if its terms are @code{NeverDt} terms. For strongly
+nonlinear material laws (e.g. magnetic saturation) the error of
+@code{TimeLoopTheta} with theta = 0.5 is in general smaller for the same
+time step.
+
+@item TimeLoopBDF
+@code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst}]}
+@code{@{ @var{resolution-op} @}}
+
+Time loop of the backward differentiation formula (BDF) of the given order
+(1 to 6; 1 is implicit Euler, 2 is the usual choice: second order and
+L-stable, with a numerical damping between those of implicit Euler and of the
+Crank-Nicolson scheme). The parameters are: the initial time, the end time,
+the time step and the order.
+
+The time derivatives are those of the polynomial through the solution and the
+solutions of the previous time steps, at their times: all the terms are
+evaluated at the current time step only (as with implicit Euler: the
+equations without time derivative, e.g. of a circuit, hold at each time step),
+and the time derivative of a whole term (@code{Dt}) with its values at the
+previous time steps. The order is that of the number of previous solutions at
+the first time steps (1 at the first time step after @code{InitSolution},
+which limits the accuracy of the orders above 2 to that of order 2). The time
+steps can change from one time step to the next (with @code{SetDTime} or an
+expression of the time step), and a time step can be computed again (e.g.
+after a nonlinear iteration that has not converged, with @code{SetTime},
+@code{SetTimeStep}, @code{RemoveLastSolution} and @code{SetDTime}); the ratio
+of two successive time steps should stay smaller than 1 + sqrt(2) for order 2.
+The coefficients of the time derivatives change with the order and with the
+ratio of the time steps: a matrix that is kept from one time step to the next
+(blocks of @code{GenerateOnly}, @code{GenerateRHS}) must then be generated
+again. See @code{TimeLoopAdaptive} for the BDF with time steps chosen by the
+local truncation error.
 
 @item TimeLoopNewmark
 @code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst},@var{expression-cst}]}@*
@@ -4950,8 +5074,15 @@ second part, and specifying @code{NeverDt} in the @code{Integral} term.
 Time loop of a Newmark scheme. The parameters are: the initial time, the end
 time, the time step, the beta and the gamma parameter.
 
-Warning: same restrictions apply for time-dependent functions in the
-weak formulations as for @code{TimeLoopTheta}.
+The terms without time derivative are weighted by beta, (1/2 + gamma - 2
+beta) and (1/2 - gamma + beta) at the current time step and the two previous
+ones, at which they are evaluated with the solutions and the times of these
+steps, as with @code{TimeLoopTheta} (and so are the equations without time
+derivative, which are algebraic). The scheme with beta = 1/4 and gamma = 1/2
+is of second order, also for nonlinear problems. @code{JacNL} terms are
+weighted by beta, and @code{DtDofJacNL} terms as the @code{DtDof} terms (by
+gamma / dt). A @code{Dt} term is evaluated at the three time steps, with the
+weights of the first order time derivative of the scheme.
 
 @item TimeLoopAdaptive
 @code{[@var{expression-cst},@var{expression-cst},@var{expression-cst},@var{expression-cst},
@@ -4975,7 +5106,17 @@ absolute LTE tolerance, norm-type for LTE calculation.
 
 Possible choices for @var{integration-method} are: @code{Euler,
 Trapezoidal, Gear_2, Gear_3, Gear_4, Gear_5, Gear_6}.  The Gear methods
-correspond to backward differentiation formulas of order 2..6.
+correspond to backward differentiation formulas of order 2..6. The
+trapezoidal method is the theta scheme of @code{TimeLoopTheta} with theta =
+0.5 (after a first time step with theta = 1), of second order also for
+nonlinear problems. The order of the method starts at 1 and increases by one
+after each accepted time step up to that of @var{integration-method}; it goes
+back to 1 after a nonlinear iteration that has not converged (or a solver
+error), and when a time step of the minimum size is rejected (it is then
+computed again with order 1, and the loop stops if it is still rejected). With
+the same minimum and maximum time steps, and large tolerances, the time steps
+are constant (the BDF of order 2 and the trapezoidal method are then of second
+order, see also @code{TimeLoopBDF}).
 
 Possible choices for @var{norm-type}: @code{L1Norm, MeanL1Norm, L2Norm,
 MeanL2Norm, LinfNorm}.

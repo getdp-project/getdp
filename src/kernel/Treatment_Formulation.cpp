@@ -461,6 +461,10 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
     Dof_FlushElementaryMatrix();
     LinAlg_SubdomainBlock(k, apart);
   }
+  // (the solutions of the past time steps are left out of the right-hand side
+  // of the blocks of GenerateOnly)
+  const int Save_BlockPastSolutions = Run.BlockPastSolutions;
+  if(only && !Run.BlockPastSolutions) Run.BlockPastSolutions = 1;
   if(only) {
     gMatrix *Ak;
     gVector *bk;
@@ -496,9 +500,42 @@ Cal_LocalTerm(struct Element *Element, struct EquationTerm *EquationTerm_P,
     Current.DofData->A = A;
     Current.DofData->b = b;
   }
+  Run.BlockPastSolutions = Save_BlockPastSolutions;
 }
 
 // Treats a local term for an element
+// Whether a term is assembled at the past time steps of the theta and Newmark
+// schemes (see Assemble_PastSteps): the terms without time derivative and the
+// Dt terms, if they have a weight at the time step
+static bool Is_PastStepTerm(int TypeTimeDerivative)
+{
+  return (TypeTimeDerivative == NODT_ && Run.PastStepWeight) ||
+         (TypeTimeDerivative == DT_ && Run.PastStepDtWeight);
+}
+
+// Whether a term of a block of GenerateOnly has solutions of past time steps
+// in its right-hand side, which are assembled alone at each time step (see
+// Run.BlockPastSolutions): the terms with a time derivative of their Dof, and
+// the terms without time derivative with the midpoint rule
+bool Is_BlockPastSolutionsTerm(int TypeTimeDerivative)
+{
+  switch(TypeTimeDerivative) {
+  case DT_:
+  case DTDOF_:
+  case DTNL_:
+  case DTDT_:
+  case DTDTDOF_: return true;
+  case NODT_: return Run.Midpoint;
+  default: return false;
+  }
+}
+
+// Whether a term is evaluated at the time step itself with the generalised
+// midpoint rule (see MidpointRule): the terms that the scheme does not weight
+// and the Dt terms
+static bool Is_AtTimeStepTerm(int TypeTimeDerivative)
+{ return TypeTimeDerivative == NEVERDT_ || TypeTimeDerivative == DT_; }
+
 static void Treatment_LocalTerm(struct Element *Element,
                                 struct EquationTerm *EquationTerm_P,
                                 struct QuantityStorage *QuantityStorage_P0,
@@ -507,16 +544,36 @@ static void Treatment_LocalTerm(struct Element *Element,
 {
   // the terms of a block with a role are only assembled with the local
   // matrices of the subdomains, and with GenerateOnly, the terms of the blocks
-  // that are kept are skipped, before their Dofs are searched
+  // that are kept are skipped, before their Dofs are searched. At the past
+  // time steps of the theta and Newmark schemes, only the terms without time
+  // derivative and the Dt terms are assembled, those of all the blocks; and the
+  // solutions of the past time steps of the terms of the blocks of
+  // GenerateOnly, alone (see Assemble_PastSteps)
   if(Run.Status == STATUS_CAL) {
     int k = Get_MatrixIndex(EquationTerm_P);
     if(k && Dof_GetBlockRoles(Current.DofData, k) &&
        !LinAlg_AssemblesSubdomainMatrix())
       return;
-    if(Current.DofData->Flag_Only &&
-       List_ISearchSeq(Current.DofData->OnlyTheseMatrices, &k, fcmp_int) < 0)
-      return;
+    if(Run.BlockPastSolutions == 2) {
+      if(!k || Dof_GetBlockRoles(Current.DofData, k) ||
+         !Current.DofData->Flag_InitOnly[k - 1] ||
+         !Is_BlockPastSolutionsTerm(
+           EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative))
+        return;
+    }
+    else if(Run.PastStep) {
+      if(!Is_PastStepTerm(
+           EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative))
+        return;
+    }
+    else if(Current.DofData->Flag_Only) {
+      if(List_ISearchSeq(Current.DofData->OnlyTheseMatrices, &k, fcmp_int) < 0)
+        return;
+    }
   }
+
+  AtTimeStep atStep(
+    Is_AtTimeStepTerm(EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative));
 
   Current.IntegrationSupportIndex = EquationTerm_P->Case.LocalTerm.InIndex;
 
@@ -1014,6 +1071,15 @@ static void Treatment_GlobalTerms(
     struct EquationTerm *EquationTerm_P =
       (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
     if(EquationTerm_P->Type != GLOBALTERM) continue;
+    // (see Treatment_LocalTerm; the global terms are not in the blocks of
+    // GenerateOnly)
+    if(Run.BlockPastSolutions == 2) continue;
+    if(Run.PastStep &&
+       !Is_PastStepTerm(
+         EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative))
+      continue;
+    AtTimeStep atStep(Is_AtTimeStepTerm(
+      EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative));
 
     EquationTerm_P->Case.GlobalTerm.Active = &FemGlobalTermActive_S;
 
@@ -1062,8 +1128,11 @@ Treatment_GlobalEquations(struct Formulation *Formulation_P,
       i_EquTerm++) {
     struct EquationTerm *EquationTerm_P =
       (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i_EquTerm);
+    // (the equations of a circuit are algebraic: they have no past time
+    // steps, see Assemble_PastSteps)
     if(EquationTerm_P->Type != GLOBALEQUATION ||
-       EquationTerm_P->Case.GlobalEquation.ConstraintIndex < 0)
+       EquationTerm_P->Case.GlobalEquation.ConstraintIndex < 0 ||
+       Run.PastStep || Run.BlockPastSolutions == 2)
       continue;
     switch(Run.Status) {
     case STATUS_PRE:

@@ -1443,13 +1443,25 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
           ->Name);
       break;
 
+    case OPERATION_TIMELOOPBDF:
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      TimeLoopBDF [ %.10g, %.10g, Exp[%s], %d ] {\n",
+                     OPE->Case.TimeLoopBDF.Time0, OPE->Case.TimeLoopBDF.TimeMax,
+                     Get_ExpressionName(OPE->Case.TimeLoopBDF.DTimeIndex),
+                     OPE->Case.TimeLoopBDF.Order);
+      Print_Operation(RE, OPE->Case.TimeLoopBDF.Operation);
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      }\n");
+      break;
+
     case OPERATION_TIMELOOPTHETA:
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
-      Message::Check(
-        "      TimeLoopTheta [ %.10g, %.10g, Exp[%s], Exp[%s] ] {\n",
-        OPE->Case.TimeLoopTheta.Time0, OPE->Case.TimeLoopTheta.TimeMax,
-        Get_ExpressionName(OPE->Case.TimeLoopTheta.DTimeIndex),
-        Get_ExpressionName(OPE->Case.TimeLoopTheta.ThetaIndex));
+      Message::Check("      TimeLoop%s [ %.10g, %.10g, Exp[%s], Exp[%s] ] {\n",
+                     OPE->Case.TimeLoopTheta.Midpoint ? "Midpoint" : "Theta",
+                     OPE->Case.TimeLoopTheta.Time0,
+                     OPE->Case.TimeLoopTheta.TimeMax,
+                     Get_ExpressionName(OPE->Case.TimeLoopTheta.DTimeIndex),
+                     Get_ExpressionName(OPE->Case.TimeLoopTheta.ThetaIndex));
       Print_Operation(RE, OPE->Case.TimeLoopTheta.Operation);
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
       Message::Check("      }\n");

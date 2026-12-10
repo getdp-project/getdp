@@ -171,6 +171,8 @@ void Get_ValueOfExpressionByIndex(int Index_Expression,
     QuantityStorage_P0, u, v, w, Value);
 }
 
+// Whether an expression is a constant: a number, or numbers and operators
+// (e.g. TMax / NbSteps)
 bool Is_ExpressionConstant(struct Expression *Expression_P)
 {
   if(Expression_P->Type == CONSTANT) return true;
@@ -179,7 +181,10 @@ bool Is_ExpressionConstant(struct Expression *Expression_P)
       struct WholeQuantity *WholeQuantity_P =
         (struct WholeQuantity *)List_Pointer(Expression_P->Case.WholeQuantity,
                                              i);
-      if(WholeQuantity_P->Type != WQ_CONSTANT) return false;
+      if(WholeQuantity_P->Type != WQ_CONSTANT &&
+         WholeQuantity_P->Type != WQ_BINARYOPERATOR &&
+         WholeQuantity_P->Type != WQ_UNARYOPERATOR)
+        return false;
     }
     return true;
   }
@@ -369,6 +374,7 @@ static void Cal_TimeDerivative(WQ_ARGS)
 {
   static MessageOnce Flag_WarningMissSolForDt;
   List_T *WQ = WQ_P->Case.TimeDerivative.WholeQuantity;
+  AtTimeStep atStep; // (not at the point of the midpoint rule)
   struct Solution *Solution_P0;
   int k;
   evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
@@ -456,52 +462,57 @@ static void Cal_TimeDerivative(WQ_ARGS)
   }
 }
 
-// AtAnteriorTimeStep[]: the value at a previous time step
-static void Cal_AtAnteriorTimeStep(WQ_ARGS)
-{
-  struct Solution *Solution_P0, *Solution_PN;
-  int k, ntime;
-  ntime = WQ_P->Case.AtAnteriorTimeStep.TimeStep;
-
-  for(k = 0; k < Current.NbrSystem; k++) {
-    Solution_P0 =
-      (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions, 0);
-    if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) >= ntime) {
-      ((Current.DofData_P0 + k)->CurrentSolution) -= ntime;
-      if(Flag_InfoForTime_ntime !=
-         List_Nbr((Current.DofData_P0 + k)->Solutions)) {
-        Message::Info("Accessing solution from %d time steps ago", ntime);
-        Message::Info("  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
-                      Current.NbrSystem,
-                      (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-                      (Current.DofData_P0 + k)->CurrentSolution->Time);
-        Flag_InfoForTime_ntime = List_Nbr((Current.DofData_P0 + k)->Solutions);
+// The solutions of the systems ntime time steps before their current ones,
+// which become the current ones while the object exists (the systems that
+// have no such solution keep their current one)
+struct AnteriorSolutions {
+  AtTimeStep atStep; // (not at the point of the midpoint rule)
+  int ntime;
+  std::vector<char> moved;
+  AnteriorSolutions(int n, bool info) : ntime(n), moved(Current.NbrSystem, 0)
+  {
+    for(int k = 0; k < Current.NbrSystem; k++) {
+      struct DofData *D = Current.DofData_P0 + k;
+      if(!D->Solutions || !List_Nbr(D->Solutions) || !D->CurrentSolution)
+        continue;
+      struct Solution *Solution_P0 =
+        (struct Solution *)List_Pointer(D->Solutions, 0);
+      if(D->CurrentSolution - Solution_P0 >= ntime) {
+        D->CurrentSolution -= ntime;
+        moved[k] = 1;
+        if(Flag_InfoForTime_ntime != List_Nbr(D->Solutions)) {
+          void (*print)(const char *, ...) =
+            info ? (void (*)(const char *, ...))Message::Info : Message::Debug;
+          print("Accessing solution from %d time steps ago", ntime);
+          print("  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
+                Current.NbrSystem, D->CurrentSolution->TimeStep,
+                D->CurrentSolution->Time);
+          Flag_InfoForTime_ntime = List_Nbr(D->Solutions);
+        }
       }
-    }
-    else {
-      if(Flag_WarningMissSolForTime_ntime.first())
+      else if(Flag_WarningMissSolForTime_ntime.first())
         Message::Warning("Missing solution for time step -%d computation "
                          "(System #%d/%d)",
                          ntime, k + 1, Current.NbrSystem);
     }
   }
-
+  ~AnteriorSolutions()
   {
-    SavedTime Saved;
-    Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-    Current.Time = Current.DofData->CurrentSolution->Time;
-    evaluateWithArguments(Element, QuantityStorage_P0,
-                          WQ_P->Case.AtAnteriorTimeStep.WholeQuantity, u, v, w,
-                          DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
+    for(int k = 0; k < Current.NbrSystem; k++)
+      if(moved[k]) (Current.DofData_P0 + k)->CurrentSolution += ntime;
   }
+};
 
-  for(k = 0; k < Current.NbrSystem; k++) {
-    Solution_PN = (struct Solution *)List_Pointer(
-      (Current.DofData_P0 + k)->Solutions,
-      List_Nbr((Current.DofData_P0 + k)->Solutions) - 1);
-    if((Solution_PN - (Current.DofData_P0 + k)->CurrentSolution) >= ntime)
-      ((Current.DofData_P0 + k)->CurrentSolution) += ntime;
-  }
+// AtAnteriorTimeStep[]: the value at a previous time step
+static void Cal_AtAnteriorTimeStep(WQ_ARGS)
+{
+  AnteriorSolutions Anterior(WQ_P->Case.AtAnteriorTimeStep.TimeStep, true);
+  SavedTime Saved;
+  Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+  Current.Time = Current.DofData->CurrentSolution->Time;
+  evaluateWithArguments(Element, QuantityStorage_P0,
+                        WQ_P->Case.AtAnteriorTimeStep.WholeQuantity, u, v, w,
+                        DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
 }
 
 // MaxOverTime[]: the maximum over the solutions in a time interval; returns
@@ -654,7 +665,6 @@ void Cal_WholeQuantity(struct Element *Element,
 
   struct WholeQuantity *WholeQuantity_P0, *WholeQuantity_P;
   struct DofData *Save_DofData;
-  struct Solution *Solution_P0, *Solution_PN;
 
   struct Element *Save_CurrentElement;
 
@@ -768,59 +778,23 @@ void Cal_WholeQuantity(struct Element *Element,
         else if(j == 1) {
           Index -= j;
           ntime = (int)Stack[0][Index].Val[0];
-
-          for(k = 0; k < Current.NbrSystem; k++) {
-            if(!List_Nbr((Current.DofData_P0 + k)->Solutions)) continue;
-            Solution_P0 = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions, 0);
-            if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) >=
-               ntime) {
-              ((Current.DofData_P0 + k)->CurrentSolution) -= ntime;
-              if(Flag_InfoForTime_ntime !=
-                 List_Nbr((Current.DofData_P0 + k)->Solutions)) {
-                Message::Debug("Accessing solution from %d time steps ago",
-                               ntime);
-                Message::Debug(
-                  "  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
-                  Current.NbrSystem,
-                  (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-                  (Current.DofData_P0 + k)->CurrentSolution->Time);
-                Flag_InfoForTime_ntime =
-                  List_Nbr((Current.DofData_P0 + k)->Solutions);
-              }
-            }
-            else {
-              if(Flag_WarningMissSolForTime_ntime.first())
-                Message::Warning("Missing solution for time step -%d "
-                                 "computation (System #%d/%d)",
-                                 ntime, k + 1, Current.NbrSystem);
-            }
-          }
-
+          {
+            // (with the solutions ntime time steps back)
+            AnteriorSolutions Anterior(ntime, false);
 #if defined(HAVE_KERNEL)
-          Pos_FemInterpolation(
-            Element, QuantityStorage_P0,
-            QuantityStorage_P0 +
-              WholeQuantity_P->Case.OperatorAndQuantity.Index,
-            WholeQuantity_P->Case.OperatorAndQuantity.TypeQuantity,
-            WholeQuantity_P->Case.OperatorAndQuantity.TypeOperator, -1, 0, u, v,
-            w, 0, 0, 0, Stack[0][Index].Val, &Stack[0][Index].Type, 1);
+            Pos_FemInterpolation(
+              Element, QuantityStorage_P0,
+              QuantityStorage_P0 +
+                WholeQuantity_P->Case.OperatorAndQuantity.Index,
+              WholeQuantity_P->Case.OperatorAndQuantity.TypeQuantity,
+              WholeQuantity_P->Case.OperatorAndQuantity.TypeOperator, -1, 0, u,
+              v, w, 0, 0, 0, Stack[0][Index].Val, &Stack[0][Index].Type, 1);
 #else
-          Message::Error("TODO Post_FemInterpolation");
+            Message::Error("TODO Post_FemInterpolation");
 #endif
-
+          }
           Multi[Index] = 0;
           Index++;
-
-          for(k = 0; k < Current.NbrSystem; k++) {
-            if(!List_Nbr((Current.DofData_P0 + k)->Solutions)) continue;
-            Solution_PN = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions,
-              List_Nbr((Current.DofData_P0 + k)->Solutions) - 1);
-            if((Solution_PN - (Current.DofData_P0 + k)->CurrentSolution) >=
-               ntime)
-              ((Current.DofData_P0 + k)->CurrentSolution) += ntime;
-          }
         }
         else
           Message::Error("Explicit (x,y,z,time) evaluation not implemented");

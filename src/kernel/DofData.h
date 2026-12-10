@@ -191,6 +191,17 @@ struct DofData {
   // The Jacobian matrix (Flag_Init[0] == 2)
   gMatrix Jac;
 
+  // The terms of the theta and Newmark schemes at the past time steps (see
+  // Assemble_PastSteps): the vector in which they are assembled, and the
+  // time step, time, time step size and weights for which it is (it is kept
+  // as long as they do not change); and the vector that the assembly uses to
+  // mark the rows of the equations with a time derivative (nonzero entries).
+  // Flag_PastSteps is 1 once the vectors are created, and 2 once a system has
+  // been generated with them.
+  int Flag_PastSteps;
+  gVector PastSteps, DtRows;
+  double PastStepsKey[20];
+
   // Flag_Init[1,2,3,4,5,6,7] == 1
   gMatrix M1, M2, M3, M4, M5, M6, M7;
   gVector m1, m2, m3, m4, m5, m6, m7;

@@ -128,6 +128,7 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
   const double Save_DTime = Current.DTime;
 
   Run.TypeTime = TypeTime;
+  Run.PastStepsEpoch++;
   if(Run.Restart) {
     if(Current.Time < TimeMax * 0.999999) Run.Restart = false;
   }
@@ -194,8 +195,53 @@ void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
     Run.NextThetaFixed = 0;
   };
 
-  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "Theta",
-               TIME_THETA, Loop.Time0, Loop.TimeMax, start, nextStep);
+  // (TimeLoopMidpoint is the theta scheme with the terms evaluated at the
+  // point of the scheme, see Cal_AssembleTerm.cpp)
+  const int Save_Midpoint = Run.Midpoint;
+  Run.Midpoint = Loop.Midpoint;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               Loop.Midpoint ? "Midpoint" : "Theta", TIME_THETA, Loop.Time0,
+               Loop.TimeMax, start, nextStep);
+  Run.Midpoint = Save_Midpoint;
+}
+
+// The backward differentiation formula of order Order (1 to 6), with the
+// solutions of the past time steps, whose number gives the order at the first
+// time steps, and the time steps of these solutions (see Cal_BDFCoefficients):
+// the time steps can change (SetDTime, a time step expression), and a time step
+// can be computed again (SetTime, SetTimeStep, RemoveLastSolution).
+void Operation_TimeLoopBDF(struct Resolution *Resolution_P,
+                           struct Operation *Operation_P,
+                           struct DofData *DofData_P0,
+                           struct GeoData *GeoData_P0,
+                           struct Resolution *Resolution2_P,
+                           struct DofData *DofData2_P0)
+{
+  if(!List_Nbr(Current.DofData->Solutions)) {
+    Message::Error("Not enough initial solutions for TimeLoopBDF");
+    return;
+  }
+
+  auto &Loop = Operation_P->Case.TimeLoopBDF;
+  auto evaluate = [](int Index) {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Index, NULL, 0., 0., 0., &Value);
+    return Value.Val[0];
+  };
+  auto start = [&]() { Current.DTime = evaluate(Loop.DTimeIndex); };
+  auto nextStep = [&]() {
+    // (a constant time step is not evaluated again: see TimeLoopTheta)
+    Expression *DTimeExpr =
+      (struct Expression *)List_Pointer(Problem_S.Expression, Loop.DTimeIndex);
+    if(!Is_ExpressionConstant(DTimeExpr))
+      Current.DTime = evaluate(Loop.DTimeIndex);
+  };
+
+  const int Save_BDF = Run.BDF;
+  Run.BDF = Loop.Order;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "BDF",
+               TIME_GEAR, Loop.Time0, Loop.TimeMax, start, nextStep);
+  Run.BDF = Save_BDF;
 }
 
 void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
@@ -440,7 +486,10 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
       LinAlg_ProdMatrixVector(&DofData_P->M1,
                               &DofData_P->CurrentSolution->x, &rhs);
       LinAlg_ProdVectorDouble(&rhs, -1., &rhs);
-      LinAlg_AddVectorProdVectorDouble(&rhs, &DofData_P->b, 1., &rhs);
+      // (the right-hand side of the terms without time derivative: the
+      // sources, with GenerateSeparate)
+      if(DofData_P->Flag_Init[1])
+        LinAlg_AddVectorProdVectorDouble(&rhs, &DofData_P->m1, 1., &rhs);
       LinAlg_ProdVectorDouble(&rhs, Current.DTime, &rhs);
       LinAlg_Solve(&DofData_P->M2, &rhs, &DofData_P->Solver, &ki[i]);
     }
