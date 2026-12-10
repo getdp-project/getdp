@@ -517,6 +517,17 @@ if(HAVE_GMSH_HIERARCHICAL)
   legendre_test(hdiv hdiv "-setnumber dim 3 -setnumber shape 2 -setnumber p 1")
   legendre_test(l2 l2 "-setnumber dim 2 -setnumber shape 3 -setnumber p 2")
 
+  # a global quantity (BF_GroupOfNodes on two electrodes) with BF_H1Legendre on
+  # the other entities (Entity Auto[All, Not Electrodes], see
+  # legendre_global.pro)
+  foreach(d 2 3)
+    getdp_test(NAME legendre_global_${d}d
+               GMSH "legendre.geo -3 -setnumber dim ${d} -setnumber shape 3 \
+                     -setnumber per 1"
+               GETDP "legendre_global.pro -msh legendre.msh -setnumber dim ${d} \
+                      -setnumber p 3 -solve R -pos P")
+  endforeach()
+
   # BF_HcurlLegendre of order 0 is BF_Edge, with a tree gauge and a non-zero
   # value on the boundary (see legendre_whitney.pro)
   foreach(s 3 4)

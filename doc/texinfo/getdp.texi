@@ -3290,6 +3290,20 @@ the space, i.e., for the whole space on the @code{Support}:
 @end example
 
 @noindent
+With @code{Entity Auto[} @var{group-list} <, @var{group-sub-type}
+@var{group-list} > @code{]}, i.e., with the arguments of a function type group
+(e.g. @code{Auto[All, Not Electrodes]}), it stands for the functions of the
+entities of all types of that group, e.g. of those that are not on electrodes
+bearing global basis functions (@code{BF_GroupOfNodes}):
+
+@example
+@{ Name s; NameOfCoef v; Function BF_H1Legendre; Order 3;
+  Support Domain; Entity Auto[All, Not Electrodes]; @}
+@{ Name sg; NameOfCoef vg; Function BF_GroupOfNodes;
+  Support Domain; Entity GroupsOfNodesOf[Electrodes]; @}
+@end example
+
+@noindent
 A constraint on the @code{NameOfCoef} of such a @code{BasisFunction} applies
 to all its functions, each on its own type of entity (with
 @code{EntityType Auto}, the default). The value of an @code{Assign} or
@@ -3330,8 +3344,7 @@ are all gradients: @code{BF_HcurlLegendreNoGrad} of order 1 is then
 @code{BF_Edge}). The gradients can also be kept in some regions only, e.g. in
 conductors, by adding the functions of @code{BF_HcurlLegendreGrad} on the
 entities of these regions that are not on their boundary
-(@code{EdgesOf[Cond, Not SurfCond]}, @code{FacetsOf[Cond, Not SurfCond]} and
-@code{VolumesOf[Cond]}).
+(@code{Entity Auto[Cond, Not SurfCond]}).
 @item
 A global basis function (@code{BF_Global} or @code{BF_dGlobal}) needs
 parameters, i.e., it is given by the quantity (@var{quantity-id})

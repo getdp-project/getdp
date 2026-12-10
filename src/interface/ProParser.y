@@ -120,6 +120,9 @@ static struct ConstraintInFS           ConstraintInFS_S;
 static char *Legendre_Name = NULL;
 static double Legendre_Order = -1.;
 static int Legendre_Auto = 0;
+// the regions of Entity Auto[...], with their supplementary lists (e.g. Not)
+static bool Legendre_AutoRegions = false;
+static struct Group Legendre_AutoGroup;
 // whether the Type of a post-processing value is given (Type Global in an
 // Integral is an older form of the support of the Print, see OlderNames)
 static bool PostQuantityTerm_TypeGiven = false;
@@ -2649,6 +2652,7 @@ BasisFunction :
       Legendre_Name = NULL;
       Legendre_Order = -1.;
       Legendre_Auto = 0;
+      Legendre_AutoRegions = false;
       level_Append_2 = (level_Append)? level_Append-1 : 0;
       index_Append_2 = -1;
     }
@@ -2732,6 +2736,32 @@ BasisFunctionTerm :
 
   | tEntity tAuto tEND
     { Legendre_Auto = 1; }
+
+  // the entities of all types of a group, e.g. Auto[All, Not Electrodes]
+  | tEntity tAuto '[' ListOfRegionOrAll
+    {
+      Group_S.InitialListGroupIndex = -1;
+      Group_S.InitialSuppListGroupIndex = -1;
+      Group_S.InitialSuppList2GroupIndex = -1;
+    }
+    SuppListOfRegion ']' tEND
+    {
+      Legendre_Auto = 1;
+      Legendre_AutoRegions = true;
+      Legendre_AutoGroup.InitialList = $4;
+      Legendre_AutoGroup.SuppListType =
+        (nb_SuppList >= 1) ? Type_SuppLists[0] : SUPPLIST_NONE;
+      Legendre_AutoGroup.InitialSuppList =
+        (nb_SuppList >= 1) ? ListsOfRegion[0] : NULL;
+      Legendre_AutoGroup.SuppListType2 =
+        (nb_SuppList >= 2) ? Type_SuppLists[1] : SUPPLIST_NONE;
+      Legendre_AutoGroup.InitialSuppList2 =
+        (nb_SuppList >= 2) ? ListsOfRegion[1] : NULL;
+      Legendre_AutoGroup.InitialSuppListGroupIndex =
+        Group_S.InitialSuppListGroupIndex;
+      Legendre_AutoGroup.InitialSuppList2GroupIndex =
+        Group_S.InitialSuppList2GroupIndex;
+    }
 
   | tdFunction '{' String__Index Comma String__Index '}' tEND
     {
@@ -11094,15 +11124,24 @@ static void Add_LegendreBasisFunctions()
     if(functions.empty()) continue;
     int entity = BasisFunction_S.EntityIndex;
     if(all) {
-      // all the entities of that type
+      // all the entities of that type (of the regions of Entity Auto[...])
+      const struct Group &g = Legendre_AutoGroup;
+      const bool r = Legendre_AutoRegions;
       Group_S.Type = REGIONLIST;
       Group_S.FunctionType = types[t];
-      Group_S.InitialList = NULL;
-      Group_S.SuppListType = Group_S.SuppListType2 = SUPPLIST_NONE;
-      Group_S.InitialSuppList = Group_S.InitialSuppList2 = NULL;
+      Group_S.InitialList =
+        (r && g.InitialList) ? List_Copy(g.InitialList) : NULL;
+      Group_S.SuppListType = r ? g.SuppListType : SUPPLIST_NONE;
+      Group_S.SuppListType2 = r ? g.SuppListType2 : SUPPLIST_NONE;
+      Group_S.InitialSuppList =
+        (r && g.InitialSuppList) ? List_Copy(g.InitialSuppList) : NULL;
+      Group_S.InitialSuppList2 =
+        (r && g.InitialSuppList2) ? List_Copy(g.InitialSuppList2) : NULL;
       Group_S.InitialListGroupIndex = -1;
-      Group_S.InitialSuppListGroupIndex = -1;
-      Group_S.InitialSuppList2GroupIndex = -1;
+      Group_S.InitialSuppListGroupIndex =
+        r ? g.InitialSuppListGroupIndex : -1;
+      Group_S.InitialSuppList2GroupIndex =
+        r ? g.InitialSuppList2GroupIndex : -1;
       entity = Add_Group(&Group_S, strSave("BF_Entity"), 0, 1, 0);
     }
     for(std::size_t k = 0; k < functions.size(); k++) {
