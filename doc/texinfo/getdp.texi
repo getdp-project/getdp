@@ -6677,7 +6677,11 @@ algebraic overlap. E.g.:
 the overlap is read with the mesh, and the processes define the degrees of
 freedom of its elements in the pre-processing (with @code{-pre} then
 @code{-cal}, both runs need the option and the same number of processes;
-@pxref{File pre}). The subdomains are used as follows:
+@pxref{File pre}). With MUMPS, GetDP makes it the default solver of the
+subdomains (@code{-sub_pc_factor_mat_solver_type} for PCASM, and the options
+of prefix @code{-pc_hpddm_levels_1_sub_} and @code{-pc_hpddm_levels_1_st_}
+for PCHPDDM), much faster than the factorization of PETSc on the subdomains
+of 3D meshes. The subdomains are used as follows:
 
 @itemize @bullet
 @item
@@ -6692,7 +6696,16 @@ e.g. with a boundary term; the system matrix is not changed): this gives the
 GenEO coarse space, built from local generalized eigenproblems, for symmetric
 positive (semi-)definite problems, e.g. @code{-ksp_type gmres -pc_type hpddm
 -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 20
--pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. PCHPDDM loads the library
+-pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. The eigensolver then uses
+the factorization of the subdomains (unless
+@code{-pc_hpddm_levels_1_st_share_sub_ksp false} is given), except with
+transmission conditions or a block with the role @code{"Neumann"}, whose
+subdomain matrices differ from those of the eigenproblems. E.g.@: on a cube
+with 9 channels of a conductivity 10^6 times larger, crossing all the
+subdomains, with an electrode whose current is imposed (82,770 unknowns), it
+takes 7 to 13 iterations on 2 to 8 processes whatever the contrast, PCASM 15
+to 41, and BoomerAMG (@code{-getdp_solver auto}) 16 to 21, in less time at
+this size. PCHPDDM loads the library
 of HPDDM of SLEPc, which can need @code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib};
 GetDP gives it the subdomains and their matrices with PETSc 3.25 or newer. The
 local matrices are only assembled with @code{-pc_type hpddm} (when the system

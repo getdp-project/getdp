@@ -408,6 +408,11 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
     _try(PetscOptionsHasName(NULL, NULL, (prefix + "pc_asm_overlap").c_str(),
                              &set));
     if(!set) _try(PCASMSetOverlap(pc, 0));
+#if defined(PETSC_HAVE_MUMPS)
+    // (the factorization of PETSc is much slower on the subdomains of a 3D
+    // mesh; the option is ignored if the subdomains are not factorized)
+    _setDefaultOption(prefix + "sub_pc_factor_mat_solver_type", "mumps");
+#endif
     if(local && m->second.ORAS) {
       Message::Info("Local matrices of the subdomains with transmission "
                     "conditions (ORAS)");
@@ -419,6 +424,13 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
   else {
     // (without it the PC of the first level ignores the subdomain)
     _setDefaultOption(prefix + "pc_hpddm_define_subdomains", "true");
+#if defined(PETSC_HAVE_MUMPS)
+    // MUMPS on the subdomains (see above), and for the eigensolver of GenEO
+    _setDefaultOption(prefix + "pc_hpddm_levels_1_sub_pc_factor_mat_solver_type",
+                      "mumps");
+    _setDefaultOption(prefix + "pc_hpddm_levels_1_st_pc_factor_mat_solver_type",
+                      "mumps");
+#endif
     if(local) {
       // the GenEO eigenproblems N v = lambda B v: N is the Neumann matrix of
       // the system, or the local matrix of the block with the role Neumann
@@ -433,6 +445,17 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
       _try(PCHPDDMSetAuxiliaryMat(pc, s.is, s.Neumann ? s.Neumann : s.N, NULL,
                                   NULL));
       _try(PCHPDDMHasNeumannMat(pc, s.Neumann ? PETSC_FALSE : PETSC_TRUE));
+      // the eigensolver uses the factorization of the subdomain matrix of the
+      // first level if it is the Neumann matrix of the eigenproblems (not with
+      // transmission conditions or a block with the role Neumann), unless
+      // -pc_hpddm_levels_1_st_share_sub_ksp is given (the option is already
+      // read: PCHPDDMSetSTShareSubKSP sets it)
+      PetscBool given = PETSC_FALSE;
+      _try(PetscOptionsHasName(
+        NULL, NULL, (prefix + "pc_hpddm_levels_1_st_share_sub_ksp").c_str(),
+        &given));
+      if(!given && !s.Neumann && !s.ORAS)
+        _try(PCHPDDMSetSTShareSubKSP(pc, PETSC_TRUE));
       if(s.GenEO) _try(PCHPDDMSetRHSMat(pc, s.GenEO));
       if(m->second.ORAS) _setORAS(pc, m->second.ORAS);
       *generation = m->second.generation;

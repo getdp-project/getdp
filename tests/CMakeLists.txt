@@ -1134,15 +1134,14 @@ if(TEST_HPDDM)
   # the eigenvalues of smallest real part (31-34 iterations on 2 and 3
   # ranks), and Delta-GenEO, the Laplacian on both sides, which is singular
   # on the subdomains away from the absorbing boundary, hence the shift of
-  # its factorization (42-55 iterations)
+  # the eigensolver (42-56 iterations)
   getdp_test(NAME helmholtz_oras_hgeneo MPI_ONLY GMSH "${helmholtz_msh}"
              GETDP "${helmholtz} -setnumber GenEO 1 ${hpddm} ${non_hermitian} \
                     -pc_hpddm_levels_1_eps_target -1 \
                     -pc_hpddm_levels_1_eps_target_real ${max_it} 45")
   getdp_test(NAME helmholtz_oras_deltageneo MPI_ONLY GMSH "${helmholtz_msh}"
              GETDP "${helmholtz} -setnumber GenEO 2 ${hpddm} ${non_hermitian} \
-                    -pc_hpddm_levels_1_st_pc_factor_shift_type nonzero \
-                    ${max_it} 70")
+                    -pc_hpddm_levels_1_eps_target -0.01 ${max_it} 70")
   # GenerateOnly: the local matrices of the blocks of the system are kept with
   # the blocks (the solutions with Generate and GenerateOnly must agree, in
   # the same 8 and 11 iterations)
