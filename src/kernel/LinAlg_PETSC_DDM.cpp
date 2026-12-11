@@ -430,6 +430,14 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
                       "mumps");
     _setDefaultOption(prefix + "pc_hpddm_levels_1_st_pc_factor_mat_solver_type",
                       "mumps");
+    // with null pivot detection: the Neumann matrix of a subdomain is
+    // singular when the subdomain floats (e.g. the constant of a scalar
+    // potential of an h-phi formulation, also on a part of the overlap that
+    // is cut off from the rest); the eigensolver factorizes it with the
+    // options of prefix sub_ when it shares the factorization of the
+    // subdomain, st_ otherwise
+    _setDefaultOption(prefix + "pc_hpddm_levels_1_sub_mat_mumps_icntl_24", "1");
+    _setDefaultOption(prefix + "pc_hpddm_levels_1_st_mat_mumps_icntl_24", "1");
 #endif
     if(local) {
       // the GenEO eigenproblems N v = lambda B v: N is the Neumann matrix of

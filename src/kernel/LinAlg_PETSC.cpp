@@ -2422,13 +2422,19 @@ static bool _isSolverFailure(PetscErrorCode n)
 
 // The error handler of KSPSolve: the failures of the solver (_isSolverFailure)
 // are only recorded (their message in ctx), as GetDP reports them as a failed
-// solve; the other errors are printed as usual
+// solve; the other errors are printed as usual. So is a failure in an object of
+// some of the ranks of the solver only (e.g. the factorization of the matrix of
+// a subdomain), which stops the run: the solve would end on these ranks while
+// the others wait for them in it.
 static PetscErrorCode _solveErrorHandler(MPI_Comm comm, int line,
                                          const char *func, const char *file,
                                          PetscErrorCode n, PetscErrorType p,
                                          const char *mess, void *ctx)
 {
-  if(!_isSolverFailure(n))
+  int ranks = 1, solverRanks = 1;
+  if(comm != MPI_COMM_NULL) MPI_Comm_size(comm, &ranks);
+  MPI_Comm_size(MyComm, &solverRanks);
+  if(!_isSolverFailure(n) || ranks < solverRanks)
     return PetscTraceBackErrorHandler(comm, line, func, file, n, p, mess,
                                       NULL);
   std::string *message = (std::string *)ctx;
