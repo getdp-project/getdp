@@ -965,6 +965,18 @@ if(TEST_HYPRE)
              GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
                     -solve R -pos P ${ams} -ksp_max_it 60 \
                     -ksp_error_if_not_converged -getdp_ams_check")
+  # the ungauged problem of tree_periodic.pro solved with AMS and brought back
+  # to the gauge of the tree (-getdp_ams_tree_group), with the factors of the
+  # periodic links: the same u2 as the gauged problem (test tree_periodic_*)
+  foreach(c 1 -1)
+    getdp_test(NAME ams_tree_periodic_${c}
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                     -setnumber lc 0.2"
+               GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                      -setnumber c ${c} -setnumber gauge 0 -setnumber eps 1e-9 \
+                      -solve R -pos P ${ams} -ksp_rtol 1e-12 \
+                      -getdp_ams_tree_group Tree")
+  endforeach()
   # the same in BF_HcurlLegendreNoGrad of order 2 with -getdp_solver auto: AMS
   # on the Whitney functions, with the discrete gradient of the periodic
   # nodes, and SOR on the others (32 iterations, 65-68 on 2 and 3 ranks: on

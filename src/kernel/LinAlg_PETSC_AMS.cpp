@@ -18,6 +18,7 @@
 #include <unordered_set>
 #include <vector>
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <cstring>
 #include <sstream>
@@ -28,6 +29,7 @@
 #include "LinAlg_PETSC.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include "Get_ConstraintOfElement.h"
 #include "DofData.h"
 #include "GeoData.h"
 #include "ExtendedGroup.h"
@@ -576,8 +578,10 @@ bool _needsAMSSetup(PC pc)
 }
 
 // The numbers of the edges of the group name, which must be defined with
-// EdgesOfTreeIn
-static bool _getTreeEdges(char *name, std::set<int> &tree)
+// EdgesOfTreeIn; the tree is built with the periodic links of the edges of the
+// function spaces of the system D, as the tree of a constraint would be (see
+// Geo_GenerateEdgesOfTree)
+static bool _getTreeEdges(char *name, struct DofData *D, std::set<int> &tree)
 {
   int i = List_ISearchSeq(Problem_S.Group, name, fcmp_Group_Name);
   if(i < 0) {
@@ -589,6 +593,9 @@ static bool _getTreeEdges(char *name, std::set<int> &tree)
     Message::Error("Group '%s' is not defined with EdgesOfTreeIn", name);
     return false;
   }
+  for(int j = 0; j < List_Nbr(D->FunctionSpaceIndex); j++)
+    Generate_TreeLinks((struct FunctionSpace *)List_Pointer(
+      Problem_S.FunctionSpace, *(int *)List_Pointer(D->FunctionSpaceIndex, j)));
   if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
   for(int j = 0; j < List_Nbr(Group_P->ExtendedList); j++) {
     int num;
@@ -598,9 +605,9 @@ static bool _getTreeEdges(char *name, std::set<int> &tree)
   return true;
 }
 
-// Replaces the values vals of each rank of comm, with 4 integers each in ints,
-// by those of all the ranks, one rank after the other, on the first rank, and
-// by nothing on the others
+// Replaces the 4 integers (in ints) and 3 values (in vals) of each item of
+// each rank of comm by those of all the ranks, one rank after the other, on
+// the first rank, and by nothing on the others
 static void _gatherOnFirstRank(MPI_Comm comm, std::vector<int> &ints,
                                std::vector<double> &vals)
 {
@@ -608,19 +615,23 @@ static void _gatherOnFirstRank(MPI_Comm comm, std::vector<int> &ints,
   MPI_Comm_size(comm, &np);
   MPI_Comm_rank(comm, &me);
   std::vector<int> counts(np), displs(np);
-  int count = (int)vals.size(), total = 0;
+  int count = (int)vals.size() / 3, total = 0;
   MPI_Gather(&count, 1, MPI_INT, counts.data(), 1, MPI_INT, 0, comm);
   for(int r = 0; r < np; r++) {
     displs[r] = total;
     total += counts[r];
   }
   std::vector<int> allInts(me ? 0 : 4 * total);
-  std::vector<double> allVals(me ? 0 : total);
-  MPI_Gatherv(vals.data(), count, MPI_DOUBLE, allVals.data(), counts.data(),
-              displs.data(), MPI_DOUBLE, 0, comm);
+  std::vector<double> allVals(me ? 0 : 3 * total);
   for(int r = 0; r < np; r++) {
-    counts[r] *= 4;
-    displs[r] *= 4;
+    counts[r] *= 3;
+    displs[r] *= 3;
+  }
+  MPI_Gatherv(vals.data(), 3 * count, MPI_DOUBLE, allVals.data(),
+              counts.data(), displs.data(), MPI_DOUBLE, 0, comm);
+  for(int r = 0; r < np; r++) {
+    counts[r] = counts[r] / 3 * 4;
+    displs[r] = displs[r] / 3 * 4;
   }
   MPI_Gatherv(ints.data(), 4 * count, MPI_INT, allInts.data(), counts.data(),
               displs.data(), MPI_INT, 0, comm);
@@ -630,15 +641,23 @@ static void _gatherOnFirstRank(MPI_Comm comm, std::vector<int> &ints,
 
 // On the first rank: the nodes of the tree, sorted by number, and psi by
 // breadth-first walks from the nodes outside G, then from any node left (a
-// tree of its own, with psi = 0 at its first node). The tree edge e has 4
-// integers in allInts, the numbers of its two nodes (replaced here by their
-// index in nodes) and whether these are outside G, and the value of a in
-// allVals[e].
+// tree of its own, with psi = 0 at its first node). The nodes outside G (those
+// of the fixed edges, e.g. on Dirichlet boundaries) are not free, but psi can
+// be a constant on each set of them that the tree connects by its edges
+// between them (e.g. on each connected Dirichlet boundary: the tree starts on
+// them), whose gradient leaves the fixed edges unchanged: 0 on the first set
+// reached, and on the others what the tree edges between the sets give (the
+// tree then joins two separate boundaries by one path, whose circulation is
+// set to zero). The tree edge e has 4 integers in allInts, the numbers of (the
+// final masters of) its two nodes (replaced here by their index in nodes) and
+// whether these are outside G, and 3 values in allVals: the value of a and the
+// factors of its two nodes with respect to their masters (periodic links),
+// i.e. their entries in G.
 static void _walkTree(std::vector<int> &allInts,
                       const std::vector<double> &allVals,
                       std::vector<int> &nodes, std::vector<double> &psi)
 {
-  const int total = (int)allVals.size();
+  const int total = (int)allVals.size() / 3;
   for(int e = 0; e < total; e++) {
     nodes.push_back(allInts[4 * e]);
     nodes.push_back(allInts[4 * e + 1]);
@@ -659,28 +678,51 @@ static void _walkTree(std::vector<int> &allInts,
       adj[k].push_back(e);
     }
   }
+  // the sets of nodes outside G connected by tree edges
+  std::vector<int> parent(nodes.size());
+  for(std::size_t n = 0; n < nodes.size(); n++) parent[n] = (int)n;
+  std::function<int(int)> root = [&](int n) {
+    return (parent[n] == n) ? n : (parent[n] = root(parent[n]));
+  };
+  for(int e = 0; e < total; e++) {
+    int k0 = allInts[4 * e], k1 = allInts[4 * e + 1];
+    if(outside[k0] && outside[k1]) parent[root(k0)] = root(k1);
+  }
+  std::vector<std::vector<int> > members(nodes.size());
+  for(std::size_t n = 0; n < nodes.size(); n++)
+    if(outside[n]) members[root(n)].push_back((int)n);
   psi.assign(nodes.size(), 0.);
   std::vector<int> queue;
+  // reaching a node: psi there, and the same on its whole set if it is outside
+  auto reach = [&](int u, double value) {
+    if(!outside[u]) {
+      done[u] = 1;
+      psi[u] = value;
+      queue.push_back(u);
+      return;
+    }
+    for(int m : members[root(u)]) {
+      done[m] = 1;
+      psi[m] = value;
+      queue.push_back(m);
+    }
+  };
   for(int pass = 0; pass < 2; pass++) {
     for(std::size_t n = 0; n < nodes.size(); n++) {
       if(done[n] || (!pass && !outside[n])) continue;
-      done[n] = 1;
-      queue.assign(1, n);
+      queue.clear();
+      reach((int)n, 0.);
       for(std::size_t q = 0; q < queue.size(); q++) {
         int k = queue[q];
         for(int e : adj[k]) {
-          // an edge goes from its first node (sign 1) to its second (-1)
+          // an edge goes from its first node (entry s_0 in G) to its second
+          // (entry -s_1): j is the end of the edge at u
           int j = (allInts[4 * e] == k) ? 1 : 0, u = allInts[4 * e + j];
           if(done[u]) continue;
-          done[u] = 1;
-          // (G psi)_e = s_k psi_k + s_u psi_u must equal a_e (0 if fixed),
-          // and psi = 0 at nodes outside G
-          if(!outside[u]) {
-            double sk = j ? 1. : -1., su = -sk;
-            double pk = outside[k] ? 0. : psi[k];
-            psi[u] = (allVals[e] - sk * pk) / su;
-          }
-          queue.push_back(u);
+          // (G psi)_e = s_k psi_k + s_u psi_u must equal a_e (0 if fixed)
+          double sk = j ? allVals[3 * e + 1] : -allVals[3 * e + 2];
+          double su = j ? -allVals[3 * e + 2] : allVals[3 * e + 1];
+          reach(u, (allVals[3 * e] - sk * psi[k]) / su);
         }
       }
     }
@@ -689,10 +731,11 @@ static void _walkTree(std::vector<int> &allInts,
 
 // With -getdp_ams_tree_group <group> (a Group defined with EdgesOfTreeIn),
 // bring the solution of the ungauged problem back to the gauge of that tree:
-// a <- a - G psi, with psi such that a - G psi vanishes on the tree edges,
-// computed by walking the tree from the nodes outside G (psi = 0 there, e.g.
-// on Dirichlet boundaries). The curl is unchanged, and the result is the
-// solution of the problem gauged by the tree.
+// a <- a - grad psi, with psi such that a - grad psi vanishes on the tree
+// edges, computed by walking the tree from the nodes outside G (psi is a
+// constant on each set of them, e.g. on each Dirichlet boundary, see
+// _walkTree). The curl is unchanged, and the result is the solution of the
+// problem gauged by the tree.
 //
 // The walk is done by the first rank, on the tree alone: each rank sends it
 // the tree edges of the elements of its partition, with the value of a, and
@@ -706,7 +749,7 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
                              name, sizeof(name), &set));
   if(!set || !_getAMSGradient(pc)) return;
   std::set<int> tree;
-  if(!_getTreeEdges(name, tree)) return;
+  if(!_getTreeEdges(name, X->D, tree)) return;
 
   AMSEdges a;
   if(!_getAMSEdges(X->D, a)) return;
@@ -714,15 +757,21 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
     return (ed.row >= 0) ? PetscRealPart(_getValue(X, ed.row)) : 0.;
   };
 
-  // the tree edges of this rank: the numbers of their two nodes, whether
-  // these are outside G, and the value of a
+  // the tree edges of this rank: the numbers of (the final masters of) their
+  // two nodes, whether these are outside G, the value of a and the factors of
+  // the nodes; an edge linked to another one (a periodic copy) is left out:
+  // its value is that of its master, which the gauge does not set, and its
+  // nodes, those of its master, are reached through the master if it is in
+  // the tree
   std::vector<int> ints;
   std::vector<double> vals;
   for(auto &ed : a.edges) {
-    if(!ed.own || !tree.count(ed.num)) continue;
+    if(!ed.own || !tree.count(ed.num) || ed.row == AMSEdges::LINKED)
+      continue;
     for(int j = 0; j < 2; j++) ints.push_back(a.nodes[ed.n[j]]);
     for(int j = 0; j < 2; j++) ints.push_back(a.outside[ed.n[j]]);
     vals.push_back(value(ed));
+    for(int j = 0; j < 2; j++) vals.push_back(ed.s[j]);
   }
   MPI_Comm comm = PetscObjectComm((PetscObject)X->V);
   PetscMPIInt me;
@@ -752,7 +801,7 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
     if(!ed.own || ed.row < 0) continue;
     double g = 0.;
     for(int j = 0; j < 2; j++)
-      if(!a.outside[ed.n[j]]) g += (j ? -1. : 1.) * psiOf(a.nodes[ed.n[j]]);
+      g += (j ? -1. : 1.) * ed.s[j] * psiOf(a.nodes[ed.n[j]]);
     double v = value(ed) - g;
     if(tree.count(ed.num)) treeMax = std::max(treeMax, fabs(v));
     rows.push_back(ed.row);
