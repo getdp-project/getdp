@@ -94,18 +94,36 @@
 // of Steps 2 and 3), all the ways of generating and solving the systems give
 // the same solution, given for 50 time steps. The time steps of
 // TimeLoopAdaptive must have been rejected at least once.
+//
+// The resolution "RL" is a circuit with a voltage source E(t) (a constraint
+// with a TimeFunction), a resistor R(t) and an inductor L, whose current is
+// I = sin(3t) (L I' + R I = E): its rows are algebraic but that of the
+// inductor, and its initial voltage is consistent. RLVariant 1 writes the
+// resistor with a NeverDt term and a term without time derivative (the
+// algebraic rows hold at each time step, whatever their terms), RLVariant 2
+// uses GenerateSeparate and Update, and RLVariant 3 switches the inductor off
+// at t = 1/2 (its row becomes algebraic). It is run with TimeLoopTheta (theta
+// = 1/2) or TimeLoopBDF (Scheme 6, also with a restart, Stage 1 and 2: the
+// constraints of the solutions read again are those of their times). The
+// largest error on I is that of a second order scheme, and the variants give
+// the same solution as the reference. The resolution "Dirichlet" solves u' +
+// u = f on the mesh, with u imposed (a constraint with a TimeFunction) on the
+// nodes of the first region: the time derivatives of the other ones use the
+// values of the constraint at the past time steps, also after a restart.
 
 Group {
   Omega_1 = Region[1]; Omega_2 = Region[2];
   Omega = Region[{Omega_1, Omega_2}];
   R_1 = Region[1001]; L_1 = Region[1002];
   Circuit = Region[{R_1, L_1}];
+  RL_S = Region[1101]; RL_R = Region[1102]; RL_L = Region[1103];
+  RLCircuit = Region[{RL_S, RL_R, RL_L}];
 }
 
 Function {
   DefineConstant[ Scheme = 0, Problem = 0, Algorithm = 0, Steps = 0, Method = 0,
     Source = 0, Rule = 0, Stage = 0, NbSteps = 50, BDFOrder = 2,
-    AdaptiveFixed = 0 ];
+    AdaptiveFixed = 0, RLVariant = 0 ];
   TMax = 2;
   // the end of the time loops (the middle of the interval at the first stage
   // of a restart)
@@ -135,6 +153,24 @@ Function {
   dtMin = AdaptiveFixed ? TMax / NbSteps : 1e-6;
   dtMax = AdaptiveFixed ? TMax / NbSteps : TMax / 4;
   tolLTE = AdaptiveFixed ? 1e10 : 1e-5;
+
+  // the RL circuit, on [0, 1] (to 1/2 at the first stage of a restart)
+  RLEnd = (Stage == 1) ? 0.5 : 1;
+  rlI[] = Sin[3 * $Time];
+  rlDI[] = 3 * Cos[3 * $Time];
+  rlR[] = 2 + 1.5 * Sin[4 * $Time];
+  rlL[] = (RLVariant == 3 && $Time > 0.5 + 1e-9) ? 0 : 0.5;
+  rlE[] = rlL[] * rlDI[] + rlR[] * rlI[];
+  // the solution of u' + u = f (resolution Dirichlet)
+  uLin[] = (Sin[2 * $Time] - 2 * Cos[2 * $Time] + 2 * Exp[-$Time]) / 5;
+  // the largest errors with 50 time steps, for TimeLoopTheta and TimeLoopBDF,
+  // of RL (RLVariant 0, 1 and 2, then 3) and of Dirichlet, and their currents
+  // (or u) at t = 1 and largest errors after t = 1/2
+  rlError50() = { 2.2e-4, 1.4e-4, 8e-5, 8.5e-4, 5.7e-4, 6.2e-4 };
+  rlU50() = { 0.14128222126618, 0.141120008059866, 0.495411030124077,
+    0.141742546969331, 0.141120008059866, 0.495425392231279 };
+  rlEmax50() = { 0.000162213206314238, 0, 5.89663284930597e-05,
+    0.000622538909464593, 0, 0.000162288466971722 };
 
   // the solutions at TMax of the problems 0 to 3 (first and second order)
   uExact() = {
@@ -192,12 +228,45 @@ Integration {
 }
 
 Constraint {
+  // the source of the RL circuit, and the consistent initial voltage of the
+  // inductor, -L I'(0)
+  { Name RLSource;
+    Case {
+      { Region RL_S; Value 1; TimeFunction rlE[]; }
+      { Region RL_L; Type Init; Value -1.5; }
+    }
+  }
+  { Name Dirichlet;
+    Case {
+      { Region Omega_1; Value 1; TimeFunction uLin[]; }
+    }
+  }
+  { Name RLNetwork; Type Network;
+    Case RLCircuit { { Region RL_S; Branch {1, 2}; }
+      { Region RL_R; Branch {2, 3}; } { Region RL_L; Branch {3, 1}; } }
+  }
   { Name Network; Type Network;
     Case Circuit { { Region R_1; Branch {1, 2}; } { Region L_1; Branch {2, 1}; } }
   }
 }
 
 FunctionSpace {
+  { Name HRL; Type Scalar;
+    BasisFunction { { Name sr; NameOfCoef ir; Function BF_Region;
+        Support RLCircuit; Entity RLCircuit; } }
+    GlobalQuantity {
+      { Name I; Type AliasOf; NameOfCoef ir; }
+      { Name U; Type AssociatedWith; NameOfCoef ir; }
+    }
+    Constraint { { NameOfCoef U; EntityType Region;
+        NameOfConstraint RLSource; } }
+  }
+  { Name HDirichlet; Type Form0;
+    BasisFunction { { Name sn; NameOfCoef un; Function BF_Node; Support Omega;
+        Entity NodesOf[All]; } }
+    Constraint { { NameOfCoef un; EntityType NodesOf;
+        NameOfConstraint Dirichlet; } }
+  }
   { Name H; Type Form0;
     BasisFunction { { Name sn; NameOfCoef un; Function BF_Node; Support Omega;
         Entity NodesOf[All]; } }
@@ -217,6 +286,34 @@ FunctionSpace {
 }
 
 Formulation {
+  { Name RL; Type FemEquation;
+    Quantity {
+      { Name I; Type Global; NameOfSpace HRL [I]; }
+      { Name U; Type Global; NameOfSpace HRL [U]; }
+    }
+    Equation {
+      // resistor: U + R(t) I = 0
+      If(RLVariant == 1)
+        GlobalTerm { NeverDt[ Dof{U}, {I} ]; In RL_R; }
+      Else
+        GlobalTerm { [ Dof{U}, {I} ]; In RL_R; }
+      EndIf
+      GlobalTerm { [ rlR[] * Dof{I}, {I} ]; In RL_R; }
+      // inductor: U + L I' = 0
+      GlobalTerm { [ Dof{U}, {I} ]; In RL_L; }
+      GlobalTerm { DtDof[ rlL[] * Dof{I}, {I} ]; In RL_L; }
+      GlobalEquation { Type Network; NameOfConstraint RLNetwork;
+        { Node {I}; Loop {U}; Equation {U}; In RLCircuit; } }
+    }
+  }
+  { Name Dirichlet; Type FemEquation;
+    Quantity { { Name u; Type Local; NameOfSpace HDirichlet; } }
+    Equation {
+      Integral { DtDof[ Dof{u}, {u} ]; In Omega; Jacobian J; Integration I; }
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian J; Integration I; }
+      Integral { [ -f[], {u} ]; In Omega; Jacobian J; Integration I; }
+    }
+  }
   { Name Ode; Type FemEquation;
     Quantity { { Name u; Type Local; NameOfSpace H; } }
     Equation {
@@ -588,7 +685,69 @@ Macro CheckResistor
   }
 Return
 
+// a time step of the RL circuit
+Macro RLStep
+  If(RLVariant == 2)
+    GenerateSeparate[A]; Update[A];
+  Else
+    Generate[A];
+  EndIf
+  Solve[A]; SaveSolution[A];
+  If(IsDirichlet)
+    PostOperation[DirichletError];
+  Else
+    PostOperation[RLError];
+  EndIf
+  Evaluate[ $emax = Max[$emax, Abs[$e]],
+    $emax2 = ($Time > 0.5 + 1e-9) ? Max[$emax2, Abs[$e]] : $emax2 ];
+Return
+
+// the time loop of the RL circuit, and its checks
+Macro RLRun
+  InitSolution[A];
+  If(Stage != 2)
+    SaveSolution[A];
+  EndIf
+  Evaluate[ $emax = 0, $emax2 = 0 ];
+  If(Scheme == 6)
+    TimeLoopBDF[0, RLEnd, 1 / NbSteps, 2] { Call RLStep; }
+  Else
+    TimeLoopTheta[0, RLEnd, 1 / NbSteps, 0.5] { Call RLStep; }
+  EndIf
+  If(Stage != 1)
+    If(IsDirichlet)
+      PostOperation[DirichletU];
+    Else
+      PostOperation[RLCurrent];
+    EndIf
+    S = (Scheme == 6) ? 1 : 0;
+    V = IsDirichlet ? 2 : (RLVariant == 3) ? 1 : 0;
+    errMax = rlError50(3 * S + V) * (50 / NbSteps)^2;
+    Print[{$emax, errMax, $emax2, $u},
+      Format "largest error %.3e (at most %.3e), %.15g after t = 1/2, %.15g at t = 1"];
+    Test[$emax < errMax] { }{ Error["Error larger than expected"]; }
+    If(NbSteps == 50)
+      // (the same solution, at t = 1 and after t = 1/2, also after a restart)
+      uRef50 = rlU50(3 * S + V);
+      Print[{$u - uRef50}, Format "difference with the reference: %.3e"];
+      Test[Abs[$u - uRef50] < 1e-10] { }{
+        Error["Not the solution of the reference"]; }
+      emaxRef = rlEmax50(3 * S + V);
+      Test[Abs[$emax2 - emaxRef] < 1e-10] { }{
+        Error["Not the error of the reference after t = 1/2"]; }
+    EndIf
+  EndIf
+Return
+
 Resolution {
+  { Name RL;
+    System { { Name A; NameOfFormulation RL; } }
+    Operation { IsDirichlet = 0; Call RLRun; }
+  }
+  { Name Dirichlet;
+    System { { Name A; NameOfFormulation Dirichlet; } }
+    Operation { IsDirichlet = 1; Call RLRun; }
+  }
   { Name Ode;
     System { { Name A; NameOfFormulation Ode; } }
     Operation { IsCircuit = 0; Call Run; }
@@ -630,6 +789,18 @@ Resolution {
 }
 
 PostProcessing {
+  { Name RL; NameOfFormulation RL;
+    Quantity {
+      { Name I; Value { Term { [ {I} ]; In RL_L; } } }
+      { Name e; Value { Term { [ {I} - rlI[] ]; In RL_L; } } }
+    }
+  }
+  { Name Dirichlet; NameOfFormulation Dirichlet;
+    Quantity {
+      { Name u; Value { Term { [ {u} ]; In Omega; Jacobian J; } } }
+      { Name e; Value { Term { [ {u} - uLin[] ]; In Omega; Jacobian J; } } }
+    }
+  }
   { Name U; NameOfFormulation Ode;
     Quantity { { Name u; Value { Term { [ {u} ]; In Omega; Jacobian J; } } } }
   }
@@ -648,6 +819,30 @@ PostProcessing {
 }
 
 PostOperation {
+  { Name RLError; NameOfPostProcessing RL;
+    Operation {
+      Print[ e, OnRegion RL_L, Format Table, File "e.txt", LastTimeStepOnly,
+        StoreInVariable $e ];
+    }
+  }
+  { Name DirichletError; NameOfPostProcessing Dirichlet;
+    Operation {
+      Print[ e, OnPoint{1, 0, 0}, Format Table, File "e.txt", LastTimeStepOnly,
+        StoreInVariable $e ];
+    }
+  }
+  { Name DirichletU; NameOfPostProcessing Dirichlet;
+    Operation {
+      Print[ u, OnPoint{1, 0, 0}, Format Table, File > "u.txt",
+        LastTimeStepOnly, StoreInVariable $u ];
+    }
+  }
+  { Name RLCurrent; NameOfPostProcessing RL;
+    Operation {
+      Print[ I, OnRegion RL_L, Format Table, File > "u.txt", LastTimeStepOnly,
+        StoreInVariable $u ];
+    }
+  }
   { Name U; NameOfPostProcessing U;
     Operation {
       Print[ u, OnPoint{0.5, 0, 0}, Format Table, File > "u.txt",

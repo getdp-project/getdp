@@ -513,6 +513,21 @@ static bool Is_PastStepTerm(int TypeTimeDerivative)
          (TypeTimeDerivative == DT_ && Run.PastStepDtWeight);
 }
 
+// Whether a term has a time derivative, which marks the row of its equation
+// (see Run.MarkDtRows)
+static bool Is_DtTerm(int TypeTimeDerivative)
+{
+  switch(TypeTimeDerivative) {
+  case DT_:
+  case DTDOF_:
+  case DTNL_:
+  case DTDT_:
+  case DTDTDOF_:
+  case DTDOFJACNL_: return true;
+  default: return false;
+  }
+}
+
 // Whether a term of a block of GenerateOnly has solutions of past time steps
 // in its right-hand side, which are assembled alone at each time step (see
 // Run.BlockPastSolutions): the terms with a time derivative of their Dof, and
@@ -548,13 +563,20 @@ static void Treatment_LocalTerm(struct Element *Element,
   // time steps of the theta and Newmark schemes, only the terms without time
   // derivative and the Dt terms are assembled, those of all the blocks; and the
   // solutions of the past time steps of the terms of the blocks of
-  // GenerateOnly, alone (see Assemble_PastSteps)
+  // GenerateOnly, alone; and before a time step, the terms with a time
+  // derivative of all the blocks only mark the rows of their equations (see
+  // Assemble_PastSteps)
   if(Run.Status == STATUS_CAL) {
     int k = Get_MatrixIndex(EquationTerm_P);
     if(k && Dof_GetBlockRoles(Current.DofData, k) &&
        !LinAlg_AssemblesSubdomainMatrix())
       return;
-    if(Run.BlockPastSolutions == 2) {
+    if(Run.MarkDtRows) {
+      // (the terms of all the blocks)
+      if(!Is_DtTerm(EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative))
+        return;
+    }
+    else if(Run.BlockPastSolutions == 2) {
       if(!k || Dof_GetBlockRoles(Current.DofData, k) ||
          !Current.DofData->Flag_InitOnly[k - 1] ||
          !Is_BlockPastSolutionsTerm(
@@ -1074,6 +1096,9 @@ static void Treatment_GlobalTerms(
     // (see Treatment_LocalTerm; the global terms are not in the blocks of
     // GenerateOnly)
     if(Run.BlockPastSolutions == 2) continue;
+    if(Run.MarkDtRows &&
+       !Is_DtTerm(EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative))
+      continue;
     if(Run.PastStep &&
        !Is_PastStepTerm(
          EquationTerm_P->Case.GlobalTerm.Term.TypeTimeDerivative))
@@ -1132,7 +1157,7 @@ Treatment_GlobalEquations(struct Formulation *Formulation_P,
     // steps, see Assemble_PastSteps)
     if(EquationTerm_P->Type != GLOBALEQUATION ||
        EquationTerm_P->Case.GlobalEquation.ConstraintIndex < 0 ||
-       Run.PastStep || Run.BlockPastSolutions == 2)
+       Run.PastStep || Run.BlockPastSolutions == 2 || Run.MarkDtRows)
       continue;
     switch(Run.Status) {
     case STATUS_PRE:

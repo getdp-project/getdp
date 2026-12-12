@@ -2013,6 +2013,9 @@ struct RunState {
   // their matrices), 2 while they are assembled alone, at each time step, in
   // the vector of the past time steps (see Assemble_PastSteps)
   int BlockPastSolutions = 0;
+  // set while the rows of the equations with a time derivative are marked,
+  // before the terms of a time step are assembled (see Assemble_PastSteps)
+  int MarkDtRows = 0;
   // the maximum order of TimeLoopBDF (0 outside it): the coefficients of the
   // backward differentiation formula (aCorrCoeff, bCorrCoeff, CorrOrder) are
   // then those of the solutions of the system that is generated (see

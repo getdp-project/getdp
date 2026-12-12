@@ -194,13 +194,16 @@ struct DofData {
   // The terms of the theta and Newmark schemes at the past time steps (see
   // Assemble_PastSteps): the vector in which they are assembled, and the
   // time step, time, time step size and weights for which it is (it is kept
-  // as long as they do not change); and the vector that the assembly uses to
-  // mark the rows of the equations with a time derivative (nonzero entries).
-  // Flag_PastSteps is 1 once the vectors are created, and 2 once a system has
-  // been generated with them.
+  // as long as they do not change); and the vector of the marks of the rows of
+  // the equations with a time derivative (nonzero entries). Flag_PastSteps is 1
+  // once the vectors are created, and 2 once the rows have been marked (see
+  // Cal_CurrentStepWeight).
   int Flag_PastSteps;
   gVector PastSteps, DtRows;
   double PastStepsKey[20];
+  // whether the vector of the past time steps is added to the right-hand side
+  // (not for an algebraic system)
+  int PastStepsUsed;
 
   // Flag_Init[1,2,3,4,5,6,7] == 1
   gMatrix M1, M2, M3, M4, M5, M6, M7;
@@ -334,7 +337,8 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
                                   struct Dof **Dof, int NbrHar,
                                   const double *Val, int NbrCol,
                                   const double Factor[2], gMatrix *Mat,
-                                  gVector *Vec, List_T *Vecs);
+                                  gVector *Vec, List_T *Vecs,
+                                  const double *RowFactor = nullptr);
 void Dof_FlushElementaryMatrix();
 void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
                        double *Val, gMatrix *Mat, gVector *Vec,

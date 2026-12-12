@@ -4203,7 +4203,12 @@ No time scheme applied to the term: the term is assembled at the current time
 step only, with a weight of 1 (e.g., Theta is always 1 even if a theta scheme
 is applied, and the term is evaluated at the time step, not at the point of
 the midpoint rule; @pxref{Resolution}, @code{TimeLoopTheta} and
-@code{TimeLoopMidpoint}).
+@code{TimeLoopMidpoint}). In an equation with a time derivative, a
+@code{NeverDt} term is thus implicit (of first order with the Crank-Nicolson
+scheme); in an equation without time derivative, all the terms are taken in
+this way with @code{TimeLoopTheta} and @code{TimeLoopNewmark}, so that
+@code{NeverDt} makes no difference. With implicit Euler, @code{TimeLoopBDF}
+and @code{Update}, a @code{NeverDt} term is the same as a term without it.
 
 @end ftable
 
@@ -4525,6 +4530,15 @@ assumes that the problem is linear, that the matrix coefficients are
 independent of time, and that all sources are imposed using
 @code{Assign} constraints.
 
+@code{Update} works in @code{TimeLoopTheta} (and @code{TimeLoopMidpoint},
+which is then @code{TimeLoopTheta}) and @code{TimeLoopNewmark}. As with
+@code{Generate}, the equations without time derivative (rows without entry in
+the matrices of the @code{DtDof} and @code{DtDtDof} terms) hold at each time
+step. The matrices are those of the last @code{GenerateSeparate}, for the
+current and the previous time steps: with coefficients that depend on time or
+on the solution in the equations with a time derivative, the scheme is of
+first order, and @code{Generate} should be used instead.
+
 @item Update
 @code{[@var{system-id}, @var{expression}]}
 
@@ -4533,13 +4547,18 @@ generated separately with @code{GenerateSeparate}) with
 @var{expression}. This assumes that the problem is linear, that the
 matrix coefficients are independent of time, and that the
 right-hand side of the linear system can simply be multiplied by
-@var{expression} at each step.
+@var{expression} at each step: the whole right-hand side is, the
+contributions of the constraints included.
 
 @item UpdateConstraint
 @code{[@var{system-id}, @var{group-id}, @var{constraint-type}]}
 
 Recompute the constraint of type @var{constraint-type} acting on
-@var{group-id} during processing.
+@var{group-id} during processing. In a time loop the new values are used for
+all the time steps, the past ones included (in the time derivatives and in
+the past terms of the schemes), which makes the schemes inconsistent:
+constraints that depend on time are better given with a @code{TimeFunction}
+(@pxref{Constraint}), whose values are kept with each solution.
 
 @item GetResidual
 @code{[@var{system-id}, $@var{variable-id}]}
@@ -4850,25 +4869,31 @@ given with a @code{TimeFunction} (@pxref{Constraint}). The scheme with
 theta = 0.5 is thus of second order, also for nonlinear problems. (These
 values are assembled once per time step, when the system is first generated
 for it, and used again for the following generations, e.g. at each iteration
-of a nonlinear loop, written with @code{IterativeLoop} or by hand. When two
-systems are solved one after the other, the system generated first uses the
-solution of the previous time step of the other one, at the current time step
-as at the previous one.)
+of a nonlinear loop, written with @code{IterativeLoop} or by hand: they use
+the run-time variables (@code{$var}) and the time step (@code{$DTime}) of
+that first generation. At the first time step, @code{@{u@}[1]} is the initial
+solution in these values, and @code{Dt[@{u@}]} is zero. When two systems are
+solved one after the other, the system generated first uses the solution of
+the previous time step of the other one, at the current time step as at the
+previous one.)
 
 In practice, a formulation written for implicit Euler can be used as it is
-with theta = 0.5, but in three cases:
+with theta = 0.5, but in the following cases:
 
 @itemize @bullet
 @item
 Equations without time derivative (e.g. in the regions without conductivity
 of an eddy current problem, or the equations of the resistors of a circuit)
-need nothing: they are satisfied at each time step, even if the initial
-solution does not satisfy them (they would otherwise oscillate from one time
-step to the next), and so are the equations of a circuit
-(@code{GlobalEquation}) and the @code{NeverDt} terms. An equation has a time
-derivative if it has a @code{DtDof}, @code{Dt} or @code{DtDofJacNL} term: a
-time derivative only written in an expression (e.g. with @code{Dt[]} or
-@code{@{u@}[1]}) is not seen, and should be written as a @code{Dt} term.
+need nothing: all their terms, @code{NeverDt} or not, are taken at the
+current time step, so that they are satisfied at each time step, even if the
+initial solution does not satisfy them (they would otherwise oscillate from
+one time step to the next), and so are the equations of a circuit
+(@code{GlobalEquation}). An equation has a time derivative if it has a
+@code{DtDof}, @code{Dt} or @code{DtDofJacNL} term that is not zero, which is
+checked at each time step (e.g. the equations of a region whose conductivity
+becomes zero become algebraic): a time derivative only written in an
+expression (e.g. with @code{Dt[]} or @code{@{u@}[1]}) is not seen, and
+should be written as a @code{Dt} term.
 
 @item
 A time derivative whose coefficient depends on the unknown or on time, e.g.
@@ -4884,6 +4909,24 @@ Terms that already average the two time steps by hand, as was needed for a
 second order scheme before, e.g. @code{0.5 * (f[@{u@}] + f[@{u@}[1]])},
 should now simply be written @code{f[@{u@}]}: the scheme does it. Otherwise
 they must be @code{NeverDt} terms, which the scheme does not weight.
+
+@item
+An unknown without time derivative in an equation with a time derivative
+(e.g. the voltage of an inductor in its equation, the flux associated with
+an imposed voltage, or the voltage of a cut with an imposed current) is not
+damped by the scheme: if its initial value does not match the initial
+solution (e.g. 0 after @code{InitSolution}), or if it jumps during the
+computation (e.g. when the resistance of its circuit switches), its error
+alternates in sign from one time step to the next, and the scheme is of
+first order. A time step with theta = 1 at the start and at the jumps avoids
+this (theta can be an expression of @code{$TimeStep}), and so does
+@code{TimeLoopBDF}.
+
+@item
+Constraints that depend on time should be given with a @code{TimeFunction}
+(@pxref{Constraint}): their values are kept with each solution, for the past
+time steps. A constraint changed with @code{UpdateConstraint} has a single
+value, used for the past time steps as well.
 @end itemize
 
 @item TimeLoopMidpoint
@@ -4914,9 +4957,12 @@ order also for the nonlinear coefficient of a @code{DtDof} term. All the
 equations hold at the point of the scheme, the algebraic ones included
 (e.g. the equations of a circuit, with their sources at that time): their
 unknowns at the time steps are extrapolated from it, with an error of second
-order, which alternates in sign from one time step to the next if the
-initial solution does not satisfy them. An algebraic equation holds at the
-time steps instead if its terms are @code{NeverDt} terms. For strongly
+order from an initial solution that satisfies them; otherwise the error of
+the initial solution remains, with a sign that alternates from one time step
+to the next. An algebraic equation holds at the time steps instead if its
+terms are @code{NeverDt} terms. The remarks of @code{TimeLoopTheta} on the
+unknowns without time derivative in equations with one, and on the
+constraints, apply as well. For strongly
 nonlinear material laws (e.g. magnetic saturation) the error of
 @code{TimeLoopTheta} with theta = 0.5 is in general smaller for the same
 time step.
@@ -4965,7 +5011,12 @@ derivative, which are algebraic). The scheme with beta = 1/4 and gamma = 1/2
 is of second order, also for nonlinear problems. @code{JacNL} terms are
 weighted by beta, and @code{DtDofJacNL} terms as the @code{DtDof} terms (by
 gamma / dt). A @code{Dt} term is evaluated at the three time steps, with the
-weights of the first order time derivative of the scheme.
+weights of the first order time derivative of the scheme. The time step must
+be constant. An unknown associated with an imposed quantity in an equation
+with a time derivative (e.g. the flux associated with an imposed voltage) is
+given by the second difference of the solution divided by @code{dt^2}: it
+does not converge, and alternates from one time step to the next (it does in
+an equation without time derivative).
 
 @item TimeLoopAdaptive
 @code{[@var{expression-cst},@var{expression-cst},@var{expression-cst},@var{expression-cst},

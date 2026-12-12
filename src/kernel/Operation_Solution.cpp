@@ -503,10 +503,17 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       }
     }
 
+    // (the values of the time functions at the time of each solution, which
+    // the schemes that look several time steps back use)
+    const double Save_Time = Current.Time, Save_TimeStep = Current.TimeStep;
     for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
       Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, i);
+      Current.Time = Solution_P->Time;
+      Current.TimeStep = Solution_P->TimeStep;
       Free(Solution_P->TimeFunctionValues);
       Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+      Current.Time = Save_Time;
+      Current.TimeStep = Save_TimeStep;
       // The last solution is the current one
       if(i == List_Nbr(DofData_P->Solutions) - 1)
         DofData_P->CurrentSolution = Solution_P;

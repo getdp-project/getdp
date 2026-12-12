@@ -213,6 +213,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->Flag_MHMoving = 0;
 
   DofData_P->Flag_PastSteps = 0;
+  DofData_P->PastStepsUsed = 0;
 
   DofData_P->Solutions = NULL;
   DofData_P->CurrentSolution = NULL;
@@ -2787,7 +2788,8 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
 // Assembles an elementary matrix times Factor in Mat, as Dof_AssembleInMat
 // does for each of its entries: Val gives the NbrHar values of the entry of
 // the equation i and the Dof j at ((i * NbrCol) + j) * NbrHar (NbrHar is 1, or
-// 2 with complex scalars).
+// 2 with complex scalars). The row i is also multiplied by RowFactor[i], if
+// given (real scalars).
 //
 // The matrix is not assembled at once: it is kept (Pending), and the
 // elementary matrices of the next terms that have the same equations and Dofs
@@ -2810,7 +2812,8 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
                                   struct Dof **Dof, int NbrHar,
                                   const double *Val, int NbrCol,
                                   const double Factor[2], gMatrix *Mat,
-                                  gVector *Vec, List_T *Vecs)
+                                  gVector *Vec, List_T *Vecs,
+                                  const double *RowFactor)
 {
   const bool same =
     Pending.Mat == Mat && Pending.Vec == Vec && Pending.Vecs == Vecs &&
@@ -2837,8 +2840,10 @@ void Dof_AssembleElementaryMatrix(int NbrEqu, struct Dof **Equ, int NbrDof,
         w[2 * j] += a * Factor[0] - b * Factor[1];
         w[2 * j + 1] += a * Factor[1] + b * Factor[0];
       }
-    else
-      for(int j = 0; j < NbrDof; j++) w[j] += Factor[0] * v[j];
+    else {
+      const double f = RowFactor ? Factor[0] * RowFactor[i] : Factor[0];
+      for(int j = 0; j < NbrDof; j++) w[j] += f * v[j];
+    }
   }
 }
 

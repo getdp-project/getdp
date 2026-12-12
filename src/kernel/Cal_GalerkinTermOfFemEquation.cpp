@@ -1289,21 +1289,28 @@ namespace {
         gVector *Vec;
         List_T *Vecs;
         double Factor[2];
+        bool RowWeights;
         // (the terms of the moving band of a multi-harmonic system have an
         // assembly function of their own)
         if(!Run.MHMovingAssemblyType &&
            Cal_GetAssembleTermMatrix(
              EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative, &Mat, &Vec,
-             &Vecs, Factor)) {
+             &Vecs, Factor, &RowWeights)) {
           // the whole elementary matrix at once
           StackArray<struct Dof *, NBR_BASISFUNCTIONS_ON_STACK> Equ, Dof;
+          StackArray<double, NBR_BASISFUNCTIONS_ON_STACK> W;
           Equ.resize(Nbr_Equ);
           Dof.resize(Nbr_Dof);
           for(int i = 0; i < Nbr_Equ; i++) Equ[i] = equ(i);
           for(int j = 0; j < Nbr_Dof; j++) Dof[j] = dof(j);
-          Dof_AssembleElementaryMatrix(Nbr_Equ, Equ.data(), Nbr_Dof,
-                                       Dof.data(), NbrHar, Ek.data(), Nbr_Ek,
-                                       Factor, Mat, Vec, Vecs);
+          if(RowWeights) {
+            W.resize(Nbr_Equ);
+            for(int i = 0; i < Nbr_Equ; i++)
+              W[i] = Cal_CurrentStepWeight(Equ[i]);
+          }
+          Dof_AssembleElementaryMatrix(
+            Nbr_Equ, Equ.data(), Nbr_Dof, Dof.data(), NbrHar, Ek.data(), Nbr_Ek,
+            Factor, Mat, Vec, Vecs, RowWeights ? W.data() : nullptr);
         }
         else
           for(int i = 0; i < Nbr_Equ; i++)

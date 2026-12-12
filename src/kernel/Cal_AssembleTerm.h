@@ -15,9 +15,10 @@ void Cal_GetSeparate(struct DofData *D, int k, gMatrix **M, gVector **m,
                      List_T ***ms);
 int Cal_GetSeparateIndex(int TypeTimeDerivative);
 bool Cal_HasJacobianMatrix();
-double Cal_CurrentStepWeight();
+double Cal_CurrentStepWeight(struct Dof *Equ);
 bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
-                               gVector **Vec, List_T **Vecs, double Factor[2]);
+                               gVector **Vec, List_T **Vecs, double Factor[2],
+                               bool *RowWeights);
 void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[]);

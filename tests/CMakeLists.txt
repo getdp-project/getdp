@@ -674,9 +674,10 @@ endif()
 # (rejected time steps computed again with the same or with smaller time steps,
 # with or without RemoveLastSolution, variable time steps, two time loops, a
 # restart): each run checks its error, of second order (but where it is not
-# expected), and that the solutions of the same time steps are the same (see
-# time_schemes.pro). Each test runs several cases, whose solutions are
-# appended to u.txt.
+# expected), and that the solutions of the same time steps are the same; and a
+# circuit with algebraic rows written in several ways, and constraints with a
+# time function after a restart (see time_schemes.pro). Each test runs several
+# cases, whose solutions are appended to u.txt.
 function(time_schemes_test name)
   set(cmds)
   foreach(c ${ARGN})
@@ -887,6 +888,20 @@ time_schemes_test(circuit
 time_schemes_test(staggered
   "-solve Staggered"
   "-solve Staggered -setnumber Scheme 1")
+time_schemes_test(rl
+  "-solve RL"
+  "-solve RL -setnumber RLVariant 1"
+  "-solve RL -setnumber RLVariant 2"
+  "-solve RL -setnumber RLVariant 3"
+  "-solve RL -setnumber Scheme 6"
+  "-solve RL -setnumber Scheme 6 -setnumber RLVariant 1"
+  "-solve RL -setnumber Scheme 6 -setnumber RLVariant 3"
+  "-solve Dirichlet"
+  "-solve Dirichlet -setnumber Scheme 6"
+  "-solve RL -setnumber Scheme 6 -setnumber Stage 1"
+  "-solve RL -setnumber Scheme 6 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Dirichlet -setnumber Scheme 6 -setnumber Stage 1"
+  "-solve Dirichlet -setnumber Scheme 6 -setnumber Stage 2 -restart -res time_schemes.res")
 if(HAVE_PETSC)
   time_schemes_test(snes
     "-solve Ode -setnumber Algorithm 6"

@@ -258,13 +258,9 @@ void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
   }
 
   // the matrices of GenerateSeparate are multiplied by the time functions
-  // when the system is solved: they are assembled with time functions equal
-  // to 1
+  // when the system is updated (Update): they are assembled with time
+  // functions equal to 1
   if(Flag_Separate) {
-    for(int i = 0; i < List_Nbr(DofData_P->TimeFunctionIndex); i++)
-      if(*(int *)List_Pointer(DofData_P->TimeFunctionIndex, i) > 0)
-        Message::Warning(
-          "Ignored TimeFunction in Constraint for GenerateSeparate");
     for(int i = 0; i < List_Nbr(Problem_S.Expression); i++)
       DofData_P->CurrentSolution->TimeFunctionValues[i] = 1.;
   }
@@ -496,13 +492,7 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
     LinAlg_CreateVector(&DofData_P->PastSteps, DofData_P, DofData_P->NbrDof);
     LinAlg_CreateVector(&DofData_P->DtRows, DofData_P, DofData_P->NbrDof);
     LinAlg_ZeroVector(&DofData_P->DtRows);
-  }
-  else if(DofData_P->Flag_PastSteps == 2 && !Run.Midpoint) {
-    // no row with a time derivative in the systems generated so far: the
-    // system is algebraic
-    double norm;
-    LinAlg_VectorNorm2(&DofData_P->DtRows, &norm);
-    if(!norm) return false;
+    LinAlg_AssembleVector(&DofData_P->DtRows);
   }
 
   // the vector that is kept
@@ -522,9 +512,38 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
   const bool keep = !Flag_Cumulative && !Run.GenerateGroup;
   if(keep && DofData_P->Flag_PastSteps == 2 &&
      !memcmp(key, DofData_P->PastStepsKey, sizeof(key)))
-    return true;
+    return DofData_P->PastStepsUsed;
   // (not kept if its assembly fails)
   DofData_P->PastStepsKey[0] = -1.;
+
+  // the rows of the equations with a time derivative, marked by their terms
+  // before the terms of the time step are assembled, whose weights depend on
+  // them (see Cal_CurrentStepWeight): again at each time step, as a time
+  // derivative can disappear (e.g. with a coefficient that becomes zero), but
+  // the marks are kept across the parts of a cumulative or group generation.
+  // (With the midpoint rule, all the rows are treated in the same way.)
+  if(!Run.Midpoint) {
+    if(keep) LinAlg_ZeroVector(&DofData_P->DtRows);
+    Run.MarkDtRows = 1;
+    Assemble_System(DefineSystem_P, DofData_P0);
+    Run.MarkDtRows = 0;
+    LinAlg_AssembleVector(&DofData_P->DtRows);
+  }
+  DofData_P->Flag_PastSteps = 2;
+
+  // no row with a time derivative: the system is algebraic
+  bool used = true;
+  if(!Run.Midpoint && !blocks) {
+    double norm;
+    LinAlg_VectorNorm2(&DofData_P->DtRows, &norm);
+    if(!norm) used = false;
+  }
+  DofData_P->PastStepsUsed = used;
+  if(!used) {
+    if(keep && !Message::GetErrorCount())
+      memcpy(DofData_P->PastStepsKey, key, sizeof(key));
+    return false;
+  }
 
   LinAlg_ZeroVector(&DofData_P->PastSteps);
 
@@ -591,16 +610,13 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
 
 // Adds the vector of the past time steps (see Assemble_PastSteps) to the
 // right-hand side, in the rows with a time derivative (those that the terms
-// with a time derivative have marked in the systems generated so far, see
+// with a time derivative have marked at the start of the time step, see
 // Cal_MarkDtRow): the others are algebraic. (With the midpoint rule, whose
 // algebraic equations hold at the point of the scheme, the vector only has
 // rows with a time derivative, but for the terms of the blocks of
 // GenerateOnly without time derivative.)
 static void Add_PastSteps(struct DofData *DofData_P, bool past)
 {
-  if(!DofData_P->Flag_PastSteps) return;
-  DofData_P->Flag_PastSteps = 2;
-  LinAlg_AssembleVector(&DofData_P->DtRows);
   if(!past) return;
 
   // (the entries are added together, as those of an element)
