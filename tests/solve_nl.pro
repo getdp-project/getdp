@@ -128,6 +128,11 @@ Resolution {
     }
     Operation {
       InitSolution[A]; SolveNL[A]; CopySolution[A, "x_nl"];
+      // from zero, the increment of SolveNL is its solution
+      GetNormIncrement[A, $inc]; GetNormSolution[A, $sol];
+      Test[Fabs[$inc - $sol] > 1e-10 * $sol] {
+        Error["The increment of SolveNL is not its solution"];
+      }
       Generate[A]; Solve[A];
       Evaluate[$tol = 1e-10];
       Call CompareWithSolveNL;

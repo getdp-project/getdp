@@ -218,8 +218,13 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
     return;
   }
-  // SNES iterates on dx, from the current solution (see Generate_Residual)
+  // SNES iterates on dx, from the current solution (see Generate_Residual,
+  // which also sets the current solution to each iterate): the starting point
+  // is kept for the increment
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &DofData_P->dx);
+  gVector x0;
+  LinAlg_CreateVector(&x0, DofData_P, DofData_P->NbrDof);
+  LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &x0);
   // a solver that did not converge is reported as an iterative loop that did
   // not, so that TimeLoopAdaptive rejects the time step ($NonlinearConverged
   // tells a time loop written in the .pro file)
@@ -229,7 +234,11 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
                    (Operation_P->Flag < 0) ? 0 : Operation_P->Flag);
   if(!converged) Run.IterativeLoopConverged = 0;
   Current.NonlinearConverged = converged ? 1. : 0.;
+  // the solution is that of SNES, and dx the increment over the whole solve
+  // (e.g. for GetNormIncrement)
   LinAlg_CopyVector(&DofData_P->dx, &DofData_P->CurrentSolution->x);
+  LinAlg_SubVectorVector(&DofData_P->dx, &x0, &DofData_P->dx);
+  LinAlg_DestroyVector(&x0);
   Free_UnusedSolutions(DofData_P);
 }
 

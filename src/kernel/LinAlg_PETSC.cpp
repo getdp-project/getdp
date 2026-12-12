@@ -2646,11 +2646,40 @@ void LinAlg_SetGlobalSolverOptions(const std::string &opt)
 extern void Generate_Residual(gVector *x, gVector *f);
 extern void Generate_FullJacobian(gVector *x, gMatrix *Jac);
 
+// The errors of GetDP while a callback of SNES generates the residual or the
+// Jacobian: an error (when errors do not stop the run, e.g. in the library) or
+// a PETSc error (a warning in TimeLoopAdaptive, see _try) stops SNES, as an
+// evaluation outside the domain of the function, so that it reports that it
+// did not converge instead of iterating on what is left of the system (the
+// ranks agree, since the error can be on some of them only)
+class _NLErrors {
+private:
+  int _errors, _petsc;
+
+public:
+  _NLErrors()
+    : _errors(Message::GetErrorCount()), _petsc(Message::GetLastPETScError())
+  {
+    Message::SetLastPETScError(0);
+  }
+  bool failed(SNES snes)
+  {
+    const int petsc = Message::GetLastPETScError();
+    if(!petsc) Message::SetLastPETScError(_petsc);
+    int f = (petsc || Message::GetErrorCount() > _errors) ? 1 : 0, g = f;
+    MPI_Allreduce(&f, &g, 1, MPI_INT, MPI_MAX,
+                  PetscObjectComm((PetscObject)snes));
+    return g != 0;
+  }
+};
+
 static PetscErrorCode _NLFormFunction(SNES snes, Vec x, Vec f, void *mctx)
 {
   gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
   gVector gf = {f, NULL, NULL, (struct DofData *)mctx};
+  _NLErrors errors;
   Generate_Residual(&gx, &gf);
+  if(errors.failed(snes)) _try(SNESSetFunctionDomainError(snes));
   return 0;
 }
 
@@ -2695,7 +2724,12 @@ static PetscErrorCode _NLFormJacobian(SNES snes, Vec x, Mat J, Mat P,
 {
   gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
   gMatrix gJ;
+  _NLErrors errors;
   Generate_FullJacobian(&gx, &gJ);
+  if(errors.failed(snes)) {
+    _try(SNESSetJacobianDomainError(snes));
+    return 0;
+  }
   _copyJacobian(snes, gJ.M, P);
   if(J != P) {
     _try(MatAssemblyBegin(J, MAT_FINAL_ASSEMBLY));
@@ -2717,7 +2751,12 @@ static PetscErrorCode _NLFormJacobianColor(SNES snes, Vec x, Mat J, Mat P,
   if(!assembled) {
     gVector gx = {x, NULL, NULL, (struct DofData *)mctx};
     gMatrix gJ;
+    _NLErrors errors;
     Generate_FullJacobian(&gx, &gJ);
+    if(errors.failed(snes)) {
+      _try(SNESSetJacobianDomainError(snes));
+      return 0;
+    }
     _copyJacobian(snes, gJ.M, P);
   }
   return SNESComputeJacobianDefaultColor(snes, x, J, P, NULL);
