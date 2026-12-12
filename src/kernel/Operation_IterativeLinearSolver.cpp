@@ -8,6 +8,7 @@
 #include <string.h>
 #include <set>
 #include <string>
+#include <map>
 #include <vector>
 #include <algorithm>
 #include "GetDPConfig.h"
@@ -262,8 +263,61 @@ static void PViewBCast(const ILSField &MyField, const ILSField &AllField,
     }
   }
   else {
-    // asynchronous exchange with the neighbours
+    // asynchronous exchange with the neighbours. A rank does not know which
+    // fields its neighbours send: BroadcastFields can be called by one rank
+    // at a time (e.g. in the sweeps of GetDDM, under SetCommSelf), with fields
+    // to skip that differ from one side to the other. Each rank thus first
+    // tells each neighbour the tags of the fields that it sends (all of them
+    // but those to skip), and receives exactly the fields that its neighbours
+    // announce: the fields to skip only limit what a rank sends, and the
+    // exchange completes when the neighbours have called BroadcastFields as
+    // many times. (The tags of these messages, 98 and 99, are not those of
+    // the lists of the views, 100 * tag + j with j < 24.)
+    std::map<int, std::vector<int> > sendTags, recvTags;
+    for(int ifield = 0; ifield < MyField.nb_field; ifield++) {
+      int GmshTag = MyField.GmshTag[ifield];
+      for(std::size_t i = 0; i < MyField.RankToSend[ifield].size(); i++) {
+        std::vector<int> &tags = sendTags[MyField.RankToSend[ifield][i]];
+        if(!fieldsToSkip.count(GmshTag)) tags.push_back(GmshTag);
+      }
+    }
+    for(std::size_t ifield = 0; ifield < MyField.FieldToReceive.size();
+        ifield++)
+      recvTags[AllField.GetRankFromGmshTag(MyField.FieldToReceive[ifield])];
+    for(auto &it : recvTags) sendTags[it.first];
+    for(auto &it : sendTags) recvTags[it.first];
     std::vector<MPI_Request> requests;
+    std::map<int, int> sendCount, recvCount;
+    for(auto &it : sendTags) {
+      sendCount[it.first] = (int)it.second.size();
+      MPI_Request r1, r2;
+      MPI_Isend(&sendCount[it.first], 1, MPI_INT, it.first, 98,
+                PETSC_COMM_WORLD, &r1);
+      MPI_Irecv(&recvCount[it.first], 1, MPI_INT, it.first, 98,
+                PETSC_COMM_WORLD, &r2);
+      requests.push_back(r1);
+      requests.push_back(r2);
+    }
+    MPI_Waitall(requests.size(), requests.data(), MPI_STATUSES_IGNORE);
+    requests.clear();
+    for(auto &it : sendTags) {
+      int r = it.first;
+      recvTags[r].resize(recvCount[r]);
+      MPI_Request request;
+      if(sendCount[r]) {
+        MPI_Isend(it.second.data(), sendCount[r], MPI_INT, r, 99,
+                  PETSC_COMM_WORLD, &request);
+        requests.push_back(request);
+      }
+      if(recvCount[r]) {
+        MPI_Irecv(recvTags[r].data(), recvCount[r], MPI_INT, r, 99,
+                  PETSC_COMM_WORLD, &request);
+        requests.push_back(request);
+      }
+    }
+    MPI_Waitall(requests.size(), requests.data(), MPI_STATUSES_IGNORE);
+    requests.clear();
+
     for(int ifield = 0; ifield < MyField.nb_field; ifield++) {
       int GmshTag = MyField.GmshTag[ifield];
       if(fieldsToSkip.count(GmshTag)) continue;
@@ -282,11 +336,26 @@ static void PViewBCast(const ILSField &MyField, const ILSField &AllField,
         }
       }
     }
+    // the fields announced by the neighbours (among those to receive)
+    std::vector<std::size_t> received;
+    for(auto &it : recvTags) {
+      for(int GmshTag : it.second) {
+        std::size_t ifield = 0;
+        while(ifield < MyField.FieldToReceive.size() &&
+              MyField.FieldToReceive[ifield] != GmshTag)
+          ifield++;
+        if(ifield == MyField.FieldToReceive.size()) {
+          Message::Error("BroadcastFields: unexpected field %d from rank %d",
+                         GmshTag, it.first);
+          continue;
+        }
+        received.push_back(ifield);
+      }
+    }
     std::size_t nb_recv = MyField.FieldToReceive.size();
     std::vector<std::vector<std::vector<double> > > lists(nb_recv);
-    for(std::size_t ifield = 0; ifield < nb_recv; ifield++) {
+    for(std::size_t ifield : received) {
       int GmshTag = MyField.FieldToReceive[ifield];
-      if(fieldsToSkip.count(GmshTag)) continue;
       int sender = AllField.GetRankFromGmshTag(GmshTag);
       lists[ifield].resize(24);
       for(int j = 0; j < 24; j++) {
@@ -300,9 +369,8 @@ static void PViewBCast(const ILSField &MyField, const ILSField &AllField,
       }
     }
     MPI_Waitall(requests.size(), requests.data(), MPI_STATUSES_IGNORE);
-    for(std::size_t ifield = 0; ifield < nb_recv; ifield++) {
+    for(std::size_t ifield : received) {
       int GmshTag = MyField.FieldToReceive[ifield];
-      if(fieldsToSkip.count(GmshTag)) continue;
       std::vector<std::vector<double> *> V(24);
       for(int j = 0; j < 24; j++) V[j] = &lists[ifield][j];
       std::vector<int> N = MyField.theirN[ifield];
