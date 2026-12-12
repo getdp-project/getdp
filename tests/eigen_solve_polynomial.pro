@@ -179,17 +179,17 @@ Resolution {
   }
 }
 
-// (the systems share the function space: each post-processing names its
-// system)
+// (the systems share the function space, which is linked to the last one:
+// each post-processing takes the system that solves its formulation)
 PostProcessing {
-  { Name P_1; NameOfFormulation F_1; NameOfSystem L;
+  { Name P_1; NameOfFormulation F_1;
     Quantity {
       { Name re; Value { Term { [ $EigenvalueReal ]; In Domain; Jacobian J; } } }
       { Name im; Value { Term { [ $EigenvalueImag ]; In Domain; Jacobian J; } } }
     }
   }
   For f In {2:4}
-    { Name P~{f}; NameOfFormulation F~{f}; NameOfSystem A;
+    { Name P~{f}; NameOfFormulation F~{f};
       Quantity {
         { Name re; Value { Term { [ $EigenvalueReal ]; In Domain; Jacobian J; } } }
         { Name im; Value { Term { [ $EigenvalueImag ]; In Domain; Jacobian J; } } }
