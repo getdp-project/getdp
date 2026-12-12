@@ -39,6 +39,11 @@ the version of Gmsh that made them.
   by more than 100%. A test whose results hardly depend on the mesh can ask
   for a check with `LOOSE_TOLERANCE`.
 
+The differences are relative to the largest value of each column, in the
+references as between the runs with and without MPI. A column of rounding
+errors around zero in both (values of at most 1e-6 times the largest value of
+the file, e.g. the imaginary parts of real eigenvalues) is not compared.
+
 `ctest -V -R <name>` shows the comparison (lines `[reference]`), and
 `grep -c "not the meshes" Testing/Temporary/LastTest.log` counts, after
 `ctest`, the tests that ran on other meshes than their reference's.

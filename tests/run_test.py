@@ -25,7 +25,9 @@ copy of the directory), and the numbers of all the text files that the run
 without MPI wrote (.txt, .dat, .pos) are compared with those of each parallel
 run. The test fails if a file is missing, if two files do not hold the same
 number of values, or if they differ by more than --tolerance, relative to the
-largest value of the file (--ignore leaves a file out). No reference solution
+largest value of their column (see compare_numbers: the columns of rounding
+errors around zero in both files are not compared; --ignore leaves a file
+out). No reference solution
 is stored: the run without MPI of the same executable is the reference, so
 the test does not depend on the machine or on the version of the solver. The
 results must be written in text format (no "-bin" in the getdp options).
@@ -252,13 +254,16 @@ def compare_numbers(a, b):
     the value of a small field at this point, for example). The numbers are
     thus compared column by column: a difference is relative to the largest
     number of the reference at the same position in the lines of the same
-    length. A column of numbers that are all negligible (at most 1e-6 times
-    the largest number of the file: rounding errors around zero) is compared
-    with this threshold instead.
+    length. A column of numbers that are all negligible in both files (at
+    most 1e-6 times the largest number of the reference: rounding errors
+    around zero, e.g. the imaginary parts of real eigenvalues) is not
+    compared; if it is negligible in one file only, it is compared with this
+    threshold.
     """
     if [len(row) for row in a] != [len(row) for row in b]:
         return None
     largest = max([max(map(abs, row)) for row in a] + [1e-300])
+    noise = 1e-6 * largest
     # the lines of each length, as columns
     lengths = sorted(set(len(row) for row in a))
     diff = 0.
@@ -266,7 +271,9 @@ def compare_numbers(a, b):
         columns_a = zip(*[row for row in a if len(row) == n])
         columns_b = zip(*[row for row in b if len(row) == n])
         for x, y in zip(columns_a, columns_b):
-            scale = max(max(map(abs, x)), 1e-6 * largest)
+            if max(map(abs, x)) <= noise and max(map(abs, y)) <= noise:
+                continue
+            scale = max(max(map(abs, x)), noise)
             diff = max(diff, max(map(abs, map(float.__sub__, x, y))) / scale)
     return diff
 
@@ -386,7 +393,8 @@ def compare_summaries(new, ref, same_mesh):
     On another mesh only the lines whose number is the same are compared.
     As in compare_numbers the differences are relative to the largest number
     of the column in the reference, or to 1e-6 times the largest number of the
-    file if the column is negligible; those of the sums are per line.
+    file if the column is negligible (and a column negligible in both is not
+    compared); those of the sums are per line.
     """
     def same(k):
         return (k in new and new[k]['lines'] == ref[k]['lines'] and
@@ -396,12 +404,15 @@ def compare_summaries(new, ref, same_mesh):
         return None
     largest = max([max(abs(c[2]), abs(c[3]))
                    for g in ref.values() for c in g['columns']] + [1e-300])
+    noise = 1e-6 * largest
     diff, nb = 0., 0
     for k in keys:
         n = ref[k]['lines']
         nb += n * len(ref[k]['columns'])
         for x, y in zip(new[k]['columns'], ref[k]['columns']):
-            scale = max(abs(y[2]), abs(y[3]), 1e-6 * largest)
+            if max(abs(x[2]), abs(x[3]), abs(y[2]), abs(y[3])) <= noise:
+                continue
+            scale = max(abs(y[2]), abs(y[3]), noise)
             diff = max(diff, abs(x[0] - y[0]) / (n * scale),
                        abs(x[1] - y[1]) / (n * scale),
                        abs(x[2] - y[2]) / scale, abs(x[3] - y[3]) / scale)
