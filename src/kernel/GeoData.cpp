@@ -1042,6 +1042,7 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->H = GeoData_P->P = NULL;
 
   GeoData_P->PeriodicNodes = NULL;
+  GeoData_P->TreeLinks = NULL;
 
   GeoData_P->HasMovingBand = false;
 
@@ -1088,6 +1089,8 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   delete GeoData_P->ElementOrder;
   delete GeoData_P->FirstRankPart;
   delete GeoData_P->Overlap;
+  delete GeoData_P->PeriodicNodes;
+  delete GeoData_P->TreeLinks;
   Geo_FreeElements(GeoData_P->OverlapBoundary);
   if(GeoData_P->NodesXElements) {
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);

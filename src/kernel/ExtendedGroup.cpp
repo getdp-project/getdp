@@ -19,6 +19,7 @@
 #include "Message.h"
 #include "DofData.h"
 #include "GetDPConfig.h"
+#include "Get_ConstraintOfElement.h"
 
 #if defined(HAVE_MPI)
 #include <mpi.h>
@@ -138,13 +139,38 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
   }
 }
 
+// Whether a function space of the problem has a link of edges (a periodic
+// Link constraint on EdgesOf)
+static bool Problem_HasLinkOfEdges()
+{
+  for(int i = 0; i < List_Nbr(Problem_S.FunctionSpace); i++) {
+    struct FunctionSpace *FunctionSpace_P =
+      (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, i);
+    for(int j = 0; j < List_Nbr(FunctionSpace_P->Constraint); j++) {
+      struct ConstraintInFS *Constraint_P =
+        (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, j);
+      if(!Constraint_P->ConstraintPerRegion ||
+         (Constraint_P->ConstraintPerRegion->Type != CST_LINK &&
+          Constraint_P->ConstraintPerRegion->Type != CST_LINKCPLX))
+        continue;
+      if(((struct Group *)List_Pointer(Problem_S.Group,
+                                       Constraint_P->EntityIndex))
+           ->FunctionType == EDGESOF)
+        return true;
+    }
+  }
+  return false;
+}
+
 // Whether a tree is built over the ranks when they only have a part of the mesh
 // (Geo_GenerateEdgesOfTreeOverRanks): a tree of edges in regions, without a
-// sliding surface. The other trees are built by the first rank, on the whole
-// mesh.
+// sliding surface, in a problem without links of edges. The other trees are
+// built by the first rank, on the whole mesh (with the links of edges, see
+// Geo_GenerateEdgesOfTree).
 bool Group_IsTreeOverRanks(struct Group *Group_P)
 {
-  if(Group_P->FunctionType != EDGESOFTREEIN || Group_P->InitialSuppList2)
+  if(Group_P->FunctionType != EDGESOFTREEIN || Group_P->InitialSuppList2 ||
+     Problem_HasLinkOfEdges())
     return false;
   if(Group_P->InitialListGroupIndex != -1) {
     struct Group *RegionGroup_P = (struct Group *)List_Pointer(
@@ -179,6 +205,10 @@ void Generate_TreesOverRanks()
     }
     int n = 0;
     if(!Message::GetCommRank()) {
+      // the links of edges, on the whole mesh
+      for(int j = 0; j < List_Nbr(Problem_S.FunctionSpace); j++)
+        Generate_TreeLinks(
+          (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, j));
       Generate_ExtendedGroup(Group_P);
       n = List_Nbr(Group_P->ExtendedList);
     }

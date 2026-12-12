@@ -54,6 +54,16 @@ struct Geo_NumberIndex {
   }
 };
 
+// The periodic links of edges of the function spaces, for the trees of edges:
+// the relations between the potentials of the nodes, potential(slave) = coef *
+// potential(master) for each (slave, master), and the edges of the slave
+// groups, whose values are given by the links
+struct Geo_TreeLinks {
+  std::map<std::pair<int, int>, double> relations;
+  std::unordered_set<int> slaveEdges;
+  std::unordered_set<int> spaces; // (the function spaces already treated)
+};
+
 struct GeoData {
   int Num;
   const char *Name;
@@ -81,6 +91,10 @@ struct GeoData {
   // slave node -> (master node, link), the link being identified by the index
   // of its slave group (filled from the facet links, see Generate_Link)
   std::map<int, std::pair<int, int> > *PeriodicNodes;
+
+  // the periodic links of edges, for the trees of edges (see
+  // Generate_TreeLinks and Geo_GenerateEdgesOfTree)
+  struct Geo_TreeLinks *TreeLinks;
 
   int NbrPartitions;
   bool HasMovingBand;

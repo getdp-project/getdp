@@ -939,6 +939,17 @@ if(HAVE_PETSC)
                     -solve FieldSplit -pos FieldSplit")
 endif()
 
+# a tree gauge with periodic (c = 1) and anti-periodic (c = -1) Link
+# constraints, built on the nodes identified with their copies (see
+# tree_periodic.pro; in parallel the first rank builds it on the whole mesh)
+foreach(c 1 -1)
+  getdp_test(NAME tree_periodic_${c}
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                   -setnumber lc 0.2"
+             GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                    -setnumber c ${c} -solve R -pos P")
+endforeach()
+
 if(TEST_HYPRE)
   # the AMS preconditioner of hypre for edge elements, on the scaling
   # benchmark (see parallel_scaling below)

@@ -1254,6 +1254,97 @@ static void Keep_PeriodicNodes(struct ConstraintInFS *Constraint_P,
   List_Delete(ExtendedListNodes_L);
 }
 
+// The relations between the nodes and the slave edges of a link of edges, for
+// the trees of edges (see Geo_TreeLinks). The couples of edges are generated as
+// for the link itself, but without its SubRegion and with the coefficient at
+// the barycenter of the master edge, which is not ambiguous at the boundary of
+// a sector. A couple relates the nodes of its two edges: the first node of the
+// slave edge (by number) to the first node of the master edge if they have the
+// same orientation, to the second otherwise, and the same for the second node.
+static void Keep_TreeLinks(struct ConstraintInFS *Constraint_P,
+                           struct Group *Group_P, struct Group *RegionRef_P,
+                           struct Geo_TreeLinks &links)
+{
+  struct Group *SubRegionRef_P =
+    (Constraint_P->ConstraintPerRegion->Case.Link.SubRegionRefIndex >= 0) ?
+      (struct Group *)List_Pointer(
+        Problem_S.Group,
+        Constraint_P->ConstraintPerRegion->Case.Link.SubRegionRefIndex) :
+      NULL;
+  List_T *Couples_L = List_Create(1000, 1000, sizeof(struct TwoIntOneDouble));
+  Generate_LinkEdges(Constraint_P, Group_P, RegionRef_P, SubRegionRef_P,
+                     Couples_L);
+
+  // the nodes of the slave and master edges, by increasing number
+  std::map<int, std::pair<int, int> > nodes;
+  List_T *Lists[2] = {Group_P->InitialList, RegionRef_P->InitialList};
+  for(int k = 0; k < 2; k++) {
+    List_T *EdgeXYZ_L;
+    Generate_ElementaryEntities_EdgeXYZ(Lists[k], &EdgeXYZ_L);
+    for(int i = 0; i < List_Nbr(EdgeXYZ_L); i++) {
+      struct EdgeXYZ *e = (struct EdgeXYZ *)List_Pointer(EdgeXYZ_L, i);
+      nodes[e->NumEdge] = std::make_pair(std::min(e->Node1, e->Node2),
+                                         std::max(e->Node1, e->Node2));
+    }
+    List_Delete(EdgeXYZ_L);
+  }
+
+  for(int i = 0; i < List_Nbr(Couples_L); i++) {
+    struct TwoIntOneDouble *t =
+      (struct TwoIntOneDouble *)List_Pointer(Couples_L, i);
+    auto s = nodes.find(abs(t->Int1)), m = nodes.find(t->Int2);
+    if(s == nodes.end() || m == nodes.end()) continue;
+    links.slaveEdges.insert(abs(t->Int1));
+    std::pair<int, int> b = m->second;
+    if(t->Int1 < 0) std::swap(b.first, b.second);
+    std::pair<int, int> pairs[2] = {{s->second.first, b.first},
+                                    {s->second.second, b.second}};
+    for(auto &key : pairs) {
+      auto it = links.relations.find(key);
+      if(it != links.relations.end() && it->second != t->Double)
+        Message::Warning("Tree with links: node %d linked to node %d with the "
+                         "coefficients %g and %g",
+                         key.first, key.second, it->second, t->Double);
+      links.relations[key] = t->Double;
+    }
+  }
+  List_Delete(Couples_L);
+}
+
+// The periodic links of edges of a function space, for the trees of edges of
+// the current mesh (see Geo_TreeLinks): done once per function space and mesh,
+// when the space has a tree of edges (see Generate_PeriodicNodes), or for the
+// trees built before the pre-processing or by AMS
+void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P)
+{
+  if(!Current.GeoData->TreeLinks)
+    Current.GeoData->TreeLinks = new struct Geo_TreeLinks;
+  struct Geo_TreeLinks &links = *Current.GeoData->TreeLinks;
+  int index = (int)(FunctionSpace_P - (struct FunctionSpace *)List_Pointer(
+                                        Problem_S.FunctionSpace, 0));
+  if(!links.spaces.insert(index).second) return;
+
+  // as for the links, the expressions are evaluated without element
+  struct Element *old = Current.Element;
+  for(int i = 0; i < List_Nbr(FunctionSpace_P->Constraint); i++) {
+    struct ConstraintInFS *Constraint_P =
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, i);
+    if(!Constraint_P->ConstraintPerRegion ||
+       (Constraint_P->ConstraintPerRegion->Type != CST_LINK &&
+        Constraint_P->ConstraintPerRegion->Type != CST_LINKCPLX))
+      continue;
+    struct Group *Group_P =
+      (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+    if(Group_P->FunctionType != EDGESOF) continue;
+    struct Group *RegionRef_P = (struct Group *)List_Pointer(
+      Problem_S.Group,
+      Constraint_P->ConstraintPerRegion->Case.Link.RegionRefIndex);
+    Current.Element = 0;
+    Keep_TreeLinks(Constraint_P, Group_P, RegionRef_P, links);
+  }
+  Current.Element = old;
+}
+
 // Generate the periodic nodes of all the links of nodes, edges and facets of
 // a function space. The links themselves are only generated when the
 // constraints are treated, in the pre-processing; the basis functions that
@@ -1263,6 +1354,17 @@ void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P)
 {
   if(FunctionSpace_P->PeriodicNodesGeoData == Current.GeoData) return;
   FunctionSpace_P->PeriodicNodesGeoData = Current.GeoData;
+
+  // the links of edges, for a tree of edges of the space
+  for(int i = 0; i < List_Nbr(FunctionSpace_P->Constraint); i++) {
+    struct ConstraintInFS *Constraint_P =
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, i);
+    if(((struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex))
+         ->FunctionType == EDGESOFTREEIN) {
+      Generate_TreeLinks(FunctionSpace_P);
+      break;
+    }
+  }
 
   // as for the links, the expressions are evaluated without element
   struct Element *old = Current.Element;

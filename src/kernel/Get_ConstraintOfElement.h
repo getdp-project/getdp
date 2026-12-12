@@ -26,6 +26,7 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
 void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
                                     int *Index_TimeFunction);
 void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P);
+void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P);
 void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
                            int *CodeEntity_Link, int Orient, double Value[]);
 

@@ -6,7 +6,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "GeoData.h"
@@ -66,285 +68,222 @@ static bool testEdgeAlignedWith(double *x, double *y, double *z,
   return aligned;
 }
 
-// Keep component labels separate from disjoint-set roots: a label removed by
-// a merge can be used again by a later element or StartingOn pass.
-struct Geo_TreeComponents {
-  std::unordered_map<int, int> indices;
-  std::vector<int> parents, labels;
-
-  int root(int i)
+// The nodes of a tree of edges, as a union-find structure where each node
+// knows its sign relative to the root of its set: potential(n) = sign of n *
+// potential(root). Each set also knows whether its potentials are fixed (see
+// relate). The nodes are indexed by their position in the mesh.
+struct Geo_TreeNodes {
+  std::vector<int> parent; // -1 for a root
+  std::vector<signed char> sign; // relative to the parent
+  std::vector<int> size; // of the set of a root
+  std::vector<char> fixed; // of the set of a root
+  Geo_TreeNodes()
+  {
+    int n = Geo_GetNbrGeoNodes();
+    parent.assign(n, -1);
+    sign.assign(n, 1);
+    size.assign(n, 1);
+    fixed.assign(n, 0);
+  }
+  int index(int num) { return Geo_GetGeoNodeOfNum(num) - Geo_GetGeoNode(0); }
+  // the root of the set of the node i, and the sign s of i relative to it
+  int root(int i, int &s)
   {
     int r = i;
-    while(parents[r] >= 0) r = parents[r];
-    while(i != r) {
-      int next = parents[i];
-      parents[i] = r;
-      i = next;
+    s = 1;
+    while(parent[r] >= 0) {
+      s *= sign[r];
+      r = parent[r];
+    }
+    // the nodes on the way now point to the root
+    for(int u = i, su = s; parent[u] >= 0;) {
+      int next = parent[u], snext = su * sign[u];
+      parent[u] = r;
+      sign[u] = su;
+      u = next;
+      su = snext;
     }
     return r;
   }
-
-  int index(int label)
+  // Adds the relation potential(i) = s * potential(j). Returns whether it
+  // removes a free potential: if i and j are in different sets (unless both
+  // are fixed), or if they are in the same set with the opposite relation (a
+  // cycle through links whose product of signs is -1, which fixes the
+  // potentials of the set, once). An edge of the tree is the relation s = 1
+  // between its nodes.
+  bool relate(int i, int j, int s)
   {
-    std::unordered_map<int, int>::iterator it = indices.find(label);
-    if(it != indices.end()) return root(it->second);
-    int i = parents.size();
-    indices[label] = i;
-    parents.push_back(-1);
-    labels.push_back(label);
-    return i;
-  }
-
-  bool merge(int target, int source)
-  {
-    target = root(target);
-    source = root(source);
-    if(target == source) return false;
-    int label = labels[target];
-    indices.erase(labels[source]);
-    if(parents[target] > parents[source]) std::swap(target, source);
-    parents[target] += parents[source];
-    parents[source] = target;
-    labels[target] = label;
-    indices[label] = target;
-    return true;
-  }
-};
-
-static void Geo_GenerateTreeOnSlidingSurface(List_T *InitialList,
-                                             List_T *ExtendedList,
-                                             Tree_T *EntitiesInTree_T,
-                                             Geo_TreeComponents &components,
-                                             int SuppListType2)
-{
-  int Nbr_Element, Nbr_Edges, i_Element, i_Edge, Num_Edge;
-  struct Geo_Element *Geo_Element;
-  const int *D_Element, *Entity_P;
-  struct EntityInTree EntityInTree_S;
-  double x[NBR_MAX_NODES_IN_ELEMENT];
-  double y[NBR_MAX_NODES_IN_ELEMENT];
-  double z[NBR_MAX_NODES_IN_ELEMENT];
-
-  Tree_T *EdgesInTree_T;
-  EdgesInTree_T = Tree_Create(sizeof(int), fcmp_int);
-
-  Nbr_Element = Geo_GetNbrGeoElements();
-  for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-    Geo_Element = Geo_GetGeoElement(i_Element);
-
-    if(List_Search(InitialList, &Geo_Element->Region, fcmp_int)) {
-      Geo_GetNodesCoordinates(Geo_Element->NbrNodes, Geo_Element->NumNodes, x,
-                              y, z);
-
-      if(Geo_Element->NbrEdges == 0) Geo_CreateEdgesOfElement(Geo_Element);
-      D_Element = Geo_GetIM_Den(Geo_Element->Type, &Nbr_Edges);
-
-      for(i_Edge = 0; i_Edge < Geo_Element->NbrEdges; i_Edge++) {
-        Entity_P = D_Element + i_Edge * NBR_MAX_SUBENTITIES_IN_ELEMENT;
-
-        if(testEdgeAlignedWith(x, y, z, Entity_P, SuppListType2)) {
-          EntityInTree_S.Index = components.index(Geo_Element->Region);
-          EntityInTree_S.Num = abs(Geo_Element->NumNodes[abs(Entity_P[0]) - 1]);
-          Tree_Add(EntitiesInTree_T, &EntityInTree_S);
-          EntityInTree_S.Num = abs(Geo_Element->NumNodes[abs(Entity_P[1]) - 1]);
-          Tree_Add(EntitiesInTree_T, &EntityInTree_S);
-
-          Num_Edge = abs(Geo_Element->NumEdges[i_Edge]);
-          Tree_Insert(EdgesInTree_T, &Num_Edge);
-        }
-      }
+    int si, sj;
+    int ri = root(i, si), rj = root(j, sj);
+    if(ri == rj) {
+      if(si == s * sj || fixed[ri]) return false;
+      fixed[ri] = 1;
+      return true;
     }
-  }
-
-  List_Copy(Tree2List(EdgesInTree_T), ExtendedList);
-}
-
-// Nodes already in the tree, with the index of their component: in the AVL tree
-// shared with the sliding surface pass, which can add a node more than once
-struct Geo_TreeNodesInTree {
-  Tree_T *tree;
-  int *find(int num)
-  {
-    struct EntityInTree *e = (struct EntityInTree *)Tree_PQuery(tree, &num);
-    return e ? &e->Index : NULL;
-  }
-  int *add(int num, int index)
-  {
-    struct EntityInTree e = {num, index};
-    return &((struct EntityInTree *)Tree_Add(tree, &e))->Index;
+    bool removes = !(fixed[ri] && fixed[rj]);
+    if(size[ri] < size[rj]) std::swap(ri, rj);
+    parent[rj] = ri; // potential(rj) = si * s * sj * potential(ri)
+    sign[rj] = si * s * sj;
+    size[ri] += size[rj];
+    fixed[ri] = fixed[ri] || fixed[rj];
+    return removes;
   }
 };
 
-// ... or, without a sliding surface, in an array indexed by the position of
-// the node in the mesh (see Geo_GetGeoNodeOfNum)
-struct Geo_TreeNodesInArray {
-  std::vector<int> index = std::vector<int>(Geo_GetNbrGeoNodes(), -1);
-  int &at(int num)
-  {
-    return index[Geo_GetGeoNodeOfNum(num) - Geo_GetGeoNode(0)];
-  }
-  int *find(int num)
-  {
-    int &i = at(num);
-    return (i < 0) ? NULL : &i;
-  }
-  int *add(int num, int i) { return &(at(num) = i); }
-};
-
-template <class Nodes>
-static void Geo_GenerateEdgesOfTreeByDimension(int dim, List_T *List,
-                                               bool isElementList,
-                                               List_T *ExtendedList,
-                                               Nodes &EntitiesInTree,
-                                               Geo_TreeComponents &components)
+// Calls f(element, edge, its two nodes, its number) for each edge of the
+// elements of a list of regions or of elements, of one dimension (all with dim
+// < 0), in the order of the elements
+template <class F>
+static void Geo_ForEachEdge(List_T *List, bool isElementList, int dim, F f)
 {
-  int Nbr_Element, Num_Element, i_Element, Nbr_Entities2, i, Num_Entity1,
-    Dim_Element;
-  struct Geo_Element *Geo_Element;
-  int i_Entity2, Num_Entity2, Entity, Flag_Change;
-  const int *D_Element, *Entity_P;
-  int *EntitiesInTree_P[NBR_MAX_ENTITIES_IN_ELEMENT];
-  struct EntityInTree EntityInTree_S;
-
-  Nbr_Element = isElementList ? List_Nbr(List) : Geo_GetNbrGeoElements();
-
-  for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
+  if(!List) return;
+  int n = isElementList ? List_Nbr(List) : Geo_GetNbrGeoElements();
+  for(int i = 0; i < n; i++) {
+    struct Geo_Element *ge;
     if(isElementList) {
-      List_Read(List, i_Element, &Num_Element);
-      Geo_Element = Geo_GetGeoElementOfNum(Num_Element);
+      int num;
+      List_Read(List, i, &num);
+      ge = Geo_GetGeoElementOfNum(num);
     }
     else {
-      Geo_Element = Geo_GetGeoElement(i_Element);
-      if(!List_Search(List, &Geo_Element->Region, fcmp_int)) continue;
+      ge = Geo_GetGeoElement(i);
+      if(!List_Search(List, &ge->Region, fcmp_int)) continue;
     }
-
-    Get_JacobianFunction(JACOBIAN_VOL, Geo_Element->Type, &Dim_Element);
-    if(dim < 0 || Dim_Element == dim) {
-      if(Geo_Element->NbrEdges == 0) Geo_CreateEdgesOfElement(Geo_Element);
-      D_Element = Geo_GetIM_Den(Geo_Element->Type, &Nbr_Entities2);
-
-      for(i = 0; i < Geo_Element->NbrNodes; i++) {
-        Num_Entity1 = abs(Geo_Element->NumNodes[i]);
-        EntitiesInTree_P[i] = EntitiesInTree.find(Num_Entity1);
-      }
-
-      for(i_Entity2 = 0; i_Entity2 < Geo_Element->NbrEdges; i_Entity2++) {
-        Entity_P = D_Element + i_Entity2 * NBR_MAX_SUBENTITIES_IN_ELEMENT;
-
-        i = 0;
-        EntityInTree_S.Index = -1;
-        while((Entity = abs(Entity_P[i++])) && (EntityInTree_S.Index < 0))
-          if(EntitiesInTree_P[Entity - 1] != NULL)
-            EntityInTree_S.Index = *EntitiesInTree_P[Entity - 1];
-        if(EntityInTree_S.Index < 0)
-          EntityInTree_S.Index = components.index(Geo_Element->Num);
-
-        Flag_Change = 0;
-
-        while((Entity = abs(*(Entity_P++)))) {
-          if(EntitiesInTree_P[--Entity] != NULL) {
-            if(components.merge(EntityInTree_S.Index,
-                                *EntitiesInTree_P[Entity]))
-              Flag_Change = 1;
-          }
-          else {
-            EntityInTree_S.Num = abs(Geo_Element->NumNodes[Entity]);
-            EntitiesInTree_P[Entity] =
-              EntitiesInTree.add(EntityInTree_S.Num, EntityInTree_S.Index);
-            Flag_Change = 1;
-          }
-        }
-
-        if(Flag_Change) {
-          Num_Entity2 = abs(Geo_Element->NumEdges[i_Entity2]);
-          List_Add(ExtendedList, &Num_Entity2);
-        }
-      } // for i_Entity2 ...
-    } // if (Dim)
-  } // for i_Element ...
-}
-
-template <class Nodes>
-static void Geo_GenerateEdgesOfTreeInRegions(
-  List_T *InitialList, bool isInitialListEL, List_T *InitialSuppList,
-  bool isInitialSuppListEL, List_T *ExtendedList, Nodes &nodes,
-  Geo_TreeComponents &components)
-{
-  if(InitialSuppList != NULL) { // SubRegion
-    Geo_GenerateEdgesOfTreeByDimension(1, InitialSuppList, isInitialSuppListEL,
-                                       ExtendedList, nodes, components);
-    Geo_GenerateEdgesOfTreeByDimension(2, InitialSuppList, isInitialSuppListEL,
-                                       ExtendedList, nodes, components);
-  }
-  if(InitialList != NULL) { // Region
-    Geo_GenerateEdgesOfTreeByDimension(-1, InitialList, isInitialListEL,
-                                       ExtendedList, nodes, components);
+    int d, nbr;
+    Get_JacobianFunction(JACOBIAN_VOL, ge->Type, &d);
+    if(dim >= 0 && d != dim) continue;
+    if(ge->NbrEdges == 0) Geo_CreateEdgesOfElement(ge);
+    const int *D = Geo_GetIM_Den(ge->Type, &nbr);
+    for(int k = 0; k < ge->NbrEdges; k++) {
+      const int *ends = D + k * NBR_MAX_SUBENTITIES_IN_ELEMENT;
+      f(ge, ends, abs(ge->NumNodes[abs(ends[0]) - 1]),
+        abs(ge->NumNodes[abs(ends[1]) - 1]), abs(ge->NumEdges[k]));
+    }
   }
 }
 
+// The tree of edges of EdgesOfTreeIn[Region, StartingOn SubRegion] (with
+// SubRegion2 and AlignedWith for a sliding surface): the edges are taken in
+// passes, each one in the order of the elements, and an edge is kept if it
+// relates two nodes not yet related (Kruskal's algorithm):
+// 1. the edges of the sliding surface (SubRegion2) aligned with the given
+//    direction, and only these on that surface, so that its tree is the same
+//    whatever the position of the rotor;
+// 2. the edges of the lines, then of the surfaces of SubRegion;
+// 3. the edges of Region.
+//
+// With periodic links of edges (Geo_TreeLinks), the potential of a copy of a
+// node is that of its master times the coefficient (the sign) of the link: the
+// tree is that of the nodes related in this way, so that it removes the free
+// potentials of the problem with its links. The edges of the copies are left
+// out (their values are given by the links), and so is an edge that relates
+// two nodes already related through the links: taking it would set a flux to
+// zero, e.g. that through a ring of the sliding surface closed by positive
+// links, not remove a gauge freedom; a cycle through negative links fixes the
+// potentials of its nodes, and one of its edges is kept.
+//
+// This needs the whole mesh. When the ranks only have their part of it (with
+// rank-local Dofs and a distributed mesh), the tree is built by all the ranks
+// together, by Geo_GenerateEdgesOfTreeOverRanks: the same tree (the order of
+// the elements makes it unique), without any rank having the whole mesh. That
+// algorithm knows neither sliding surfaces nor periodic links: such trees are
+// built here by the first rank, which then has the whole mesh until the trees
+// are built, and sent to the others (see Group_IsTreeOverRanks and
+// Generate_TreesOverRanks).
 void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
                              List_T *InitialSuppList, bool isInitialSuppListEL,
                              List_T *InitialSuppList2,
                              bool isInitialSuppList2EL, int SuppListType2,
                              List_T **ExtendedList)
 {
-  Geo_TreeComponents components;
-
   *ExtendedList = List_Create(2000, 2000, sizeof(int));
 
-  if(InitialSuppList2 != NULL) { // SubRegion2
-    Geo_TreeNodesInTree nodes = {Tree_Create(2 * sizeof(int), fcmp_int)};
-    Geo_GenerateTreeOnSlidingSurface(InitialSuppList2, *ExtendedList, nodes.tree,
-                                     components, SuppListType2);
-    Geo_GenerateEdgesOfTreeInRegions(InitialList, isInitialListEL,
-                                     InitialSuppList, isInitialSuppListEL,
-                                     *ExtendedList, nodes, components);
-    Tree_Delete(nodes.tree);
+  Geo_TreeNodes nodes;
+  struct Geo_TreeLinks *links = Current.GeoData ? Current.GeoData->TreeLinks : NULL;
+  if(links && links->relations.empty()) links = NULL;
+  if(links) {
+    for(auto &r : links->relations) {
+      // (a node that is its own copy, e.g. on the axis of a sector, is not
+      // related to itself by a positive link, and is fixed by a negative one)
+      if(r.first.first == r.first.second && r.second > 0) continue;
+      nodes.relate(nodes.index(r.first.first), nodes.index(r.first.second),
+                   (r.second < 0) ? -1 : 1);
+    }
   }
-  else {
-    Geo_TreeNodesInArray nodes;
-    Geo_GenerateEdgesOfTreeInRegions(InitialList, isInitialListEL,
-                                     InitialSuppList, isInitialSuppListEL,
-                                     *ExtendedList, nodes, components);
+
+  auto take = [&](int n1, int n2, int num) {
+    if(links && links->slaveEdges.count(num)) return;
+    if(nodes.relate(nodes.index(n1), nodes.index(n2), 1))
+      List_Add(*ExtendedList, &num);
+  };
+
+  // 1. the aligned edges of the sliding surface (SubRegion2), whose other
+  // edges are not taken by the next passes
+  std::unordered_set<int> sliding;
+  if(InitialSuppList2) {
+    struct Geo_Element *last = NULL;
+    double x[NBR_MAX_NODES_IN_ELEMENT], y[NBR_MAX_NODES_IN_ELEMENT],
+      z[NBR_MAX_NODES_IN_ELEMENT];
+    Geo_ForEachEdge(
+      InitialSuppList2, isInitialSuppList2EL, -1,
+      [&](struct Geo_Element *ge, const int *ends, int n1, int n2, int num) {
+        if(ge != last) {
+          Geo_GetNodesCoordinates(ge->NbrNodes, ge->NumNodes, x, y, z);
+          last = ge;
+        }
+        sliding.insert(num);
+        if(testEdgeAlignedWith(x, y, z, ends, SuppListType2))
+          take(n1, n2, num);
+      });
   }
+  // 2. the lines, then the surfaces of SubRegion, and 3. Region
+  auto other = [&](struct Geo_Element *, const int *, int n1, int n2,
+                   int num) {
+    if(!sliding.count(num)) take(n1, n2, num);
+  };
+  Geo_ForEachEdge(InitialSuppList, isInitialSuppListEL, 1, other);
+  Geo_ForEachEdge(InitialSuppList, isInitialSuppListEL, 2, other);
+  Geo_ForEachEdge(InitialList, isInitialListEL, -1, other);
 
   List_Sort(*ExtendedList, fcmp_int);
 }
 
 #if defined(HAVE_MPI)
-// A tree of edges built over the ranks, each one having only its part of the
-// mesh: the elements of its partition and those of the other partitions that
-// share a node with them, so that a rank has all the elements around the
-// nodes of its partition. The tree is the one of the serial algorithm.
+// The tree of edges when each rank only has its part of the mesh: the elements
+// of its partition and those of the other partitions that touch them. No rank
+// can then run Geo_GenerateEdgesOfTree, which needs all the edges, but the
+// ranks build its tree together, so that the results do not depend on the
+// number of ranks.
 //
-// The serial algorithm takes the edges in the order of the elements (those of
-// the lines and then of the surfaces of the StartingOn region, then those of
-// the region, each in the order of their numbers) and keeps an edge if it
-// connects two nodes not yet connected. This is Kruskal's algorithm, with the
-// position of the first element of an edge as its weight: the tree is the
-// minimum spanning forest for these weights, which is unique. This forest is
-// built in two steps:
+// If each edge has as weight the position at which Geo_GenerateEdgesOfTree
+// meets it (pass, element, edge in the element), that algorithm is Kruskal's:
+// its tree is the minimum spanning forest for these weights. As the weights
+// are all different, an edge is in this forest if and only if it is not the
+// heaviest edge of a cycle. Any rank that sees a cycle can thus remove its
+// heaviest edge, and what is left once all the cycles are broken is the tree.
 //
-// 1. Each edge is treated by one rank, its owner: the lowest rank of the
-//    partitions of the elements that contain it, which has all of them and
-//    thus knows its weight. Each rank builds the minimum spanning forest of
-//    the edges it owns. An edge that is not in it is the heaviest of a cycle,
-//    and is thus not in the tree.
+// The cycles are broken in two steps:
 //
-// 2. A node is shared if the elements around it are in the partitions of
-//    several ranks; the other nodes are only reached by the edges of one rank.
-//    A cycle of the union of the forests of the ranks thus goes from rank to
-//    rank through shared nodes, along paths of each forest between shared
-//    nodes. Each rank removes from its forest the branches without shared
-//    nodes (which are in the tree), and sends each remaining path between
-//    shared nodes or forks to the first rank, as a link between its two ends
-//    with the weight of its heaviest edge. The first rank applies Kruskal's
-//    algorithm to these links, and a rank removes the heaviest edge of each
-//    path whose link is not kept.
+// 1. Cycles within a rank. Each edge is given to one rank, its owner: the
+//    lowest rank of the partitions of its elements, which has all of them and
+//    thus knows its weight. Each rank applies Kruskal's algorithm to the edges
+//    that it owns (Geo_ForestOfRank), which breaks the cycles made of its own
+//    edges and leaves a forest.
 //
-// Each rank then has the edges of the tree that it owns. For the other edges
-// of its part of the mesh, it asks a rank chosen from the number of the edge,
-// to which the owners send their edges.
+// 2. Cycles across the ranks. A cycle that remains goes from the forest of a
+//    rank to that of another through shared nodes (nodes whose elements are in
+//    several partitions). Each rank simplifies its forest (Geo_PathsOfForest):
+//    a branch that leads to no shared node cannot be on such a cycle and is in
+//    the tree; what is left is made of paths between shared nodes or forks, and
+//    each path becomes a single link between its two ends, as heavy as its
+//    heaviest edge. The first rank applies Kruskal's algorithm to the links of
+//    all the ranks (Geo_KeptPaths), a small graph: a link that it does not
+//    keep is the heaviest part of a cycle, and the rank of its path removes
+//    the heaviest edge of the path.
+//
+// Each rank then has the edges of the tree that it owns, and gets the other
+// edges of the tree in its part of the mesh from their owners
+// (Geo_AddTreeEdgesOfOtherRanks).
 
 namespace {
 struct Geo_UnionFind {
