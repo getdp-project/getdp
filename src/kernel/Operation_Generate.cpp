@@ -217,9 +217,8 @@ void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
   if(!DofData_P->Solutions)
     DofData_P->Solutions = List_Create(20, 20, sizeof(struct Solution));
 
-  int i_TimeStep = (int)Current.TimeStep;
-  struct Solution *Solution_P = (struct Solution *)List_PQuery(
-    DofData_P->Solutions, &i_TimeStep, fcmp_int);
+  struct Solution *Solution_P =
+    Dof_GetSolutionOfTimeStep(DofData_P, (int)Current.TimeStep);
 
   if(!Solution_P) {
     struct Solution Solution_S;
@@ -244,11 +243,8 @@ void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
       DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
   }
   else if(Solution_P != DofData_P->CurrentSolution && !Flag_Separate) {
-    // the test on Flag_Separate is necessary for high order time schemes, where
-    // InitSolution[] gets called multiple times, resulting in multiple stored
-    // solutions with the same TimeStep number. Since GenerateSeparate[] is
-    // called outside the time loop (i.e. before TimeStep+=1), the List_PQuery
-    // may return (in an unpredictable way) any of the initial solutions.
+    // (not checked with GenerateSeparate, which can be called outside the time
+    // loop)
     Message::Error("Incompatible time");
   }
   else {

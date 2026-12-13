@@ -1851,6 +1851,23 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation)
   List_Add(DofData_P->Pulsation, &Val_Pulsation);
 }
 
+// The last solution of a time step, or NULL. The solutions are in the order in
+// which they were created, and several can have the same time step (e.g. those
+// of InitSolution for the schemes with two past steps): they are not sorted to
+// be searched, as the sort (qsort, which is not stable) could swap them, and a
+// freed one (see Free_UnusedSolutions) would then be taken for a past step.
+struct Solution *Dof_GetSolutionOfTimeStep(struct DofData *DofData_P,
+                                           int TimeStep)
+{
+  if(!DofData_P->Solutions) return NULL;
+  for(int i = List_Nbr(DofData_P->Solutions) - 1; i >= 0; i--) {
+    struct Solution *Solution_P =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, i);
+    if(Solution_P->TimeStep == TimeStep) return Solution_P;
+  }
+  return NULL;
+}
+
 // The time and the pulsations of a solution computed now (an eigenvector gets
 // its eigenvalue afterwards)
 void Dof_SetSolutionAttributes(struct DofData *DofData_P,

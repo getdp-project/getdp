@@ -225,8 +225,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     Message::Error("No initialized solution available for update");
 
   i_TimeStep = (int)Current.TimeStep;
-  if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
-                                                   &i_TimeStep, fcmp_int))) {
+  if(!(Solution_P = Dof_GetSolutionOfTimeStep(DofData_P, i_TimeStep))) {
     Solution_S.TimeStep = (int)Current.TimeStep;
     Dof_SetSolutionAttributes(DofData_P, &Solution_S);
     Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);

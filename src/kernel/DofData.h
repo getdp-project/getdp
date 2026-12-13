@@ -292,6 +292,8 @@ void Dof_AddPulsation(struct DofData *DofData_P, double Val_Pulsation);
 void Dof_SetSolutionAttributes(struct DofData *DofData_P,
                                struct Solution *Solution_P);
 void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P);
+struct Solution *Dof_GetSolutionOfTimeStep(struct DofData *DofData_P,
+                                           int TimeStep);
 
 void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               int Index_TimeFunction,
