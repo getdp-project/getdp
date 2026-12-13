@@ -703,6 +703,13 @@ if(HAVE_PETSC)
                     -pc_factor_mat_solver_type mumps -getdp_mat_spd")
 endif()
 
+# a static (real) field read in a harmonic (complex) formulation, without and
+# with the cast <a_dc>[...]: the same results (see dc_bias.pro)
+foreach(c 0 1)
+  getdp_test(NAME dc_bias_${c} GMSH "dc_bias.geo -2"
+             GETDP "dc_bias.pro -msh dc_bias.msh -solve DC_AC -pos Check_DC \
+                    Check_AC -setnumber Cast ${c}")
+endforeach()
 
 # The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
 # TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,

@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include "ProData.h"
 #include "GeoData.h"
 #include "DofData.h"
@@ -53,7 +54,9 @@ static int Get_TypeOfValueOfForm(int Type_Form)
 // The Current.NbrHar parts of the value of the Dof of a basis function of a
 // quantity. With QUANTITY_BF the basis function itself is asked for, not the
 // field: the value is then 1 for the function of the current sub-region and 0
-// for the others.
+// for the others. The system of the quantity can have fewer harmonics than the
+// current one (e.g. a static field in a harmonic formulation): the parts that
+// it does not have are 0 (with more, only those of the current one are read).
 static void
 Get_DofValueOfBasisFunction(struct QuantityStorage *QuantityStorage_P, int j,
                             int Type_Quantity, double *Value)
@@ -64,14 +67,17 @@ Get_DofValueOfBasisFunction(struct QuantityStorage *QuantityStorage_P, int j,
     const double one = (Dof_P->Entity == Current.SubRegion) ? 1. : 0.;
     for(int k = 0; k < Current.NbrHar; k += 2) Value[k] = one;
   }
-  else if(Current.NbrHar == 1)
-    Dof_GetRealDofValue(QuantityStorage_P->FunctionSpace->DofData, Dof_P,
-                        Value);
-  else
-    for(int k = 0; k < Current.NbrHar; k += 2)
-      Dof_GetComplexDofValue(QuantityStorage_P->FunctionSpace->DofData,
-                             Dof_P + k / 2 * gCOMPLEX_INCREMENT, &Value[k],
-                             &Value[k + 1]);
+  else {
+    struct DofData *DofData_P = QuantityStorage_P->FunctionSpace->DofData;
+    const int NbrHar = std::min(Current.NbrHar, DofData_P->NbrHar);
+    for(int k = NbrHar; k < Current.NbrHar; k++) Value[k] = 0.;
+    if(NbrHar == 1)
+      Dof_GetRealDofValue(DofData_P, Dof_P, Value);
+    else
+      for(int k = 0; k < NbrHar; k += 2)
+        Dof_GetComplexDofValue(DofData_P, Dof_P + k / 2 * gCOMPLEX_INCREMENT,
+                               &Value[k], &Value[k + 1]);
+  }
 }
 
 // Adds to Val the product of the real value of a function (BF: NbrComp

@@ -789,7 +789,7 @@ Expressions are denoted by the metasyntactic variable @var{expression}:
   @var{expression} @var{operator-ternary-left} @var{expression} @var{operator-ternary-right} @var{expression} |
   @var{built-in-function-id} [ < @var{expression-list} > ] < @{ @var{expression-cst-list} @} > |
   @var{function-id} [ < @var{expression-list} > ] |
-  < Real | Complex > [ @var{expression} ] |
+  < Real | Complex | @var{quantity-id} > [ @var{expression} ] |
   Dt [ @var{expression} ] |
   AtAnteriorTimeStep [ @var{expression}, @var{integer} ] |
   Order [ @var{quantity} ] |
@@ -811,6 +811,23 @@ cast an expression as real or complex, get the time derivative or
 evaluate an expression at an anterior time step, retrieve the
 interpolation order of a discretized quantity, evaluate the trace of an
 expression, and print the value of an expression for debugging purposes.
+
+An expression is evaluated in the arithmetic of the system being treated: in
+complex arithmetic in a harmonic (@code{Type Complex}) system, in real
+arithmetic otherwise. A quantity of another system is read in this
+arithmetic: a real field in a complex system (e.g. a static field in a
+harmonic formulation) gets a zero imaginary part, but only the real part of a
+complex field is read in a real system. @code{<@var{quantity-id}>[
+@var{expression} ]} evaluates @var{expression} in the arithmetic of the system
+of the quantity @var{quantity-id} instead (@code{<Real>} and
+@code{<Complex>} in real and complex arithmetic), and keeps the parts of the
+result that the current system has (the real part in a real system, the
+imaginary part being zero in a complex system if it was not computed). In a
+real formulation that uses a complex field (e.g. the Joule losses of a
+harmonic eddy current problem in a thermal problem), the expression must
+thus be cast, e.g. @code{<a>[ SquNorm[Dt[@{a@}]] ]}: without it,
+@code{SquNorm[Dt[@{a@}]]} would be that of the real part of the phasor only
+(see @ref{Tutorial Multiphysics}).
 
 A list of expressions is defined as:
 
