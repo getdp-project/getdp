@@ -32,6 +32,8 @@ struct MH_InitData {
   int NbrPoints, NbrPointsX; // number of samples per smallest and fundamental
                              // period resp.
   struct DofData *DofData;
+  // the pulsations of the system (which SetFrequency can change)
+  double Pulsation[NBR_MAX_HARMONIC / 2 + 1];
   double **H, ***HH;
   double *t, *w;
 };
@@ -48,11 +50,18 @@ int fcmp_MH_InitData(const void *a, const void *b)
         ((struct MH_InitData *)a)->Case - ((struct MH_InitData *)b)->Case) != 0)
     return Result;
   if(((struct MH_InitData *)a)->Case != 3)
-    return ((struct MH_InitData *)a)->NbrPoints -
-           ((struct MH_InitData *)b)->NbrPoints;
+    Result = ((struct MH_InitData *)a)->NbrPoints -
+             ((struct MH_InitData *)b)->NbrPoints;
   else
-    return ((struct MH_InitData *)a)->NbrPointsX -
-           ((struct MH_InitData *)b)->NbrPointsX;
+    Result = ((struct MH_InitData *)a)->NbrPointsX -
+             ((struct MH_InitData *)b)->NbrPointsX;
+  if(Result) return Result;
+  for(int i = 0; i < NBR_MAX_HARMONIC / 2 + 1; i++) {
+    double pa = ((struct MH_InitData *)a)->Pulsation[i];
+    double pb = ((struct MH_InitData *)b)->Pulsation[i];
+    if(pa != pb) return (pa < pb) ? -1 : 1;
+  }
+  return 0;
 }
 
 #endif
@@ -142,6 +151,9 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
   MH_InitData_S.DofData = Current.DofData;
   MH_InitData_S.NbrPoints = NbrPoints;
   MH_InitData_S.NbrPointsX = NbrPointsX = *NbrPointsX_P;
+  for(int i = 0; i < NBR_MAX_HARMONIC / 2 + 1; i++)
+    MH_InitData_S.Pulsation[i] =
+      (i < Current.NbrHar / 2) ? Current.DofData->Val_Pulsation[i] : 0.;
 
   if(MH_InitData_L == NULL)
     MH_InitData_L = List_Create(1, 1, sizeof(struct MH_InitData));

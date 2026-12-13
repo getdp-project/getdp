@@ -80,10 +80,10 @@ static int Gmsh_NumComponents(int Type)
 // of their nodes. A Print on the elements of the mesh is mesh-based (unless
 // -list-based); all the others, which create their own elements (cuts, grids,
 // skins, iso-values, values at Gauss points, ...), move the nodes or need what
-// only the list-based format has (several values per time step, the
-// frequencies of a FrequencyLegend), are list-based. (A mesh-based view needs
-// no TimeLegend nor EigenvalueLegend: the time or the eigenvalue of each step
-// is in the file, and Gmsh shows it with the scale.)
+// only the list-based format has (the frequencies of a FrequencyLegend), are
+// list-based. (A mesh-based view needs no TimeLegend nor EigenvalueLegend: the
+// time or the eigenvalue of each step is in the file, and Gmsh shows it with
+// the scale; with HarmonicToTime each instant is a step.)
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
 {
   if(PSO_P->StoreInMeshBasedField >= 0) return true;
@@ -91,7 +91,7 @@ bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
          PSO_P->SubType == PRINT_ONELEMENTSOF && PSO_P->Depth == 1 &&
          PSO_P->StoreInField < 0 && !PSO_P->Skin && !PSO_P->Iso &&
          !PSO_P->DecomposeInSimplex && !PSO_P->Gauss &&
-         PSO_P->HarmonicToTime <= 1 && PSO_P->ChangeOfCoordinates[0] < 0 &&
+         PSO_P->ChangeOfCoordinates[0] < 0 &&
          PSO_P->Legend != LEGEND_FREQUENCY;
 }
 
@@ -268,11 +268,12 @@ static void Gmsh_WriteInterpolationScheme(struct PostSubOperation *PSO_P)
 }
 
 // The values of a mesh-based view, as $ElementNodeData sections of MSH 4.2
-// (one for each time step and harmonic): one block for the elements of each
-// shape, with their tags and then their values. The real tags of a section are
-// the time value of its step, or for an eigenvector the real and imaginary
-// parts of its eigenvalue, followed for a complex one by the part of it the
-// section holds (0 for the real part, 1 for the imaginary part).
+// (one for each time step and harmonic, or with HarmonicToTime for each time
+// step and instant): one block for the elements of each shape, with their tags
+// and then their values. The real tags of a section are the time value of its
+// step (with HarmonicToTime, the instant), or for an eigenvector the real and
+// imaginary parts of its eigenvalue, followed for a complex one by the part of
+// it the section holds (0 for the real part, 1 for the imaginary part).
 static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
                                       int numTimeStep, int numComp,
                                       int Nb[GmshNumShapes],
@@ -292,10 +293,14 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
     }
   }
   if(!N) return;
+  // the parts of each time step: its harmonics, or the instants of
+  // HarmonicToTime (real values)
+  const bool toTime = (PSO_P->HarmonicToTime > 1);
+  const int numParts = toTime ? PSO_P->HarmonicToTime : Current.NbrHar;
   int step = 0;
   for(int ts = 0; ts < numTimeStep; ts++) {
     Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
-    for(int har = 0; har < Current.NbrHar; har++) {
+    for(int har = 0; har < numParts; har++) {
       Gmsh_Printf("$ElementNodeData\n");
       // (the name of the view, and of its interpolation scheme if any)
       const bool scheme = Gmsh_InterpolationScheme(PSO_P);
@@ -304,7 +309,13 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       if(scheme)
         Gmsh_Printf("\"%s\"\n", Gmsh_InterpolationSchemeName(PSO_P).c_str());
       struct Solution *Solution_P = Current.DofData->CurrentSolution;
-      if(Solution_P && Solution_P->HasEigenvalue) {
+      if(toTime) {
+        Gmsh_Printf("1\n");
+        Gmsh_Printf("%.16g\n", (har < (int)View.HarmonicTimes.size()) ?
+                                  View.HarmonicTimes[har] :
+                                  0.);
+      }
+      else if(Solution_P && Solution_P->HasEigenvalue) {
         Gmsh_Printf(Current.NbrHar > 1 ? "3\n" : "2\n");
         Gmsh_Printf("%.16g\n%.16g\n", Pos_StepValue(),
                     Pos_StepValue(NULL, true));
@@ -318,7 +329,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       Gmsh_Printf("%d\n",
                   (PSO_P->OverrideTimeStepValue >= 0) ?
                     PSO_P->OverrideTimeStepValue :
-                    (Current.NbrHar > 1 ? step : (int)Current.TimeStep));
+                    (numParts > 1 ? step : (int)Current.TimeStep));
       Gmsh_Printf("%d\n", numComp);
       Gmsh_Printf("%zu\n", N);
       Gmsh_Printf("%d\n", GmshParallel() ? Message::GetCommRank() :
@@ -328,7 +339,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       for(int i = 0; i < GmshNumShapes; i++) {
         if(!Nb[i]) continue;
         int stride = (*L[i]).size() / Nb[i];
-        int mult = (stride - 1) / numTimeStep / Current.NbrHar / numComp;
+        int mult = (stride - 1) / numTimeStep / numParts / numComp;
         // (the element is in the mesh of the rank that evaluated it)
         struct Geo_Element *GE = Geo_GetGeoElementOfNum((int)(*L[i])[0]);
         int type[2] = {GetDP2Gmsh(GE->Type), mult};
@@ -541,6 +552,11 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
         for(int j = 0; j < NbComp; j++)
           list.push_back(Gmsh_Component(ValueType, TmpValue.Val, j));
+        if(!i) {
+          if((int)View.HarmonicTimes.size() != HarmonicToTime)
+            View.HarmonicTimes.resize(HarmonicToTime);
+          View.HarmonicTimes[k] = TimeMH;
+        }
       }
     }
   }

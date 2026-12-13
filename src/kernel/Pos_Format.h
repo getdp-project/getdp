@@ -55,6 +55,9 @@ struct ViewState {
   List_T *IsoElements = NULL;
   // the time values of the steps of a list-based Gmsh view
   List_T *TimeValues = NULL;
+  // the instants of HarmonicToTime (in a period), for the steps of a
+  // mesh-based Gmsh view
+  std::vector<double> HarmonicTimes;
   // Gmsh: whether the lists below are reset at the next element; the values
   // of the elements of each shape and kind, with the number of elements in
   // each list; the strings (e.g. the legend) of a binary list-based view

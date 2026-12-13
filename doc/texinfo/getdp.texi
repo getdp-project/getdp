@@ -510,6 +510,11 @@ elements and their physical groups) and the values on its elements. Each step
 for an eigenvector the real and imaginary parts of its eigenvalue, followed for
 a complex eigenvector by the part the section holds (0 for the real part, 1 for
 the imaginary part). Gmsh shows them below the name of the view in its scale.
+With @code{HarmonicToTime}, each instant of the period is a section of real
+values, whose real tag is the instant. As they refer to the elements of the
+mesh, mesh-based views follow the visibility of the physical groups and the
+elementary entities in Gmsh (e.g.@: @code{Hide "*"; Recursive Show @{
+Surface@{1@}; @}}), while list-based views are always drawn whole.
 
 @item -check
 
@@ -5932,7 +5937,9 @@ Smooth the solution at the nodes.
 @var{expression-cst}
 
 Convert a harmonic solution into a time-dependent one (with @var{expression-cst}
-steps).
+steps, at as many instants of the period of the fundamental frequency): in
+the (default) mesh-based Gmsh format, one step per instant, whose time value
+is the instant.
 
 @item FourierTransform
 @itemx CosineTransform

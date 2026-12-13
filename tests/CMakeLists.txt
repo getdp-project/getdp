@@ -578,6 +578,14 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
 # 4. Post-processing
 # ---------------------------------------------------------------------------
 
+# HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
+# the instants of each view span a period of its own frequency; and with a real
+# solution, ignored (see harmonic_to_time.pro)
+getdp_test(NAME harmonic_to_time GMSH "harmonic_to_time.geo -2"
+           GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve R")
+getdp_test(NAME harmonic_to_time_real GMSH "harmonic_to_time.geo -2"
+           GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve Real")
+
 # the values per region of a post-processing (Print OnRegion and OnGlobal),
 # with Integral and Term values, in any order (see post_regions.pro)
 getdp_test(NAME post_regions GMSH "post_regions.geo -2"

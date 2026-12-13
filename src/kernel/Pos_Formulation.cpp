@@ -749,12 +749,31 @@ static void Pos_CloseFile(struct PostSubOperation *PostSubOperation_P)
   }
 }
 
+static void Pos_FormulationPrint(struct Formulation *Formulation_P,
+                                 struct PostProcessing *PostProcessing_P,
+                                 struct PostSubOperation *PostSubOperation_P);
+
 void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostProcessing *PostProcessing_P,
                      struct PostSubOperation *PostSubOperation_P)
 {
   if(Pos_FileOperation(PostSubOperation_P)) return;
 
+  // a real solution has no frequency, hence no instants: HarmonicToTime is
+  // ignored, and the values are printed as they are
+  const int harmonicToTime = PostSubOperation_P->HarmonicToTime;
+  if(harmonicToTime > 1 && Current.NbrHar == 1) {
+    Message::Warning("HarmonicToTime ignored: the solution is real");
+    PostSubOperation_P->HarmonicToTime = 1;
+  }
+  Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
+  PostSubOperation_P->HarmonicToTime = harmonicToTime;
+}
+
+static void Pos_FormulationPrint(struct Formulation *Formulation_P,
+                                 struct PostProcessing *PostProcessing_P,
+                                 struct PostSubOperation *PostSubOperation_P)
+{
   // a field stored by each rank for its partition, with a file: the field is
   // stored first (without the file), then the file is written as a gathered
   // Print (without storing the field), as without MPI
@@ -762,9 +781,9 @@ void Pos_Formulation(struct Formulation *Formulation_P,
   if(mode == POS_MODE_BY_PARTITION && PostSubOperation_P->FileOut) {
     struct PostSubOperation field = *PostSubOperation_P;
     field.FileOut = NULL;
-    Pos_Formulation(Formulation_P, PostProcessing_P, &field);
+    Pos_FormulationPrint(Formulation_P, PostProcessing_P, &field);
     View.StoreFields = false;
-    Pos_Formulation(Formulation_P, PostProcessing_P, PostSubOperation_P);
+    Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
     View.StoreFields = true;
     return;
   }
