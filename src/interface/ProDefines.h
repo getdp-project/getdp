@@ -1532,6 +1532,7 @@ const struct OlderName OlderNames[] = {
   {nullptr, "GetNormRHS", "GetNormRightHandSide"},
   {nullptr, "GenerateRHSGroup", "GenerateRightHandSideGroup"},
   {nullptr, "GenerateRHSGroupCumulative", "GenerateRightHandSideGroupCumulative"},
+  {nullptr, "SetGlobalSolverOptions", "SetSolverOptions"},
   {(const void *)PostQuantityTerm_EvaluationType, "Local", "Term"},
   {(const void *)PostQuantityTerm_EvaluationType, "Integral { Type Global }",
    "a support in the Print, e.g. q[group]"},

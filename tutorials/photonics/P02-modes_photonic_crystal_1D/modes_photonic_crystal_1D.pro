@@ -251,11 +251,11 @@ Resolution {
     }
     Operation {
       // Options of SLEPc can also be set in the model, with
-      // "SetGlobalSolverOptions", before the eigensolver reads them: here its
+      // "SetSolverOptions", before the eigensolver reads them: here its
       // relative tolerance, "eig_tol" (see the "_common.pro" file), instead of
       // the 1e-6 that GetDP sets. Such an option replaces the same option of
       // the command line: change the tolerance with "-setnumber eig_tol".
-      SetGlobalSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
+      SetSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
       // GenerateSeparate assembles K and M defined in the Formulation
       // separately.
       GenerateSeparate[Sys_Wav_Eig]; // Print[Sys_Wav_Eig];

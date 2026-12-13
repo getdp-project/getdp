@@ -225,7 +225,7 @@ Resolution {
       // with the real-valued PETSc, the complex system is solved in its real
       // form, whose rows of phi have no diagonal (the term in the air is
       // imaginary): MUMPS then needs more than its estimated work space
-      SetGlobalSolverOptions["-mat_mumps_icntl_14 100"];
+      SetSolverOptions["-mat_mumps_icntl_14 100"];
       Generate[A]; Solve[A]; SaveSolution[A];
     }
   }

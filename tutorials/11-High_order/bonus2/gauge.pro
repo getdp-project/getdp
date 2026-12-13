@@ -175,7 +175,7 @@ Resolution {
         // diagonal block for "xi" is zero, so that the direct solver must
         // pivot more than usual (delaying the pivots that are too small),
         // which needs more memory than it reserves by default.
-        SetGlobalSolverOptions["-mat_mumps_icntl_14 200"];
+        SetSolverOptions["-mat_mumps_icntl_14 200"];
       EndIf
       Generate[Sys_Mag]; Solve[Sys_Mag]; SaveSolution[Sys_Mag];
     }

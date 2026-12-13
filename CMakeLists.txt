@@ -916,8 +916,8 @@ endif()
 # OS specific linker options; on Windows, reserve 16 MB of stack for the main
 # thread (instead of 1 MB by default): with multi-harmonic support each Value
 # takes 14 kB (NBR_MAX_HARMONIC = 200), and the stack frames of the assembly
-# (Cal_GalerkinTermOfFemEquation, Cal_WholeQuantity, MHBilinear terms) take
-# several MB
+# (Cal_GalerkinTermOfFemEquation, Cal_WholeQuantity, MHCouplingFromTime terms)
+# take several MB
 set(STACK_SIZE 16777216)
 if(WIN32 AND NOT MSVC)
   set(FLAGS "-Wl,--image-base -Wl,0x10000000 -Wl,--stack,${STACK_SIZE} -static")

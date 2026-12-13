@@ -286,7 +286,7 @@
      tMultiplySolution = 502,
      tAddOppositeFullSolution = 503,
      tSolveAgainWithOther = 504,
-     tSetGlobalSolverOptions = 505,
+     tSetSolverOptions = 505,
      tSetSolverMatrix = 506,
      tAddVector = 507,
      tTimeLoopTheta = 508,
@@ -697,7 +697,7 @@
 #define tMultiplySolution 502
 #define tAddOppositeFullSolution 503
 #define tSolveAgainWithOther 504
-#define tSetGlobalSolverOptions 505
+#define tSetSolverOptions 505
 #define tSetSolverMatrix 506
 #define tAddVector 507
 #define tTimeLoopTheta 508

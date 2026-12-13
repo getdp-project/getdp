@@ -303,9 +303,9 @@ Resolution {
       // the polynomial eigenvalue problem (PEP) of the quadratic form, of the
       // linear one (EPS) of the linear form:
       If(formulation == 0)
-        SetGlobalSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
       Else
-        SetGlobalSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
       EndIf
       GenerateSeparate[Sys_Wav_Eig_beta];
       EigenSolve[Sys_Wav_Eig_beta, Neig, target_re, target_im];

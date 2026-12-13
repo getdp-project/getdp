@@ -224,7 +224,7 @@ Resolution {
       // the eigenvalue "k0^2", from "k0_min^2" to "k0_max^2" (real part) and
       // between "-k0_max^2" and "k0_max^2" (imaginary part). The eigenvalues
       // outside the region are not accepted: the null space is excluded.
-      SetGlobalSolverOptions[ Sprintf(StrCat["-eps_tol %g -rg_type interval ",
+      SetSolverOptions[ Sprintf(StrCat["-eps_tol %g -rg_type interval ",
           "-rg_interval_endpoints %.10g,%.10g,%.10g,%.10g"], eig_tol,
           k0_min^2, k0_max^2, -k0_max^2, k0_max^2) ];
       GenerateSeparate[Sys_Wav_Eig];

@@ -536,13 +536,13 @@ Resolution {
       // Omega" (real part "-Im[Omega]", imaginary part "Re[Omega]"), and the
       // relative tolerance, of the nonlinear eigensolver (NEP) for NEP-E, of
       // the polynomial one (PEP) for the other formulations (see below):
-      SetGlobalSolverOptions[ Sprintf(StrCat["-rg_interval_endpoints ",
+      SetSolverOptions[ Sprintf(StrCat["-rg_interval_endpoints ",
           "%.10g,%.10g,%.10g,%.10g"], -freq_norm_max_im, -freq_norm_min_im,
           freq_norm_min_re, freq_norm_max_re) ];
       If(formulation == 2)
-        SetGlobalSolverOptions[ Sprintf("-nep_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-nep_tol %g", eig_tol) ];
       Else
-        SetGlobalSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
       EndIf
       // The matrices of the terms of each order (or of each rational function)
       // are assembled separately (see photonics tutorial P02):
@@ -573,7 +573,7 @@ Resolution {
       // region of interest are accepted. GetDP sets these choices and a
       // relative tolerance of 1e-6 (with at most 100 iterations for EPS and
       // PEP), then reads the options of SLEPc, given on the command line or
-      // with "SetGlobalSolverOptions" (as above), which can change them (the
+      // with "SetSolverOptions" (as above), which can change them (the
       // options "-pep_*" go to the module PEP, "-nep_*" to the module NEP),
       // e.g.: "-pep_view" or "-nep_view" (print the settings in use),
       // "-pep_max_it 500", "-pep_type linear" (explicit linearization, solved

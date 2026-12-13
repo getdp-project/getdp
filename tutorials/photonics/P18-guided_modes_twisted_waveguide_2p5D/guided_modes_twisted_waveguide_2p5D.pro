@@ -301,7 +301,7 @@ Resolution {
     }
     Operation {
       // Relative tolerance of the eigensolver (see photonics tutorial P02):
-      SetGlobalSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
+      SetSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
       GenerateSeparate[Sys_Wav_Eig_beta];
       EigenSolve[Sys_Wav_Eig_beta, Neig, target_re, target_im];
       // SaveSolutions[Sys_Wav_Eig_beta];

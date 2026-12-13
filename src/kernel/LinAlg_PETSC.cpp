@@ -1999,7 +1999,7 @@ std::vector<int> _typesOfUnknowns(struct DofData *D, Mat A,
   return types;
 }
 
-// Whether -getdp_solver auto is set (e.g. by SetGlobalSolverOptions): an
+// Whether -getdp_solver auto is set (e.g. by SetSolverOptions): an
 // iterative solver chosen from the basis functions of the unknowns (see
 // _autoSolver). It needs hypre, which PETSc only has in real arithmetic.
 static bool _autoSolverOn()
@@ -2638,7 +2638,7 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   _solve(A, B, Solver, X, 0, solverIndex);
 }
 
-void LinAlg_SetGlobalSolverOptions(const std::string &opt)
+void LinAlg_SetSolverOptions(const std::string &opt)
 {
   _try(PetscOptionsInsertString(NULL, opt.c_str()));
 }

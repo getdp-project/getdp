@@ -105,7 +105,7 @@ void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
   }
 }
 
-void LinAlg_SetGlobalSolverOptions(const std::string &opt) {}
+void LinAlg_SetSolverOptions(const std::string &opt) {}
 
 void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
 {

@@ -381,7 +381,7 @@ Resolution {
     Operation {
       // (More work space for MUMPS, needed by the real form of the h-phi
       // system when GetDP is built with a real-valued PETSc.)
-      SetGlobalSolverOptions["-mat_mumps_icntl_14 100"];
+      SetSolverOptions["-mat_mumps_icntl_14 100"];
       Generate[A]; Solve[A]; SaveSolution[A];
     }
   }

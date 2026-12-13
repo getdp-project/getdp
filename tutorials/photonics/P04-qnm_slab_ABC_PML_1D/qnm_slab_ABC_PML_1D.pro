@@ -216,9 +216,9 @@ Resolution {
       // the polynomial eigenvalue problem (PEP) with the Robin condition, of
       // the linear one (EPS) with the PMLs:
       If(truncation == 0)
-        SetGlobalSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-pep_tol %g", eig_tol) ];
       Else
-        SetGlobalSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
+        SetSolverOptions[ Sprintf("-eps_tol %g", eig_tol) ];
       EndIf
       GenerateSeparate[Sys_Wav_Eig];
       // All the eigenvalues found near the target are kept, and written to the

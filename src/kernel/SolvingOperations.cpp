@@ -255,8 +255,8 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_Apply(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                       Resolution2_P, DofData2_P0);
       break;
-    case OPERATION_SETGLOBALSOLVEROPTIONS:
-      Operation_SetGlobalSolverOptions(Resolution_P, Operation_P, DofData_P0,
+    case OPERATION_SETSOLVEROPTIONS:
+      Operation_SetSolverOptions(Resolution_P, Operation_P, DofData_P0,
                                        GeoData_P0, Resolution2_P, DofData2_P0);
       break;
     case OPERATION_SOLVEAGAINWITHOTHER:

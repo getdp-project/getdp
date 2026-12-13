@@ -591,7 +591,7 @@ Return
 // the resolution of Problem (or of the circuit)
 Macro Run
   If(Algorithm == 6)
-    SetGlobalSolverOptions["-snes_rtol 1e-14 -snes_atol 1e-14 -snes_stol 0"];
+    SetSolverOptions["-snes_rtol 1e-14 -snes_atol 1e-14 -snes_stol 0"];
   EndIf
   If(Steps == 6)
     SetExtrapolationOrder[2];

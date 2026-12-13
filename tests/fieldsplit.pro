@@ -122,12 +122,12 @@ Resolution {
       // the second solver (index 1), with the options of the fields "vn" and
       // "v2" (the field of the global equation has the default options of
       // PETSc)
-      SetGlobalSolverOptions[
+      SetSolverOptions[
         StrCat["-ksp_type gmres -ksp_rtol 1e-12 -pc_type fieldsplit ",
                "-pc_fieldsplit_type multiplicative ",
                "-fieldsplit_vn_pc_type gamg -fieldsplit_v2_pc_type jacobi"]];
       If(charge)
-        SetGlobalSolverOptions["-getdp_fieldsplit_fields vn,v2"];
+        SetSolverOptions["-getdp_fieldsplit_fields vn,v2"];
       EndIf
       Solve[A, 1];
       // stops with an error if the solution differs from the one of the

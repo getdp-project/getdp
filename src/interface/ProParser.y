@@ -354,7 +354,7 @@ struct doubleXstring{
 %token      tLanczos tEigenSolve tEigenSolveAndExpand tEigenSolveJac
 %token      tUpdate tUpdateConstraint tBreak tExit tGetResidual tCreateSolution
 %token      tEvaluate tSelectCorrection tAddCorrection tMultiplySolution
-%token      tAddOppositeFullSolution tSolveAgainWithOther tSetGlobalSolverOptions
+%token      tAddOppositeFullSolution tSolveAgainWithOther tSetSolverOptions
 %token      tSetSolverMatrix
 %token      tAddVector
 
@@ -6364,11 +6364,11 @@ OperationTerm :
       Operation_P->Case.SolveAgainWithOther.DefineSystemIndex = i;
     }
 
-  | tSetGlobalSolverOptions '[' CharExpr ']'  tEND
+  | tSetSolverOptions '[' CharExpr ']'  tEND
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_SETGLOBALSOLVEROPTIONS;
-      Operation_P->Case.SetGlobalSolverOptions.String = $3;
+      Operation_P->Type = OPERATION_SETSOLVEROPTIONS;
+      Operation_P->Case.SetSolverOptions.String = $3;
     }
 
   | tSetSolverMatrix '[' String__Index ',' FExpr ',' CharExpr ']' tEND

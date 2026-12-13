@@ -4381,13 +4381,15 @@ Solve the system of equations @var{system-id}.
 Same as @code{Solve}, but reuses the preconditioner when called
 multiple times.
 
-@item SetGlobalSolverOptions
+@item SetSolverOptions
 @code{[@var{char-expression}]}
 
-Set global PETSc solver options (with the same syntax as PETSc options
-specified on the command line, e.g. @code{"-ksp_type gmres -pc_type ilu"}),
-including those of GetDP (e.g. @code{"-getdp_solver auto"}: see
-@ref{Automatic choice of the solver}).
+Set solver options, with the same syntax as PETSc options specified on the
+command line (e.g. @code{"-ksp_type gmres -pc_type ilu"}), including those of
+GetDP (e.g. @code{"-getdp_solver auto"}: see @ref{Automatic choice of the
+solver}). They apply to all the systems solved after the operation (linear,
+nonlinear and eigenvalue solvers), and stay in effect until they are changed
+(previously @code{SetGlobalSolverOptions}).
 
 @item GenerateJac
 @code{[@var{system-id}]}
@@ -4442,7 +4444,7 @@ which stops when the norm of the residual is @code{1e-8} times the initial one
 (or smaller than @code{1e-12}); the method and its parameters are changed with
 the options of PETSc (e.g. @code{-snes_type}, @code{-snes_linesearch_type},
 @code{-snes_rtol}, @code{-ksp_type}), on the command line or with
-@code{SetGlobalSolverOptions}.
+@code{SetSolverOptions}.
 
 The Jacobian matrix can also be left to PETSc, so that Newton's method does
 not need the @code{JacNL} terms (i.e. the derivatives of the nonlinear laws).
@@ -6481,6 +6483,7 @@ information message once the problem is read.
 @item @code{SetRHSAsSolution} @tab @code{SetRightHandSideAsSolution}
 @item @code{SetSolutionAsRHS} @tab @code{SetSolutionAsRightHandSide}
 @item @code{SwapSolutionAndRHS} @tab @code{SwapSolutionAndRightHandSide}
+@item @code{SetGlobalSolverOptions} @tab @code{SetSolverOptions}
 @item @emph{Operators} @tab
 @item @code{Rot} @tab @code{Curl}
 @item @code{RotInv} @tab @code{CurlInv}
@@ -6540,7 +6543,7 @@ GetDP solves its linear systems with PETSc (or Sparskit, @pxref{Frequently
 asked questions}). The PETSc solver is selected with PETSc options, given on
 the command line (e.g. @code{-ksp_type gmres -pc_type ilu}), in the file of
 the @code{-solver} option, in the file @file{~/.petscrc}, or in the
-@code{Resolution} with @code{SetGlobalSolverOptions}. The default is a direct
+@code{Resolution} with @code{SetSolverOptions}. The default is a direct
 solver (MUMPS if PETSc was built with it), which is robust but whose time and
 memory grow faster than the size of the problem. For large problems, in
 serial and in parallel (@pxref{Running GetDP in parallel}), GetDP helps with
@@ -6614,7 +6617,7 @@ can be singular).
 
 @cindex Automatic solver
 
-With @code{-getdp_solver auto} (e.g. in @code{SetGlobalSolverOptions}, and if
+With @code{-getdp_solver auto} (e.g. in @code{SetSolverOptions}, and if
 PETSc has hypre in real arithmetic) GetDP chooses an iterative solver from the
 basis functions of the unknowns:
 
@@ -6726,7 +6729,7 @@ algebraic overlap. E.g.:
 @end example
 
 @noindent The option must be given on the command line, in the file of
-@code{-solver} or in @file{~/.petscrc} (not in @code{SetGlobalSolverOptions}):
+@code{-solver} or in @file{~/.petscrc} (not in @code{SetSolverOptions}):
 the overlap is read with the mesh, and the processes define the degrees of
 freedom of its elements in the pre-processing (with @code{-pre} then
 @code{-cal}, both runs need the option and the same number of processes;
@@ -7080,7 +7083,7 @@ With PETSc-based linear solvers you can either specify options on the
 command line (e.g. with @code{-ksp_type gmres -pc_type ilu}), through a
 specific option file (with @code{-solver file}), through the
 @file{.petscrc} file located in your home directly, or directly in the
-@code{Resolution} field using the @code{SetGlobalSolverOptions[]}
+@code{Resolution} field using the @code{SetSolverOptions[]}
 command. The iterative solvers for large problems (multigrid and block
 preconditioners, their automatic choice, domain decomposition) are described
 in @ref{Solvers}.

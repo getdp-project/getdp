@@ -321,7 +321,7 @@
      tMultiplySolution = 502,
      tAddOppositeFullSolution = 503,
      tSolveAgainWithOther = 504,
-     tSetGlobalSolverOptions = 505,
+     tSetSolverOptions = 505,
      tSetSolverMatrix = 506,
      tAddVector = 507,
      tTimeLoopTheta = 508,
@@ -732,7 +732,7 @@
 #define tMultiplySolution 502
 #define tAddOppositeFullSolution 503
 #define tSolveAgainWithOther 504
-#define tSetGlobalSolverOptions 505
+#define tSetSolverOptions 505
 #define tSetSolverMatrix 506
 #define tAddVector 507
 #define tTimeLoopTheta 508
@@ -2338,7 +2338,7 @@ static const char *const yytname[] =
   "tEigenSolveJac", "tUpdate", "tUpdateConstraint", "tBreak", "tExit",
   "tGetResidual", "tCreateSolution", "tEvaluate", "tSelectCorrection",
   "tAddCorrection", "tMultiplySolution", "tAddOppositeFullSolution",
-  "tSolveAgainWithOther", "tSetGlobalSolverOptions", "tSetSolverMatrix",
+  "tSolveAgainWithOther", "tSetSolverOptions", "tSetSolverMatrix",
   "tAddVector", "tTimeLoopTheta", "tTimeLoopMidpoint", "tTimeLoopNewmark",
   "tTimeLoopRungeKutta", "tTimeLoopBDF", "tTimeLoopAdaptive", "tTime0",
   "tTimeMax", "tTheta", "tBeta", "tGamma", "tIterativeLoop",
@@ -16235,8 +16235,8 @@ yyreduce:
 #line 6368 "ProParser.y"
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_SETGLOBALSOLVEROPTIONS;
-      Operation_P->Case.SetGlobalSolverOptions.String = (yyvsp[(3) - (5)].c);
+      Operation_P->Type = OPERATION_SETSOLVEROPTIONS;
+      Operation_P->Case.SetSolverOptions.String = (yyvsp[(3) - (5)].c);
     ;}
     break;
 

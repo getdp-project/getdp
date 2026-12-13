@@ -184,11 +184,11 @@ Resolution {
       If(NonlinearSolver == 5)
         // An iterative linear solver (a direct solver is used by default): the
         // conjugate gradient method, preconditioned by SSOR.
-        SetGlobalSolverOptions["-ksp_type cg -pc_type sor"];
+        SetSolverOptions["-ksp_type cg -pc_type sor"];
       ElseIf(NonlinearSolver == 6)
         // The Jacobian matrix of the Newton method of PETSc is applied by
         // finite differences of the residual (see below).
-        SetGlobalSolverOptions["-snes_mf_operator"];
+        SetSolverOptions["-snes_mf_operator"];
       EndIf
 
       // The time loop: "theta = 1" has no effect here, as the formulation has

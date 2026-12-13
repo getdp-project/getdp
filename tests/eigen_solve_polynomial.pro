@@ -124,7 +124,7 @@ Resolution {
       { Name A; NameOfFormulation F_2; Type Complex; }
     }
     Operation {
-      SetGlobalSolverOptions["-eps_tol 1e-10 -pep_tol 1e-10"];
+      SetSolverOptions["-eps_tol 1e-10 -pep_tol 1e-10"];
       GenerateSeparate[L]; EigenSolve[L, 3, 0, 0];
       GenerateSeparate[A]; EigenSolve[A, 3, 0, 3];
       For k In {1:3}
@@ -142,7 +142,7 @@ Resolution {
       { Name A; NameOfFormulation F_3; Type Complex; }
     }
     Operation {
-      SetGlobalSolverOptions["-eps_tol 1e-10 -pep_tol 1e-10"];
+      SetSolverOptions["-eps_tol 1e-10 -pep_tol 1e-10"];
       GenerateSeparate[L]; EigenSolve[L, 3, 0, 0];
       GenerateSeparate[A]; EigenSolve[A, 3, 0, 3];
       For k In {1:3}
@@ -161,10 +161,10 @@ Resolution {
       { Name A; NameOfFormulation F_4; Type Complex; }
     }
     Operation {
-      SetGlobalSolverOptions["-eps_tol 1e-10"];
+      SetSolverOptions["-eps_tol 1e-10"];
       GenerateSeparate[L]; EigenSolve[L, 3, 0, 0];
       // (the region is also that of the linear solver: it is set after it)
-      SetGlobalSolverOptions["-nep_tol 1e-10 -rg_type interval -rg_interval_endpoints -3,1,1,7.5"];
+      SetSolverOptions["-nep_tol 1e-10 -rg_type interval -rg_interval_endpoints -3,1,1,7.5"];
       GenerateSeparate[A];
       EigenSolve[A, 3, 0, 3, Keep[], { {1}, {1, 0, 0} }, { {1}, {b, 1} }];
       For k In {1:3}

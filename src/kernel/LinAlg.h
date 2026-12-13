@@ -123,7 +123,7 @@ void LinAlg_SetCommWorld();
 // SolverDataFileName is the parameter file of Sparskit (not used with PETSc),
 // and opt a string of PETSc command line options (not used with Sparskit)
 void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName);
-void LinAlg_SetGlobalSolverOptions(const std::string &opt);
+void LinAlg_SetSolverOptions(const std::string &opt);
 // A vector of n entries and a matrix of n rows and m columns of the system D;
 // a sequential vector is not distributed over the ranks
 void LinAlg_CreateVector(gVector *V, struct DofData *D, int n,

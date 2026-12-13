@@ -1327,7 +1327,7 @@ struct Operation {
     } DeformMesh;
     struct {
       char *String;
-    } SetGlobalSolverOptions;
+    } SetSolverOptions;
     struct {
       int MatrixIndex, Role;
     } SetSolverMatrix;
@@ -1482,7 +1482,7 @@ struct IterativeLoopSystem {
 #define OPERATION_SETCOMMWORLD 60
 #define OPERATION_SETCURRENTSYSTEM 61
 #define OPERATION_SETFREQUENCY 62
-#define OPERATION_SETGLOBALSOLVEROPTIONS 63
+#define OPERATION_SETSOLVEROPTIONS 63
 #define OPERATION_SETRHSASSOLUTION 64
 #define OPERATION_SETSOLUTIONASRHS 65
 #define OPERATION_SETTIME 66

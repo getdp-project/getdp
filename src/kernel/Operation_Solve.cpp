@@ -133,17 +133,17 @@ void Operation_Apply(struct Resolution *Resolution_P,
     Message::Error("No current solution available");
 }
 
-void Operation_SetGlobalSolverOptions(struct Resolution *Resolution_P,
+void Operation_SetSolverOptions(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,
                                       struct DofData *DofData_P0,
                                       struct GeoData *GeoData_P0,
                                       struct Resolution *Resolution2_P,
                                       struct DofData *DofData2_P0)
 {
-  Message::Info("SetGlobalSolverOptions[\"%s\"]",
-                Operation_P->Case.SetGlobalSolverOptions.String);
-  LinAlg_SetGlobalSolverOptions(
-    Operation_P->Case.SetGlobalSolverOptions.String);
+  Message::Info("SetSolverOptions[\"%s\"]",
+                Operation_P->Case.SetSolverOptions.String);
+  LinAlg_SetSolverOptions(
+    Operation_P->Case.SetSolverOptions.String);
 }
 
 void Operation_Solve(struct Resolution *Resolution_P,

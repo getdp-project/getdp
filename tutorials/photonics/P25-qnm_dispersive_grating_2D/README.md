@@ -29,7 +29,7 @@ P08, P10 and P11.
 - Eigenvalue chosen as the normalized frequency "omega a / (2 Pi c)", which
   keeps the polynomials of degree 4 well scaled; region of interest of the
   complex plane and tolerance of SLEPc set in the model
-  (`SetGlobalSolverOptions`)
+  (`SetSolverOptions`)
 - One system and one PostProcessing for the five formulations, chosen in the
   menu (`If` in the `Resolution` and the `PostProcessing`)
 - Structured mesh, symmetric with respect to the boundary of the rod (where

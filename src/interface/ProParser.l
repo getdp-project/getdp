@@ -429,9 +429,10 @@ SetCommWorld                 { Pro_NoteOlderName(NULL, yytext); return tSetCommW
 SetDTime                     return tSetDTime;
 SetExtrapolationOrder        return tSetExtrapolationOrder;
 SetFrequency                 return tSetFrequency;
-SetGlobalSolverOptions       return tSetGlobalSolverOptions;
+SetGlobalSolverOptions       { Pro_NoteOlderName(NULL, yytext); return tSetSolverOptions; }
 SetNumber                    return tSetNumber;
 SetSolverMatrix              return tSetSolverMatrix;
+SetSolverOptions             return tSetSolverOptions;
 SetString                    return tSetString;
 SetTime                      return tSetTime;
 SetTimeStep                  return tSetTimeStep;

@@ -178,7 +178,7 @@ Resolution {
     Operation {
       // (more memory for the pivoting of MUMPS in the saddle point problems
       // of the Coulomb gauge)
-      SetGlobalSolverOptions["-mat_mumps_icntl_14 200"];
+      SetSolverOptions["-mat_mumps_icntl_14 200"];
       For i In {0:n}
         Generate[A~{i}]; Solve[A~{i}]; SaveSolution[A~{i}]; PostOperation[P~{i}];
       EndFor

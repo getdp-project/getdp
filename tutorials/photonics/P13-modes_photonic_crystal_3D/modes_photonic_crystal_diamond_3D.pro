@@ -148,7 +148,7 @@ Resolution {
     Operation {
       // Relative tolerance of the eigensolver, and region of interest that
       // excludes the null space (see the simple cubic lattice):
-      SetGlobalSolverOptions[ Sprintf(StrCat["-eps_tol %g -rg_type interval ",
+      SetSolverOptions[ Sprintf(StrCat["-eps_tol %g -rg_type interval ",
           "-rg_interval_endpoints %.10g,%.10g,%.10g,%.10g"], eig_tol,
           k0_min^2, k0_max^2, -k0_max^2, k0_max^2) ];
       GenerateSeparate[Sys_Wav_Eig];
