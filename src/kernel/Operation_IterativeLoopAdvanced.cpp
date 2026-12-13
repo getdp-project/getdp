@@ -6,21 +6,11 @@
 // Contributor(s):
 //   Michael Asam
 
-#include <stdio.h>
 #include "ProData.h"
 #include "DofData.h"
 #include "SolvingOperations.h"
-#include "SolvingAnalyse.h"
 #include "Message.h"
 #include "Cal_Quantity.h"
-
-extern struct CurrentData Current;
-extern int Flag_IterativeLoopAdvanced;
-extern int Flag_IterativeLoopConverged;
-
-/* ------------------------------------------------------------------------ */
-/*  C a l M a x E r r o r R a t i o                                         */
-/* ------------------------------------------------------------------------ */
 
 double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
                          List_T *ILsystems_L, List_T *LEPostOp_L,
@@ -51,7 +41,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     // LinAlg_CreateVector derives the local (partition) layout from
     // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
-    LinAlg_CreateVector(&xError, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xError, DofData_P, DofData_P->NbrDof);
 
     switch(ILsystem.NormOf) {
     case SOLUTION:
@@ -108,7 +98,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     List_Read(LEPostOp_L, i, &ILPostOp);
 
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
     Solution_P = (struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L,
                                                  NbrSolutions - 1);
@@ -116,7 +106,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     xCurrent_P = &Solution_P->x;
 
     LinAlg_GetVectorSize(xCurrent_P, &PostOpSolLength);
-    LinAlg_CreateVector(&xError, &DofData_P0->Solver, PostOpSolLength,
+    LinAlg_CreateVector(&xError, DofData_P0, PostOpSolLength,
                         true); // sequential!
 
     // Vector of errors: xError = xCurrent - xPrevious
@@ -145,14 +135,9 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
   return MaxErrorRatio;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ I t e r a t i v e L o o p N                         */
-/* ------------------------------------------------------------------------ */
-
 void Operation_IterativeLoopAdvanced
   (Resolution *Resolution_P, Operation *Operation_P, DofData *DofData_P0,
-   GeoData *GeoData_P0, Resolution *Resolution2_P, DofData *DofData2_P0,
-   int *Flag_Break)
+   GeoData *GeoData_P0, Resolution *Resolution2_P, DofData *DofData2_P0)
 {
   int NbrMaxIteration, RelaxationFactorIndex;
   int Num_Iteration, NbrPostOps, SavePostOpDataIndex, NbrSolutions;
@@ -181,7 +166,6 @@ void Operation_IterativeLoopAdvanced
   PostOpSolutionPrevious_L = List_Create(4, 4, sizeof(gVector));
 
   // Just some checks and initialization
-  // -----------------------------------
 
   // Check if initial solutions for all specified systems are available
   for(int i = 0; i < List_Nbr(ILsystems_L); i++) {
@@ -197,28 +181,56 @@ void Operation_IterativeLoopAdvanced
     // LinAlg_CreateVector derives the local (partition) layout from
     // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
-    LinAlg_CreateVector(&xPrevious_S, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&xPrevious_S, DofData_P, DofData_P->NbrDof);
     List_Add(xPrevious_L, &xPrevious_S);
   }
 
   // Initializing stuff for PostOperations
-  SavePostOpData_L = Current.PostOpData_L;
-  Current.PostOpData_L = NULL;
-  SavePostOpDataIndex = Current.PostOpDataIndex;
-  Current.PostOpDataIndex = -1;
+  SavePostOpData_L = Run.PostOpData_L;
+  Run.PostOpData_L = NULL;
+  SavePostOpDataIndex = Run.PostOpDataIndex;
+  Run.PostOpDataIndex = -1;
   NbrPostOps = List_Nbr(LEPostOp_L);
   LEPostOpNames_L = List_Create(NbrPostOps, 1, sizeof(char *));
   InitLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
                       LEPostOpNames_L, PostOpSolutionPrevious_L);
 
+  // the tolerance of the iterative linear solvers of the iterations (see
+  // LinAlg_Solve), restored at the end for an enclosing loop
+  int saveNbrTol = Run.NbrLinearSolverTolerance;
+  double saveTol[2] = {Run.LinearSolverTolerance[0],
+                       Run.LinearSolverTolerance[1]};
+  int saveLoop = Run.LinearSolverToleranceLoop;
+  if(Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance) {
+    Run.NbrLinearSolverTolerance =
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance;
+    for(int i = 0; i < 2; i++)
+      Run.LinearSolverTolerance[i] =
+        Operation_P->Case.IterativeLoop.LinearSolverTolerance[i];
+    static int loops = 0;
+    Run.LinearSolverToleranceLoop = ++loops;
+  }
+  // the line search of SolveJac (see Operation_SolveJac), restored at the end
+  // for an enclosing loop
+  double saveLineSearch = Run.LineSearch;
+  int saveLineSearchLoop = Run.LineSearchLoop;
+  Run.LineSearch = Operation_P->Case.IterativeLoop.LineSearch;
+  if(Run.LineSearch > 0.) {
+    static int loops = 0;
+    Run.LineSearchLoop = ++loops;
+  }
+  Run.LineSearchFailed = 0;
+
   // Iterative loop
-  // ----------------
   Save_Iteration = Current.Iteration;
+  // (only an error ratio below 1 is a convergence: not a line search that
+  // fails, a PETSc error, a NaN, a Break or the maximum number of iterations)
+  bool converged = false;
 
   for(Num_Iteration = 1; Num_Iteration <= NbrMaxIteration; Num_Iteration++) {
-    Flag_IterativeLoopAdvanced = 1;
+    Run.IterativeLoopAdvanced = 1;
 
-    if(Message::GetOnelabAction() == "stop" || Message::GetErrorCount()) break;
+    if(Operation_MustStop()) break;
 
     Current.Iteration = (double)Num_Iteration;
     Get_ValueOfExpressionByIndex(RelaxationFactorIndex, NULL, 0., 0., 0.,
@@ -234,11 +246,11 @@ void Operation_IterativeLoopAdvanced
     }
 
     // Store the current PostOperation results in PostOpSolutionPrevious_L
-    if(NbrPostOps != List_Nbr(Current.PostOpData_L))
-      Message::Error("Current.PostOpData_L list is not up to date");
+    if(NbrPostOps != List_Nbr(Run.PostOpData_L))
+      Message::Error("Run.PostOpData_L list is not up to date");
     for(int i = 0; i < NbrPostOps; i++) {
       PostOpSolutions_P =
-        (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+        (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
       NbrSolutions = List_Nbr(PostOpSolutions_P->Solutions_L);
       if(!NbrSolutions)
         Message::Error("No initial result for PostOperation %s",
@@ -260,11 +272,17 @@ void Operation_IterativeLoopAdvanced
     if(Current.RelaxFac == 0)
       // SolveJacAdapt has not been called
       // ==> Copy the default RelaxationFactor in RelaxFac
-      Current.RelaxFac = Current.RelaxationFactor; // +++
+      Current.RelaxFac = Current.RelaxationFactor;
 
-    if(*Flag_Break) {
-      *Flag_Break = 0;
+    if(Operation_TakeBreak()) {
       Message::Info("Flag Break detected. Aborting IterativeLoop");
+      break;
+    }
+    else if(Run.LineSearchFailed) {
+      Run.IterativeLoopConverged = 0;
+      Message::Warning("IterativeLoopAdvanced did NOT converge (no decrease "
+                       "of the residual at iteration %d)",
+                       (int)Current.Iteration);
       break;
     }
     else if(Message::GetLastPETScError()) {
@@ -283,7 +301,7 @@ void Operation_IterativeLoopAdvanced
                         xPrevious_L, PostOpSolutionPrevious_L);
     if(MaxErrorRatio !=
        MaxErrorRatio) { // If ErrorRatio = NaN => There was no valid solution!
-      Flag_IterativeLoopConverged = 0;
+      Run.IterativeLoopConverged = 0;
       break;
     }
 
@@ -291,15 +309,12 @@ void Operation_IterativeLoopAdvanced
       "IterativeLoopAdvanced: Largest error ratio: %.3g  (after %d iteration%s)",
       MaxErrorRatio, (int)Current.Iteration,
       ((int)Current.Iteration == 1) ? "" : "s");
-    if(Message::GetProgressMeterStep() > 0 &&
-       Message::GetProgressMeterStep() < 100)
-      Message::AddOnelabNumberChoice(Message::GetOnelabClientName() +
-                                       "/IterativeLoop/ILmaxErrorRatio",
-                                     std::vector<double>(1, MaxErrorRatio));
+    Operation_ReportProgress("IterativeLoop/ILmaxErrorRatio", MaxErrorRatio);
 
     // NB: MaxErrorRatio is what is used for IterativeLoopAdvanced stop
     // criterion
     if(MaxErrorRatio < 1.) {
+      converged = true;
       Message::Info(3,
                     "IterativeLoopAdvanced converged (%d iterations, error ratio %g)",
                     (int)Current.Iteration, MaxErrorRatio);
@@ -309,16 +324,23 @@ void Operation_IterativeLoopAdvanced
 
   if(Num_Iteration > NbrMaxIteration) {
     Num_Iteration = NbrMaxIteration;
-    Flag_IterativeLoopConverged = 0;
+    Run.IterativeLoopConverged = 0;
     Message::Warning(
       "IterativeLoopAdvanced did NOT converge (%d iterations, error ratio %g)",
       (int)Current.Iteration, MaxErrorRatio);
   }
   Current.Iteration = Save_Iteration;
-  Flag_IterativeLoopAdvanced = 0;
+  Current.NonlinearConverged = converged ? 1. : 0.;
+  Run.IterativeLoopAdvanced = 0;
+  Run.NbrLinearSolverTolerance = saveNbrTol;
+  Run.LinearSolverTolerance[0] = saveTol[0];
+  Run.LinearSolverTolerance[1] = saveTol[1];
+  Run.LinearSolverToleranceLoop = saveLoop;
+  Run.LineSearch = saveLineSearch;
+  Run.LineSearchLoop = saveLineSearchLoop;
+  Run.LineSearchFailed = 0;
 
   // Finally destroy vectors and delete Lists
-  // ----------------------------------------
 
   for(int i = 0; i < List_Nbr(ILsystems_L); i++)
     LinAlg_DestroyVector((gVector *)List_Pointer(xPrevious_L, i));
@@ -327,6 +349,6 @@ void Operation_IterativeLoopAdvanced
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
                        LEPostOpNames_L, PostOpSolutionPrevious_L, false);
 
-  Current.PostOpData_L = SavePostOpData_L;
-  Current.PostOpDataIndex = SavePostOpDataIndex;
+  Run.PostOpData_L = SavePostOpData_L;
+  Run.PostOpDataIndex = SavePostOpDataIndex;
 }

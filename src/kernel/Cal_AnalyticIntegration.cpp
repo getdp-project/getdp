@@ -8,10 +8,6 @@
 #include "BF.h"
 #include "Message.h"
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ A n a l y t i c I n t e g r a t i o n                           */
-/* ------------------------------------------------------------------------ */
-
 double Cal_AnalyticIntegration(struct Element *E, void (*BFEqu)(),
                                void (*BFDof)(), int i, int j,
                                double (*Cal_Productx)())

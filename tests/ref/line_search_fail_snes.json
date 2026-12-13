@@ -1,0 +1,7 @@
+{
+ "files": {},
+ "gmsh": "5.0.0-git-a5ff08fd6",
+ "meshes": {
+  "line_search.msh": [11, 10, 2315986437]
+ }
+}

@@ -4,10 +4,21 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
 #include <math.h>
+#include <memory>
+#include <map>
+#include <set>
 #include <vector>
+#include <utility>
+#include <unordered_set>
+#include <unordered_map>
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "GeoData.h"
+#include "DofData.h"
+#include "GeoEntityTable.h"
 #include "ProData.h"
 #include "ProDefine.h"
 #include "Pos_Search.h"
@@ -15,20 +26,42 @@
 #include "Message.h"
 #include "OS.h"
 
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
+
 #if defined(HAVE_GMSH)
 #include "gmsh.h"
 #include "GModel.h"
+#include "MElement.h"
 #endif
 
 #define SQU(a) ((a) * (a))
 
-extern double Flag_ORDER, Flag_MSH_SCALING;
-extern int Flag_CALLED_WITH_ONELAB_SERVER;
+static FILE *File_GEO;
+static const char *name;
 
-FILE *File_GEO;
-char *name;
+static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part = false);
+static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element);
+static void Geo_FreeElements(List_T *elements);
 
-struct GeoData *CurrentGeoData;
+#if defined(HAVE_GMSH)
+// A Gmsh model of its own to read a mesh, removed at the end (also when an
+// error throws) with the model that was current made current again: the other
+// models of Gmsh and its views are left alone
+struct Geo_OwnGmshModel {
+  GModel *previous;
+  Geo_OwnGmshModel() : previous(GModel::current())
+  {
+    GModel::setCurrent(new GModel());
+  }
+  ~Geo_OwnGmshModel()
+  {
+    delete GModel::current();
+    GModel::setCurrent(previous);
+  }
+};
+#endif
 
 static void swapBytes(char *array, int size, int n)
 {
@@ -43,35 +76,936 @@ static void swapBytes(char *array, int size, int n)
   Free(x);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ A d d G e o D a t a                                             */
-/* ------------------------------------------------------------------------ */
+// Recursive coordinate bisection: assigns the elements e[begin, end) to the
+// partitions first, ..., first + n - 1, by splitting them along the direction
+// in which their barycenters (x[d][element]) are the most spread out
+static void Geo_Bisect(struct GeoData *GeoData_P, const std::vector<double> x[3],
+                       std::vector<int> &e, int begin, int end, int first, int n)
+{
+  if(n == 1) {
+    for(int i = begin; i < end; i++)
+      ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, e[i]))
+        ->Partition = first;
+    return;
+  }
+  int dir = 0;
+  double size = -1.;
+  for(int d = 0; d < 3; d++) {
+    double min = 1e200, max = -1e200;
+    for(int i = begin; i < end; i++) {
+      min = std::min(min, x[d][e[i]]);
+      max = std::max(max, x[d][e[i]]);
+    }
+    if(max - min > size) {
+      size = max - min;
+      dir = d;
+    }
+  }
+  int mid = begin + (int)((long long)(end - begin) * (n / 2) / n);
+  std::nth_element(e.begin() + begin, e.begin() + mid, e.begin() + end,
+                   [&](int a, int b) { return x[dir][a] < x[dir][b]; });
+  Geo_Bisect(GeoData_P, x, e, begin, mid, first, n / 2);
+  Geo_Bisect(GeoData_P, x, e, mid, end, first + n / 2, n - n / 2);
+}
 
-int Geo_AddGeoData(List_T *GeoData_L, char *Name_MshFile,
-                   char *Name_DefaultMshFile, char *Name_AdaptFile,
-                   char *Name_DefaultAdaptFile)
+// The node of a given number: its position in the list of the nodes is
+// tabulated (see Geo_NumberIndex), which replaces a binary search for each
+// node of each element by a direct access.
+static struct Geo_Node *Geo_FindNode(struct GeoData *GeoData_P, int Num)
+{
+  struct Geo_NumberIndex &index = *GeoData_P->NodeIndex;
+  int n = List_Nbr(GeoData_P->Nodes);
+  if(index.size != n) {
+    // the positions must not change afterwards: a search sorts the list
+    List_Sort(GeoData_P->Nodes, fcmp_Nod);
+    struct Geo_Node *nodes =
+      n ? (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0) : NULL;
+    index.build(n, [&](int i) { return nodes[i].Num; });
+  }
+  int i = index.find(Num);
+  return (i < 0) ? NULL : (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, i);
+}
+
+// Calls f(lower, top) for each element and each element of higher dimension
+// that contains all its corner nodes (a surface in a volume, a line in a
+// surface or a volume, ...), those of the highest dimension first, then in the
+// order of the elements, until f returns false for this element. The elements
+// that have a node as a corner are tabulated, so that the search for the
+// elements that contain an element only goes through those of its first corner
+// node.
+void Geo_ForEachElementContaining(struct GeoData *GeoData_P,
+                                  const std::function<bool(int, int)> &f)
+{
+  const int n = List_Nbr(GeoData_P->Elements), nNodes = List_Nbr(GeoData_P->Nodes);
+  if(!n || !nNodes) return;
+  struct Geo_Node *node0 = (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0);
+  auto element = [&](int e) {
+    return (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+  };
+  // the corner nodes of an element (their positions in the list of the nodes);
+  // returns their number, or -1 if the rank does not have one of them
+  auto corners = [&](struct Geo_Element *ge, int *c) {
+    // (its first nodes; all its nodes if its type is not known)
+    int nc = Geo_GetNbrVerticesOfElementType(ge->Type);
+    if(!nc) nc = std::min(ge->NbrNodes, 8);
+    for(int k = 0; k < nc; k++) {
+      struct Geo_Node *node = Geo_FindNode(GeoData_P, abs(ge->NumNodes[k]));
+      if(!node) return -1;
+      c[k] = (int)(node - node0);
+    }
+    return nc;
+  };
+
+  std::vector<char> dimOf(n);
+  int dim = 0;
+  for(int e = 0; e < n; e++) {
+    dimOf[e] = Geo_GetDimOfElement(element(e)->Type);
+    dim = std::max(dim, (int)dimOf[e]);
+  }
+  if(!dim) return;
+
+  // the elements that can contain another one (all but the points) that have
+  // each node as a corner (compressed rows, in the order of the elements)
+  std::vector<int> first(nNodes + 1, 0), list, fill;
+  int c[8];
+  for(int pass = 0; pass < 2; pass++) {
+    for(int e = 0; e < n; e++) {
+      if(!dimOf[e]) continue;
+      const int nc = corners(element(e), c);
+      for(int k = 0; k < nc; k++) {
+        if(pass == 0)
+          first[c[k] + 1]++;
+        else
+          list[fill[c[k]]++] = e;
+      }
+    }
+    if(pass == 0) {
+      for(int i = 0; i < nNodes; i++) first[i + 1] += first[i];
+      list.resize(first[nNodes]);
+      fill.assign(first.begin(), first.end() - 1);
+    }
+  }
+
+  int lc[8], pc[8];
+  std::vector<int> containing;
+  for(int e = 0; e < n; e++) {
+    if(dimOf[e] == dim) continue;
+    const int nc = corners(element(e), lc);
+    if(nc <= 0) continue;
+    containing.clear();
+    for(int j = first[lc[0]]; j < first[lc[0] + 1]; j++) {
+      if(dimOf[list[j]] <= dimOf[e]) continue;
+      const int npc = corners(element(list[j]), pc);
+      if(npc < 0) continue;
+      bool all = true;
+      for(int k = 1; k < nc && all; k++)
+        all = (std::find(pc, pc + npc, lc[k]) != pc + npc);
+      if(all) containing.push_back(list[j]);
+    }
+    std::stable_sort(containing.begin(), containing.end(),
+                     [&](int a, int b) { return dimOf[a] > dimOf[b]; });
+    for(int top : containing)
+      if(!f(e, top)) break;
+  }
+}
+
+// In parallel each mesh element is assembled by the rank of its mesh partition,
+// and the Dofs are numbered by partition, so that a rank owns most of the rows
+// of its elements. If the mesh does not come with one partition for each rank,
+// its elements are thus partitioned here, by recursive coordinate bisection of
+// the elements that are in no element of higher dimension, the others following
+// the element that contains them (or by merging its partitions, if their number
+// is a multiple of the number of ranks). Partitioning the mesh with Gmsh gives
+// better partitions.
+static void Geo_SetPartitions(struct GeoData *GeoData_P)
+{
+  int np = Message::GetCommSize(), n = List_Nbr(GeoData_P->Elements);
+  if(np == 1 || !n) return;
+  int nbr = 0;
+  for(int i = 0; i < n; i++)
+    nbr = std::max(
+      nbr, ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, i))->Partition);
+  if(nbr == np) return;
+  if(nbr > np && nbr % np == 0) {
+    Message::Info("Merging the %d mesh partitions for %d ranks", nbr, np);
+    for(int i = 0; i < n; i++) {
+      struct Geo_Element *e =
+        (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
+      if(e->Partition > 0) e->Partition = (e->Partition - 1) % np + 1;
+    }
+  }
+  else {
+    Message::Info("Partitioning the mesh for %d ranks (it has %d partitions)",
+                  np, nbr);
+    if(GeoData_P->Overlap) {
+      Message::Warning("The overlap of the mesh partitions is not used (they "
+                       "are not those of the ranks)");
+      GeoData_P->Overlap->clear();
+    }
+    // the barycenters of the elements
+    std::vector<double> x[3];
+    for(int d = 0; d < 3; d++) x[d].resize(n, 0.);
+    std::vector<char> dimOf(n);
+    int dim = 0;
+    for(int i = 0; i < n; i++) {
+      struct Geo_Element *ele =
+        (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
+      dimOf[i] = Geo_GetDimOfElement(ele->Type);
+      dim = std::max(dim, (int)dimOf[i]);
+      for(int j = 0; j < ele->NbrNodes; j++) {
+        struct Geo_Node *node_P;
+        if((node_P = Geo_FindNode(GeoData_P, abs(ele->NumNodes[j])))) {
+          x[0][i] += node_P->x / ele->NbrNodes;
+          x[1][i] += node_P->y / ele->NbrNodes;
+          x[2][i] += node_P->z / ele->NbrNodes;
+        }
+      }
+    }
+    // An element of lower dimension (a surface, a line, a point) follows the
+    // first element of the highest dimension that contains it, like those of
+    // the partitions of Gmsh: split on its own barycenter, it would often go to
+    // another partition than the elements that contain it, and its rank would
+    // not have the Dofs of its edges and facets (it only defines those of the
+    // elements of its partition), whence a wrong value of the quantities
+    // evaluated on it.
+    std::vector<int> container(n, -1);
+    Geo_ForEachElementContaining(GeoData_P, [&](int lower, int top) {
+      container[lower] = top;
+      return false;
+    });
+    // The elements that are in no element of higher dimension are split on
+    // their barycenters, those of each dimension together: the elements of the
+    // highest dimension, but also e.g. the surfaces of a mesh that has volumes
+    // elsewhere, which would otherwise all go to the same rank. From the
+    // highest dimension down, so that the partition of the element that
+    // contains another one is known.
+    for(int d = dim; d >= 0; d--) {
+      std::vector<int> e;
+      for(int i = 0; i < n; i++)
+        if(dimOf[i] == d && container[i] < 0) e.push_back(i);
+      if(!e.empty()) Geo_Bisect(GeoData_P, x, e, 0, (int)e.size(), 1, np);
+      for(int i = 0; i < n; i++)
+        if(dimOf[i] == d && container[i] >= 0)
+          ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, i))->Partition =
+            ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, container[i]))
+              ->Partition;
+    }
+  }
+  GeoData_P->NbrPartitions = np;
+}
+
+// The regions of the Link constraints of the problem (slave and reference)
+void Geo_GetLinkRegions(std::unordered_set<int> &regions)
+{
+  for(int i = 0; i < List_Nbr(Problem_S.Constraint); i++) {
+    struct Constraint *c =
+      (struct Constraint *)List_Pointer(Problem_S.Constraint, i);
+    for(int j = 0; j < List_Nbr(c->ConstraintPerRegion); j++) {
+      struct ConstraintPerRegion *cpr =
+        (struct ConstraintPerRegion *)List_Pointer(c->ConstraintPerRegion, j);
+      if(cpr->Type != CST_LINK && cpr->Type != CST_LINKCPLX) continue;
+      int groups[2] = {cpr->RegionIndex, cpr->Case.Link.RegionRefIndex};
+      for(int g = 0; g < 2; g++) {
+        if(groups[g] < 0) continue;
+        List_T *l =
+          ((struct Group *)List_Pointer(Problem_S.Group, groups[g]))->InitialList;
+        for(int k = 0; k < List_Nbr(l); k++)
+          regions.insert(*(int *)List_Pointer(l, k));
+      }
+    }
+  }
+}
+
+// In parallel, with rank-local Dofs, the other ranks do not read the mesh: the
+// first rank sends to each of them the part of the mesh it needs, i.e.
+//
+// - the elements whose Dofs it defines: those of its mesh partition, which it
+//   assembles, and those that touch a region of a Link constraint, whose Dofs
+//   are defined by all the ranks (see Treatment_FemFormulation);
+// - the elements that share a node with them: to know to which regions the
+//   nodes, edges and facets of these elements belong (e.g. whether a node is
+//   on a surface with a boundary condition), a rank must have all the elements
+//   that contain them;
+//
+// with their nodes. The first rank then only keeps its own part
+// (WHOLE_MESH_NEVER), unless the problem has something that it still does
+// alone on the whole mesh: the post-processing that is not parallel, SaveMesh
+// (WHOLE_MESH_ALWAYS), or the trees that are not built over the ranks, which
+// it builds in the pre-processing and sends to the others
+// (WHOLE_MESH_UNTIL_TREES: it only keeps its part after that); see
+// Geo_SetWholeMeshOnFirstRank.
+static WholeMeshOnFirstRank WholeMesh = WHOLE_MESH_ALWAYS;
+void Geo_SetWholeMeshOnFirstRank(WholeMeshOnFirstRank whole)
+{
+  WholeMesh = whole;
+}
+
+// The mesh in the Gmsh model. A mesh file that is read with Gmsh is first in
+// the Gmsh model; it is only left there if the problem uses the mesh in Gmsh
+// afterwards (a field stored in a mesh-based view, data read with GmshRead;
+// see Geo_SetMeshInGmsh), as it takes about as much memory as the mesh of
+// GetDP. In that case a rank that only has its part of the mesh gets a Gmsh
+// model with the elements of its partition (see Geo_AddPartitionToGmsh), the
+// ones on which it evaluates and stores a field, instead of the whole mesh.
+static bool MeshInGmsh = true;
+void Geo_SetMeshInGmsh(bool needed) { MeshInGmsh = needed; }
+
+// whether the model in which Gmsh reads the mesh file is kept (not within the
+// program that runs the ONELAB server, see Geo_ReadFileWithGmsh)
+static bool KeepGmshModel = true;
+
+static bool Geo_CanDistributeMesh(const char *Name_AdaptFile)
+{
+  // in the run that does the pre-processing, or in a later one that reads the
+  // Dofs that each rank had
+  return (Opt.Pre || Dof_ReadsOwnSectionsPRE()) && Dof_UseLocalDofs() &&
+         !Name_AdaptFile;
+}
+
+// Leaves on the first rank the elements of its part of the mesh (those that
+// Geo_SendParts found for it), with their nodes, edges and facets, if it still
+// has the whole mesh until the trees are built (see Geo_SetFirstRankPart).
+void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
+{
+  if(!GeoData_P->HasParts || !GeoData_P->FirstRankPart) return;
+  const int nElements = List_Nbr(GeoData_P->Elements);
+  const int nNodes = List_Nbr(GeoData_P->Nodes);
+  struct Geo_Node *node0 =
+    nNodes ? (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0) : NULL;
+  std::vector<char> keepElement(nElements, 0), keepNode(nNodes, 0);
+  std::vector<char> keepEdge(GeoData_P->NumCurrentEdge + 1, 0),
+    keepFacet(GeoData_P->NumCurrentFacet + 1, 0);
+  for(int e : *GeoData_P->FirstRankPart) {
+    keepElement[e] = 1;
+    struct Geo_Element *ge =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+    for(int k = 0; k < ge->NbrNodes; k++)
+      keepNode[Geo_FindNode(GeoData_P, abs(ge->NumNodes[k])) - node0] = 1;
+    for(int k = 0; k < ge->NbrEdges; k++) keepEdge[abs(ge->NumEdges[k])] = 1;
+    for(int k = 0; k < ge->NbrFacets; k++) keepFacet[abs(ge->NumFacets[k])] = 1;
+  }
+  List_T *elements = List_Create(GeoData_P->FirstRankPart->size() + 1, 1000,
+                                 sizeof(struct Geo_Element));
+  for(int e = 0; e < nElements; e++) {
+    struct Geo_Element *ge =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+    if(keepElement[e])
+      List_Add(elements, ge);
+    else {
+      Free(ge->NumNodes);
+      Free(ge->NumEdges);
+      Free(ge->NumFacets);
+    }
+  }
+  List_T *nodes = List_Create(List_Nbr(elements) + 1, 1000, sizeof(struct Geo_Node));
+  for(int i = 0; i < nNodes; i++)
+    if(keepNode[i]) List_Add(nodes, &node0[i]);
+  {
+    // (with -cpu a message asks all the ranks for their time and memory)
+    MessageLocalCpu localCpu(true);
+    Message::Info("The first rank keeps its part of the mesh (%d elements out "
+                  "of %d)", List_Nbr(elements), nElements);
+  }
+  List_Delete(GeoData_P->Elements);
+  List_Delete(GeoData_P->Nodes);
+  GeoData_P->Elements = elements;
+  GeoData_P->Nodes = nodes;
+  GeoData_P->NodeIndex->size = GeoData_P->ElementIndex->size = -1;
+  GeoData_P->ElementOrder->clear();
+  if(GeoData_P->EdgesXNodes) GeoData_P->EdgesXNodes->keepOnly(keepEdge);
+  if(GeoData_P->FacetsXEdges) GeoData_P->FacetsXEdges->keepOnly(keepFacet);
+  if(GeoData_P->Overlap) {
+    auto &o = *GeoData_P->Overlap;
+    o.erase(std::remove_if(o.begin(), o.end(),
+                           [](const std::pair<int, int> &p) {
+                             return Geo_RankOfPartition(p.first) != 0;
+                           }),
+            o.end());
+  }
+  if(GeoData_P->OverlapBoundary) {
+    List_T *mine = List_Create(1000, 1000, sizeof(struct Geo_Element));
+    List_T *others = List_Create(1000, 1000, sizeof(struct Geo_Element));
+    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+      struct Geo_Element *ge =
+        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+      List_Add(Geo_RankOfPartition(ge->Partition) ? others : mine, ge);
+    }
+    List_Delete(GeoData_P->OverlapBoundary);
+    Geo_FreeElements(others);
+    GeoData_P->OverlapBoundary = mine;
+  }
+  delete GeoData_P->FirstRankPart;
+  GeoData_P->FirstRankPart = NULL;
+  GeoData_P->HasParts = false;
+  GeoData_P->IsPart = true;
+}
+
+// The rank of a mesh partition, which assembles its elements and numbers its
+// Dofs (see Dof_IsPartitionOfThisRank): the elements without partition go to
+// the last rank, like the global equations
+int Geo_RankOfPartition(int partition)
+{
+  int np = Message::GetCommSize();
+  return (partition > 0) ? (partition - 1) % np : np - 1;
+}
+
+#if defined(HAVE_MPI)
+// The positions of the elements of the part of the mesh of each rank, in the
+// whole mesh
+static std::vector<std::vector<int> >
+Geo_ElementsOfRanks(struct GeoData *GeoData_P)
+{
+  const int np = Message::GetCommSize();
+  const int nElements = List_Nbr(GeoData_P->Elements);
+  const int nNodes = List_Nbr(GeoData_P->Nodes);
+  struct Geo_Node *node0 = nNodes ?
+    (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0) : NULL;
+  auto element = [&](int e) {
+    return (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+  };
+  auto nodeIndex = [&](int num) {
+    return (int)(Geo_FindNode(GeoData_P, abs(num)) - node0);
+  };
+
+  // the nodes of the regions of the Link constraints
+  std::vector<char> onLink(nNodes, 0);
+  std::unordered_set<int> linkRegions;
+  Geo_GetLinkRegions(linkRegions);
+  for(int e = 0; e < nElements && !linkRegions.empty(); e++) {
+    struct Geo_Element *ge = element(e);
+    if(!linkRegions.count(ge->Region)) continue;
+    for(int k = 0; k < ge->NbrNodes; k++) onLink[nodeIndex(ge->NumNodes[k])] = 1;
+  }
+
+  // the ranks that define the Dofs of each element: the one of its partition,
+  // or all of them if it touches a region of a Link constraint; this gives the
+  // ranks that have each node in such an element ("all the ranks" is a flag)
+  std::vector<std::vector<int> > ranksOfNode(nNodes);
+  std::vector<char> allRanksOfNode(nNodes, 0);
+  for(int e = 0; e < nElements; e++) {
+    struct Geo_Element *ge = element(e);
+    int rank = Geo_RankOfPartition(ge->Partition);
+    bool all = false;
+    for(int k = 0; k < ge->NbrNodes && !all; k++)
+      all = onLink[nodeIndex(ge->NumNodes[k])];
+    for(int k = 0; k < ge->NbrNodes; k++) {
+      int i = nodeIndex(ge->NumNodes[k]);
+      if(all)
+        allRanksOfNode[i] = 1;
+      else {
+        std::vector<int> &r = ranksOfNode[i];
+        if(std::find(r.begin(), r.end(), rank) == r.end()) r.push_back(rank);
+      }
+    }
+  }
+
+  // and the elements of higher dimension that contain an element of lower
+  // dimension of the partition of a rank (e.g. a surface where it evaluates a
+  // quantity with Trace, in the element on one side of it, which is not
+  // always in the same partition), as they are elements whose Dofs it defines
+  Geo_ForEachElementContaining(GeoData_P, [&](int lower, int top) {
+    int rank = Geo_RankOfPartition(element(lower)->Partition);
+    if(Geo_RankOfPartition(element(top)->Partition) != rank) {
+      struct Geo_Element *ge = element(top);
+      for(int k = 0; k < ge->NbrNodes; k++) {
+        std::vector<int> &r = ranksOfNode[nodeIndex(ge->NumNodes[k])];
+        if(std::find(r.begin(), r.end(), rank) == r.end()) r.push_back(rank);
+      }
+    }
+    return true;
+  });
+
+  // and the elements of the overlap of its partition (see GeoData.Overlap),
+  // whose Dofs it defines to extend its partition
+  if(GeoData_P->Overlap) {
+    for(auto &o : *GeoData_P->Overlap) {
+      int e = Geo_FindElementIndex(GeoData_P, o.second);
+      int rank = Geo_RankOfPartition(o.first);
+      if(e < 0 || Geo_RankOfPartition(element(e)->Partition) == rank) continue;
+      struct Geo_Element *ge = element(e);
+      for(int k = 0; k < ge->NbrNodes; k++) {
+        std::vector<int> &r = ranksOfNode[nodeIndex(ge->NumNodes[k])];
+        if(std::find(r.begin(), r.end(), rank) == r.end()) r.push_back(rank);
+      }
+    }
+  }
+
+  // the elements of each rank: those that share a node with an element whose
+  // Dofs it defines
+  std::vector<std::vector<int> > elementsOfRank(np);
+  std::vector<char> has(np);
+  for(int e = 0; e < nElements; e++) {
+    struct Geo_Element *ge = element(e);
+    bool all = false;
+    std::fill(has.begin(), has.end(), 0);
+    for(int k = 0; k < ge->NbrNodes && !all; k++) {
+      int i = nodeIndex(ge->NumNodes[k]);
+      if(allRanksOfNode[i]) all = true;
+      for(int rank : ranksOfNode[i]) has[rank] = 1;
+    }
+    for(int rank = 0; rank < np; rank++)
+      if(all || has[rank]) elementsOfRank[rank].push_back(e);
+  }
+  return elementsOfRank;
+}
+
+// The first rank keeps the whole mesh, or only until the trees are built (they
+// are read from the .pre file after the pre-processing), or not at all
+static void Geo_SetFirstRankPart(struct GeoData *GeoData_P,
+                                 const std::vector<int> &part)
+{
+  GeoData_P->HasParts = true;
+  if(WholeMesh == WHOLE_MESH_ALWAYS) return;
+  GeoData_P->FirstRankPart = new std::vector<int>(part);
+  if(WholeMesh == WHOLE_MESH_NEVER || !Opt.Pre)
+    Geo_KeepPartOnFirstRank(GeoData_P);
+}
+
+static void Geo_SendParts(struct GeoData *GeoData_P)
+{
+  const int np = Message::GetCommSize();
+  const int nNodes = List_Nbr(GeoData_P->Nodes);
+  struct Geo_Node *node0 = nNodes ?
+    (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0) : NULL;
+  auto element = [&](int e) {
+    return (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+  };
+  auto nodeIndex = [&](int num) {
+    return (int)(Geo_FindNode(GeoData_P, abs(num)) - node0);
+  };
+  std::vector<std::vector<int> > elementsOfRank =
+    Geo_ElementsOfRanks(GeoData_P);
+
+  std::vector<int> stamp(nNodes, 0);
+  for(int rank = 1; rank < np; rank++) {
+    std::vector<int> ints, nodes;
+    for(int e : elementsOfRank[rank]) {
+      struct Geo_Element *ge = element(e);
+      int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
+                     ge->Partition, ge->NbrNodes};
+      ints.insert(ints.end(), head, head + 6);
+      ints.insert(ints.end(), ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+      for(int k = 0; k < ge->NbrNodes; k++) {
+        int i = nodeIndex(ge->NumNodes[k]);
+        if(stamp[i] != rank) {
+          stamp[i] = rank;
+          nodes.push_back(i);
+        }
+      }
+    }
+    std::sort(nodes.begin(), nodes.end());
+    std::vector<int> nums(nodes.size());
+    std::vector<double> reals(3 * nodes.size() + 7);
+    for(std::size_t i = 0; i < nodes.size(); i++) {
+      nums[i] = node0[nodes[i]].Num;
+      reals[3 * i] = node0[nodes[i]].x;
+      reals[3 * i + 1] = node0[nodes[i]].y;
+      reals[3 * i + 2] = node0[nodes[i]].z;
+    }
+    double box[7] = {GeoData_P->Xmin, GeoData_P->Xmax, GeoData_P->Ymin,
+                     GeoData_P->Ymax, GeoData_P->Zmin, GeoData_P->Zmax,
+                     GeoData_P->CharacteristicLength};
+    std::copy(box, box + 7, reals.end() - 7);
+    // the overlap of its partition, (partition, element number) pairs
+    std::vector<int> overlap;
+    if(GeoData_P->Overlap)
+      for(auto &o : *GeoData_P->Overlap)
+        if(Geo_RankOfPartition(o.first) == rank)
+          overlap.insert(overlap.end(), {o.first, o.second});
+    // and the elements of the boundaries of its subdomains (as the elements)
+    std::vector<int> boundary;
+    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+      struct Geo_Element *ge =
+        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+      if(Geo_RankOfPartition(ge->Partition) != rank) continue;
+      int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
+                     ge->Partition, ge->NbrNodes};
+      boundary.insert(boundary.end(), head, head + 6);
+      boundary.insert(boundary.end(), ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+    }
+    long long sizes[7] = {(long long)elementsOfRank[rank].size(),
+                          (long long)ints.size(), (long long)nodes.size(),
+                          (long long)GeoData_P->Dimension,
+                          (long long)GeoData_P->NbrPartitions,
+                          GeoData_P->Overlap ? (long long)overlap.size() : -1,
+                          (long long)boundary.size()};
+    if(ints.size() > 2000000000u || reals.size() > 2000000000u) {
+      Message::Error("The part of the mesh of rank %d is too large to be sent",
+                     rank);
+      return;
+    }
+    MPI_Send(sizes, 7, MPI_LONG_LONG, rank, 0, MPI_COMM_WORLD);
+    MPI_Send(ints.empty() ? NULL : &ints[0], (int)ints.size(), MPI_INT, rank, 0,
+             MPI_COMM_WORLD);
+    MPI_Send(nums.empty() ? NULL : &nums[0], (int)nums.size(), MPI_INT, rank, 0,
+             MPI_COMM_WORLD);
+    MPI_Send(&reals[0], (int)reals.size(), MPI_DOUBLE, rank, 0, MPI_COMM_WORLD);
+    if(!overlap.empty())
+      MPI_Send(&overlap[0], (int)overlap.size(), MPI_INT, rank, 0,
+               MPI_COMM_WORLD);
+    if(!boundary.empty())
+      MPI_Send(&boundary[0], (int)boundary.size(), MPI_INT, rank, 0,
+               MPI_COMM_WORLD);
+  }
+  Geo_SetFirstRankPart(GeoData_P, elementsOfRank[0]);
+}
+
+static void Geo_ReceivePart(struct GeoData *GeoData_P)
+{
+  long long sizes[7];
+  MPI_Recv(sizes, 7, MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+  std::vector<int> ints(sizes[1] + 1), nums(sizes[2] + 1);
+  std::vector<double> reals(3 * sizes[2] + 7);
+  MPI_Recv(&ints[0], (int)sizes[1], MPI_INT, 0, 0, MPI_COMM_WORLD,
+           MPI_STATUS_IGNORE);
+  MPI_Recv(&nums[0], (int)sizes[2], MPI_INT, 0, 0, MPI_COMM_WORLD,
+           MPI_STATUS_IGNORE);
+  MPI_Recv(&reals[0], (int)reals.size(), MPI_DOUBLE, 0, 0, MPI_COMM_WORLD,
+           MPI_STATUS_IGNORE);
+  if(sizes[5] >= 0) {
+    std::vector<int> overlap(sizes[5]);
+    if(sizes[5])
+      MPI_Recv(&overlap[0], (int)sizes[5], MPI_INT, 0, 0, MPI_COMM_WORLD,
+               MPI_STATUS_IGNORE);
+    GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
+    for(long long i = 0; i + 1 < sizes[5]; i += 2)
+      GeoData_P->Overlap->push_back({overlap[i], overlap[i + 1]});
+  }
+  if(sizes[6] > 0) {
+    std::vector<int> b(sizes[6]);
+    MPI_Recv(&b[0], (int)sizes[6], MPI_INT, 0, 0, MPI_COMM_WORLD,
+             MPI_STATUS_IGNORE);
+    GeoData_P->OverlapBoundary =
+      List_Create(1000, 1000, sizeof(struct Geo_Element));
+    for(long long i = 0; i < sizes[6];) {
+      struct Geo_Element ge;
+      ge.Num = b[i];
+      ge.Type = b[i + 1];
+      ge.Region = b[i + 2];
+      ge.ElementaryRegion = b[i + 3];
+      ge.Partition = b[i + 4];
+      ge.NbrNodes = b[i + 5];
+      ge.NumNodes = (int *)Malloc(ge.NbrNodes * sizeof(int));
+      memcpy(ge.NumNodes, &b[i + 6], ge.NbrNodes * sizeof(int));
+      ge.NbrEdges = ge.NbrFacets = 0;
+      ge.NumEdges = ge.NumFacets = NULL;
+      List_Add(GeoData_P->OverlapBoundary, &ge);
+      i += 6 + ge.NbrNodes;
+    }
+  }
+
+  GeoData_P->Nodes = List_Create(sizes[2] + 1, 1000, sizeof(struct Geo_Node));
+  for(long long i = 0; i < sizes[2]; i++) {
+    struct Geo_Node node;
+    node.Num = nums[i];
+    node.x = reals[3 * i];
+    node.y = reals[3 * i + 1];
+    node.z = reals[3 * i + 2];
+    List_Add(GeoData_P->Nodes, &node);
+  }
+  const double *box = &reals[3 * sizes[2]];
+  GeoData_P->Xmin = box[0];
+  GeoData_P->Xmax = box[1];
+  GeoData_P->Ymin = box[2];
+  GeoData_P->Ymax = box[3];
+  GeoData_P->Zmin = box[4];
+  GeoData_P->Zmax = box[5];
+  GeoData_P->CharacteristicLength = box[6];
+  GeoData_P->Dimension = (int)sizes[3];
+  GeoData_P->NbrPartitions = (int)sizes[4];
+
+  GeoData_P->Elements =
+    List_Create(sizes[0] + 1, 1000, sizeof(struct Geo_Element));
+  const int *p = &ints[0];
+  for(long long e = 0; e < sizes[0]; e++) {
+    struct Geo_Element ge;
+    ge.Num = p[0];
+    ge.Type = p[1];
+    ge.Region = p[2];
+    ge.ElementaryRegion = p[3];
+    ge.Partition = p[4];
+    ge.NbrNodes = p[5];
+    ge.NumNodes = (int *)Malloc(ge.NbrNodes * sizeof(int));
+    memcpy(ge.NumNodes, p + 6, ge.NbrNodes * sizeof(int));
+    ge.NbrEdges = ge.NbrFacets = 0;
+    ge.NumEdges = ge.NumFacets = NULL;
+    List_Add(GeoData_P->Elements, &ge);
+    p += 6 + ge.NbrNodes;
+  }
+  GeoData_P->IsPart = true;
+}
+
+#if defined(HAVE_GMSH)
+// A mesh that Gmsh has partitioned in one file for each partition, with its
+// ghost cells (gmsh -part n -part_split -part_ghosts -setnumber
+// Mesh.PartitionSplitLocalBrep 1, which writes name_1.msh, ..., name_n.msh for
+// name.msh), is read without the first rank: each rank reads the file of its
+// partition, which has its elements and those of the other partitions that
+// share a node with them, i.e. the part of the mesh that Geo_SendParts gives
+// it. With PartitionSplitLocalBrep, a file only has the entities of the model
+// that its partition needs, instead of those of the whole model.
+//
+// These files are used if there is one for each rank, unless the problem needs
+// more: the whole mesh on the first rank (see Geo_SetWholeMeshOnFirstRank),
+// which these files do not give it, or the regions of the Link constraints on
+// all the ranks.
+static std::string Geo_NameOfPartFile(const char *Name, int part)
+{
+  std::string base(Name);
+  std::size_t dot = base.rfind('.');
+  std::string ext = (dot == std::string::npos) ? "" : base.substr(dot);
+  if(dot != std::string::npos) base.resize(dot);
+  return base + "_" + std::to_string(part) + ext;
+}
+
+static bool Geo_FileExists(const std::string &name)
+{
+  FILE *fp = FOpen(name.c_str(), "rb");
+  if(fp) fclose(fp);
+  return fp != NULL;
+}
+
+// Whether the problem lets each rank read the file of its partition (on the
+// first rank, which tells it to the user if not): not if the first rank needs
+// the whole mesh, for the whole run or to build the trees that are not built
+// over the ranks in the pre-processing (see Generate_TreesOverRanks)
+static bool Geo_CanReadPart()
+{
+  std::unordered_set<int> linkRegions;
+  Geo_GetLinkRegions(linkRegions);
+  const char *need = NULL;
+  if(WholeMesh == WHOLE_MESH_ALWAYS)
+    need = "the whole mesh on the first rank";
+  else if(WholeMesh == WHOLE_MESH_UNTIL_TREES && Opt.Pre)
+    need = "a tree, built on the whole mesh";
+  else if(!linkRegions.empty())
+    need = "a Link constraint";
+  else if(Opt.MeshOverlap)
+    need = "the overlap of the partitions";
+  if(need)
+    Message::Info("The mesh files of the partitions are not used (the problem "
+                  "has %s)", need);
+  return !need;
+}
+
+static bool Geo_HasPartFiles(const char *Name)
+{
+  int use = 0;
+  if(!Message::GetCommRank()) {
+    int np = Message::GetCommSize();
+    if(Geo_FileExists(Geo_NameOfPartFile(Name, np)) &&
+       !Geo_FileExists(Geo_NameOfPartFile(Name, np + 1)))
+      use = Geo_CanReadPart();
+  }
+  MPI_Bcast(&use, 1, MPI_INT, 0, MPI_COMM_WORLD);
+  return use;
+}
+
+// Completes the part of the mesh that a rank has read, with its elements (of
+// its partition) and its ghost cells (of other partitions)
+static void Geo_EndReadPart(struct GeoData *GeoData_P, const char *Name,
+                            const char *how)
+{
+  const int np = Message::GetCommSize(), me = Message::GetCommRank();
+  long long count[2] = {0, 0};
+  for(int e = 0; e < List_Nbr(GeoData_P->Elements); e++)
+    count[Geo_RankOfPartition(((struct Geo_Element *)List_Pointer(
+                                 GeoData_P->Elements, e))
+                                ->Partition) == me ? 0 : 1]++;
+  long long mine = count[0];
+  MPI_Allreduce(MPI_IN_PLACE, count, 2, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+  if(!mine || !count[1])
+    Message::Error("'%s' is not the mesh of partition %d out of %d with its "
+                   "ghost cells (%s)", Name, me + 1, np, how);
+  Message::Info("%lld elements in the %d partitions", count[0], np);
+
+  // the box and the dimension of the whole mesh
+  double low[3] = {GeoData_P->Xmin, GeoData_P->Ymin, GeoData_P->Zmin};
+  double high[3] = {GeoData_P->Xmax, GeoData_P->Ymax, GeoData_P->Zmax};
+  if(!List_Nbr(GeoData_P->Nodes))
+    for(int i = 0; i < 3; i++) {
+      low[i] = 1e200;
+      high[i] = -1e200;
+    }
+  MPI_Allreduce(MPI_IN_PLACE, low, 3, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, high, 3, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &GeoData_P->Dimension, 1, MPI_DOUBLE, MPI_MAX,
+                MPI_COMM_WORLD);
+  GeoData_P->Xmin = low[0];
+  GeoData_P->Ymin = low[1];
+  GeoData_P->Zmin = low[2];
+  GeoData_P->Xmax = high[0];
+  GeoData_P->Ymax = high[1];
+  GeoData_P->Zmax = high[2];
+  GeoData_P->CharacteristicLength =
+    sqrt(SQU(high[0] - low[0]) + SQU(high[1] - low[1]) + SQU(high[2] - low[2]));
+  if(!GeoData_P->CharacteristicLength) GeoData_P->CharacteristicLength = 1.;
+  GeoData_P->NbrPartitions = np;
+  GeoData_P->IsPart = true;
+}
+
+// Reads the file of the partition of the rank, if the files of all the ranks
+// have their ghost cells. Files with an overlap instead (gmsh -part n
+// -part_split -overlap 1) only have the elements of the other partitions that
+// are of the dimension of the mesh: not those on a boundary or on an electrode
+// that share a node with the partition, which the rank needs.
+static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
+{
+  const int np = Message::GetCommSize(), part = Message::GetCommRank() + 1;
+  std::string partName = Geo_NameOfPartFile(Name, part);
+  std::string how = "gmsh -part " + std::to_string(np) +
+                    " -part_split -part_ghosts -setnumber "
+                    "Mesh.PartitionSplitLocalBrep 1";
+  // (not with gmsh::clear(), which would also remove the views that Gmsh
+  // already has, e.g. those read with -gmshread)
+  Geo_OwnGmshModel own;
+  gmsh::merge(partName);
+  std::vector<std::size_t> ghosts;
+  std::vector<int> partitions;
+  gmsh::model::mesh::getGhostElements(part, ghosts, partitions);
+  int all = !ghosts.empty();
+  MPI_Allreduce(MPI_IN_PLACE, &all, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+  if(!all) {
+    if(part == 1)
+      Message::Warning("The mesh files of the partitions are not used (they "
+                       "do not all have ghost cells: %s)", how.c_str());
+    return false;
+  }
+  Geo_ReadFileWithGmsh(GeoData_P, true);
+  Geo_EndReadPart(GeoData_P, partName.c_str(), how.c_str());
+  return true;
+}
+#endif
+#endif
+
+// A new Gmsh model with the elements of the partition of this rank (with
+// their numbers, in the entities and the physical groups of their regions)
+// and their nodes: the mesh in Gmsh of a rank that only has its part of the
+// mesh, whether it has read it, in the file of its partition or in the whole
+// mesh, or received it. The model that Gmsh reads from a file is not used for
+// that: removing the other elements from it would leave those of the partition
+// scattered in memory, which would hardly be released.
+static void Geo_AddPartitionToGmsh(struct GeoData *GeoData_P)
+{
+#if defined(HAVE_GMSH)
+  if(Opt.CalledWithOnelabServer) return;
+  const int me = Message::GetCommRank();
+  // the elements by entity (dimension, tag) and type, and the entities of the
+  // regions (dimension, physical tag)
+  std::map<std::vector<int>,
+           std::pair<std::vector<std::size_t>, std::vector<std::size_t> > >
+    elements;
+  std::map<std::pair<int, int>, std::set<int> > regions;
+  std::vector<std::size_t> nodeTags;
+  for(int i = 0; i < List_Nbr(GeoData_P->Elements); i++) {
+    struct Geo_Element *e =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
+    if(Geo_RankOfPartition(e->Partition) != me) continue;
+    const int type = GetDP2Gmsh(e->Type);
+    if(type <= 0 || e->ElementaryRegion <= 0) continue;
+    const int dim = Geo_GetDimOfElement(e->Type);
+    auto &block = elements[{dim, e->ElementaryRegion, type}];
+    block.first.push_back(e->Num);
+    for(int j = 0; j < e->NbrNodes; j++) {
+      block.second.push_back(abs(e->NumNodes[j]));
+      nodeTags.push_back(abs(e->NumNodes[j]));
+    }
+    if(e->Region > 0) regions[{dim, e->Region}].insert(e->ElementaryRegion);
+  }
+  std::sort(nodeTags.begin(), nodeTags.end());
+  nodeTags.erase(std::unique(nodeTags.begin(), nodeTags.end()), nodeTags.end());
+  std::vector<double> coord;
+  coord.reserve(3 * nodeTags.size());
+  for(std::size_t tag : nodeTags) {
+    struct Geo_Node *n = Geo_FindNode(GeoData_P, (int)tag);
+    if(!n) {
+      Message::Error("Unknown node %d in the mesh", (int)tag);
+      return;
+    }
+    coord.insert(coord.end(), {n->x, n->y, n->z});
+  }
+
+  gmsh::model::add(GeoData_P->Name ? GeoData_P->Name : "");
+  std::set<std::pair<int, int> > entities;
+  for(auto &b : elements) entities.insert({b.first[0], b.first[1]});
+  for(auto &e : entities) gmsh::model::addDiscreteEntity(e.first, e.second);
+  if(!entities.empty()) {
+    // (all the nodes in the last entity, of the highest dimension, then each
+    // one in the entity of lowest dimension that has it)
+    gmsh::model::mesh::addNodes(entities.rbegin()->first,
+                                entities.rbegin()->second, nodeTags, coord);
+    for(auto &b : elements)
+      gmsh::model::mesh::addElementsByType(b.first[1], b.first[2],
+                                           b.second.first, b.second.second);
+    gmsh::model::mesh::reclassifyNodes();
+  }
+  for(auto &r : regions)
+    gmsh::model::addPhysicalGroup(
+      r.first.first, std::vector<int>(r.second.begin(), r.second.end()),
+      r.first.second);
+  if(!me)
+    Message::Info("Each rank has the elements of its partition in Gmsh");
+#endif
+}
+
+int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
+                   const char *Name_DefaultMshFile, const char *Name_AdaptFile,
+                   const char *Name_DefaultAdaptFile)
 {
   struct GeoData GeoData_S;
   int i;
 
   if(!Name_MshFile) Name_MshFile = Name_DefaultMshFile;
+  if(!Name_AdaptFile) Name_AdaptFile = Name_DefaultAdaptFile;
 
-  if((i = List_ISearchSeq(GeoData_L, Name_MshFile, fcmp_GeoData_Name)) < 0) {
+  if((i = List_ISearchSeq(GeoData_L, (void *)Name_MshFile, fcmp_GeoData_Name)) <
+     0) {
     Message::Info("Loading Geometric data '%s'", Name_MshFile);
     i = List_Nbr(GeoData_L);
     Geo_InitGeoData(&GeoData_S, i, Name_MshFile);
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("ReadMeshFile");
-    Geo_OpenFile(Name_MshFile, "rb");
-    Geo_ReadFile(&GeoData_S);
-    Geo_CloseFile();
+    bool distribute = Geo_CanDistributeMesh(Name_AdaptFile);
+    // the messages of the first rank (with -cpu they ask all the ranks for
+    // their time and memory) are then not reached by the others
+    MessageLocalCpu localCpu(distribute);
+    bool partFiles = false;
+#if defined(HAVE_MPI) && defined(HAVE_GMSH)
+    if(distribute && Geo_HasPartFiles(Name_MshFile))
+      partFiles = Geo_ReadPartFile(&GeoData_S, Name_MshFile);
+#endif
+    // a rank that keeps the whole mesh has it in Gmsh as it is read; one that
+    // only keeps its part has its partition there
+    const bool partInGmsh =
+      distribute && (partFiles || Message::GetCommRank() ||
+                     WholeMesh != WHOLE_MESH_ALWAYS);
+    if(!partFiles && (!distribute || !Message::GetCommRank())) {
+      KeepGmshModel = MeshInGmsh && !partInGmsh;
+      Geo_OpenFile(Name_MshFile, "rb");
+      Geo_ReadFile(&GeoData_S);
+      Geo_CloseFile();
+      Geo_SetPartitions(&GeoData_S);
+    }
+#if defined(HAVE_MPI)
+    if(distribute && !partFiles) {
+      if(!Message::GetCommRank()) {
+        Message::Info("Sending their part of the mesh to the other ranks");
+        Geo_SendParts(&GeoData_S);
+      }
+      else
+        Geo_ReceivePart(&GeoData_S);
+    }
+#endif
+    if(MeshInGmsh && partInGmsh) Geo_AddPartitionToGmsh(&GeoData_S);
     if(Message::GetInfoCpu()) Message::MarkOperationCpu("");
 
-    if(!Name_AdaptFile) Name_AdaptFile = Name_DefaultAdaptFile;
     if(Name_AdaptFile) {
       Message::Info("Loading Adaptation data '%s'", Name_AdaptFile);
       Geo_OpenFile(Name_AdaptFile, "r");
-      Geo_SetCurrentGeoData(&GeoData_S);
+      // (the adaptation data are attached to the elements of the current mesh)
+      struct GeoData *Previous = Current.GeoData;
+      Current.GeoData = &GeoData_S;
       Geo_ReadFileAdapt(&GeoData_S);
+      Current.GeoData = Previous;
       Geo_CloseFile();
     }
     List_Add(GeoData_L, &GeoData_S);
@@ -85,11 +1019,7 @@ int fcmp_GeoData_Name(const void *a, const void *b)
   return (strcmp((char *)a, ((struct GeoData *)b)->Name));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ I n i t G e o D a t a                                           */
-/* ------------------------------------------------------------------------ */
-
-void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, char *Name)
+void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
 {
   GeoData_P->Num = Num;
   GeoData_P->Name = Name;
@@ -99,28 +1029,45 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, char *Name)
 
   GeoData_P->NbrElementsWithEdges = GeoData_P->NbrElementsWithFacets = 0;
   GeoData_P->NumCurrentEdge = GeoData_P->NumCurrentFacet = 0;
-  GeoData_P->EdgesXNodes =
-    Tree_Create(sizeof(struct Entity2XEntity1), fcmp_E2XE1);
-  GeoData_P->FacetsXEdges =
-    Tree_Create(sizeof(struct Entity2XEntity1), fcmp_E2XE1);
+  GeoData_P->EdgesXNodes = new GeoEntityTable;
+  GeoData_P->FacetsXEdges = new GeoEntityTable;
 
   GeoData_P->NodesXElements = NULL;
   GeoData_P->Normals = Tree_Create(sizeof(struct EntityXVector), fcmp_EXVector);
 
-  GeoData_P->GroupForPRE = NULL;
+  GeoData_P->GroupForPRE = GeoData_P->GroupForPREByRank = NULL;
 
-  GeoData_P->Grid.Init = 0;
+  GeoData_P->ElementSearch = NULL;
 
   GeoData_P->H = GeoData_P->P = NULL;
 
   GeoData_P->PeriodicNodes = NULL;
+  GeoData_P->TreeLinks = NULL;
 
   GeoData_P->HasMovingBand = false;
+
+  GeoData_P->NodeIndex = new Geo_NumberIndex;
+  GeoData_P->ElementIndex = new Geo_NumberIndex;
+  GeoData_P->ElementOrder = new std::vector<int>;
+
+  GeoData_P->HasParts = GeoData_P->IsPart = false;
+  GeoData_P->FirstRankPart = NULL;
+  GeoData_P->Overlap = NULL;
+  GeoData_P->OverlapBoundary = NULL;
+  GeoData_P->EntitiesLevel = 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ F r e e G e o D a t a                                           */
-/* ------------------------------------------------------------------------ */
+// frees a list of elements
+static void Geo_FreeElements(List_T *elements)
+{
+  for(int i = 0; i < List_Nbr(elements); i++) {
+    Geo_Element *e = (Geo_Element *)List_Pointer(elements, i);
+    Free(e->NumNodes);
+    Free(e->NumEdges);
+    Free(e->NumFacets);
+  }
+  List_Delete(elements);
+}
 
 void Geo_FreeGeoData(struct GeoData *GeoData_P)
 {
@@ -135,39 +1082,29 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
     }
     List_Delete(GeoData_P->Elements);
   }
-  if(GeoData_P->EdgesXNodes) {
-    Tree_Action(GeoData_P->EdgesXNodes, free_E2XE1);
-    Tree_Delete(GeoData_P->EdgesXNodes);
-  }
-  if(GeoData_P->FacetsXEdges) {
-    Tree_Action(GeoData_P->FacetsXEdges, free_E2XE1);
-    Tree_Delete(GeoData_P->FacetsXEdges);
-  }
+  delete GeoData_P->EdgesXNodes;
+  delete GeoData_P->FacetsXEdges;
+  delete GeoData_P->NodeIndex;
+  delete GeoData_P->ElementIndex;
+  delete GeoData_P->ElementOrder;
+  delete GeoData_P->FirstRankPart;
+  delete GeoData_P->Overlap;
+  delete GeoData_P->PeriodicNodes;
+  delete GeoData_P->TreeLinks;
+  Geo_FreeElements(GeoData_P->OverlapBoundary);
   if(GeoData_P->NodesXElements) {
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);
     Tree_Delete(GeoData_P->NodesXElements);
   }
   Tree_Delete(GeoData_P->Normals);
   List_Delete(GeoData_P->GroupForPRE);
-  Free_SearchGrid(&GeoData_P->Grid);
+  List_Delete(GeoData_P->GroupForPREByRank);
+  Free_ElementSearch(GeoData_P);
   Free(GeoData_P->H);
   Free(GeoData_P->P);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ S e t C u r r e n t G e o D a t a B a s e                       */
-/* ------------------------------------------------------------------------ */
-
-void Geo_SetCurrentGeoData(struct GeoData *GeoData_P)
-{
-  CurrentGeoData = GeoData_P;
-}
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ O p e n F i l e                                                 */
-/* ------------------------------------------------------------------------ */
-
-void Geo_OpenFile(char *Name, const char *Mode)
+void Geo_OpenFile(const char *Name, const char *Mode)
 {
   File_GEO = FOpen(Name, Mode);
   name = Name;
@@ -175,15 +1112,7 @@ void Geo_OpenFile(char *Name, const char *Mode)
   if(!File_GEO) Message::Error("Unable to open file '%s'", Name);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C l o s e F i l e                                               */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CloseFile(void) { fclose(File_GEO); }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ R e a d F i l e                                                 */
-/* ------------------------------------------------------------------------ */
 
 int Geo_GetNbNodesPerElement(int Type)
 {
@@ -204,7 +1133,7 @@ int Geo_GetNbNodesPerElement(int Type)
   case TETRAHEDRON_2: return 10;
   case HEXAHEDRON_2: return 27;
   case PRISM_2: return 18;
-  case PYRAMID_2: return 13;
+  case PYRAMID_2: return 14;
   case QUADRANGLE_2_8N: return 8;
   case HEXAHEDRON_2_20N: return 20;
   case PRISM_2_15N: return 15;
@@ -225,7 +1154,6 @@ int Geo_GetNbNodesPerElement(int Type)
   case HEXAHEDRON_4: return 125;
   case PRISM_4:
     return 75;
-    // case PYRAMID_4     : return 55;
 
   default: Message::Error("Unknown type of Element"); return -1;
   }
@@ -270,7 +1198,6 @@ int Geo_GetDimOfElement(int Type)
   case TETRAHEDRON_4: return 3;
   case HEXAHEDRON_4: return 3;
   case PRISM_4: return 3;
-  // case PYRAMID_4     : return 3;
   default: Message::Error("Unknown type of Element"); return -1;
   }
 }
@@ -412,30 +1339,124 @@ static void Geo_SnapNodes(struct GeoData *GeoData_P)
                   (snaps > 1) ? "s" : "");
 }
 
-static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
+// The overlap of the mesh partitions (gmsh -part n -overlap k): for each
+// partition, the elements of the other partitions that it extends to, k layers
+// of elements of the dimension of the mesh around it (sharing a node). Gmsh
+// stores them in overlap entities, one for each partition and each entity of
+// the model, with copies of the elements: same numbers, and no physical group,
+// so that they are not read as elements of the mesh (they would have the
+// numbers of the originals). Only the (partition, number) of the originals are
+// kept, in GeoData.Overlap: the elements of the mesh are not changed.
+//
+// Gmsh also creates the boundaries of the overlaps, i.e. of the subdomains
+// (Gamma_i, where an optimized Schwarz method has its transmission
+// conditions), with new elements of the dimension of the mesh minus one, in
+// entities of the partition of the subdomain: those inside an entity of the
+// model (getOverlapBoundary) and those on an interface between two of them
+// (getOverlapInterfaceBoundary). They are kept in GeoData.OverlapBoundary,
+// apart from the mesh. (The overlaps of the entities of lower dimension, also
+// new elements, are not used.)
+#if defined(HAVE_GMSH)
+static void Geo_ReadOverlap(struct GeoData *GeoData_P,
+                            const gmsh::vectorpair &dimTags, std::size_t maxTag)
+{
+  if(GeoData_P->NbrPartitions < 2 || Message::GetCommSize() < 2) return;
+  const int dim = gmsh::model::getDimension();
+  if(!GeoData_P->Overlap)
+    GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
+  std::vector<int> elementTypes;
+  std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
+  std::vector<std::pair<int, int> > boundaries; // (entity, partition)
+  for(const auto &dt : dimTags) {
+    if(dt.first != dim && dt.first != dim - 1) continue;
+    // the entities of the model (not partitioned)
+    std::vector<int> partitions, physicals;
+    gmsh::model::getPartitions(dt.first, dt.second, partitions);
+    if(!partitions.empty()) continue;
+    if(dt.first == dim - 1) {
+      for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
+        std::vector<int> tags;
+        gmsh::model::mesh::getOverlapInterfaceBoundary(dt.first, dt.second, p,
+                                                       tags);
+        for(int t : tags) boundaries.push_back({t, p});
+      }
+      continue;
+    }
+    // (with physical groups: the overlap entities have none)
+    gmsh::model::getPhysicalGroupsForEntity(dt.first, dt.second, physicals);
+    if(physicals.empty()) continue;
+    for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
+      std::vector<int> entities, overlaps, tags;
+      gmsh::model::mesh::getOverlapBoundary(dt.first, dt.second, p, tags);
+      for(int t : tags) boundaries.push_back({t, p});
+      gmsh::model::mesh::getPartitionEntities(dt.first, dt.second, p, entities,
+                                              overlaps);
+      for(int o : overlaps) {
+        gmsh::model::mesh::getElements(elementTypes, elementTags,
+                                       elementNodeTags, dim, o);
+        // (an element in several physical groups is one element of GetDP for
+        // each, see below)
+        for(auto &tags : elementTags)
+          for(std::size_t tag : tags)
+            for(std::size_t phys = 0; phys < physicals.size(); phys++)
+              GeoData_P->Overlap->push_back({p, (int)(tag + phys * maxTag)});
+      }
+    }
+  }
+  if(!GeoData_P->OverlapBoundary)
+    GeoData_P->OverlapBoundary =
+      List_Create(1000, 1000, sizeof(struct Geo_Element));
+  struct Geo_Element e;
+  e.NbrEdges = e.NbrFacets = 0;
+  e.NumEdges = e.NumFacets = NULL;
+  for(auto &b : boundaries) {
+    gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags,
+                                   dim - 1, b.first);
+    for(std::size_t i = 0; i < elementTypes.size(); i++) {
+      e.Type = Gmsh2GetDP(elementTypes[i]);
+      e.NbrNodes = elementNodeTags[i].size() / elementTags[i].size();
+      for(std::size_t j = 0; j < elementTags[i].size(); j++) {
+        e.Num = (int)elementTags[i][j];
+        e.Region = 0; // (see Geo_GetOverlapBoundaryOfThisRank)
+        e.ElementaryRegion = b.first;
+        e.Partition = b.second;
+        e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
+        for(int k = 0; k < e.NbrNodes; k++)
+          e.NumNodes[k] = (int)elementNodeTags[i][e.NbrNodes * j + k];
+        List_Add(GeoData_P->OverlapBoundary, &e);
+      }
+    }
+  }
+  if(GeoData_P->Overlap->empty())
+    Message::Warning("The mesh partitions have no overlap (gmsh -part n "
+                     "-overlap k)");
+  else
+    Message::Info("%zu elements in the overlaps of the %d mesh partitions, "
+                  "%d on their boundaries", GeoData_P->Overlap->size(),
+                  GeoData_P->NbrPartitions,
+                  List_Nbr(GeoData_P->OverlapBoundary));
+}
+#endif
+
+// Reads the mesh file 'name' with Gmsh or, if part is set, the file of the
+// partition of the rank that Geo_ReadPartFile has already loaded (the ranks
+// then read their part of the mesh together)
+static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
 {
 #if defined(HAVE_GMSH)
   // within the program that runs the ONELAB server (the mobile and web apps),
-  // read the mesh in a model of its own, and leave the one Gmsh shows alone,
-  // made current again also when an error throws
-  struct restoreModel {
-    GModel *shown = nullptr;
-    ~restoreModel()
-    {
-      if(!shown) return;
-      delete GModel::current();
-      GModel::setCurrent(shown);
-    }
-  } restore;
-  if(Flag_CALLED_WITH_ONELAB_SERVER) {
-    restore.shown = GModel::current();
-    GModel::setCurrent(new GModel());
+  // read the mesh in a model of its own, and leave the one Gmsh shows alone;
+  // also if the mesh is not used in Gmsh afterwards (see Geo_SetMeshInGmsh)
+  std::unique_ptr<Geo_OwnGmshModel> own;
+  if(part) {} // already loaded
+  else if(Opt.CalledWithOnelabServer || !KeepGmshModel) {
+    own.reset(new Geo_OwnGmshModel);
     gmsh::merge(name);
   }
   else
     gmsh::open(name);
 
-  /* N O D E S */
+  // Nodes
 
   struct Geo_Node Geo_Node;
 
@@ -453,10 +1474,10 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
     Geo_Node.x = coord[3 * i + 0];
     Geo_Node.y = coord[3 * i + 1];
     Geo_Node.z = coord[3 * i + 2];
-    if(Flag_MSH_SCALING != 1.0) {
-      Geo_Node.x *= Flag_MSH_SCALING;
-      Geo_Node.y *= Flag_MSH_SCALING;
-      Geo_Node.z *= Flag_MSH_SCALING;
+    if(Opt.MshScaling != 1.0) {
+      Geo_Node.x *= Opt.MshScaling;
+      Geo_Node.y *= Opt.MshScaling;
+      Geo_Node.z *= Opt.MshScaling;
     }
     List_Add(GeoData_P->Nodes, &Geo_Node);
 
@@ -505,22 +1526,35 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
   coord.clear();
   parametricCoord.clear();
 
-  /*  E L E M E N T S  */
+  // Elements
 
   struct Geo_Element Geo_Element;
 
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags;
   std::vector<std::vector<std::size_t> > elementNodeTags;
-  gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags, -1,
-                                 -1);
 
+  // (without a copy of all the elements: they are copied entity by entity
+  // below)
   std::size_t nbr = 0, maxTag = 0;
-  for(unsigned int i = 0; i < elementTypes.size(); i++) {
-    nbr += elementTags[i].size();
-    for(unsigned int j = 0; j < elementTags[i].size(); j++)
-      maxTag = std::max(maxTag, elementTags[i][j]);
+  {
+    std::vector<GEntity *> entities;
+    GModel::current()->getEntities(entities);
+    for(GEntity *ge : entities) {
+      const std::size_t n = ge->getNumMeshElements();
+      nbr += n;
+      for(std::size_t i = 0; i < n; i++)
+        maxTag = std::max(maxTag, ge->getMeshElement(i)->getNum());
+    }
   }
+
+#if defined(HAVE_MPI)
+  if(part) { // (the tags of the copies below depend on the whole mesh)
+    long long max = maxTag;
+    MPI_Allreduce(MPI_IN_PLACE, &max, 1, MPI_LONG_LONG, MPI_MAX, MPI_COMM_WORLD);
+    maxTag = max;
+  }
+#endif
 
   if(GeoData_P->Elements == NULL)
     GeoData_P->Elements = List_Create(nbr, 1000, sizeof(struct Geo_Element));
@@ -532,6 +1566,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
 
   gmsh::vectorpair dimTags;
   gmsh::model::getEntities(dimTags, -1);
+
   for(unsigned int entity = 0; entity < dimTags.size(); entity++) {
     gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags,
                                    dimTags[entity].first,
@@ -541,9 +1576,17 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
       dimTags[entity].first, dimTags[entity].second, physicalsTags);
 
     std::vector<int> partitions;
-    if(GeoData_P->NbrPartitions > 1)
+    int elementary = dimTags[entity].second;
+    if(GeoData_P->NbrPartitions > 1) {
       gmsh::model::getPartitions(dimTags[entity].first, dimTags[entity].second,
                                  partitions);
+      // the elementary region of a partition entity is its parent entity
+      int parentDim, parentTag;
+      gmsh::model::getParent(dimTags[entity].first, dimTags[entity].second,
+                             parentDim, parentTag);
+      if(parentDim == dimTags[entity].first && parentTag > 0)
+        elementary = parentTag;
+    }
 
     for(unsigned int phys = 0; phys < physicalsTags.size(); phys++) {
       for(unsigned int i = 0; i < elementTypes.size(); i++) {
@@ -553,10 +1596,11 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
         for(unsigned int j = 0; j < elementTags[i].size(); j++) {
           // if more than one physical group, create new elements (with new
           // tags) for all additional groups - this is consistent with the
-          // behavior of the old MSH2 file format
-          Geo_Element.Num = (phys == 0) ? elementTags[i][j] : ++maxTag;
+          // behavior of the old MSH2 file format; their tags only depend on
+          // the element, also when each rank reads its part of the mesh
+          Geo_Element.Num = elementTags[i][j] + phys * maxTag;
           Geo_Element.Region = physicalsTags[phys];
-          Geo_Element.ElementaryRegion = dimTags[entity].second;
+          Geo_Element.ElementaryRegion = elementary;
           Geo_Element.Partition = partitions.empty() ? 0 : partitions[0];
           Geo_Element.NumNodes =
             (int *)Malloc(Geo_Element.NbrNodes * sizeof(int));
@@ -571,7 +1615,10 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P)
         }
       }
     }
+
   }
+
+  if(Opt.MeshOverlap) Geo_ReadOverlap(GeoData_P, dimTags, maxTag);
 
   List_Sort(GeoData_P->Elements, fcmp_Elm);
 
@@ -600,7 +1647,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
 
     if(feof(File_GEO)) break;
 
-    /*  F O R M A T  */
+    // Format
 
     if(!strncmp(&String[1], "MeshFormat", 10)) {
       if(!fgets(String, sizeof(String), File_GEO)) return;
@@ -627,7 +1674,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /* P H Y S I C A L   N A M E S */
+    // Physical names
 
     else if(!strncmp(&String[1], "PhysicalNames", 13)) {
       // GetDP does not currently use the name information
@@ -648,7 +1695,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /* E N T I T I E S */
+    // Entities
 
     else if(!strncmp(&String[1], "Entities", 8)) {
       if(!fgets(String, sizeof(String), File_GEO)) return;
@@ -685,7 +1732,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       }
     }
 
-    /*  N O D E S  */
+    // Nodes
 
     else if(!strncmp(&String[1], "NOE", 3) || !strncmp(&String[1], "NOD", 3) ||
             !strncmp(&String[1], "Nodes", 5) ||
@@ -706,10 +1753,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             if(fscanf(File_GEO, "%d %lf %lf %lf", &Geo_Node.Num, &Geo_Node.x,
                       &Geo_Node.y, &Geo_Node.z) != 4)
               return;
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
           else {
@@ -721,10 +1768,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             Geo_Node.x = xyz[0];
             Geo_Node.y = xyz[1];
             Geo_Node.z = xyz[2];
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
         }
@@ -736,20 +1783,20 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &dim,
                         &entity) != 6)
                 return;
-              if(Flag_MSH_SCALING != 1.0) {
-                Geo_Node.x *= Flag_MSH_SCALING;
-                Geo_Node.y *= Flag_MSH_SCALING;
-                Geo_Node.z *= Flag_MSH_SCALING;
+              if(Opt.MshScaling != 1.0) {
+                Geo_Node.x *= Opt.MshScaling;
+                Geo_Node.y *= Opt.MshScaling;
+                Geo_Node.z *= Opt.MshScaling;
               }
             }
             else {
               if(fscanf(File_GEO, "%d %lf %lf %lf %d", &Geo_Node.Num,
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &entity) != 5)
                 return;
-              if(Flag_MSH_SCALING != 1.0) {
-                Geo_Node.x *= Flag_MSH_SCALING;
-                Geo_Node.y *= Flag_MSH_SCALING;
-                Geo_Node.z *= Flag_MSH_SCALING;
+              if(Opt.MshScaling != 1.0) {
+                Geo_Node.x *= Opt.MshScaling;
+                Geo_Node.y *= Opt.MshScaling;
+                Geo_Node.z *= Opt.MshScaling;
               }
               if(entity) {
                 if(fscanf(File_GEO, "%d", &dim) != 1) return;
@@ -779,10 +1826,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             Geo_Node.x = xyz[0];
             Geo_Node.y = xyz[1];
             Geo_Node.z = xyz[2];
-            if(Flag_MSH_SCALING != 1.0) {
-              Geo_Node.x *= Flag_MSH_SCALING;
-              Geo_Node.y *= Flag_MSH_SCALING;
-              Geo_Node.z *= Flag_MSH_SCALING;
+            if(Opt.MshScaling != 1.0) {
+              Geo_Node.x *= Opt.MshScaling;
+              Geo_Node.y *= Opt.MshScaling;
+              Geo_Node.z *= Opt.MshScaling;
             }
           }
           if(dim == 1 && (Version < 3.0 || entity)) {
@@ -863,7 +1910,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       if(!GeoData_P->CharacteristicLength) GeoData_P->CharacteristicLength = 1.;
     }
 
-    /*  E L E M E N T S  */
+    // Elements
 
     else if(!strncmp(&String[1], "ELM", 3) ||
             !strncmp(&String[1], "Elements", 8)) {
@@ -899,7 +1946,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
                 Geo_Element.Region = iDummy;
               else if(j == 1)
                 Geo_Element.ElementaryRegion = iDummy;
-              /* ignore any other tags for now */
+              // ignore any other tags for now
             }
             Geo_Element.Type = Gmsh2GetDP(Type);
             Geo_Element.NbrNodes = Geo_GetNbNodesPerElement(Geo_Element.Type);
@@ -922,7 +1969,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             else
               Geo_Element.Region = phys[0];
 
-            /* ignore any other tags for now */
+            // ignore any other tags for now
             for(j = 0; j < numData - Geo_Element.NbrNodes; j++) {
               if(fscanf(File_GEO, "%d", &iDummy) != 1) return;
             }
@@ -1035,8 +2082,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
     do {
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
-
-  } /* while 1 ... */
+  } // while 1 ...
 
   GeoData_P->NbrPartitions = 1;
 
@@ -1094,23 +2140,14 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
     do {
       if(!fgets(String, sizeof(String), File_GEO) || feof(File_GEO)) break;
     } while(String[0] != '$');
+  } // while 1 ...
 
-  } /* while 1 ... */
+  if(Run.MaxOrder < 0) Run.MaxOrder = Max_Order;
 
-  if(Flag_ORDER < 0) Flag_ORDER = Max_Order;
-
-  Message::Info("Maximum interpolation order = %g", Flag_ORDER);
+  Message::Info("Maximum interpolation order = %g", Run.MaxOrder);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r P a r t i t i o n s                                 */
-/* ------------------------------------------------------------------------ */
-
-int Geo_GetNbrPartitions(void) { return CurrentGeoData->NbrPartitions; }
-
-/* ------------------------------------------------------------------------ */
-/*  f c m p _ E l m   &   f c m p _ N o d                                   */
-/* ------------------------------------------------------------------------ */
+int Geo_GetNbrPartitions(void) { return Current.GeoData->NbrPartitions; }
 
 int fcmp_Elm(const void *a, const void *b)
 {
@@ -1122,91 +2159,189 @@ int fcmp_Nod(const void *a, const void *b)
   return ((struct Geo_Node *)a)->Num - ((struct Geo_Node *)b)->Num;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r G e o E l e m e n t s                               */
-/* ------------------------------------------------------------------------ */
-
-int Geo_GetNbrGeoElements(void) { return (List_Nbr(CurrentGeoData->Elements)); }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t                                       */
-/* ------------------------------------------------------------------------ */
+int Geo_GetNbrGeoElements(void)
+{ return (List_Nbr(Current.GeoData->Elements)); }
 
 struct Geo_Element *Geo_GetGeoElement(int Index_Element)
 {
-  return ((struct Geo_Element *)List_Pointer(CurrentGeoData->Elements,
+  return ((struct Geo_Element *)List_Pointer(Current.GeoData->Elements,
                                              Index_Element));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t I n d e x                             */
-/* ------------------------------------------------------------------------ */
+// The positions of the elements, sorted by the smallest of their node
+// numbers: the order in which the systems are assembled (see
+// Treatment_LocalTerms). Successive elements of a mesh are often far from
+// each other: they then add to rows of the matrix that are far apart in
+// memory, and the processor mostly waits for them. In this order the elements
+// around a node follow each other, so that most of the rows of an element are
+// still in the cache of the processor from the previous ones.
+//
+// The order is computed once for a mesh. It is kept if the nodes of the
+// elements change (moving band): any order is valid.
+const std::vector<int> &Geo_GetElementOrder()
+{
+  std::vector<int> &order = *Current.GeoData->ElementOrder;
+  const int n = Geo_GetNbrGeoElements();
+  if((int)order.size() == n) return order;
+  // (the smallest node number of each element, and its position)
+  std::vector<std::pair<int, int> > key(n);
+  for(int i = 0; i < n; i++) {
+    struct Geo_Element *e = Geo_GetGeoElement(i);
+    int node = INT_MAX;
+    for(int k = 0; k < e->NbrNodes; k++)
+      node = std::min(node, abs(e->NumNodes[k]));
+    key[i] = {node, i};
+  }
+  std::sort(key.begin(), key.end());
+  order.resize(n);
+  for(int i = 0; i < n; i++) order[i] = key[i].second;
+  return order;
+}
 
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement)
 {
   return (GeoElement -
-          (struct Geo_Element *)List_Pointer(CurrentGeoData->Elements, 0));
+          (struct Geo_Element *)List_Pointer(Current.GeoData->Elements, 0));
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o E l e m e n t O f N u m                             */
-/* ------------------------------------------------------------------------ */
+// The element of a given number: as for the nodes (see Geo_FindNode), the
+// positions of the elements are tabulated, instead of a binary search (which
+// first sorts the list, each time)
+static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element)
+{
+  struct Geo_NumberIndex &index = *GeoData_P->ElementIndex;
+  int n = List_Nbr(GeoData_P->Elements);
+  if(index.size != n) {
+    struct Geo_Element *elements =
+      n ? (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0) : NULL;
+    index.build(n, [&](int i) { return elements[i].Num; });
+  }
+  return index.find(Num_Element);
+}
 
 struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element)
 {
-  struct Geo_Element elm;
-
-  elm.Num = Num_Element;
-
-  return ((struct Geo_Element *)List_PQuery(CurrentGeoData->Elements, &elm,
-                                            fcmp_Elm));
+  int i = Geo_FindElementIndex(Current.GeoData, Num_Element);
+  return (i < 0) ? NULL :
+                   (struct Geo_Element *)List_Pointer(Current.GeoData->Elements, i);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N b r G e o N o d e s                                     */
-/* ------------------------------------------------------------------------ */
+// (computed for all the elements when the mesh or its part changes)
+bool Geo_IsElementInOverlapOfThisRank(int Index_Element)
+{
+  static const struct GeoData *geo = NULL;
+  static std::vector<char> in;
+  struct GeoData *GeoData_P = Current.GeoData;
+  if(!GeoData_P->Overlap) return false;
+  const int n = List_Nbr(GeoData_P->Elements);
+  if(geo != GeoData_P || (int)in.size() != n) {
+    geo = GeoData_P;
+    in.assign(n, 0);
+    const int me = Message::GetCommRank();
+    for(auto &o : *GeoData_P->Overlap) {
+      if(Geo_RankOfPartition(o.first) != me) continue;
+      struct Geo_Element *e = Geo_GetGeoElementOfNum(o.second);
+      if(e && Geo_RankOfPartition(e->Partition) != me)
+        in[Geo_GetGeoElementIndex(e)] = 1;
+    }
+  }
+  return in[Index_Element];
+}
 
-int Geo_GetNbrGeoNodes(void) { return (List_Nbr(CurrentGeoData->Nodes)); }
+// The elements of OverlapBoundary of the partitions of this rank that bound
+// its subdomain (its partitions and their overlap), each one with the region
+// of the element of the subdomain on its side: a function of the regions (e.g.
+// the wave number of the transmission condition of the subdomain) is then
+// evaluated in the material of the subdomain along its boundary, also where
+// it lies on an interface between two regions. Each one is a facet of one
+// element of the subdomain exactly: the facets between two elements of the
+// subdomain (between partitions merged on a rank) are left out. (An element of
+// the subdomain in several regions gives the first one.) Their edges and
+// facets get their numbers in the mesh. Computed when the mesh or its part
+// changes.
+const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
+{
+  static const struct GeoData *geo = NULL;
+  static int nbr = -1;
+  static std::vector<struct Geo_Element *> mine;
+  struct GeoData *GeoData_P = Current.GeoData;
+  const int n = List_Nbr(GeoData_P->Elements);
+  if(geo == GeoData_P && nbr == n) return mine;
+  geo = GeoData_P;
+  nbr = n;
+  mine.clear();
+  const int nb = List_Nbr(GeoData_P->OverlapBoundary);
+  if(!nb) return mine;
+  const int me = Message::GetCommRank();
+  struct Geo_Element *b0 =
+    (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, 0);
+  int dim = -1;
+  for(int i = 0; i < nb; i++)
+    if(Geo_RankOfPartition(b0[i].Partition) == me)
+      dim = Geo_GetDimOfElement(b0[i].Type) + 1;
+  if(dim < 0) return mine;
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o N o d e                                             */
-/* ------------------------------------------------------------------------ */
+  // the elements of the dimension of the subdomains around each node
+  std::unordered_map<int, std::vector<int> > around;
+  for(int e = 0; e < n; e++) {
+    struct Geo_Element *ge = Geo_GetGeoElement(e);
+    if(Geo_GetDimOfElement(ge->Type) != dim) continue;
+    for(int k = 0; k < ge->NbrNodes; k++)
+      around[abs(ge->NumNodes[k])].push_back(e);
+  }
+  std::vector<int> top;
+  for(int i = 0; i < nb; i++) {
+    struct Geo_Element *b = &b0[i];
+    if(Geo_RankOfPartition(b->Partition) != me || !b->NbrNodes) continue;
+    b->Region = 0;
+    // the elements of the subdomain that have all its nodes (the copies of an
+    // element in several regions, which have the same nodes, count once)
+    std::vector<std::vector<int> > keys;
+    int first = -1;
+    for(int e : around[abs(b->NumNodes[0])]) {
+      struct Geo_Element *ge = Geo_GetGeoElement(e);
+      if(Geo_RankOfPartition(ge->Partition) != me &&
+         !Geo_IsElementInOverlapOfThisRank(e))
+        continue;
+      top.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+      for(int &t : top) t = abs(t);
+      std::sort(top.begin(), top.end());
+      bool all = true;
+      for(int k = 1; k < b->NbrNodes && all; k++)
+        all = std::binary_search(top.begin(), top.end(), abs(b->NumNodes[k]));
+      if(!all || std::find(keys.begin(), keys.end(), top) != keys.end())
+        continue;
+      keys.push_back(top);
+      if(first < 0) first = e;
+    }
+    if(keys.size() != 1) continue;
+    b->Region = Geo_GetGeoElement(first)->Region;
+    if(GeoData_P->NumCurrentEdge && !b->NbrEdges) Geo_CreateEdgesOfElement(b);
+    if(GeoData_P->NumCurrentFacet && !b->NbrFacets) Geo_CreateFacetsOfElement(b);
+    mine.push_back(b);
+  }
+  return mine;
+}
+
+int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }
 
 struct Geo_Node *Geo_GetGeoNode(int Index_Node)
 {
-  return ((struct Geo_Node *)List_Pointer(CurrentGeoData->Nodes, Index_Node));
+  return ((struct Geo_Node *)List_Pointer(Current.GeoData->Nodes, Index_Node));
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t G e o N o d e O f N u m                                   */
-/* ------------------------------------------------------------------------ */
 
 struct Geo_Node *Geo_GetGeoNodeOfNum(int Num_Node)
-{
-  struct Geo_Node node;
-
-  node.Num = Num_Node;
-
-  return (
-    (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes, &node, fcmp_Nod));
-}
-
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s C o o r d i n a t e s                           */
-/* ------------------------------------------------------------------------ */
+{ return Geo_FindNode(Current.GeoData, Num_Node); }
 
 void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)
 {
   int i;
-  struct Geo_Node Geo_Node, *Geo_Node_P;
+  struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    Geo_Node.Num = abs(Num_Node[i]);
-
-    if(!(Geo_Node_P = (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes,
-                                                     &Geo_Node, fcmp_Nod))) {
-      Message::Error("Node %d does not exist", Geo_Node.Num);
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
+      Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
 
@@ -1216,22 +2351,15 @@ void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ S e t N o d e s C o o r d i n a t e s                           */
-/* ------------------------------------------------------------------------ */
-
 void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)
 {
   int i;
-  struct Geo_Node Geo_Node, *Geo_Node_P;
+  struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    Geo_Node.Num = abs(Num_Node[i]);
-
-    if(!(Geo_Node_P = (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes,
-                                                     &Geo_Node, fcmp_Nod))) {
-      Message::Error("Node %d does not exist", Geo_Node.Num);
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
+      Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
 
@@ -1244,14 +2372,11 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
 void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 {
   int i;
-  struct Geo_Node Geo_Node, *Geo_Node_P;
+  struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    Geo_Node.Num = abs(Num_Node[i]);
-
-    if(!(Geo_Node_P = (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes,
-                                                     &Geo_Node, fcmp_Nod))) {
-      Message::Error("Node %d does not exist", Geo_Node.Num);
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
+      Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
 
@@ -1262,14 +2387,11 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 {
   int i;
-  struct Geo_Node Geo_Node, *Geo_Node_P;
+  struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    Geo_Node.Num = abs(Num_Node[i]);
-
-    if(!(Geo_Node_P = (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes,
-                                                     &Geo_Node, fcmp_Nod))) {
-      Message::Error("Node %d does not exist", Geo_Node.Num);
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
+      Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
 
@@ -1280,14 +2402,11 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
 {
   int i;
-  struct Geo_Node Geo_Node, *Geo_Node_P;
+  struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    Geo_Node.Num = abs(Num_Node[i]);
-
-    if(!(Geo_Node_P = (struct Geo_Node *)List_PQuery(CurrentGeoData->Nodes,
-                                                     &Geo_Node, fcmp_Nod))) {
-      Message::Error("Node %d does not exist", Geo_Node.Num);
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
+      Message::Error("Node %d does not exist", abs(Num_Node[i]));
       break;
     }
 

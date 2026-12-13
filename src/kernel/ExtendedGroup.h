@@ -11,6 +11,8 @@
 
 int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag);
 void Generate_ExtendedGroup(struct Group *Group_P);
+bool Group_IsTreeOverRanks(struct Group *Group_P);
+void Generate_TreesOverRanks();
 void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
                                  int Type_Entity);
 void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList);
@@ -21,6 +23,7 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
                                       List_T **ExtendedList);
 void Generate_Elements(List_T *InitialList, int Type_SuppList,
                        List_T *InitialSuppList, int Type_SuppList2,
-                       List_T *InitialSuppList2, List_T **ExtendedList);
+                       List_T *InitialSuppList2, List_T **ExtendedList,
+                       bool WithOverlap = false);
 
 #endif

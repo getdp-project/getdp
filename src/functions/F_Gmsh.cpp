@@ -3,16 +3,14 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "F.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
-
 #if defined(HAVE_GMSH)
 
-#include <gmsh/GmshGlobal.h>
 #include <gmsh/PView.h>
 #include <gmsh/PViewData.h>
 #include <gmsh/Numeric.h>

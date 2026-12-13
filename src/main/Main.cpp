@@ -8,7 +8,6 @@
 #include "Message.h"
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "getdp.h"
 
 #if defined(WIN32) && !defined(__CYGWIN__)
 
@@ -45,7 +44,6 @@ int wmain(int argc, wchar_t *wargv[], wchar_t *envp[])
 
 int main(int argc, char **argv)
 {
-
 #endif
 
 #if defined(HAVE_KERNEL)
@@ -57,25 +55,6 @@ int main(int argc, char **argv)
   if(argc > 1) Read_ProblemStructure(argv[1]);
   Finalize_ProblemStructure();
   Print_ProblemStructure();
-#endif
-
-#if 0 // debug memory leaks
-  for(int i = 0; i < 100; i++){
-    printf("solving problem %d\n", i);
-    MainKernel(argc, argv);
-  }
-#endif
-
-#if 0 // test simple standalone interface
-  std::vector<std::string> args;
-  args.push_back("getdp");
-  args.push_back("benchmarks/machines/pmsm.pro");
-  args.push_back("-solve");
-  args.push_back("TimeDomain");
-  args.push_back("-pos");
-  args.push_back("Get_LocalFields");
-  for(int i = 1; i < 10; i++)
-  GetDP(args);
 #endif
 
   return 0;

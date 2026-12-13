@@ -9,7 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Gauss Integration over a triangle */
+// Gauss Integration over a triangle
 
 void Gauss_Triangle(int Nbr_Points, int Num, double *u, double *v, double *w,
                     double *wght)
@@ -70,7 +70,7 @@ void Gauss_Triangle(int Nbr_Points, int Num, double *u, double *v, double *w,
   }
 }
 
-/* Degenerate n1Xn2 Gauss-Legendre scheme to integrate over a tri */
+// Degenerate n1Xn2 Gauss-Legendre scheme to integrate over a tri
 
 static int glt[MAX_LINE_POINTS] = {-1};
 static double *glxt[MAX_LINE_POINTS], *glyt[MAX_LINE_POINTS],
@@ -126,7 +126,7 @@ void GaussLegendre_Triangle(int Nbr_Points, int Num, double *u, double *v,
   *wght = glpt[nb - 1][Num];
 }
 
-/* Gauss Integration over a triangle with a 1/R singularity over node (0,0,0) */
+// Gauss Integration over a triangle with a 1/R singularity over node (0,0,0)
 
 void GaussSingularR_Triangle(int Nbr_Points, int Num, double *u, double *v,
                              double *w, double *wght)

@@ -4,7 +4,6 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include "GetDPConfig.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include "MallocUtils.h"
 #include "Message.h"

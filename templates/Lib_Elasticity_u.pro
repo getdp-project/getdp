@@ -230,7 +230,7 @@ Resolution {
     }
     Operation {
       // faster assembly with 2nd order elements
-      SetGlobalSolverOptions["-petsc_prealloc 500"];
+      SetSolverOptions["-petsc_prealloc 500"];
 
       If(Flag_Regime == 0 || Flag_Regime == 1)
         Generate[A]; Solve[A]; SaveSolution[A];
@@ -249,7 +249,7 @@ Resolution {
 
 PostProcessing {
   { Name Elasticity_u; NameOfFormulation Elasticity_u;
-    PostQuantity {
+    Quantity {
       { Name u; Value {
           If(modelDim == 3)
             Term { [ Vector[ {ux}, {uy}, {uz} ]];

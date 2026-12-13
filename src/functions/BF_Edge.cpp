@@ -14,10 +14,6 @@
 
 #define NoEdge Message::Error("Missing Edge Entity in Element %d", Element->Num)
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ E d g e                                                           */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumEdge Message::Error("Wrong Edge number in 'BF_Edge'")
 
 void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
@@ -261,7 +257,7 @@ void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w != 1) {
       switch(NumEdge) {
       case 1:
@@ -370,10 +366,6 @@ void BF_Edge(struct Element *Element, int NumEdge, double u, double v, double w,
 }
 
 #undef WrongNumEdge
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ C u r l E d g e                                                   */
-/* ------------------------------------------------------------------------ */
 
 #define WrongNumEdge Message::Error("Wrong Edge number in 'BF_CurlEdge'")
 
@@ -620,7 +612,7 @@ void BF_CurlEdge(struct Element *Element, int NumEdge, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w != 1) {
       switch(NumEdge) {
       case 1:

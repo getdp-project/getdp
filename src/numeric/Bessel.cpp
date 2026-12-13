@@ -59,18 +59,16 @@ define zbesk_ zbesk
 
 static int BesselError(int ierr, const char *str)
 {
-  static int warn = 0;
+  static MessageOnce warn;
 
   switch(ierr) {
   case 0: return 0;
   case 1: Message::Error("Input error in %s", str); return BESSEL_ERROR_INPUT;
   case 2: return BESSEL_OVERFLOW;
   case 3:
-    if(!warn) {
+    if(warn.first())
       Message::Info(
         "Half machine accuracy lost in %s (large argument or order)", str);
-      warn = 1;
-    }
     return BESSEL_HALF_ACCURACY;
   case 4:
     Message::Error(

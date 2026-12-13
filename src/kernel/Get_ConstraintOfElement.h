@@ -8,10 +8,13 @@
 
 #include "ProData.h"
 
+// Finds the constraint, if any, of a basis function of an element (BF_P),
+// borne by the entity i_Entity of the element; EntityType is the type of the
+// entities that bear the basis function (NODESOF, EDGESOF, FACETSOF, ...)
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
-                                    struct QuantityStorage *QuantityStorage_P,
+                                    struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
-                                    int i_BFunction, int TypeConstraint);
+                                    int i_BFunction, int EntityType);
 
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                                    struct FunctionSpace *FunctionSpace_P,
@@ -22,6 +25,8 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
                             bool KeepCurrentElement = false);
 void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
                                     int *Index_TimeFunction);
+void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P);
+void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P);
 void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
                            int *CodeEntity_Link, int Orient, double Value[]);
 

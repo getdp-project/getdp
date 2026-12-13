@@ -2,12 +2,10 @@
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
-//
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <math.h>
+#include <vector>
 #include "GetDPConfig.h"
 
 #include "ProData.h"
@@ -17,17 +15,10 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-extern struct CurrentData Current;
-extern struct Problem Problem_S;
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ P o s t O p e r a t i o n                           */
-/* ------------------------------------------------------------------------ */
-
 void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                              GeoData *GeoData_P0, List_T *PostOperationNames)
 {
-  double Save_Time, Save_TimeImag, Save_TimeStep;
+  double Save_Time, Save_TimeStep;
   char *str;
   int i, j, k;
   Element *Save_Element;
@@ -35,9 +26,21 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   PostProcessing *PostProcessing_P;
 
   Save_Time = Current.Time;
-  Save_TimeImag = Current.TimeImag;
   Save_TimeStep = Current.TimeStep;
   Save_Element = Current.Element;
+  const double Save_EigenvalueReal = Current.EigenvalueReal;
+  const double Save_EigenvalueImag = Current.EigenvalueImag;
+
+  // the pulsations of the systems (the post-processing gives each system
+  // those of the solution of each step)
+  std::vector<std::vector<double> > Save_Pulsations(Current.NbrSystem);
+  for(k = 0; k < Current.NbrSystem; k++) {
+    struct DofData *DofData_P = Current.DofData_P0 + k;
+    if(DofData_P->Val_Pulsation && DofData_P->NbrHar > 1)
+      Save_Pulsations[k].assign(DofData_P->Val_Pulsation,
+                                DofData_P->Val_Pulsation +
+                                  DofData_P->NbrHar / 2);
+  }
 
   for(int i = 0; i < List_Nbr(PostOperationNames); i++) {
     str = *(char **)List_Pointer(PostOperationNames, i);
@@ -50,7 +53,7 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
         (struct PostOperation *)List_Pointer(Problem_S.PostOperation, j);
       PostProcessing_P = (struct PostProcessing *)List_Pointer(
         Problem_S.PostProcessing, PostOperation_P->PostProcessingIndex);
-      Current.PostOpDataIndex = i;
+      Run.PostOpDataIndex = i;
       if(Message::GetInfoCpu()) {
         char key[256];
         sprintf(key, "PostOperation[%s]", str);
@@ -63,25 +66,25 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
     }
   }
 
-  /* the post-processing can (and usually will) change the current
-     timestep, current time and current solution pointers: we need
-     to reset them */
+  // the post-processing can (and usually will) change the current
+  // timestep, current time and current solution pointers: we need
+  // to reset them
   Current.Time = Save_Time;
-  Current.TimeImag = Save_TimeImag;
   Current.TimeStep = Save_TimeStep;
+  Current.EigenvalueReal = Save_EigenvalueReal;
+  Current.EigenvalueImag = Save_EigenvalueImag;
   for(k = 0; k < Current.NbrSystem; k++) {
     i = List_Nbr((Current.DofData_P0 + k)->Solutions) - 1;
     if(i >= 0)
       (Current.DofData_P0 + k)->CurrentSolution =
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions, i);
+    struct DofData *DofData_P = Current.DofData_P0 + k;
+    for(std::size_t j = 0; j < Save_Pulsations[k].size(); j++)
+      DofData_P->Val_Pulsation[j] = Save_Pulsations[k][j];
   }
   Current.Element = Save_Element;
-  Current.PostOpDataIndex = -1;
+  Run.PostOpDataIndex = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  I n i t L E P o s t O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                          GeoData *GeoData_P0, List_T *LEPostOp_L,
@@ -96,10 +99,10 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   List_T *PostSubOperation_L;
   gVector PostOpSolution_S;
 
-  Current.PostOpData_L = NULL;
+  Run.PostOpData_L = NULL;
   NbrPostOps = List_Nbr(LEPostOp_L);
   if(NbrPostOps) {
-    Current.PostOpData_L = List_Create(NbrPostOps, 1, sizeof(PostOpSolutions));
+    Run.PostOpData_L = List_Create(NbrPostOps, 1, sizeof(PostOpSolutions));
 
     for(int i = 0; i < NbrPostOps; i++) {
       LEPostOp_P = (struct LoopErrorPostOperation *)List_Pointer(LEPostOp_L, i);
@@ -140,7 +143,7 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
 
       PostOpSolutions_S.Solutions_L = List_Create(2, 2, sizeof(Solution));
 
-      List_Add(Current.PostOpData_L, &PostOpSolutions_S);
+      List_Add(Run.PostOpData_L, &PostOpSolutions_S);
       List_Add(LEPostOpNames_L, &LEPostOp_P->PostOperationName);
     }
 
@@ -151,21 +154,17 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
     // Creating vectors for the PostOperation-solution
     for(int i = 0; i < NbrPostOps; i++) {
       PostOpSolutions_P =
-        (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+        (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
       LinAlg_GetVectorSize(
         &((struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L, 0))
            ->x,
         &PostOpSolLength);
-      LinAlg_CreateVector(&PostOpSolution_S, &DofData_P0->Solver, PostOpSolLength,
+      LinAlg_CreateVector(&PostOpSolution_S, DofData_P0, PostOpSolLength,
                           true); // sequential!
       List_Add(PostOpSolution_L, &PostOpSolution_S);
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  F r e e _ U n u s e d P o s t O p e r a t i o n R e s u l t s           */
-/* ------------------------------------------------------------------------ */
 
 void Free_UnusedPOresults()
 {
@@ -173,16 +172,16 @@ void Free_UnusedPOresults()
   int index = -1;
   PostOpSolutions *PostOpSolutions_P;
 
-  for(int i = 0; i < List_Nbr(Current.PostOpData_L); i++) {
+  for(int i = 0; i < List_Nbr(Run.PostOpData_L); i++) {
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     // We store 1 solution too much (to allow for an imbricated iterative loop)
-    switch(Current.TypeTime) {
+    switch(Run.TypeTime) {
     case TIME_THETA:
       index = List_Nbr(PostOpSolutions_P->Solutions_L) - 4;
       // Fore TimeLoopAdaptive (Trapezoidal) we need 3 past solutions for the
       // predictor
-      index = Message::GetOperatingInTimeLoopAdaptive() ? index - 1 : index;
+      index = Run.InTimeLoopAdaptive ? index - 1 : index;
       break;
     case TIME_GEAR:
       // With -9 we store 7 past solutions (for Gear_6)
@@ -206,18 +205,14 @@ void Free_UnusedPOresults()
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  F r e e _ A l l P o s t O p e r a t i o n R e s u l t s           */
-/* ------------------------------------------------------------------------ */
-
 void Free_AllPOresults()
 {
   PostOpSolutions *PostOpSolutions_P;
   Solution *Solution_P;
 
-  for(int i = 0; i < List_Nbr(Current.PostOpData_L); i++) {
+  for(int i = 0; i < List_Nbr(Run.PostOpData_L); i++) {
     PostOpSolutions_P =
-      (struct PostOpSolutions *)List_Pointer(Current.PostOpData_L, i);
+      (struct PostOpSolutions *)List_Pointer(Run.PostOpData_L, i);
     for(int j = 0; j < List_Nbr(PostOpSolutions_P->Solutions_L); j++) {
       Solution_P =
         (struct Solution *)List_Pointer(PostOpSolutions_P->Solutions_L, j);
@@ -226,14 +221,10 @@ void Free_AllPOresults()
     }
     List_Delete(PostOpSolutions_P->Solutions_L);
   }
-  List_Delete(Current.PostOpData_L);
-  Current.PostOpData_L = NULL;
-  Current.PostOpDataIndex = -1;
+  List_Delete(Run.PostOpData_L);
+  Run.PostOpData_L = NULL;
+  Run.PostOpDataIndex = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C l e a r L E P o s t O p e r a t i o n                                   */
-/* ------------------------------------------------------------------------ */
 
 void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                           GeoData *GeoData_P0, List_T *LEPostOp_L,

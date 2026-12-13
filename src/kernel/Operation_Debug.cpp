@@ -3,8 +3,6 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-#include <stdio.h>
-#include <stdlib.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "DofData.h"
@@ -12,8 +10,6 @@
 #include "Cal_Value.h"
 #include "SolvingOperations.h"
 #include "Message.h"
-
-extern struct CurrentData Current;
 
 void Operation_Debug(struct Operation *Operation_P, struct DofData *DofData_P)
 {

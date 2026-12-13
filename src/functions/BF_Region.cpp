@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <string.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "BF.h"
@@ -14,13 +15,6 @@
 #include "Get_DofOfElement.h"
 #include "Pos_FemInterpolation.h"
 #endif
-
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ S u b F u n c t i o n                                             */
-/* ------------------------------------------------------------------------ */
 
 void BF_SubFunction(struct Element *Element, int NumExpression, int Dim,
                     double s[])
@@ -38,10 +32,6 @@ void BF_SubFunction(struct Element *Element, int NumExpression, int Dim,
     break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ R e g i o n                                                       */
-/* ------------------------------------------------------------------------ */
 
 void BF_Region(struct Element *Element, int NumRegion, double u, double v,
                double w, double *s)
@@ -63,9 +53,7 @@ void BF_dRegion(struct Element *Element, int NumRegion, double u, double v,
     *s = 0.;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ R e g i o n X ,  Y ,  Z                                           */
-/* ------------------------------------------------------------------------ */
+// BF_RegionX, Y, Z
 
 void BF_RegionX(struct Element *Element, int NumRegion, double u, double v,
                 double w, double s[])
@@ -101,7 +89,7 @@ void BF_dRegionX(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[1] = s[2] = 0.;
-  s[0] = 1.; /* Patrick (a finaliser) */
+  s[0] = 1.; // TODO: to be finalized
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -113,7 +101,7 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
   s[0] = s[2] = 0.;
-  s[1] = 1.; /* Patrick (a finaliser) */
+  s[1] = 1.; // TODO: to be finalized
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
@@ -124,9 +112,8 @@ void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
 void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
                  double w, double s[])
 {
-  /* Patrick (a finaliser)
-  s[0] = s[1] = 0. ;  s[2] = 1. ;
-  */
+  // TODO: to be finalized
+  // s[0] = s[1] = 0. ;  s[2] = 1. ;
   s[0] = s[2] = 0.;
   s[1] = -1.;
 
@@ -135,10 +122,6 @@ void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
   else
     s[1] = 0.;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  B F _ Z e r o                                                           */
-/* ------------------------------------------------------------------------ */
 
 void BF_Zero(struct Element *Element, int Num, double u, double v, double w,
              double *s)
@@ -160,10 +143,6 @@ void BF_OneZ(struct Element *Element, int Num, double u, double v, double w,
   s[2] = 1.;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ I n i t G l o b a l                                               */
-/* ------------------------------------------------------------------------ */
-
 void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
 {
   struct QuantityStorage *QuantityStorage_P;
@@ -172,7 +151,9 @@ void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
   QuantityStorage_P = GlobalBasisFunction_P->QuantityStorage =
     (struct QuantityStorage *)Malloc(sizeof(struct QuantityStorage));
 
-  QuantityStorage_P->NumLastElementForFunctionSpace = 0;
+  QuantityStorage_P->BasisFunction = NULL;
+  QuantityStorage_P->NbrMaxBasisFunction = 0;
+  QuantityStorage_P->BasisFunctionsFor = 0;
 
   Formulation_P = (struct Formulation *)List_Pointer(
     Problem_S.Formulation, GlobalBasisFunction_P->FormulationIndex);
@@ -184,9 +165,7 @@ void BF_InitGlobal(struct GlobalBasisFunction *GlobalBasisFunction_P)
   QuantityStorage_P->TypeQuantity = QuantityStorage_P->FunctionSpace->Type;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ G l o b a l ,  B F _ d G l o b a l ,  B F _ d I n v G l o b a l   */
-/* ------------------------------------------------------------------------ */
+// BF_Global, BF_dGlobal, BF_dInvGlobal
 
 void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
                   double w, double *s, int type_OP)
@@ -202,12 +181,12 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
   GlobalBasisFunction_P = Element->GlobalBasisFunction[NumGlobal - 1];
 
   if(!GlobalBasisFunction_P->QuantityStorage)
-    BF_InitGlobal(GlobalBasisFunction_P); /* Init QuantityStorage */
+    BF_InitGlobal(GlobalBasisFunction_P); // Init QuantityStorage
 
   QuantityStorage_P = GlobalBasisFunction_P->QuantityStorage;
 
-  if(QuantityStorage_P->NumLastElementForFunctionSpace != Element->Num) {
-    QuantityStorage_P->NumLastElementForFunctionSpace = Element->Num;
+  if(QuantityStorage_P->BasisFunctionsFor != Element->Num) {
+    QuantityStorage_P->BasisFunctionsFor = Element->Num;
 
     Get_DofOfElement(Element, QuantityStorage_P->FunctionSpace,
                      QuantityStorage_P,
@@ -215,7 +194,7 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
   }
 
   Save_NbrHar = Current.NbrHar;
-  Current.NbrHar = 1; /* for real basis function */
+  Current.NbrHar = 1; // for real basis function
   Pos_FemInterpolation(Element, NULL, GlobalBasisFunction_P->QuantityStorage,
                        QUANTITY_SIMPLE, type_OP, -1, 0, u, v, w, 0., 0., 0.,
                        Value.Val, &Value.Type, 0);
@@ -233,8 +212,6 @@ void BF_Global_OP(struct Element *Element, int NumGlobal, double u, double v,
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-
 void BF_Global(struct Element *Element, int NumGlobal, double u, double v,
                double w, double *s)
 {
@@ -251,4 +228,14 @@ void BF_dInvGlobal(struct Element *Element, int NumGlobal, double u, double v,
                    double w, double *s)
 {
   BF_Global_OP(Element, NumGlobal, u, v, w, s, EXTDERINV);
+}
+
+bool BF_HasExtendedSupport(const char *Name)
+{
+  // the functions of a region (BF_Region, BF_RegionX...), of a global
+  // quantity, the constant ones, and those of a group of entities
+  // (BF_GroupOfNodes, BF_CurlGroupOfEdges, BF_GroupOfFacets...)
+  return !strncmp(Name, "BF_Region", 9) || !strcmp(Name, "BF_Global") ||
+         !strcmp(Name, "BF_dGlobal") || !strcmp(Name, "BF_Zero") ||
+         !strcmp(Name, "BF_One") || strstr(Name, "GroupOf");
 }

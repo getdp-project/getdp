@@ -6,14 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
-#include <set>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
 #include "ProParser.h"
 #include "MacroManager.h"
 #include "Message.h"
-#include "MallocUtils.h"
 #include "OS.h"
 
 #if defined(HAVE_KERNEL)
@@ -27,6 +25,8 @@ struct Problem Problem_S;
 // Global run-time current data: this is the only current data
 // structure that is instantiated
 struct CurrentData Current;
+struct RunState Run;
+struct Options Opt;
 
 // Sorting functions
 
@@ -146,81 +146,11 @@ void Init_ProblemStructure()
   Problem_S.Resolution = NULL;
   Problem_S.PostProcessing = NULL;
   Problem_S.PostOperation = NULL;
+  Problem_S.HasQuantityAtCoordinates = false;
 
-  Current.Name = NULL;
-  Current.NbrSystem = 0;
-  Current.DefineSystem_P = NULL;
-  Current.DofData_P0 = NULL;
-  Current.DofData = NULL;
-  Current.GeoData = NULL;
-  Current.PostOpData_L = NULL;
-  Current.PostOpDataIndex = 0;
-  Current.NbrHar = 0;
-  Current.Region = 0;
-  Current.SubRegion = 0;
-  Current.NumEntity = 0;
-  Current.NumEntityInElement = 0;
-  Current.NumEntities[0] = 0;
-  Current.Element = NULL;
-  Current.IntegrationSupportIndex = 0;
-  Current.ElementSource = 0;
-  Current.SourceIntegrationSupportIndex = 0;
-  Current.TypeTime = 0;
-  Current.TypeAssembly = 0;
-  Current.SubTimeStep = 0;
-  Current.flagAssDiag = 0;
-  Current.x = 0.0;
-  Current.y = 0.0;
-  Current.z = 0.0;
-  Current.u = 0.0;
-  Current.v = 0.0;
-  Current.w = 0.0;
-  Current.xs = 0.0;
-  Current.ys = 0.0;
-  Current.zs = 0.0;
-  Current.us = 0.0;
-  Current.vs = 0.0;
-  Current.ws = 0.0;
-  Current.a = 0.0;
-  Current.b = 0.0;
-  Current.c = 0.0;
-  Current.xp = 0.0;
-  Current.yp = 0.0;
-  Current.zp = 0.0;
-  Current.ut = 0.0;
-  Current.vt = 0.0;
-  Current.wt = 0.0;
-  Current.Val[0] = 0.0;
-  Current.QuadraturePointIndex = 0.0;
-  Current.Time = 0.0;
-  Current.TimeImag = 0.0;
-  Current.TimeStep = 0.0;
-  Current.DTime = 0.0;
-  Current.Theta = 0.0;
-  Current.Beta = 0.0;
-  Current.Gamma = 0.0;
-  Current.PredOrder = 0.0;
-  Current.CorrOrder = 0.0;
-  Current.aPredCoeff[0] = 0.0;
-  Current.aCorrCoeff[0] = 0.0;
-  Current.bCorrCoeff = 0.0;
-  Current.PredErrorConst = 0.0;
-  Current.CorrErrorConst = 0.0;
-  Current.Breakpoint = 0.0;
-  Current.Iteration = 0.0;
-  Current.Residual = 0.0;
-  Current.ResidualN = 0.0; //+++
-  Current.Residual_Iter1 = 1.0; //+++
-  Current.RelativeDifference = 0.0;
-  Current.RelativeDifferenceOld = 0.0;
-  Current.RelaxationFactor = 0.0;
-  Current.RelaxFac = 0.0; //+++
-  Current.NbrTestedFac = 0.0; //+++
-  Current.SolveJacAdaptFailed = 0.0; //+++
-  Current.KSPIterations = 0.0;
-  Current.KSPIteration = 0.0;
-  Current.KSPResidual = 0.0;
-  Current.KSPSystemSize = 0.0;
+  Run = RunState();
+  Current = CurrentData();
+  MessageOnce::Reset();
 }
 
 // FIXME: TODO to remove parser memory leaks!
@@ -418,9 +348,15 @@ void Read_ProblemStructure(const char *name)
     Read_ProblemStructure(getdp_yyincludename);
     getdp_yyin = FOpen(getdp_yyname.c_str(), "rb"); // same comment as above
     getdp_yyrestart(getdp_yyin);
+    // skip the lines already parsed, ended by "\n", "\r\n" or "\r"
     for(i = 0; i < getdp_yylinenum; i++) {
-      if(!fgets(AbsPath, sizeof(AbsPath), getdp_yyin))
-        Message::Warning("Could not read line %d", getdp_yylinenum);
+      int c = getc(getdp_yyin);
+      if(c == EOF) Message::Warning("Could not read line %d", getdp_yylinenum);
+      while(c != EOF && c != '\n' && c != '\r') c = getc(getdp_yyin);
+      if(c == '\r') {
+        int c2 = getc(getdp_yyin);
+        if(c2 != EOF && c2 != '\n') ungetc(c2, getdp_yyin);
+      }
     }
     getdp_yylinenum++;
     getdp_yyparse();
@@ -440,6 +376,12 @@ void Read_ProblemStructure(const char *name)
 
 void Finalize_ProblemStructure()
 {
+  // the older names that the problem uses (still accepted)
+  std::string older = Pro_OlderNamesUsed();
+  if(older.size())
+    Message::Info("Older names used: %s; see \"Older names\" in the manual",
+                  older.c_str());
+
   for(unsigned int i = 0; i < openFiles.size(); i++) fclose(openFiles[i]);
   openFiles.clear();
   MacroManager::Instance()->clear();
@@ -537,7 +479,7 @@ void Print_WholeQuantity(List_T *WholeQuantity, List_T *DQ_L)
     case WQ_CONSTANT: Message::Check(" %.8g", (WQ + k)->Case.Constant); break;
 
     case WQ_MHTRANSFORM:
-      Message::Check(" MHTransform[ ");
+      Message::Check(" MHFromTime[ ");
       Message::Check("%s",
                      Get_ExpressionName((WQ + k)->Case.MHTransform.Index));
       Message::Check("[");
@@ -551,7 +493,7 @@ void Print_WholeQuantity(List_T *WholeQuantity, List_T *DQ_L)
       break;
 
     case WQ_MHBILINEAR:
-      Message::Check(" MHBilinear[ ");
+      Message::Check(" MHCouplingFromTime[ ");
       Message::Check("%s", Get_ExpressionName((WQ + k)->Case.MHBilinear.Index));
       Message::Check("]{ %d, %d}", (WQ + k)->Case.MHBilinear.NbrPoints,
                      (WQ + k)->Case.MHBilinear.FreqOffSet);
@@ -1451,6 +1393,18 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
                      Get_ExpressionName(OPE->Case.Update.ExpressionIndex));
       break;
 
+    case OPERATION_SETSOLVERMATRIX:
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      SetSolverMatrix [ %s, %d, \"%s\" ];\n",
+                     ((struct DefineSystem *)List_Pointer(
+                        RE->DefineSystem, OPE->DefineSystemIndex))
+                       ->Name,
+                     OPE->Case.SetSolverMatrix.MatrixIndex,
+                     OPE->Case.SetSolverMatrix.Role == SOLVERMATRIX_GENEO ?
+                       "GenEO" :
+                       "Neumann");
+      break;
+
     case OPERATION_SELECTCORRECTION:
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
       Message::Check("      SelectCorrection [ %s, %d ] ;\n",
@@ -1489,13 +1443,25 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
           ->Name);
       break;
 
+    case OPERATION_TIMELOOPBDF:
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      TimeLoopBDF [ %.10g, %.10g, Exp[%s], %d ] {\n",
+                     OPE->Case.TimeLoopBDF.Time0, OPE->Case.TimeLoopBDF.TimeMax,
+                     Get_ExpressionName(OPE->Case.TimeLoopBDF.DTimeIndex),
+                     OPE->Case.TimeLoopBDF.Order);
+      Print_Operation(RE, OPE->Case.TimeLoopBDF.Operation);
+      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
+      Message::Check("      }\n");
+      break;
+
     case OPERATION_TIMELOOPTHETA:
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
-      Message::Check(
-        "      TimeLoopTheta [ %.10g, %.10g, Exp[%s], Exp[%s] ] {\n",
-        OPE->Case.TimeLoopTheta.Time0, OPE->Case.TimeLoopTheta.TimeMax,
-        Get_ExpressionName(OPE->Case.TimeLoopTheta.DTimeIndex),
-        Get_ExpressionName(OPE->Case.TimeLoopTheta.ThetaIndex));
+      Message::Check("      TimeLoop%s [ %.10g, %.10g, Exp[%s], Exp[%s] ] {\n",
+                     OPE->Case.TimeLoopTheta.Midpoint ? "Midpoint" : "Theta",
+                     OPE->Case.TimeLoopTheta.Time0,
+                     OPE->Case.TimeLoopTheta.TimeMax,
+                     Get_ExpressionName(OPE->Case.TimeLoopTheta.DTimeIndex),
+                     Get_ExpressionName(OPE->Case.TimeLoopTheta.ThetaIndex));
       Print_Operation(RE, OPE->Case.TimeLoopTheta.Operation);
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
       Message::Check("      }\n");
@@ -1922,26 +1888,12 @@ void Print_PostOperation()
       case POP_PRINT:
         Message::Check("      Print[%s",
                        ((struct PostQuantity *)List_Pointer(
-                          PP->PostQuantity, PSO->PostQuantityIndex[0]))
+                          PP->PostQuantity, PSO->PostQuantityIndex))
                          ->Name);
-        if(PSO->PostQuantitySupport[0] >= 0)
-          Message::Check(
-            " [%s]", ((struct Group *)List_Pointer(Problem_S.Group,
-                                                   PSO->PostQuantitySupport[0]))
-                       ->Name);
-        if(PSO->PostQuantityIndex[1] >= 0) {
-          Message::Check(" %s %s",
-                         Get_StringForDefine(PostSubOperation_CombinationType,
-                                             PSO->CombinationType),
-                         ((struct PostQuantity *)List_Pointer(
-                            PP->PostQuantity, PSO->PostQuantityIndex[1]))
-                           ->Name);
-          if(PSO->PostQuantitySupport[1] >= 0)
-            Message::Check(" [%s]",
-                           ((struct Group *)List_Pointer(
-                              Problem_S.Group, PSO->PostQuantitySupport[1]))
-                             ->Name);
-        }
+        if(PSO->PostQuantitySupport >= 0)
+          Message::Check(" [%s]", ((struct Group *)List_Pointer(
+                                     Problem_S.Group, PSO->PostQuantitySupport))
+                                    ->Name);
         switch(PSO->SubType) {
         case PRINT_ONREGION:
           if(PSO->Case.OnRegion.RegionIndex >= 0)
@@ -1984,10 +1936,10 @@ void Print_PostOperation()
             PSO->Case.OnGrid.x[2], PSO->Case.OnGrid.y[2], PSO->Case.OnGrid.z[2],
             PSO->Case.OnGrid.n[0], PSO->Case.OnGrid.n[1]);
           break;
-        default: /* parametric grid, ... */ break;
+        default: break; // parametric grid, ...
         }
         break;
-      default: /* POP_EXPRESSION, POP_GROUP, etc. */ break;
+      default: break; // POP_EXPRESSION, POP_GROUP, etc.
       }
 
       if(PSO->Depth != 1) Message::Check(", Depth %d", PSO->Depth);
@@ -2016,14 +1968,7 @@ void Print_PostOperation()
 
       if(PSO->Sort)
         Message::Check(", Sort %s", Get_StringForDefine(
-                                      PostSubOperation_SortType, PSO->Adapt));
-
-      if(PSO->Adapt)
-        Message::Check(
-          ", Adapt %s",
-          Get_StringForDefine(PostSubOperation_AdaptationType, PSO->Adapt));
-
-      if(PSO->Target >= 0) Message::Check(", Target %g", PSO->Target);
+                                      PostSubOperation_SortType, PSO->Sort));
 
       if(PSO->Iso) {
         if(PSO->Iso < 0) {
@@ -2040,7 +1985,7 @@ void Print_PostOperation()
         }
       }
 
-      /* todo: time steps, frequencies, values, changeofcoord, ... */
+      // todo: time steps, frequencies, values, changeofcoord, ...
 
       Message::Check(", Format %s",
                      Get_StringForDefine(PostSubOperation_Format, PSO->Format));
@@ -2103,7 +2048,7 @@ void Print_ProblemStructure()
   }
 }
 
-void Print_ListResolution(int choose, int Flag_LRES, char **name)
+void Print_ListResolution(int choose, int Flag_LRES, std::string &name)
 {
   struct Resolution *RE;
   int ichoice = 0;
@@ -2142,7 +2087,7 @@ void Print_ListResolution(int choose, int Flag_LRES, char **name)
         charOptions["Label"].push_back("Resolution");
         Message::ExchangeOnelabParameter(&c, floatOptions, charOptions);
         if(choose) {
-          *name = c.Value.Char;
+          name = c.Value.Char;
           return;
         }
       }
@@ -2152,7 +2097,7 @@ void Print_ListResolution(int choose, int Flag_LRES, char **name)
       }
     }
     if(ichoice > 0 && ichoice < (int)choices.size() + 1) {
-      *name = strSave(choices[ichoice - 1].c_str());
+      name = choices[ichoice - 1];
       return;
     }
     else if(choose)
@@ -2170,7 +2115,8 @@ static std::string removeWhiteSpace(const std::string &s)
   return s.substr(beg, end + 1 - beg);
 }
 
-void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
+void Print_ListPostOperation(int choose, int Flag_LPOS,
+                             std::vector<std::string> &names)
 {
   struct PostOperation *PO;
   int ichoice = 0;
@@ -2212,17 +2158,15 @@ void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
         Message::ExchangeOnelabParameter(&c, floatOptions, charOptions);
         if(choose) {
           std::string str(c.Value.Char);
-          int i = 0;
+          names.clear();
           std::string::size_type first = 0;
           while(1) {
             std::string::size_type last = str.find_first_of(",", first);
             std::string next = str.substr(first, last - first);
-            name[i++] = strSave(removeWhiteSpace(next).c_str());
+            names.push_back(removeWhiteSpace(next));
             if(last == std::string::npos) break;
             first = last + 1;
-            if(i == NBR_MAX_POS - 1) break;
           }
-          name[i] = NULL;
           return;
         }
       }
@@ -2233,8 +2177,7 @@ void Print_ListPostOperation(int choose, int Flag_LPOS, char *name[NBR_MAX_POS])
       }
     }
     if(ichoice > 0 && ichoice < (int)choices.size() + 1) {
-      name[0] = strSave(choices[ichoice - 1].c_str());
-      name[1] = NULL;
+      names.assign(1, choices[ichoice - 1]);
       return;
     }
     else if(choose)

@@ -7,6 +7,9 @@
 //   Patrick Lefevre
 //
 
+#include <map>
+#include <vector>
+#include <cmath>
 #include <math.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -21,23 +24,15 @@
 #define SQU(a) ((a) * (a))
 #define HYPOT(a, b) (sqrt((a) * (a) + (b) * (b)))
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ N o d e s C o o r d i n a t e s O f E l e m e n t               */
-/* ------------------------------------------------------------------------ */
-
 void Get_NodesCoordinatesOfElement(struct Element *Element)
 {
-  if(Element->NumLastElementForNodesCoordinates != Element->Num) {
-    Element->NumLastElementForNodesCoordinates = Element->Num;
+  if(Element->NodesCoordinatesFor != Element->Num) {
+    Element->NodesCoordinatesFor = Element->Num;
     Geo_GetNodesCoordinates(Element->GeoElement->NbrNodes,
                             Element->GeoElement->NumNodes, Element->x,
                             Element->y, Element->z);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ B F G e o E l e m e n t */
-/* ------------------------------------------------------------------------ */
 
 void Get_BFGeoElement(struct Element *Element, double u, double v, double w)
 {
@@ -49,14 +44,95 @@ void Get_BFGeoElement(struct Element *Element, double u, double v, double w)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ J a c o b i a n F u n c t i o n                                 */
-/* ------------------------------------------------------------------------ */
+// The same at the point Index of a quadrature (u, v, w), where the values only
+// depend on the type of the element: they are computed once
+void Get_BFGeoElementAtPoint(struct Element *Element,
+                             struct Quadrature *Quadrature, int Index, double u,
+                             double v, double w)
+{
+  struct Key {
+    int type, numPoints;
+    void (*function)();
+    bool operator<(const Key &o) const
+    {
+      if(type != o.type) return type < o.type;
+      if(numPoints != o.numPoints) return numPoints < o.numPoints;
+      return (void *)function < (void *)o.function;
+    }
+  };
+  static std::map<Key, std::vector<double> > tables;
+  static const Key *lastKey = NULL;
+  static std::vector<double> *last = NULL;
+  const int numNodes = Element->GeoElement->NbrNodes;
+  const Key key = {Element->Type, Quadrature->NumberOfPoints,
+                   Quadrature->Function};
+  if(!lastKey || *lastKey < key || key < *lastKey) {
+    auto it = tables.insert({key, std::vector<double>()}).first;
+    lastKey = &it->first;
+    last = &it->second;
+    // (filled point by point: 4 values per node)
+    last->resize((std::size_t)key.numPoints * numNodes * 4, NAN);
+  }
+  double *t = last->data() + (std::size_t)Index * numNodes * 4;
+  if(t[0] != t[0]) {
+    Get_BFGeoElement(Element, u, v, w);
+    for(int i = 0; i < numNodes; i++) {
+      t[4 * i] = Element->n[i];
+      for(int j = 0; j < 3; j++) t[4 * i + 1 + j] = Element->dndu[i][j];
+    }
+    return;
+  }
+  for(int i = 0; i < numNodes; i++) {
+    Element->n[i] = t[4 * i];
+    for(int j = 0; j < 3; j++) Element->dndu[i][j] = t[4 * i + 1 + j];
+  }
+}
 
 void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
                            int *Type_Dimension)
 {
   switch(Type_Jacobian) {
+  case JACOBIAN_AUTO: {
+    // The Jacobian of the elements of the dimension of the mesh is Vol, that
+    // of the elements of one dimension less Sur, and of two dimensions less
+    // Lin. The dimension of the mesh is here that of the space it needs: a
+    // mesh of triangles is of dimension 2 if it lies in the plane z =
+    // constant (Vol for its triangles, Sur for its lines), and 3 otherwise
+    // (Sur for its triangles, Lin for its lines).
+    extern struct CurrentData Current;
+    struct GeoData *G = Current.GeoData;
+    const bool flat = !G || (G->Zmin == G->Zmax);
+    const bool straight = flat && (!G || G->Ymin == G->Ymax);
+    int dim = 3;
+    switch(Type_Element) {
+    case POINT_ELEMENT: dim = 0; break;
+    case LINE:
+    case LINE_2:
+    case LINE_3:
+    case LINE_4: dim = 1; break;
+    case TRIANGLE:
+    case TRIANGLE_2:
+    case TRIANGLE_3:
+    case TRIANGLE_4:
+    case QUADRANGLE:
+    case QUADRANGLE_2:
+    case QUADRANGLE_2_8N:
+    case QUADRANGLE_3:
+    case QUADRANGLE_4: dim = 2; break;
+    }
+    const int space = straight ? 1 : flat ? 2 : 3;
+    int type = JACOBIAN_VOL;
+    if(dim == 2 && space == 3)
+      type = JACOBIAN_SUR;
+    else if(dim == 1)
+      type = (space == 3) ? JACOBIAN_LIN : (space == 2) ? JACOBIAN_SUR :
+                                                          JACOBIAN_VOL;
+    else if(dim == 0)
+      type = (space == 3) ? JACOBIAN_LIN : (space == 2) ? JACOBIAN_SUR :
+                                                          JACOBIAN_VOL;
+    return Get_JacobianFunction(type, Type_Element, Type_Dimension);
+  }
+
   case JACOBIAN_VOL:
 
     switch(Type_Element) {
@@ -96,7 +172,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVol3D);
 
@@ -137,7 +213,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolSphShell3D);
 
@@ -178,7 +254,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolCylShell3D);
 
@@ -219,7 +295,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolRectShell3D);
 
@@ -248,7 +324,7 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
     case PYRAMID:
     case PYRAMID_2:
     case PYRAMID_2_13N:
-    case PYRAMID_3: // case PYRAMID_4     :
+    case PYRAMID_3:
       *Type_Dimension = DIM_3D;
       return ((void *)JacobianVolUniDirShell3D);
 
@@ -518,10 +594,6 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ J a c o b i a n F u n c t i o n A u t o                         */
-/* ------------------------------------------------------------------------ */
-
 void *Get_JacobianFunctionAuto(int Type_Element, int Dimension)
 {
   switch(Type_Element) {
@@ -565,14 +637,10 @@ void *Get_JacobianFunctionAuto(int Type_Element, int Dimension)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4     :
+  case PYRAMID_3:
   default: return ((void *)JacobianVol3D);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n t e g r a t i o n F u n c t i o n A u t o                   */
-/* ------------------------------------------------------------------------ */
 
 void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints)
 {
@@ -604,9 +672,7 @@ void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o m e t r i c a l   T r a n s f o r m a t i o n s                   */
-/* ------------------------------------------------------------------------ */
+// Geometrical Transformations
 
 double power(double x, double y)
 {
@@ -632,15 +698,13 @@ double Transformation(int Dim, int Type, struct Element *Element,
          dRdz = 0.;
   double DetJac = 0.;
 
-  /*
-    A          = interior radius (positive)
-    B          = exterior radius (non-negative; can be 0 for Kelvin transform)
-    Ca         = position of axis
-    Cx, Cy, Cz = coord of centre
-    Axis       = direction of the transformation
-    p          = exponant
-    1/L        = f(B)
-  */
+  // A          = interior radius (positive)
+  // B          = exterior radius (non-negative; can be 0 for Kelvin transform)
+  // Ca         = position of axis
+  // Cx, Cy, Cz = coord of centre
+  // Axis       = direction of the transformation
+  // p          = exponant
+  // 1/L        = f(B)
 
   for(i = 0; i < Element->GeoElement->NbrNodes; i++) {
     X += Element->x[i] * Element->n[i];
@@ -733,16 +797,16 @@ double Transformation(int Dim, int Type, struct Element *Element,
     Message::Error("Unknown type of transformation Jacobian");
 
   if(L) B = (B * B - A * A * L) / (B - A * L);
-  
-  /* used for bounds checking only, to allow inversion-type
-     transforms to go through (i.e. when B < A) */
+
+  // used for bounds checking only, to allow inversion-type
+  // transforms to go through (i.e. when B < A)
   minAB = std::min(A, B);
   maxAB = std::max(A, B);
 
   if(Type == JACOBIAN_VOL_UNI_DIR_SHELL) {
-    /* R is the distance from the plane whose normal vector is parallel to the
-       axis and which contains the point (Ca,0,0),(0,Ca,0) or (0,0,Ca), for Axis
-       equal to 1, 2, 3 respectively*/
+    // R is the distance from the plane whose normal vector is parallel to the
+    // axis and which contains the point (Ca,0,0),(0,Ca,0) or (0,0,Ca), for Axis
+    // equal to 1, 2, 3 respectively
 
     switch(Axis) {
     case 1: R = fabs(X - Ca); break;
@@ -992,17 +1056,14 @@ double Transformation(int Dim, int Type, struct Element *Element,
     switch(Dim) {
     case DIM_2D:
       Jac->c33 = 1.;
+      // closed form of c11 c22 - c12 c21
       DetJac = f * f * (1.0 - theta);
-      // DetJac =  Jac->c11 * Jac->c22 - Jac->c12 * Jac->c21;
       break;
     case DIM_AXI: DetJac = f * f * f * (1.0 - theta); break;
     default:
+      // closed form of c11 (c22 c33 - c23 c32) - c12 (c21 c33 - c23 c31)
+      //   + c13 (c21 c32 - c22 c31)
       DetJac = f * f * f * (1.0 - theta);
-      /*
-        DetJac =  Jac->c11 * (Jac->c22 * Jac->c33 - Jac->c23*Jac->c32)
-                - Jac->c12 * (Jac->c21 * Jac->c33 - Jac->c23*Jac->c31)
-                + Jac->c13 * (Jac->c21 * Jac->c32 - Jac->c22*Jac->c31);
-      */
       break;
     }
   }
@@ -1053,11 +1114,9 @@ double PlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n V o l                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianVol
 
-/* 0D */
+// 0D
 
 double JacobianVol0D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1074,7 +1133,7 @@ double JacobianVol0D(struct Element *Element, MATRIX3x3 *Jac)
   return (1.);
 }
 
-/* 1D */
+// 1D
 
 double JacobianVol1D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1100,7 +1159,7 @@ double JacobianVol1D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* 2D */
+// 2D
 
 double JacobianVol2D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1186,7 +1245,7 @@ double JacobianVolPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 1D & 2D Axi (Attention, l'axe doit etre x=z=0) */
+// 1D & 2D Axi (warning: the axis must be x=z=0)
 
 double JacobianVolAxi1D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1198,7 +1257,7 @@ double JacobianVolAxi1D(struct Element *Element, MATRIX3x3 *Jac)
   for(i = 0; i < Element->GeoElement->NbrNodes; i++)
     s += Element->x[i] * Element->n[i];
 
-  /* Warning! For evaluations on the symmetry axis */
+  // Warning! For evaluations on the symmetry axis
   if(s == 0.0) {
     for(i = 0; i < Element->GeoElement->NbrNodes; i++) s += Element->x[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1219,7 +1278,7 @@ double JacobianVolAxi2D(struct Element *Element, MATRIX3x3 *Jac)
   for(i = 0; i < Element->GeoElement->NbrNodes; i++)
     s += Element->x[i] * Element->n[i];
 
-  /* Warning! For evaluations on the symmetry axis */
+  // Warning! For evaluations on the symmetry axis
   if(s == 0.0) {
     for(i = 0; i < Element->GeoElement->NbrNodes; i++) s += Element->x[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1287,14 +1346,14 @@ double JacobianVolAxiPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 1D & 2D Axi avec transformation quadratique (Attention, l'axe doit etre
- * x=z=0) */
+// 1D & 2D Axi with quadratic transformation (warning: the axis must be
+// x=z=0)
 double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
 {
   int i;
   double s = 0., r, DetJac;
   double rho[NBR_MAX_NODES_IN_ELEMENT];
-  static int warn = 0;
+  static MessageOnce warn;
 
   Jac->c11 = 0.;
   Jac->c12 = 0.;
@@ -1317,11 +1376,9 @@ double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
-    if(!warn) {
+    if(warn.first())
       Message::Warning("VolAxiSqu Jacobian (1D): rho evaluated at barycenter "
                        "r=%g for regularization", sqrt(s));
-      warn = 1;
-    }
   }
 
   r = sqrt(s);
@@ -1345,7 +1402,7 @@ double JacobianVolAxiSqu2D(struct Element *Element, MATRIX3x3 *Jac)
   int i;
   double s = 0., r, DetJac;
   double rho[NBR_MAX_NODES_IN_ELEMENT];
-  static int warn = 0;
+  static MessageOnce warn;
 
   Jac->c11 = 0.;
   Jac->c12 = 0.;
@@ -1368,11 +1425,9 @@ double JacobianVolAxiSqu2D(struct Element *Element, MATRIX3x3 *Jac)
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
-    if(!warn) {
+    if(warn.first())
       Message::Warning("VolAxiSqu Jacobian (2D): rho evaluated at barycenter "
                        "r=%g for regularization", sqrt(s));
-      warn = 1;
-    }
   }
 
   r = sqrt(s);
@@ -1436,7 +1491,7 @@ double JacobianVolAxiSquRectShell2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* 3D */
+// 3D
 
 double JacobianVol3D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1526,9 +1581,7 @@ double JacobianVolUniDirShell3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac1 * DetJac2);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n S u r                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianSur
 
 static void prodve(double a[3], double b[3], double c[3])
 {
@@ -1687,9 +1740,7 @@ double JacobianSur3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n L i n                                                   */
-/* ------------------------------------------------------------------------ */
+// JacobianLin
 
 double JacobianLin3D(struct Element *Element, MATRIX3x3 *Jac)
 {
@@ -1754,10 +1805,6 @@ double JacobianLin3D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n v e r s e M a t r i x                                       */
-/* ------------------------------------------------------------------------ */
-
 void Get_InverseMatrix(int Type_Dimension, int Type_Element, double DetMat,
                        MATRIX3x3 *Mat, MATRIX3x3 *InvMat)
 {
@@ -1809,10 +1856,6 @@ void Get_InverseMatrix(int Type_Dimension, int Type_Element, double DetMat,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ P r o d u c t M a t r i x                                       */
-/* ------------------------------------------------------------------------ */
-
 void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
                        MATRIX3x3 *AB)
 {
@@ -1838,53 +1881,108 @@ void Get_ProductMatrix(int Type_Dimension, MATRIX3x3 *A, MATRIX3x3 *B,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*   G e t _ C h a n g e O f C o o r d i n a t e s                          */
-/* ------------------------------------------------------------------------ */
+// Get_ChangeOfCoordinates
 
-void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form)
+int Get_ChangeOfCoordinatesType(int Flag_ChangeCoord, int Type_Form)
 {
   switch(Type_Form) {
   case SCALAR:
-  case FORM0: return ((void *)ChangeOfCoord_No1);
-
+  case FORM0: return CHANGEOFCOORD_NO1;
   case FORM1:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1 :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1 : CHANGEOFCOORD_NO123;
   case FORM2:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form2 :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM2 : CHANGEOFCOORD_NO123;
   case FORM3:
   case FORM3P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form3 :
-                                 (void *)ChangeOfCoord_No1);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM3 : CHANGEOFCOORD_NO1;
   case FORM1P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1P :
-                                 (void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1P : CHANGEOFCOORD_NO123;
   case FORM2P:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form2P :
-                                 (void *)ChangeOfCoord_No123);
-
-  case VECTOR: return ((void *)ChangeOfCoord_No123);
-
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM2P : CHANGEOFCOORD_NO123;
+  case VECTOR: return CHANGEOFCOORD_NO123;
   case FORM1S:
-    return ((Flag_ChangeCoord) ? (void *)ChangeOfCoord_Form1S :
-                                 (void *)ChangeOfCoord_No123);
-
-  default:
-    Message::Error("Unknown type of field (%s)",
-                   Get_StringForDefine(Field_Type, Type_Form));
-    return (NULL);
+    return Flag_ChangeCoord ? CHANGEOFCOORD_FORM1S : CHANGEOFCOORD_NO123;
+  default: return CHANGEOFCOORD_NONE;
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*   C h a n g e O f C o o r d _ X X X                                      */
-/* ------------------------------------------------------------------------ */
+void *Get_ChangeOfCoordinates(int Flag_ChangeCoord, int Type_Form)
+{
+  switch(Get_ChangeOfCoordinatesType(Flag_ChangeCoord, Type_Form)) {
+  case CHANGEOFCOORD_NO1: return (void *)ChangeOfCoord_No1;
+  case CHANGEOFCOORD_NO123: return (void *)ChangeOfCoord_No123;
+  case CHANGEOFCOORD_FORM1: return (void *)ChangeOfCoord_Form1;
+  case CHANGEOFCOORD_FORM2: return (void *)ChangeOfCoord_Form2;
+  case CHANGEOFCOORD_FORM3: return (void *)ChangeOfCoord_Form3;
+  case CHANGEOFCOORD_FORM1P: return (void *)ChangeOfCoord_Form1P;
+  case CHANGEOFCOORD_FORM2P: return (void *)ChangeOfCoord_Form2P;
+  case CHANGEOFCOORD_FORM1S: return (void *)ChangeOfCoord_Form1S;
+  default:
+    Message::Error("Unknown type of field (%s)",
+                   Get_StringForDefine(Field_Type, Type_Form));
+    return NULL;
+  }
+}
+
+void ChangeOfCoordinates(int Type,
+                         void (*Function)(struct Element *, double *, double *),
+                         struct Element *Element, int n, double (*u)[MAX_DIM],
+                         double (*x)[MAX_DIM])
+{
+  if(Type == CHANGEOFCOORD_NO1) {
+    for(int i = 0; i < n; i++) x[i][0] = u[i][0];
+  }
+  else if(Type == CHANGEOFCOORD_NO123) {
+    for(int i = 0; i < n; i++) {
+      x[i][0] = u[i][0];
+      x[i][1] = u[i][1];
+      x[i][2] = u[i][2];
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM1) {
+    const MATRIX3x3 J = Element->InvJac;
+    for(int i = 0; i < n; i++) {
+      const double a = u[i][0], b = u[i][1], c = u[i][2];
+      x[i][0] = a * J.c11 + b * J.c12 + c * J.c13;
+      x[i][1] = a * J.c21 + b * J.c22 + c * J.c23;
+      x[i][2] = a * J.c31 + b * J.c32 + c * J.c33;
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM2 && Element->DetJac) {
+    const MATRIX3x3 J = Element->Jac;
+    const double d = Element->DetJac;
+    for(int i = 0; i < n; i++) {
+      const double a = u[i][0], b = u[i][1], c = u[i][2];
+      x[i][0] = (a * J.c11 + b * J.c21 + c * J.c31) / d;
+      x[i][1] = (a * J.c12 + b * J.c22 + c * J.c32) / d;
+      x[i][2] = (a * J.c13 + b * J.c23 + c * J.c33) / d;
+    }
+  }
+  else if(Type == CHANGEOFCOORD_FORM3 && Element->DetJac) {
+    const double d = Element->DetJac;
+    for(int i = 0; i < n; i++) x[i][0] = u[i][0] / d;
+  }
+  else {
+    for(int i = 0; i < n; i++) Function(Element, u[i], x[i]);
+  }
+}
+
+// ChangeOfCoord_XXX
+
+// A change of coordinates of a field of a form 2 or 3 divides by the
+// determinant of the Jacobian: it is zero for an element of zero measure, or,
+// more often, for a Jacobian of the volume (Vol...) on an element of lower
+// dimension (e.g. a surface not in the plane z = 0 in 3D)
+static void Error_NullDeterminant(struct Element *Element, const char *Name)
+{
+  Message::Error("Null determinant in '%s' on element %d (%s) of region %d: "
+                 "degenerate element, or Jacobian of the volume (Vol...) on an "
+                 "element of lower dimension (use Sur... on surfaces, Lin... "
+                 "on curves)",
+                 Name, Element->Num,
+                 Get_StringForDefine(Element_Type, Element->Type),
+                 Element->Region);
+}
 
 void ChangeOfCoord_No1(struct Element *Element, double vBFu[], double vBFx[])
 {
@@ -1911,7 +2009,7 @@ void ChangeOfCoord_Form1(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form2(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form2'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form2");
 
   vBFx[0] = (vBFu[0] * Element->Jac.c11 + vBFu[1] * Element->Jac.c21 +
              vBFu[2] * Element->Jac.c31) /
@@ -1927,25 +2025,24 @@ void ChangeOfCoord_Form2(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form3(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form3'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form3");
 
   vBFx[0] = vBFu[0] / Element->DetJac;
 }
 
-/* Form1P, 2P, 1S : valid in 2D only ! */
+// Form1P, 2P, 1S : valid in 2D only !
 
 void ChangeOfCoord_Form1P(struct Element *Element, double vBFu[], double vBFx[])
 {
   vBFx[0] = 0.;
   vBFx[1] = 0.;
-  vBFx[2] = vBFu[2] / Element->Jac.c33; /* ... * Element->InvJac.c33 */
+  vBFx[2] = vBFu[2] / Element->Jac.c33; // ... * Element->InvJac.c33
 }
 
 void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form2P' %d %d %d",
-                   Element->Num, Element->Type, Element->Region);
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form2P");
 
   vBFx[0] =
     (vBFu[0] * Element->Jac.c11 + vBFu[1] * Element->Jac.c21) / Element->DetJac;
@@ -1957,25 +2054,18 @@ void ChangeOfCoord_Form2P(struct Element *Element, double vBFu[], double vBFx[])
 void ChangeOfCoord_Form1S(struct Element *Element, double vBFu[], double vBFx[])
 {
   if(!Element->DetJac)
-    Message::Error("Null determinant in 'ChangeOfCoord_Form1S'");
+    Error_NullDeterminant(Element, "ChangeOfCoord_Form1S");
 
   vBFx[0] = 0.;
   vBFx[1] = 0.;
   vBFx[2] = vBFu[0] / Element->DetJac;
 }
 
-/* ------------------------------------------------------------------------ */
-/*   C a l _ P r o d u c t X X X                                            */
-/* ------------------------------------------------------------------------ */
+// Cal_ProductXXX
 
 double Cal_Product123(double v1[], double v2[])
 {
   return v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
-}
-
-double Cal_Product12(double v1[], double v2[])
-{
-  return v1[0] * v2[0] + v1[1] * v2[1];
 }
 
 double Cal_Product3(double v1[], double v2[]) { return v1[2] * v2[2]; }

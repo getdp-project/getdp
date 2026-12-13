@@ -3,20 +3,18 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "ProDefine.h"
 #include "ProParser.h"
 #include "F.h"
 #include "Message.h"
 #include "OS.h"
 #include "Cal_Value.h"
 #include "Cal_Quantity.h"
-
-extern struct CurrentData Current;
 
 void F_Printf(F_ARG)
 {
@@ -64,6 +62,55 @@ void F_QuadraturePointIndex(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Current.QuadraturePointIndex;
+}
+
+// Values shared by the terms of an element at the same quadrature point:
+// SetQuadraturePointValue[value, slot] stores (and returns) value,
+// QuadraturePointValue[slot] reads it back.  Faster than SetVariable /
+// GetVariable (no string key, no export), and a value stored for another
+// element is an error, not a stale value.
+struct QuadraturePointValue {
+  int ElementNum;
+  struct Value Value;
+};
+
+static std::vector<std::vector<struct QuadraturePointValue> >
+  QuadraturePointValues;
+
+void F_SetQuadraturePointValue(F_ARG)
+{
+  if((A + 1)->Type != SCALAR || (A + 1)->Val[0] < 0) {
+    Message::Error("Slot of SetQuadraturePointValue must be a nonnegative "
+                   "scalar");
+    return;
+  }
+  std::size_t slot = (std::size_t)(A + 1)->Val[0];
+  std::size_t qp = (std::size_t)Current.QuadraturePointIndex;
+  if(slot >= QuadraturePointValues.size())
+    QuadraturePointValues.resize(slot + 1);
+  std::vector<struct QuadraturePointValue> &v = QuadraturePointValues[slot];
+  if(qp >= v.size()) v.resize(qp + 1);
+  v[qp].ElementNum = Current.Element ? Current.Element->Num : -1;
+  Cal_CopyValue(A, &v[qp].Value);
+  Cal_CopyValue(A, V);
+}
+
+void F_QuadraturePointValue(F_ARG)
+{
+  std::size_t slot = (A->Type == SCALAR && A->Val[0] >= 0) ?
+                       (std::size_t)A->Val[0] : QuadraturePointValues.size();
+  std::size_t qp = (std::size_t)Current.QuadraturePointIndex;
+  int ele = Current.Element ? Current.Element->Num : -1;
+  if(slot >= QuadraturePointValues.size() ||
+     qp >= QuadraturePointValues[slot].size() ||
+     QuadraturePointValues[slot][qp].ElementNum != ele) {
+    Message::Error("QuadraturePointValue[%g]: no value stored for element "
+                   "%d at quadrature point %d", A->Val[0], ele, (int)qp);
+    Cal_ZeroValue(V);
+    V->Type = SCALAR;
+    return;
+  }
+  Cal_CopyValue(&QuadraturePointValues[slot][qp].Value, V);
 }
 
 void F_GetCpuTime(F_ARG)
@@ -334,7 +381,7 @@ void F_VirtualWork(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_VirtualWork'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -349,7 +396,6 @@ void F_VirtualWork(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -405,7 +451,7 @@ void F_NodeForceDensity(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_NodeForceDensity'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -475,7 +521,6 @@ void F_NodeForceDensity(F_ARG)
   V->Val[2] = s[2];
 }
 
-// Blex added 25/04/14 update 06/06/14
 void F_Felec(F_ARG)
 {
   MATRIX3x3 Jac;
@@ -486,7 +531,7 @@ void F_Felec(F_ARG)
 
   if(!Current.Element) Message::Error("Uninitialized Element in 'F_Felec'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -501,7 +546,6 @@ void F_Felec(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -568,7 +612,6 @@ void F_dFxdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -632,7 +675,6 @@ void F_dFydux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -700,7 +742,6 @@ void F_dFzdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -767,7 +808,6 @@ void F_dFxduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -835,7 +875,6 @@ void F_dFyduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -899,7 +938,6 @@ void F_dFzduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -967,7 +1005,6 @@ void F_dFxduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1034,7 +1071,6 @@ void F_dFyduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1102,7 +1138,6 @@ void F_dFzduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1163,7 +1198,6 @@ void F_dFxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1224,7 +1258,6 @@ void F_dFydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1285,7 +1318,6 @@ void F_dFzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1346,7 +1378,6 @@ void F_dWedxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1407,7 +1438,6 @@ void F_dWedydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1468,7 +1498,6 @@ void F_dWedzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1508,7 +1537,6 @@ void F_dWedzdv(F_ARG)
   V->Val[1] = s[1];
   V->Val[2] = s[2];
 }
-// End Blex added
 
 void F_AssDiag(F_ARG)
 {
@@ -1517,7 +1545,7 @@ void F_AssDiag(F_ARG)
   if(Fct->NbrParameters == 1)
     Current.flagAssDiag = Fct->Para[0];
   else
-    Current.flagAssDiag = 2; /*+++prov*/
+    Current.flagAssDiag = 2; // provisional
 
   V->Val[0] = 1.;
 

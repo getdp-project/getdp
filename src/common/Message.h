@@ -9,6 +9,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <functional>
 #include <stdarg.h>
 
 class GmshClient;
@@ -24,6 +25,7 @@ class Message {
 private:
   // current cpu number and total number of cpus
   static int _commRank, _commSize, _isCommWorld;
+  static bool _localCpu;
   // error count
   static int _warningCount, _errorCount;
   // last PETSc error code
@@ -31,7 +33,6 @@ private:
   // behavior on error (0: none, 1: exit, 2: throw exception)
   static int _exitOnError;
   // are we inside an adaptive time loop?
-  static bool _operatingInTimeLoopAdaptive;
   // verbosity level (0: silent except fatal errors, 1: +errors, 2: +warnings,
   // 3: +direct+important info, 4: +info+progress, 5 (=normal): +cpu, 6:
   // +matinfo, 10: elementary matrices, 99: debug)
@@ -54,23 +55,71 @@ private:
   static GmshClient *_client;
   // communication with onelab server
   static onelab::client *_onelabClient;
+  // see Gather and Exchange
+  static int _gather(const void *mine, int n, int size, bool allRanks,
+                     const std::function<void *(int)> &space);
+  static void _exchange(const void *mine, const std::vector<int> &scounts,
+                        int size, std::vector<int> &rcounts,
+                        const std::function<void *(int)> &space);
 
 public:
   Message() {}
   static void Initialize(int argc, char **argv);
-  static void Finalize();
+  // start the Python interpreter, if it is not running: on the first use of
+  // Python, so that the processes that do not use it do not load it
+  static void InitializePython();
+  static void Finalize(bool finalizeMPI = true);
   static void Exit(int level);
   static int GetCommRank() { return _commRank; }
   static int GetCommSize() { return _commSize; }
   static void SetCommRank(int val) { _commRank = val; }
   static void SetCommSize(int val) { _commSize = val; }
   static void Barrier();
+  // sends the list send[r] to each rank r, and returns in recv[r] the list
+  // that each rank r sent to this one (all the ranks call it)
+  template <class T>
+  static void Exchange(const std::vector<std::vector<T> > &send,
+                       std::vector<std::vector<T> > &recv)
+  {
+    const int np = GetCommSize();
+    std::vector<int> scounts(np), rcounts;
+    std::vector<T> mine, all;
+    for(int r = 0; r < np; r++) {
+      scounts[r] = (int)send[r].size();
+      mine.insert(mine.end(), send[r].begin(), send[r].end());
+    }
+    _exchange(mine.data(), scounts, (int)sizeof(T), rcounts, [&](int total) {
+      all.resize(total);
+      return (void *)all.data();
+    });
+    recv.assign(np, std::vector<T>());
+    for(int r = 0, k = 0; r < np; k += rcounts[r++])
+      recv[r].assign(all.begin() + k, all.begin() + k + rcounts[r]);
+  }
+  // replaces the list v of each rank by the lists of all the ranks, one after
+  // the other, on all the ranks (allRanks) or on the first rank only (and by
+  // nothing on the others), and returns where the list of this rank starts in
+  // it if allRanks (all the ranks call it)
+  template <class T> static int Gather(std::vector<T> &v, bool allRanks)
+  {
+    std::vector<T> all;
+    int first = _gather(v.data(), (int)v.size(), (int)sizeof(T), allRanks,
+                        [&](int total) {
+                          all.resize(total);
+                          return (void *)all.data();
+                        });
+    v.swap(all);
+    return first;
+  }
+  static void WriteParallelSections(FILE *stream, const char *fileName,
+                                    std::string &section,
+                                    std::vector<long long> *positions = NULL);
   static int GetIsCommWorld() { return _isCommWorld; }
   static void SetIsCommWorld(int val) { _isCommWorld = val; }
-  static int GetNumThreads();
-  static void SetNumThreads(int num);
-  static int GetMaxThreads();
-  static int GetThreadNum();
+  // when true, Cpu() (hence Info() with _infoCpu) doesn't reduce its values
+  // over the ranks, for messages that not all the ranks reach
+  static bool GetLocalCpu() { return _localCpu; }
+  static void SetLocalCpu(bool val) { _localCpu = val; }
   static void SetVerbosity(int val) { _verbosity = val; }
   static int GetVerbosity() { return _verbosity; }
   static void Fatal(const char *fmt, ...);
@@ -78,14 +127,6 @@ public:
   static void ResetErrorCounter() { _errorCount = 0; }
   static int GetErrorCount() { return _errorCount; }
   static void SetExitOnError(int val) { _exitOnError = val; }
-  static void SetOperatingInTimeLoopAdaptive(bool val)
-  {
-    _operatingInTimeLoopAdaptive = val;
-  }
-  static bool GetOperatingInTimeLoopAdaptive()
-  {
-    return _operatingInTimeLoopAdaptive;
-  }
   static void Warning(const char *fmt, ...);
   static void Info(const char *fmt, ...);
   static void Info(int level, const char *fmt, ...);
@@ -148,6 +189,49 @@ public:
   typedef std::map<std::string, std::vector<std::string> > cmap;
   static void ExchangeOnelabParameter(Constant *c, fmap &fopt, cmap &copt);
   static void UndefineOnelabParameter(const std::string &name);
+};
+
+// in this scope, messages may be reached by only some of the ranks
+// A message that is given once per run: declare a static MessageOnce where the
+// message is given,
+//
+//   static MessageOnce once;
+//   if(once.first()) Message::Warning(...);
+//
+// All of them are armed again at the beginning of a run (MessageOnce::Reset).
+class MessageOnce {
+private:
+  bool _done = false;
+  static std::vector<MessageOnce *> &_all()
+  {
+    static std::vector<MessageOnce *> all;
+    return all;
+  }
+
+public:
+  MessageOnce() { _all().push_back(this); }
+  bool first()
+  {
+    if(_done) return false;
+    _done = true;
+    return true;
+  }
+  static void Reset()
+  {
+    for(MessageOnce *once : _all()) once->_done = false;
+  }
+};
+
+class MessageLocalCpu {
+private:
+  bool _previous;
+
+public:
+  MessageLocalCpu(bool on = true) : _previous(Message::GetLocalCpu())
+  {
+    if(on) Message::SetLocalCpu(true);
+  }
+  ~MessageLocalCpu() { Message::SetLocalCpu(_previous); }
 };
 
 #endif

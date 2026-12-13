@@ -82,7 +82,7 @@ University of Li@`ege @*
 Department of Electrical Engineering and Computer Science @*
 Institut Montefiore @*
 Sart Tilman Campus, Building B28 @*
-All@'ee de la Découverte 10 @*
+All@'ee de la D@'ecouverte 10 @*
 B-4000 Li@`ege @*
 BELGIUM
 @sp 1
@@ -129,6 +129,7 @@ is the @cite{GetDP Reference Manual} for GetDP @value{GETDP-VERSION}
 * GetDP tutorial::              A step-by-step tutorial to learn GetDP
 * GetDP command-line interface::  Description of GetDP's command-line interface
 * GetDP problem definition language::  Description of GetDP's problem definition language (@file{.pro} files)
+* Solvers::                     Iterative solvers for large problems
 * Internal file formats::       Description of GetDP's internal file formats (@file{.pre} and @file{.res} files)
 * Compiling the source code::   Information on how to compile GetDP from source
 * Frequently asked questions::  The GetDP FAQ
@@ -316,22 +317,22 @@ Reading the first column of the table above from top to bottom
 illustrates GetDP's working philosophy and characteristic flow of
 operations, from group definitions to results visualization. The
 decomposition shown in the figure highlights the separation between the
-objects that define the solution method — which can be isolated into a
-``black box'' or ``template'' (bottom, hatched) — and those that define
+objects that define the solution method---which can be isolated into a
+``black box'' or ``template'' (bottom, hatched)---and those that define
 the data specific to a given problem (top).
 
 At the heart of every problem definition structure lie the formulations
 (@code{Formulation}) and the function spaces
 (@code{FunctionSpace}). Formulations define the systems of equations to
 be assembled and solved; function spaces collect the quantities involved
-in those formulations — functions, vector and covector fields, whether
+in those formulations---functions, vector and covector fields, whether
 known or unknown.
 
 Each object in a problem definition structure must be defined before
 being referenced by another. An ordering that always respects this
 dependency is the following: first come the objects describing
-problem-specific data — geometry, physical properties and boundary
-conditions (@code{Group}, @code{Function}, @code{Constraint}) — then
+problem-specific data---geometry, physical properties and boundary
+conditions (@code{Group}, @code{Function}, @code{Constraint})---then
 those describing the solution method, such as unknowns, equations and
 related objects (@code{Jacobian}, @code{Integration},
 @code{FunctionSpace}, @code{Formulation}, @code{Resolution},
@@ -450,7 +451,11 @@ of mesh, pre-processing and processing files.
 @item -restart
 
 Restarts processing of a time stepping resolution interrupted before being
-complete.
+complete, from the solutions read with @code{-res}; the last one is the
+current solution (the solutions read before it with its time step are left
+out). A multi-harmonic resolution can also start from the solution of a
+computation with fewer harmonics, and a time stepping from the steady state of
+a multi-harmonic resolution (see @ref{Resolution}).
 
 @item -solve
 @var{resolution-id}
@@ -463,9 +468,11 @@ Same as @code{-pre @var{resolution-id} -cal}.
 Specifies a solver option file (whose format varies depending on the
 linear algebra toolkit used).
 
-@item -slepc
+@item -arpack
 
-Uses SLEPc instead of Arpack as eigensolver.
+Uses Arpack instead of SLEPc as eigensolver, when GetDP is built with both
+(by default, SLEPc is used; the former option @code{-slepc} is still
+accepted).
 
 @item -adapt
 @var{file}
@@ -481,23 +488,33 @@ Specifies the maximum interpolation order.
 
 Caches lump element circuit computations to disk.
 
-@item -sparsity
+@item -all-dofs
 
-Computes the sparsity and parallel matrix layout once per system. When
-running with several MPI processes, this also makes @code{Integral}
-post-processing of global quantities distributed by default
-
-@item -sparsity-all
-
-Always computes sparsity and parallel matrix layout.
+In parallel (with MPI), defines all the degrees of freedom on all the
+processes. By default each process only defines the degrees of freedom of its
+partition of the mesh, when the problem allows it (see @ref{Running GetDP in
+parallel}).
 
 @item -bin
 
 Selects binary format for output files.
 
-@item -v2
+@item -list-based
 
-Creates mesh-based Gmsh output files when possible.
+Creates list-based Gmsh output files. By default the Gmsh output files are
+mesh-based when possible, i.e. when a quantity is printed on the elements of
+the mesh: they are then MSH files (version 4.2), with the mesh (its nodes, its
+elements and their physical groups) and the values on its elements. Each step
+(and, for complex values, each of its real and imaginary parts) is an
+@code{$ElementNodeData} section, whose real tags are the time of the step, or
+for an eigenvector the real and imaginary parts of its eigenvalue, followed for
+a complex eigenvector by the part the section holds (0 for the real part, 1 for
+the imaginary part). Gmsh shows them below the name of the view in its scale.
+With @code{HarmonicToTime}, each instant of the period is a section of real
+values, whose real tag is the instant. As they refer to the elements of the
+mesh, mesh-based views follow the visibility of the physical groups and the
+elementary entities in Gmsh (e.g.@: @code{Hide "*"; Recursive Show @{
+Surface@{1@}; @}}), while list-based views are always drawn whole.
 
 @item -check
 
@@ -550,11 +567,133 @@ Displays a message listing basic usage and available options.
 
 @end ftable
 
+@anchor{Running GetDP in parallel}
+@heading Running GetDP in parallel
+
+@cindex Parallel computations
+@cindex MPI
+
+When GetDP is built with MPI (and PETSc), it runs in parallel when launched
+with the MPI launcher, e.g. on 8 processes:
+
+@example
+> mpiexec -n 8 getdp @var{filename} -solve @var{resolution-id} -pos @var{post-operation-id}
+@end example
+
+The elements of the mesh are split in as many partitions as there are
+processes, and each process assembles the elements of its partition. A mesh
+partitioned with Gmsh (in a number of partitions equal to, or a multiple of,
+the number of processes) is used as it is; other meshes are partitioned by
+GetDP when they are read, with a simple geometrical method that usually gives
+partitions of lesser quality.
+
+By default each process only defines the degrees of freedom of its partition
+and only holds its part of the mesh. This is also the case in a later run
+(@code{-cal}, @code{-pos}) on the same number of processes and with the same
+mesh files as the pre-processing, where each process reads what it wrote in
+the @file{.pre} file; on another number of processes, all the processes read
+the whole mesh and all the degrees of freedom. The first process reads the whole
+mesh, sends their part to the others and only keeps its own. The trees of edges
+(@code{EdgesOfTreeIn}) are built by all the processes, each on its part of the
+mesh, and are the same as in a serial run. The first process keeps the whole
+mesh until it has built the other trees (@code{FacetsOfTreeIn}, and
+@code{EdgesOfTreeIn} with a sliding surface or on a group of elements), which
+it sends to the others, and during the whole run if the problem has something
+that it does alone on the whole mesh (a @code{Print} that is not computed by
+all the processes, @code{SaveMesh}).
+
+No process reads the whole mesh if Gmsh has written one file for each
+partition, with its ghost cells (the elements of the other partitions that
+share a node with the partition) and only the entities of the model that the
+partition needs:
+
+@example
+> gmsh @var{filename}.geo -3 -part 8 -part_split -part_ghosts -setnumber Mesh.PartitionSplitLocalBrep 1
+> mpiexec -n 8 getdp @var{filename} -solve @var{resolution-id}
+@end example
+
+@noindent Each process then reads the file of its partition
+(@file{@var{filename}_1.msh}, @dots{}). The files are used if there is exactly
+one for each process, and the problem has no @code{Link} constraint and
+nothing that the first process does on the whole mesh, including the trees
+that are not built by all the processes. Files with an overlap instead of
+ghost cells (@code{-overlap 1}) are not used: they lack the elements of the
+other partitions that are not of the dimension of the mesh, on a boundary or an
+electrode that touches the partition.
+
+Some features need all the degrees of freedom on all the processes: GetDP
+then defines them all, as with the @code{-all-dofs} option, and says so in an
+information message. This is the case for a moving band, integral quantities,
+quantities evaluated at given coordinates or on another mesh, the
+@code{CopyDegreesOfFreedom}, @code{FourierTransform}, @code{DeformMesh} and
+@code{MPI_SetCommSelf} operations, and, in the post-operations that are run, the
+@code{SingleProcess} option and the @code{Print} operations that store their
+result (other than the value at a point or on a region, the minimum or
+maximum of a @code{Print} on the elements written by the first process, or a
+field stored with @code{StoreInField}) or that evaluate a quantity at the
+nodes of a region. The memory used by each
+process then grows with the size of the whole problem.
+
+The post-processing operations are done as follows:
+
+@itemize @bullet
+@item
+a @code{Print} on the elements of the mesh in the default (mesh-based) Gmsh
+format is computed by all the processes, each one for its partition, and
+written in a single file, where each process also writes its part of the
+mesh;
+@item
+a @code{Print} at given points (@code{OnPoint}, @code{OnLine},
+@code{OnPlane}, @code{OnGrid}) is computed by all the processes, each one for
+the points in its partition, and written by the first process;
+@item
+a global or integral quantity (@code{OnRegion}, @code{OnGlobal}) is summed
+over the processes;
+@item
+the other @code{Print} operations on the elements of the mesh or on a section
+(@code{OnSection}) are computed by all the processes, each one for its
+partition, and written by the first process, in the same order as in a
+sequential run (this includes the other formats, @code{Depth} other than 1,
+@code{Smoothing}, @code{Sort} and @code{StoreMinInRegister}, ...). The first
+process receives the results of the others block by block, as it writes them,
+so that its memory does not grow with the size of the @code{Print}. Those
+that write to a file of their own are written together at the end of the
+post-operation, or before an operation that could use their files or store
+a value: the processes thus evaluate the successive @code{Print}
+operations without waiting for each other, which also spreads many small
+@code{Print} operations over the processes, each one evaluating those in its
+partition;
+@item
+a @code{Print} on the elements that stores its result in a field
+(@code{StoreInField}) is computed by all the processes, each one keeping the
+field of its partition: a process evaluates the field functions
+(@code{ScalarField}, @code{VectorField}, @dots{}) at points of its partition
+(in the assembly or in a @code{Print}), where it has the field if the field
+was stored on the regions where it is evaluated. Its file, if it has one, is
+written by the first process as above;
+@item
+the few that need the elements of several partitions at once (@code{Skin}),
+and the mesh-based Gmsh views that are not written by all the
+processes (with @code{Smoothing}, @code{Sort} or @code{StoreMinInRegister}, or
+without @code{File}), are done by the first process alone, which then gets all
+the degrees of freedom.
+@end itemize
+
+The linear solver is selected with PETSc options, as in a serial run, and
+the direct solver of the default does not scale to large problems: the
+iterative solvers that do, with multigrid and domain decomposition
+preconditioners, are described in @ref{Solvers}.
+
+The script @file{utils/misc/scaling.py} runs a model problem
+(@file{tests/scaling.pro}) on several numbers of processes with several of
+these solvers, and prints the time spent in each phase of the computation and
+the memory used by the processes.
+
 @c =========================================================================
 @c GetDP problem definition language
 @c =========================================================================
 
-@node GetDP problem definition language, Internal file formats, GetDP command-line interface, Top
+@node GetDP problem definition language, Solvers, GetDP command-line interface, Top
 @chapter GetDP problem definition language
 
 @cindex Syntax, rules
@@ -607,6 +746,7 @@ A syntax index is provided at the end of this reference manual
 * PostProcessing::
 * PostOperation::
 * Comments and scripting features::
+* Older names::
 @end menu
 
 @c -------------------------------------------------------------------------
@@ -649,7 +789,7 @@ Expressions are denoted by the metasyntactic variable @var{expression}:
   @var{expression} @var{operator-ternary-left} @var{expression} @var{operator-ternary-right} @var{expression} |
   @var{built-in-function-id} [ < @var{expression-list} > ] < @{ @var{expression-cst-list} @} > |
   @var{function-id} [ < @var{expression-list} > ] |
-  < Real | Complex > [ @var{expression} ] |
+  < Real | Complex | @var{quantity-id} > [ @var{expression} ] |
   Dt [ @var{expression} ] |
   AtAnteriorTimeStep [ @var{expression}, @var{integer} ] |
   Order [ @var{quantity} ] |
@@ -671,6 +811,23 @@ cast an expression as real or complex, get the time derivative or
 evaluate an expression at an anterior time step, retrieve the
 interpolation order of a discretized quantity, evaluate the trace of an
 expression, and print the value of an expression for debugging purposes.
+
+An expression is evaluated in the arithmetic of the system being treated: in
+complex arithmetic in a harmonic (@code{Type Complex}) system, in real
+arithmetic otherwise. A quantity of another system is read in this
+arithmetic: a real field in a complex system (e.g. a static field in a
+harmonic formulation) gets a zero imaginary part, but only the real part of a
+complex field is read in a real system. @code{<@var{quantity-id}>[
+@var{expression} ]} evaluates @var{expression} in the arithmetic of the system
+of the quantity @var{quantity-id} instead (@code{<Real>} and
+@code{<Complex>} in real and complex arithmetic), and keeps the parts of the
+result that the current system has (the real part in a real system, the
+imaginary part being zero in a complex system if it was not computed). In a
+real formulation that uses a complex field (e.g. the Joule losses of a
+harmonic eddy current problem in a thermal problem), the expression must
+thus be cast, e.g. @code{<a>[ SquNorm[Dt[@{a@}]] ]}: without it,
+@code{SquNorm[Dt[@{a@}]]} would be that of the real part of the phasor only
+(see @ref{Tutorial Multiphysics}).
 
 A list of expressions is defined as:
 
@@ -753,7 +910,7 @@ are also used:
   StrFind[ @var{expression-char}, @var{expression-char} ] |
   StrCmp[ @var{expression-char}, @var{expression-char} ] |
   StrLen[ @var{expression-char} ] |
-  StringToName[ @var{expression-char} ] | S2N[ @var{expression-char} ] |
+  StringToName[ @var{expression-char} ] |
   Exists[ @var{string} ] | FileExists[ @var{string} ] | GroupExists[ @var{string} ] |
   GetForced[ @var{string} ] | NbrRegions [ @var{string} ] |
   GetNumber[ @var{expression-char} <, @var{expression-cst}> ]
@@ -944,9 +1101,9 @@ Character expressions are defined as follows:
   UpperCase [ @var{expression-char} ] |
   Sprintf [ @var{expression-char} ] |
   Sprintf[ @var{expression-char}, @var{expression-cst-list} ] |
-  NameToString ( @var{string} ) | N2S ( @var{string} ) |
+  NameToString ( @var{string} ) |
   GetString[ @var{expression-char} <, @var{expression-char},> ] |
-  Date | CurrentDirectory | CurrentDir |
+  Date | CurrentDirectory | MainDirectory |
   AbsolutePath [ @var{expression-char} ] |
   DirName [ @var{expression-char} ] |
   OnelabAction
@@ -970,8 +1127,12 @@ string that can contain floating point formatting characters: @code{%e},
 string.  @code{GetString} retrieves the value of a ONELAB string
 variable (the optional second argument specifies the default value
 returned if the variable does not exist).  @code{Date} returns the
-current date. @code{CurrentDirectory} and @code{CurrentDir} return the
-directory of the @code{.pro} file. @code{AbsolutePath} returns the
+current date. @code{CurrentDirectory} returns the
+directory of the @code{.pro} file being read (that of an included file, in
+an included file), and @code{MainDirectory} the absolute directory of the
+main @code{.pro} file (or of the @code{-name} option), against which the output
+files are resolved (@pxref{Comments and scripting features}).
+@code{AbsolutePath} returns the
 absolute path of a file. @code{DirName} returns the directory of a
 file. @code{OnelabAction} returns the current ONELAB action
 (e.g. @code{check} or @code{compute}).
@@ -1195,6 +1356,7 @@ functions allowed in a constant definition (see the definition of
 @tindex $TimeStep
 @tindex $Breakpoint
 @tindex $Iteration
+@tindex $NonlinearConverged
 @tindex $EigenvalueReal
 @tindex $EigenvalueImag
 @tindex $X
@@ -1213,7 +1375,7 @@ GetDP variable:
 @table @code
 @item $Time
 Value of the current time. This value is set to zero for non time dependent
-analyses.
+analyses. An eigenvalue computation (@code{EigenSolve}) does not change it.
 @item $DTime
 Value of the current time increment used in a time stepping algorithm.
 @item $Theta
@@ -1224,12 +1386,13 @@ Number of the current time step in a time stepping algorithm.
 When a breakpoint is hit in @code{TimeLoopAdaptive}, this is the number of
 the current breakpoint; otherwise (when @code{$Time} does not correspond to
 a breakpoint) the value is -1.
-@item $Iteration, $NLIteration
+@item $Iteration
 Current iteration in a nonlinear loop.
-@item $Residual, $NLResidual
+@item $Residual
 Current residual in a nonlinear loop.
 @item $EigenvalueReal
-Real part of the current eigenvalue.
+Real part of the current eigenvalue: in the post-processing, the eigenvalue
+of the eigenvector of the current step.
 @item $EigenvalueImag
 Imaginary part of the current eigenvalue.
 @item $X, $XS
@@ -1254,6 +1417,14 @@ Convergence status of Krylov subspace solver (negative values indicate
 divergence; see PETSc @code{KSPConvergedReason}).
 @item $KSPSystemSize
 System size of Krylov subspace solver.
+@item $NonlinearConverged
+1 if the last nonlinear loop that ended (@code{IterativeLoop},
+@code{IterativeLoopAdvanced} or @code{SolveNL}) has converged, 0 otherwise
+(and before any). @code{IterativeLoopAdvanced} has converged only when its
+error ratio is below 1: not when its line search fails, when it reaches its
+maximum number of iterations, or when it is stopped by @code{Break} or by an
+error of the solver. A time loop written with @code{While} can thus reject a
+time step, as @code{TimeLoopAdaptive} does.
 @end table
 
 @noindent Note:
@@ -1449,7 +1620,6 @@ Exterior derivative (d): applied to a @var{p}-form, gives a (@var{p+1})-form.
 Gradient: applied to a scalar field, gives a vector.
 
 @item Curl
-@itemx Rot
 Curl: applied to a vector field, gives a vector.
 
 @item Div
@@ -1597,7 +1767,7 @@ are nodes, edges, facets, volumes, groups of nodes, tree edges, tree
 facets, @dots{} taken from given regions.
 
 Region groups split further into elementary and global
-groups. Elementary groups refer to single regions — for instance, the
+groups. Elementary groups refer to single regions---for instance, the
 physical regions on which piecewise-defined functions or constraints are
 imposed. Global groups refer to sets of regions on which a given
 treatment is performed, such as a domain of integration or the support
@@ -1751,6 +1921,32 @@ Edges of a tree of edges of @var{R1}
 Facets of a tree of facets of @var{R1}
 
 < @code{StartingOn}: a complete tree is first built on @var{R2} >.
+
+@item OverlapBoundary
+Boundary of the subdomain of each process in the regions of @var{R1}, with a
+mesh partitioned with an overlap and @code{-getdp_mesh_overlap}
+(@pxref{Domain decomposition}): the elements that Gmsh creates on the
+boundaries of the overlaps, each one with the region of the element of the
+subdomain on its side (a function defined by region, e.g. a wave number, is
+evaluated in the material of the subdomain along its boundary). An
+@code{Integral} term on such a group (a transmission condition) is only
+assembled in the local matrices of the subdomains, never in the system.
+
+@item MovingBand2D
+A band of elements that GetDP meshes itself between two curves of a 2D mesh,
+for a part of the mesh that moves along the other (e.g. the rotor of a
+machine), with its own syntax:
+@code{MovingBand2D[@var{R1}, @var{R2}, @var{R3}, @var{n}]}. @var{R1} is a
+single region number, given to the triangles of the band (it is not a region
+of the mesh); @var{R2} is the curve on the fixed side of the band, and
+@var{R3} the curve on the moving side; @var{n} is the number of copies of
+the extent of the fixed side that make up the curve of the moving side (1 for
+a whole circle, more for a model of a sector of a machine, whose moving side
+is then made of several regions). The band is meshed with
+@code{InitMovingBand2D} and @code{MeshMovingBand2D} (@pxref{Resolution}),
+by triangles that connect the nodes of both curves that face each other,
+and its group can be used like a region group (e.g. in the domain of a
+formulation). See tutorial 16.
 
 @end ftable
 
@@ -2074,7 +2270,7 @@ Trace; @var{expression} must be a tensor.
 
 The first parameter represents the angular frequency and the second
 represents the phase. If the type of the current system is @code{Real},
-@code{F_Cos_wt_p[]@{w,p@}} is identical to @code{Cos[w*$Time+p]}. If the
+@code{Cos_wt_p[]@{w,p@}} is identical to @code{Cos[w*$Time+p]}. If the
 type of the current system is @code{Complex}, it is identical to
 @code{Complex[Cos[p],Sin[p]]}.
 
@@ -2083,7 +2279,7 @@ type of the current system is @code{Complex}, it is identical to
 
 The first parameter represents the angular frequency and the second
 represents the phase. If the type of the current system is @code{Real},
-@code{F_Sin_wt_p[]@{w,p@}} is identical to @code{Sin[w*$Time+p]}. If the
+@code{Sin_wt_p[]@{w,p@}} is identical to @code{Sin[w*$Time+p]}. If the
 type of the current system is @code{Complex}, it is identical to
 @code{Complex[Sin[p],-Cos[p]]}.
 
@@ -2111,7 +2307,20 @@ must be even.
 @item Complex_MH
 @code{[@var{expression-list}]@{@var{expression-cst-list}@}}
 
-Not documented yet.
+Creates a multi-harmonic complex expression that is zero except at the given
+frequencies: @code{Complex_MH[re_1, im_1, re_2, im_2, ...]@{f_1, f_2, ...@}}
+has the complex amplitude @code{re_i + j im_i} at the frequency @code{f_i},
+and zero at the other frequencies of the system (a frequency that is not one
+of the system is ignored). The time signal of a complex amplitude @code{c} at
+the frequency @code{f} is @code{Re[c exp(j 2 pi f t)]}. The number of
+expressions in @var{expression-list} must be twice the number of frequencies.
+
+@item MHToTime
+@code{[@var{expression},@var{expression}]}
+
+Value of the multi-harmonic expression given by the first @var{expression}
+at the time given by the second one: the sum of the time signals of its
+amplitudes (see @code{Complex_MH}). See also @code{MHFromTime}.
 
 @item Re
 @code{[@var{expression}]}
@@ -2273,7 +2482,8 @@ Creates a unit vector in z-direction.
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
 Linear interpolation of points. The number of constant expressions in
-@var{expression-cst-list} must be even.
+@var{expression-cst-list} must be even (pairs of abscissa and value, the
+abscissae increasing).
 
 @item dInterpolationLinear
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
@@ -2298,7 +2508,8 @@ The result is a vector.
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
 Akima interpolation of points. The number of constant expressions in
-@var{expression-cst-list} must be even.
+@var{expression-cst-list} must be even (pairs of abscissa and value, the
+abscissae increasing).
 
 @item dInterpolationAkima
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
@@ -2892,7 +3103,19 @@ in @code{TimeFunction @var{expression}}.
 @ftable @code
 
 @item Assign
-To assign a value (e.g., for boundary condition).
+To assign a value (e.g., for boundary condition). The value is given to the
+coefficients of the basis functions borne by the entities of the constraint:
+for nodal functions it is the value of the field at the nodes, but for the
+functions of edges or facets (e.g. @code{BF_Edge}, @code{BF_Facet}) it is the
+circulation of the field along the edge or its flux through the facet, with
+the sign of the orientation of the entity (an edge goes from its node with
+the smaller number to the other), which the user does not choose. An
+expression that depends on the coordinates (@code{X[]}, @code{Y[]},
+@code{Z[]}) is evaluated at the node, at the midpoint of the edge or at the
+center of the facet. To impose a given field on edges or facets (e.g. a
+tangential field on a boundary), its coefficients should thus be computed by
+a projection of the field in a pre-resolution, with
+@code{AssignFromResolution} (as in @ref{Tutorial Full wave}).
 
 @item Init
 To give an initial value (e.g., initial value in a time domain
@@ -3022,7 +3245,8 @@ FunctionSpace @{
              Group @var{group-def};
              Resolution @var{resolution-id} @{ @var{expression-cst} @} @} >;
        < dFunction @{ @var{basis-function-type}, @var{basis-function-type} @} ; >
-       Support @var{group-def}; Entity @var{group-def}; @} @dots{}
+       < Order @var{expression-cst}; >
+       Support @var{group-def}; Entity @var{group-def} | Auto; @} @dots{}
     @}
   < SubSpace @{
      @{ < Append < @var{expression-cst} >; >
@@ -3035,7 +3259,7 @@ FunctionSpace @{
     @} >
   < Constraint @{
      @{ NameOfCoef @var{coef-id};
-       EntityType Auto | @var{group-type}; < EntitySubType @var{group-sub-type}; >
+       < EntityType Auto | @var{group-type}; > < EntitySubType @var{group-sub-type}; >
        NameOfConstraint @var{constraint-id} <@{@}>; @} @dots{}
     @} >
   @} @dots{}
@@ -3098,11 +3322,85 @@ defined for those fields.
 @item
 A constraint is associated with geometrical entities defined by an
 automatically created @code{Group} of type @var{group-type}
-(@code{Auto} automatically fixes it as the @code{Entity} @var{group-def}
-type of the related @code{BasisFunction}), using the
+(@code{Auto}, which is the default when no @code{EntityType} is given,
+automatically fixes it as the @code{Entity} @var{group-def} type of the
+related @code{BasisFunction}), using the
 @code{Region} defined in a @code{Constraint} object as its main
 argument, and the optional @code{SubRegion} in the same object as a
 @var{group-sub-type} argument.
+@item
+With one of the function spaces of arbitrary order
+(@code{BF_H1Legendre}, @code{BF_HcurlLegendre}, @code{BF_HdivLegendre},
+@code{BF_L2Legendre} or @code{BF_PerpendicularHcurlLegendre}) as
+@code{Function}, a @code{BasisFunction} stands for
+all the functions of the space of the given @code{Order} that are associated
+with the entities of the @code{Entity} group, which must be of type
+@code{NodesOf}, @code{EdgesOf}, @code{FacetsOf} or @code{VolumesOf}. With
+@code{Entity Auto}, which is the default when no @code{Entity} is given, it
+stands for the functions of all the types of entities that bear functions in
+the space, i.e., for the whole space on the @code{Support}:
+
+@example
+@{ Name s; NameOfCoef u; Function BF_HcurlLegendre; Order 2;
+  Support Domain; Entity Auto; @}
+@end example
+
+@noindent
+With @code{Entity Auto[} @var{group-list} <, @var{group-sub-type}
+@var{group-list} > @code{]}, i.e., with the arguments of a function type group
+(e.g. @code{Auto[All, Not Electrodes]}), it stands for the functions of the
+entities of all types of that group, e.g. of those that are not on electrodes
+bearing global basis functions (@code{BF_GroupOfNodes}):
+
+@example
+@{ Name s; NameOfCoef v; Function BF_H1Legendre; Order 3;
+  Support Domain; Entity Auto[All, Not Electrodes]; @}
+@{ Name sg; NameOfCoef vg; Function BF_GroupOfNodes;
+  Support Domain; Entity GroupsOfNodesOf[Electrodes]; @}
+@end example
+
+@noindent
+A constraint on the @code{NameOfCoef} of such a @code{BasisFunction} applies
+to all its functions, each on its own type of entity (with
+@code{EntityType Auto}, the default). The value of an @code{Assign} or
+@code{Init} constraint is given to the functions of lowest order (the nodal functions
+for @code{BF_H1Legendre} and @code{BF_PerpendicularHcurlLegendre}, the
+Whitney functions for @code{BF_HcurlLegendre}
+and @code{BF_HdivLegendre}), the other functions being set to zero; values
+that are not represented exactly in this way should be imposed through a
+resolution (@code{AssignFromResolution}). A tree gauge (@code{EntityType
+EdgesOfTreeIn} or @code{FacetsOfTreeIn}) applies to the Whitney functions
+only. A @code{SubSpace} that lists such a @code{BasisFunction} contains all
+its functions.
+
+@noindent
+The space of @code{BF_HcurlLegendre} of order @var{p} is made of gradients
+(those of the functions of @code{BF_H1Legendre} of order @var{p}+1 that are
+not nodal), given by @code{BF_HcurlLegendreGrad}, and of the other functions,
+given by @code{BF_HcurlLegendreNoGrad} (which contains the Whitney
+functions). A gauge for an unknown vector potential is thus the space without
+the gradients, with a tree gauge on its Whitney functions:
+
+@example
+BasisFunction @{
+  @{ Name s; NameOfCoef a; Function BF_HcurlLegendreNoGrad; Order 2;
+    Support Domain; Entity Auto; @}
+@}
+Constraint @{
+  @{ NameOfCoef a; NameOfConstraint Dirichlet; @}
+  @{ NameOfCoef a; EntityType EdgesOfTreeIn; EntitySubType StartingOn;
+    NameOfConstraint Gauge; @}
+@}
+@end example
+
+@noindent
+which has the curls of @code{BF_HcurlLegendre} of the same order (on
+tetrahedra, the functions of order 1 that are added to the Whitney functions
+are all gradients: @code{BF_HcurlLegendreNoGrad} of order 1 is then
+@code{BF_Edge}). The gradients can also be kept in some regions only, e.g. in
+conductors, by adding the functions of @code{BF_HcurlLegendreGrad} on the
+entities of these regions that are not on their boundary
+(@code{Entity Auto[Cond, Not SurfCond]}).
 @item
 A global basis function (@code{BF_Global} or @code{BF_dGlobal}) needs
 parameters, i.e., it is given by the quantity (@var{quantity-id})
@@ -3256,7 +3554,75 @@ Zero value 0 (on all regions, value @code{Scalar}).
 @item BF_One
 Unit value 1 (on all regions, value @code{Scalar}).
 
+@item BF_Node_1N
+First order nodal function, associated with the vertices of the elements
+whatever the order of the mesh (@code{BF_Node} is of the order of the mesh)
+(on @code{NodesOf}, value @code{Form0}).
+
+@item BF_H1Legendre
+Hierarchical functions of the space H1 of the given @code{Order} (1 or
+more), associated with the nodes, edges, facets and volumes
+(on @code{NodesOf}, @code{EdgesOf}, @code{FacetsOf}, @code{VolumesOf} or
+@code{Auto}, value @code{Form0}).
+
+@item BF_HcurlLegendre
+Hierarchical functions of the space H(curl) of the given @code{Order} (0 or
+more; order 0 gives the Whitney functions @code{BF_Edge}), associated with
+the edges, facets and volumes
+(on @code{EdgesOf}, @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value
+@code{Form1}).
+
+@item BF_HcurlLegendreNoGrad, BF_HcurlLegendreGrad
+The functions of @code{BF_HcurlLegendre} of the given @code{Order} that are
+not gradients (with the Whitney functions), and those that are (the
+gradients of the functions of @code{BF_H1Legendre} of order
+@code{Order}+1 that are not nodal); their curls are
+@code{BF_CurlHcurlLegendreNoGrad} and @code{BF_CurlHcurlLegendreGrad} (zero)
+(on @code{EdgesOf}, @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value
+@code{Form1}).
+
+@item BF_HdivLegendre
+Hierarchical functions of the space H(div) of the given @code{Order} (0 or
+more; order 0 gives the Whitney functions @code{BF_Facet}, up to the
+orientation of the facets), associated with
+the facets and volumes; on surface elements, their normal trace
+(on @code{FacetsOf}, @code{VolumesOf} or @code{Auto}, value @code{Form2}).
+
+@item BF_L2Legendre
+Hierarchical functions of the space L2 of the given @code{Order} (0 or
+more), associated with the elements
+(on @code{VolumesOf} or @code{Auto}, value @code{Form3}).
+
+@item BF_PerpendicularHcurlLegendre
+1-forms (0, 0, @code{BF_H1Legendre}) of the given @code{Order} (1 or more),
+as @code{BF_PerpendicularEdge} from @code{BF_Node}; their curl is
+@code{BF_CurlPerpendicularHcurlLegendre} (value @code{Form2P})
+(on @code{NodesOf}, @code{EdgesOf}, @code{FacetsOf} or @code{Auto}, value
+@code{Form1P}).
+
+@item BF_H1Legendre_N0, BF_H1Legendre_E@var{k}, BF_H1Legendre_F@var{k}, BF_H1Legendre_V@var{k}
+The individual functions of the hierarchical spaces: the function of a
+node, and the @var{k}-th function of an edge, a facet or a volume (starting
+at 0, the functions of an entity being sorted by increasing order). The same
+holds for @code{BF_HcurlLegendre_E@var{k}}, @code{_F@var{k}} and
+@code{_V@var{k}}, @code{BF_HdivLegendre_F@var{k}} and @code{_V@var{k}},
+@code{BF_L2Legendre_V@var{k}}, and @code{BF_PerpendicularHcurlLegendre_N0},
+@code{_E@var{k}} and @code{_F@var{k}}; @code{BF_HcurlLegendreNoGrad_E@var{k}},
+@code{_F@var{k}} and @code{_V@var{k}} are the @var{k}-th functions of an
+entity that are not gradients (e.g. @code{BF_HcurlLegendreNoGrad_E0} is
+@code{BF_HcurlLegendre_E0}, all the other functions of the edges being
+gradients), and @code{BF_HcurlLegendreGrad_E@var{k}}, etc., the @var{k}-th
+gradients. The functions can be restricted to the
+entities of one shape with @code{FTri@var{k}} and @code{FQua@var{k}}
+(triangular and quadrangular facets), and @code{VTet@var{k}},
+@code{VHex@var{k}} and @code{VPri@var{k}} (tetrahedra, hexahedra and prisms).
+
 @end ftable
+
+@noindent
+The hierarchical functions of arbitrary order are those of Gmsh: they are
+available on lines, triangles, quadrangles, tetrahedra, hexahedra and prisms
+when GetDP is built with the @code{HierarchicalBasis} module of Gmsh.
 
 
 @noindent
@@ -3327,7 +3693,7 @@ Jacobian @{
   @var{string}
 
 @var{jacobian-type}:
-  Vol | Sur | VolAxi | @var{etc}
+  Auto | Vol | Sur | VolAxi | @var{etc}
 @end example
 
 
@@ -3340,6 +3706,12 @@ The optional @code{Append < @var{expression-cst} >} (when the optional level
 @item
 The default case of a @code{Jacobian} object is defined by @code{Region All}
 and must follow all the other cases.
+@item
+A @code{Jacobian} object is not needed when the Jacobian of all the elements
+is the standard one for their dimension: the terms of a @code{Formulation}
+and the quantities of a @code{PostProcessing} can use @code{Jacobian Auto}
+instead of the name of a @code{Jacobian} object, which is also what they use
+if they specify no Jacobian at all.
 @end enumerate
 
 @cindex Jacobian, types
@@ -3349,6 +3721,16 @@ and must follow all the other cases.
 @noindent
 @var{jacobian-type}:
 @ftable @code
+
+@item Auto
+@code{Vol}, @code{Sur} or @code{Lin}, according to the dimension of the
+element and of the mesh: @code{Vol} for the elements of the dimension of the
+mesh, @code{Sur} for those with one dimension less and @code{Lin} for those
+with two dimensions less. The dimension of the mesh is that of the space it
+needs: a mesh of triangles is of dimension 2 if it lies in a plane @var{z} =
+constant, and of dimension 3 otherwise. The transformations that cannot be
+deduced from the mesh (axisymmetric Jacobians, transformations to infinity)
+must be given explicitly.
 
 @item Vol
 Volume Jacobian, for @var{n}-D regions in @var{n}-D geometries,
@@ -3472,7 +3854,7 @@ Numerical or analytical integration methods can be referenced in
 integral terms. Each method comes with its own options: the number of
 quadrature points, transformations for singular integrations, and so
 on. Multiple integration methods can also be declared together, the
-choice between them being made according to a criterion — for example,
+choice between them being made according to a criterion---for example,
 the proximity between source and computation points in integral
 formulations.
 
@@ -3508,12 +3890,30 @@ Integration @{
 @end example
 
 
-@noindent Note:
+@noindent Notes:
 @enumerate
 @item
 The optional @code{Append < @var{expression-cst} >} (when the optional level
 @var{expression-cst} is strictly positive) is used to append an existing
 @code{Integration} of the same @code{Name} with additional @code{Case}s.
+@item
+An @code{Integration} object is not needed for the terms of a
+@code{Formulation} and the integral quantities of a @code{PostProcessing}
+that use @code{Integration Auto} instead of the name of an
+@code{Integration} object, which is also what they use if they specify no
+integration at all. The quadrature is then chosen for each element: the one
+with the fewest points that integrates exactly the polynomials of the degree
+of the integrand, i.e., of the test functions times the unknown functions of
+the term, as given by the order of the basis functions, the type of the
+element and the order of its geometry. In a term without unknown functions,
+the test functions are multiplied by the quantities of the term if there are
+some, and otherwise by given data, which is integrated as if it had one
+degree more than the test functions of H1, and two degrees more than the
+others. @code{Integration Auto@{@var{n}@}} adds @var{n} degrees, e.g., for
+coefficients that vary within the elements. The quadratures are those of
+Gmsh when GetDP is built with Gmsh, and the @code{Gauss} and
+@code{GaussLegendre} ones otherwise. @code{Integration Auto} cannot be used
+for integral quantities (@pxref{Formulation}).
 @end enumerate
 
 @cindex Integration, types
@@ -3642,14 +4042,15 @@ Formulation @{
                   < [ @var{sub-space-id} | @var{global-quantity-id} ] >;
         < Symmetry @var{expression-cst}; >
         < [ @var{expression} ]; In @var{group-def};
-          Jacobian @var{jacobian-id}; Integration @var{integration-id}; >
+          Jacobian @var{jacobian-id} | Auto; Integration @var{integration-id}; >
         < IndexOfSystem @var{integer}; >  @} @dots{}
     @}
     Equation @{
      < @var{local-term-type}
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
-           In @var{group-def}; Jacobian @var{jacobian-id};
-           Integration @var{integration-id}; @} > @dots{}
+           In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
+           < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
+           < MatrixIndex[@var{integer}]; > @} > @dots{}
      < GlobalTerm
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < SubType @var{equation-term-sub-type}; > @} > @dots{}
@@ -3703,6 +4104,23 @@ quantities belong to the same function space, but to different systems of
 equations. The @var{integer} parameter then specifies the index in the list
 of an @code{OriginSystem} command (@pxref{Resolution}).
 @item
+The degrees of freedom of a local quantity are defined by the terms that use
+it, and its function space then belongs to the system of the formulation (when
+it is the space of a @code{Dof@{@}}). Once all the systems of the resolution
+are pre-processed, a local quantity whose function space belongs to none of
+them (and which is not given by another system, see @code{IndexOfSystem})
+gets its degrees of freedom in the system of its formulation: if it is only
+the test function of terms without @code{Dof@{@}} (e.g. a right-hand side
+used with @code{SetRightHandSideAsSolution}), those that its terms define; if
+it appears in no term (e.g. a function fixed by its constraints and only used
+in the post-processing, like the function of the eggshell method of tutorials
+15 and 16), those that its constraints fix (its other degrees of freedom,
+which have no equation, are not unknowns), updated with the constraints by
+@code{UpdateConstraint}. No term (e.g. @code{[ 0 * Dof@{q@}, @{q@} ]}) is
+needed for that. A quantity whose function space belongs to a system, e.g. a
+quantity of another system used in a coupled formulation, keeps the degrees
+of freedom of that system.
+@item
 A @code{GlobalTerm} defines a term to be assembled in an equation associated
 with a global quantity. This equation is a finite element equation if that
 global quantity is linked with local quantities. The optional associated
@@ -3711,6 +4129,17 @@ Mutual contributions need piecewise functions defined on pairs or regions.
 @item
 A @code{GlobalEquation} defines a global equation to be assembled in the
 matrix of the system.
+@item
+The @code{Jacobian} and the @code{Integration} of a local term are optional:
+by default they are @code{Jacobian Auto} and @code{Integration Auto}, the
+Jacobian and the quadrature being chosen for each element (@pxref{Jacobian},
+and @pxref{Integration}).
+@item
+@code{MatrixIndex[@var{integer}]} puts a local term in a block of the matrix
+of the system (0 by default): the blocks 1, 2 and 3 are those of
+@code{GenerateOnly}, and a block with a role given by @code{SetSolverMatrix}
+is kept apart from the system (@pxref{Resolution}). Otherwise the index is
+ignored.
 @end enumerate
 
 @cindex Formulation, types
@@ -3736,7 +4165,7 @@ Finite element method formulation (all methods of moments, integral methods).
 @ftable @code
 
 @item Integral
-Integral of Galerkin or Petrov-Galerkin type.
+Integral of Galerkin or Petrov-Galerkin type. (Older name: @code{Galerkin}.)
 
 @end ftable
 
@@ -3756,7 +4185,7 @@ the @code{NameOfSpace @var{function-space-id}}.
 
 @item Integral
 Integral quantity obtained by the integration of a
-@code{LocalQuantity} before its use in an @code{Equation} term.
+local quantity before its use in an @code{Equation} term.
 
 @end ftable
 
@@ -3766,11 +4195,23 @@ Integral quantity obtained by the integration of a
 @ftable @code
 
 @item Dt
-Time derivative applied to the whole term of the equation. (Not
-implemented yet.)
+Time derivative applied to the whole term of the equation, with or without
+@code{Dof@{@}}: the term is evaluated at the current and at the previous
+time steps, with the solutions and the times of these steps, e.g.
+@code{Dt[ b[@{h@}], @{h@} ]} is @code{(b(h_n) - b(h_n-1)) / dt} in a theta
+scheme (@pxref{Resolution}, @code{TimeLoopTheta}, @code{TimeLoopMidpoint},
+@code{TimeLoopNewmark}, @code{TimeLoopBDF} and @code{TimeLoopAdaptive}, whose
+Gear methods evaluate it at as many past time steps as their order). This is the time
+derivative to use for a quantity that depends nonlinearly on the unknown, or
+whose coefficient depends on time; the corresponding term of the Jacobian
+matrix is a @code{DtDofJacNL} term. (In a harmonic analysis and with
+@code{GenerateSeparate}, @code{Dt} is the same as @code{DtDof}.)
 
 @item DtDof
-Time derivative applied only to the @code{Dof@{@}} term of the equation.
+Time derivative applied only to the @code{Dof@{@}} term of the equation:
+the other factors of the term are a coefficient, evaluated at the current
+time step, e.g. @code{DtDof[ c[@{u@}] * Dof@{u@}, @{u@} ]} is @code{c(u_n)
+(u_n - u_n-1) / dt} in a theta scheme.
 
 @item DtDt
 Time derivative of 2nd order applied to the whole term of the
@@ -3796,9 +4237,51 @@ assembled for nonlinear analysis.
 Nonlinear part of the Jacobian matrix for the first order time
 derivative (tangent mass matrix) to be assembled for nonlinear analysis.
 
+@item MHFromTime
+@code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst}@}}
+
+In a multi-harmonic system (harmonic balance), the function
+@var{function-id} of quantities, evaluated in the time domain:
+@code{MHFromTime[f[@{d a@}]]@{n@}} makes the time signal of @code{@{d a@}}
+from its harmonics at @code{n} instants of the period of the highest
+frequency of the system, evaluates @code{f} there, and gives the harmonics of
+the result (its Fourier coefficients for the frequencies of the system). It
+is the reverse of @code{MHToTime}. It is used for the nonlinear terms of the
+residual, e.g. @code{[ MHFromTime[h[@{d a@}]]@{8@}, @{d a@} ]} for a
+nonlinear material law @code{h(b)}, and cannot contain a @code{Dof}. The
+function is evaluated with @code{$Time} the time of each instant. The cost of
+the term is proportional to @code{n}: it should be just large enough for the
+harmonics of the function above the highest frequency of the system to be
+negligible.
+
+@item MHCouplingFromTime
+@code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst} <,@var{expression-cst}>@}}
+
+In a multi-harmonic system, the coupling between the harmonics of the
+function @var{function-id} of quantities, evaluated in the time domain as
+with @code{MHFromTime}: the block of the matrix that couples each pair of
+harmonics is made of the Fourier coefficients of the function times the
+product of the two time functions, cosine or sine, of the harmonics. It is
+used for the Jacobian matrix of Newton's method, in a @code{JacNL} term,
+e.g. @code{JacNL[ MHCouplingFromTime[dhdb[@{d a@}]]@{8@} * Dof@{d a@}, @{d
+a@} ]} with @code{dhdb} the derivative of @code{h(b)}. With the optional
+second @var{expression-cst} @code{k} (0 by default), the couplings between
+the @code{k} highest frequencies and the lowest ones are left out (the
+highest frequency is not coupled with the @code{k} lowest, the second highest
+with the @code{k-1} lowest, and so on): the matrix is then sparser, but only
+an approximation of the Jacobian matrix.
+
 @item NeverDt
-No time scheme applied to the term (e.g., Theta is always 1 even if a
-theta scheme is applied).
+No time scheme applied to the term: the term is assembled at the current time
+step only, with a weight of 1 (e.g., Theta is always 1 even if a theta scheme
+is applied, and the term is evaluated at the time step, not at the point of
+the midpoint rule; @pxref{Resolution}, @code{TimeLoopTheta} and
+@code{TimeLoopMidpoint}). In an equation with a time derivative, a
+@code{NeverDt} term is thus implicit (of first order with the Crank-Nicolson
+scheme); in an equation without time derivative, all the terms are taken in
+this way with @code{TimeLoopTheta} and @code{TimeLoopNewmark}, so that
+@code{NeverDt} makes no difference. With implicit Euler, @code{TimeLoopBDF}
+and @code{Update}, a @code{NeverDt} term is the same as a term without it.
 
 @end ftable
 
@@ -3914,6 +4397,22 @@ frequencies (@code{Frequency @var{expression-cst-list-item} | Frequency @{
 predefined list of frequencies (e.g., in modal analyses) can be explicitly
 defined with @code{Type Complex}.
 @item
+A system with several frequencies is a multi-harmonic system: its unknowns
+are the real and imaginary parts of the amplitudes of all the frequencies
+(including a DC term, with the frequency 0), the time derivatives of the
+@code{DtDof} terms are products by @code{j 2 pi f} for each frequency
+@code{f}, and nonlinear terms are evaluated in the time domain with
+@code{MHFromTime} and @code{MHCouplingFromTime} (harmonic balance). This
+requires a version of GetDP built with multi-harmonic support
+(@code{ENABLE_MULTIHARMONIC}), in real arithmetic. A solution with fewer
+frequencies than the system, which must be its first ones, is completed with
+zeros when it is read (@code{-restart -res}, @code{ReadSolution}): the
+solution of a computation with fewer harmonics can thus be the initial
+solution of one with more. A multi-harmonic solution read for a system
+without frequencies gives its value in time, at the time of the solution (0
+for a harmonic balance): a time stepping can thus start from the steady state
+of a harmonic balance. See tutorial 17.
+@item
 @code{NameOfMesh} is used to specify explicitly the mesh to be used for the
 construction of the system of equations.
 @item
@@ -3953,11 +4452,15 @@ Solve the system of equations @var{system-id}.
 Same as @code{Solve}, but reuses the preconditioner when called
 multiple times.
 
-@item SetGlobalSolverOptions
+@item SetSolverOptions
 @code{[@var{char-expression}]}
 
-Set global PETSc solver options (with the same syntax as PETSc options
-specified on the command line, e.g. @code{"-ksp_type gmres -pc_type ilu"}).
+Set solver options, with the same syntax as PETSc options specified on the
+command line (e.g. @code{"-ksp_type gmres -pc_type ilu"}), including those of
+GetDP (e.g. @code{"-getdp_solver auto"}: see @ref{Automatic choice of the
+solver}). They apply to all the systems solved after the operation (linear,
+nonlinear and eigenvalue solvers), and stay in effect until they are changed
+(previously @code{SetGlobalSolverOptions}).
 
 @item GenerateJac
 @code{[@var{system-id}]}
@@ -3982,6 +4485,55 @@ compute the relative error @var{dx}/@var{x}.
 @c (A(x) + JacNL(x)) dx = b(x) - A(x) x ;
 @c x <- x + dx
 
+@item SolveJac_AdaptRelax
+@code{[@var{system-id}, @{ @var{expression-cst-list} @}, @var{expression-cst}]}
+
+Same as @code{SolveJac}, with a relaxation factor chosen so as to decrease
+the residual: the solution is incremented by @var{f} @var{dx}, with the
+factor @var{f} that gives the residual @code{b(x) - A(x) x} of smallest norm
+among those that are tried (the system is generated again for each of them).
+With the last argument equal to 0 the factors of the list are tried one after
+the other as long as the residual decreases, and with 1 they are all tried;
+with 2 the factor starts from 1 and is multiplied by the golden ratio as long
+as the residual decreases, or divided by it until the residual is smaller than
+that of the previous iteration (the list then only gives the number of
+tries). See also the @code{LineSearch} option of
+@code{IterativeLoopAdvanced}, which does not generate the system again as
+long as the full increments decrease the residual.
+
+@item SolveNL
+@code{[@var{system-id}]}
+
+Solve the nonlinear system of equations @var{system-id} with the nonlinear
+solvers of PETSc (SNES), starting from the current solution (the solution of
+the previous time step, or its extrapolation, in a time loop): PETSc drives
+the iterations, and GetDP generates the residual @code{A(x) x - b(x)} and the
+Jacobian matrix (the system matrix with the @code{JacNL} terms, as for
+@code{GenerateJac}) at the points that it asks for. By default this is
+Newton's method with a backtracking line search and a direct linear solver,
+which stops when the norm of the residual is @code{1e-8} times the initial one
+(or smaller than @code{1e-12}); the method and its parameters are changed with
+the options of PETSc (e.g. @code{-snes_type}, @code{-snes_linesearch_type},
+@code{-snes_rtol}, @code{-ksp_type}), on the command line or with
+@code{SetSolverOptions}.
+
+The Jacobian matrix can also be left to PETSc, so that Newton's method does
+not need the @code{JacNL} terms (i.e. the derivatives of the nonlinear laws).
+With @code{-snes_mf_operator} the matrix is not assembled: the linear systems
+are solved by GMRES, where its product by a vector is a finite difference of
+two residuals, and the matrix assembled by GetDP (the system matrix, with the
+@code{JacNL} terms that there are) only makes the preconditioner, a direct
+solver by default. With @code{-snes_fd_color} the Jacobian matrix is assembled
+by finite differences of the residual, with one residual per color of a
+coloring of the unknowns (@code{-snes_fd}, with one residual per unknown, is
+only meant for small tests). With @code{-snes_test_jacobian} PETSc compares
+the Jacobian matrix of GetDP with finite differences, which checks the
+@code{JacNL} terms of a formulation.
+
+A solver that does not converge gives a warning and leaves the last iterate as
+the solution; in a @code{TimeLoopAdaptive} the time step is rejected, as when
+an iterative loop does not converge (see also @code{$NonlinearConverged}).
+
 @item GenerateSeparate
 @code{[@var{system-id}]}
 
@@ -3994,12 +4546,46 @@ operation (for solving generalized eigenvalue problems).
 @item GenerateOnly
 @code{[@var{system-id}, @var{expression-cst-list}]}
 
-Not documented yet.
+Generate the system @var{system-id} by blocks: the equation terms with
+@code{MatrixIndex[@var{k}]} (@var{k} = 0, 1, 2 or 3; 0 if not given) form
+block @var{k} (and those of a block with a role, see
+@code{SetSolverMatrix}, a block apart). Only the blocks listed in
+@var{expression-cst-list} are
+rebuilt; the other blocks (e.g. linear or time-independent parts) are kept
+from a previous generation and added to the matrix and the right-hand side.
+Block 0 is not stored: it is zero if not listed. After a
+@code{GenerateOnly}, any other generation of the system (@code{Generate},
+@code{GenerateJac}, @code{GenerateGroup}, ..., or the residual computations
+of @code{SolveJac_AdaptRelax}, @code{IterativeLoopAdvanced} and
+@code{SolveNL}) rebuilds block 0 only. In a time loop, the solutions of the
+past time steps in the right-hand side of the terms of the blocks (e.g. of
+their @code{DtDof} terms) are assembled again at each time step: only the
+matrices of the blocks and the rest of their right-hand sides (e.g. sources)
+are kept, which must then not change from one time step to the next.
 
 @item GenerateOnlyJac
 @code{[@var{system-id}, @var{expression-cst-list}]}
 
-Not documented yet.
+Same as @code{GenerateOnly}, but also generate the Jacobian matrix (see
+@code{GenerateJac}).
+
+@item SetSolverMatrix
+@code{[@var{system-id}, @var{expression-cst}, @var{string}]}
+
+Give the role @var{string} to the block @var{expression-cst} (> 0) of the
+system @var{system-id}, i.e.@: to its equation terms with
+@code{MatrixIndex[@var{expression-cst}]}, before it is generated. The block is
+then kept apart from the system: its terms are not assembled in the matrix
+nor in the right-hand side, but only, on the subdomain of each process, for
+the domain decomposition preconditioner PCHPDDM with
+@code{-getdp_mesh_overlap} (@pxref{Domain decomposition}), and not at
+all otherwise. With the role @code{"GenEO"}, its local matrix on the rows and
+columns of the unknowns that the process owns is the right-hand side of the
+GenEO eigenproblems of the coarse space of PCHPDDM (instead of the
+restriction of the system matrix); with the role @code{"Neumann"}, its local
+matrix is their left-hand side (instead of the local Neumann matrix of the
+system). A role moves from the block that had it. With @code{GenerateOnly},
+the block is rebuilt when it is listed.
 
 @item GenerateGroup
 
@@ -4019,6 +4605,15 @@ assumes that the problem is linear, that the matrix coefficients are
 independent of time, and that all sources are imposed using
 @code{Assign} constraints.
 
+@code{Update} works in @code{TimeLoopTheta} (and @code{TimeLoopMidpoint},
+which is then @code{TimeLoopTheta}) and @code{TimeLoopNewmark}. As with
+@code{Generate}, the equations without time derivative (rows without entry in
+the matrices of the @code{DtDof} and @code{DtDtDof} terms) hold at each time
+step. The matrices are those of the last @code{GenerateSeparate}, for the
+current and the previous time steps: with coefficients that depend on time or
+on the solution in the equations with a time derivative, the scheme is of
+first order, and @code{Generate} should be used instead.
+
 @item Update
 @code{[@var{system-id}, @var{expression}]}
 
@@ -4027,13 +4622,18 @@ generated separately with @code{GenerateSeparate}) with
 @var{expression}. This assumes that the problem is linear, that the
 matrix coefficients are independent of time, and that the
 right-hand side of the linear system can simply be multiplied by
-@var{expression} at each step.
+@var{expression} at each step: the whole right-hand side is, the
+contributions of the constraints included.
 
 @item UpdateConstraint
 @code{[@var{system-id}, @var{group-id}, @var{constraint-type}]}
 
 Recompute the constraint of type @var{constraint-type} acting on
-@var{group-id} during processing.
+@var{group-id} during processing. In a time loop the new values are used for
+all the time steps, the past ones included (in the time derivatives and in
+the past terms of the schemes), which makes the schemes inconsistent:
+constraints that depend on time are better given with a @code{TimeFunction}
+(@pxref{Constraint}), whose values are kept with each solution.
 
 @item GetResidual
 @code{[@var{system-id}, $@var{variable-id}]}
@@ -4195,12 +4795,19 @@ Change the current time step number (1, 2, 3, ...)
 @item SetDTime
 @code{[@var{expression}]}
 
-Change the current time step value (dt).
+Change the current time step value (dt). In @code{TimeLoopTheta},
+@code{TimeLoopMidpoint} and @code{TimeLoopBDF} the new time step is kept for
+the next time steps if the time step of the loop is a constant (numbers and
+arithmetic operators, e.g. @code{T / N}); otherwise the expression of the loop
+is evaluated again at each time step.
 
 @item SetFrequency
 @code{[@var{system-id}, @var{expression}]}
 
-Change the frequency of system @var{system-id}.
+Change the frequency of system @var{system-id}. Each solution keeps the
+frequency at which it was computed: the post-processing of each step (e.g.@:
+of @code{Dt[]}) uses the frequency of its solution, also when the solutions
+are read from a @file{.res} file.
 
 @item SystemCommand
 @code{[@var{expression-char}]}
@@ -4270,14 +4877,31 @@ time steps.
 @item EigenSolve
 @code{[@var{system-id}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst} < , @var{expression} > ]}
 
-Eigenvalue/eigenvector computation using Arpack or SLEPc. The parameters
+Eigenvalue/eigenvector computation using SLEPc or, if GetDP is built without
+SLEPc or with the @code{-arpack} command-line option, Arpack. The parameters
 are: the system (which has to be generated with
 @code{GenerateSeparate[]}), the number of eigenvalues/eigenvectors to
 compute and the real and imaginary spectral shift (around which to look
-for eigenvalues). The last optional argument lets you filter which
+for eigenvalues: the shift is on the square of the pulsation for a linear
+problem, with terms of order 0 and 2 in time only, and on i times the
+pulsation for the polynomial and rational problems). With SLEPc these
+arguments are defaults, like the shift-and-invert transformation with a direct
+solver and the tolerance (1e-6): the options of the command line win over them
+(e.g. @code{-eps_nev}, @code{-eps_target}, @code{-eps_tol}, @code{-st_type};
+with @code{-pep_} and @code{-nep_} for the polynomial and rational
+problems). The last optional argument lets you filter which
 eigenvalue/eigenvector pairs will be saved. For example,
 @code{($EigenvalueReal > 0)} would only keep pairs corresponding to
-eigenvalues with a strictly positive real part.
+eigenvalues with a strictly positive real part. Each eigenvector is stored as
+a solution with its eigenvalue (@code{$EigenvalueReal},
+@code{$EigenvalueImag}), at the current time (@code{$Time}); in the
+post-processing, the eigenvalue takes the place of the time of the step (in
+the tables, in the time values of the views, and for @code{TimeValue} and
+@code{TimeImagValue}). With PETSc in real arithmetic, a complex system
+(@code{Type Complex}) is solved as the real system of twice its size, which
+also has the conjugates of the eigenvalues: SLEPc then computes twice the
+requested number of eigenpairs, and one eigenvector is kept for each eigenvalue
+of the complex system (the spectral shift is then real).
 
 @item Lanczos
 @code{[@var{system-id}, @var{expression-cst}, @{ @var{expression-cst-list} @} , @var{expression-cst}]}
@@ -4305,19 +4929,147 @@ number of samples is unknown a priori).
 
 Time loop of a theta scheme. The parameters are: the initial time, the end
 time, the time step and the theta parameter (e.g., 1 for implicit
-Euler, 0.5 for Crank-Nicholson).
+Euler, 0.5 for Crank-Nicolson).
 
-Warning: GetDP automatically handles time-dependent constraints when
-they are provided using the @code{TimeFunction} mechanism in an
-@code{Assign}-type @code{Constraint} (@pxref{Constraint}). However,
-GetDP cannot automatically transform general time-dependent source terms
-in weak formulations (time-dependent functions written in a
-@code{Integral} term). Such source terms will be correctly treated only
-for implicit Euler, as the expression in the @code{Integral} term is
-evaluated at the current time step. For other schemes, the source term
-should be written explicitly, by splitting it in two (@code{theta f_n+1
-+ (1-theta) f_n}), making use of @code{AtAnteriorTimeStep[]} for the
-second part, and specifying @code{NeverDt} in the @code{Integral} term.
+The scheme solves @code{M dx/dt + F(x,t) = 0}, with the @code{DtDof} terms
+in @code{M dx/dt} and the terms without time derivative in @code{F}, as
+@code{M (x_n - x_n-1) / dt + theta F(x_n,t_n) + (1-theta) F(x_n-1,t_n-1) =
+0}. The terms of @code{F} are weighted by @code{theta} (their @code{JacNL}
+terms as well), and their values at the previous time step are evaluated
+with the solution and the time (@code{$Time}) of that step: of all the
+terms, linear or not, with or without @code{Dof}, e.g. the sources written
+in @code{Integral} or @code{GlobalTerm} terms, the nonlinear terms written
+as residuals or as @code{nu[@{d a@}] * Dof@{d a@}}, and the constraints
+given with a @code{TimeFunction} (@pxref{Constraint}). The scheme with
+theta = 0.5 is thus of second order, also for nonlinear problems. (These
+values are assembled once per time step, when the system is first generated
+for it, and used again for the following generations, e.g. at each iteration
+of a nonlinear loop, written with @code{IterativeLoop} or by hand: they use
+the run-time variables (@code{$var}) and the time step (@code{$DTime}) of
+that first generation. At the first time step, @code{@{u@}[1]} is the initial
+solution in these values, and @code{Dt[@{u@}]} is zero. When two systems are
+solved one after the other, the system generated first uses the solution of
+the previous time step of the other one, at the current time step as at the
+previous one.)
+
+In practice, a formulation written for implicit Euler can be used as it is
+with theta = 0.5, but in the following cases:
+
+@itemize @bullet
+@item
+Equations without time derivative (e.g. in the regions without conductivity
+of an eddy current problem, or the equations of the resistors of a circuit)
+need nothing: all their terms, @code{NeverDt} or not, are taken at the
+current time step, so that they are satisfied at each time step, even if the
+initial solution does not satisfy them (they would otherwise oscillate from
+one time step to the next), and so are the equations of a circuit
+(@code{GlobalEquation}). An equation has a time derivative if it has a
+@code{DtDof}, @code{Dt} or @code{DtDofJacNL} term that is not zero, which is
+checked at each time step (e.g. the equations of a region whose conductivity
+becomes zero become algebraic): a time derivative only written in an
+expression (e.g. with @code{Dt[]} or @code{@{u@}[1]}) is not seen, and
+should be written as a @code{Dt} term.
+
+@item
+A time derivative whose coefficient depends on the unknown or on time, e.g.
+the derivative of a nonlinear flux @code{b(h)}, should be written
+@code{Dt[ b[@{h@}], @{h@} ]} (with @code{DtDofJacNL[ dbdh[@{h@}] *
+Dof@{h@}, @{h@} ]} for Newton's method), not @code{DtDof[ dbdh[@{h@}] *
+Dof@{h@}, @{h@} ]}, whose coefficient is that of the current time step only,
+which makes the scheme of first order. (With @code{TimeLoopMidpoint} and
+@code{TimeLoopBDF}, both are of second order.)
+
+@item
+Terms that already average the two time steps by hand, as was needed for a
+second order scheme before, e.g. @code{0.5 * (f[@{u@}] + f[@{u@}[1]])},
+should now simply be written @code{f[@{u@}]}: the scheme does it. Otherwise
+they must be @code{NeverDt} terms, which the scheme does not weight.
+
+@item
+An unknown without time derivative in an equation with a time derivative
+(e.g. the voltage of an inductor in its equation, the flux associated with
+an imposed voltage, or the voltage of a cut with an imposed current) is not
+damped by the scheme: if its initial value does not match the initial
+solution (e.g. 0 after @code{InitSolution}), or if it jumps during the
+computation (e.g. when the resistance of its circuit switches), its error
+alternates in sign from one time step to the next, and the scheme is of
+first order. A time step with theta = 1 at the start and at the jumps avoids
+this (theta can be an expression of @code{$TimeStep}), and so does
+@code{TimeLoopBDF}.
+
+@item
+Constraints that depend on time should be given with a @code{TimeFunction}
+(@pxref{Constraint}): their values are kept with each solution, for the past
+time steps. A constraint changed with @code{UpdateConstraint} has a single
+value, used for the past time steps as well.
+@end itemize
+
+@item TimeLoopMidpoint
+@code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst}]}
+@code{@{ @var{resolution-op} @}}
+
+Time loop of the generalized midpoint rule, with the parameters of
+@code{TimeLoopTheta} (theta = 0.5 for the implicit midpoint rule, of second
+order; 1 for implicit Euler).
+
+The scheme solves @code{M dx/dt + F(x,t) = 0} as @code{M (x_n - x_n-1) / dt +
+F(theta x_n + (1-theta) x_n-1, t_n-1 + theta dt) = 0}, with @code{M}
+evaluated at the same point: where @code{TimeLoopTheta} weights the values of
+@code{F} at the two time steps, the terms are evaluated once, in the middle
+of the time step. While the systems are generated, the quantities
+(@code{@{u@}}, @code{@{d a@}}, global quantities, ...) and @code{$Time} are
+thus those of that point, in all the terms but the @code{NeverDt} and
+@code{Dt} ones; @code{@{u@}[1]}, @code{AtAnteriorTimeStep[]} and @code{Dt[]}
+still give the values at the time steps, and the solution that is saved and
+post-processed is @code{x_n}. @code{JacNL} terms are weighted by theta.
+Both schemes are the same for a linear problem whose sources are linear in
+time; with @code{GenerateSeparate} and @code{Update}, which are meant for
+linear problems, @code{TimeLoopMidpoint} is @code{TimeLoopTheta}.
+
+The midpoint rule preserves the quadratic invariants of the equations (e.g.
+the energy balance of a system with a quadratic energy), and is of second
+order also for the nonlinear coefficient of a @code{DtDof} term. All the
+equations hold at the point of the scheme, the algebraic ones included
+(e.g. the equations of a circuit, with their sources at that time): their
+unknowns at the time steps are extrapolated from it, with an error of second
+order from an initial solution that satisfies them; otherwise the error of
+the initial solution remains, with a sign that alternates from one time step
+to the next. An algebraic equation holds at the time steps instead if its
+terms are @code{NeverDt} terms. The remarks of @code{TimeLoopTheta} on the
+unknowns without time derivative in equations with one, and on the
+constraints, apply as well. For strongly
+nonlinear material laws (e.g. magnetic saturation) the error of
+@code{TimeLoopTheta} with theta = 0.5 is in general smaller for the same
+time step.
+
+@item TimeLoopBDF
+@code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst}]}
+@code{@{ @var{resolution-op} @}}
+
+Time loop of the backward differentiation formula (BDF) of the given order
+(1 to 6; 1 is implicit Euler, 2 is the usual choice: second order and
+L-stable, with a numerical damping between those of implicit Euler and of the
+Crank-Nicolson scheme). The parameters are: the initial time, the end time,
+the time step and the order.
+
+The time derivatives are those of the polynomial through the solution and the
+solutions of the previous time steps, at their times: all the terms are
+evaluated at the current time step only (as with implicit Euler: the
+equations without time derivative, e.g. of a circuit, hold at each time step),
+and the time derivative of a whole term (@code{Dt}) with its values at the
+previous time steps. The order is that of the number of previous solutions at
+the first time steps (1 at the first time step after @code{InitSolution},
+which limits the accuracy of the orders above 2 to that of order 2). The time
+steps can change from one time step to the next (with @code{SetDTime} or an
+expression of the time step), and a time step can be computed again (e.g.
+after a nonlinear iteration that has not converged, with @code{SetTime},
+@code{SetTimeStep}, @code{RemoveLastSolution} and @code{SetDTime}); the ratio
+of two successive time steps should stay smaller than 1 + sqrt(2) for order 2.
+The coefficients of the time derivatives change with the order and with the
+ratio of the time steps: a matrix that is kept from one time step to the next
+(blocks of @code{GenerateOnly}, @code{GenerateRHS}) must then be generated
+again. See @code{TimeLoopAdaptive} for the BDF with time steps chosen by the
+local truncation error.
 
 @item TimeLoopNewmark
 @code{[@var{expression-cst},@var{expression-cst},@var{expression},@var{expression-cst},@var{expression-cst}]}@*
@@ -4326,15 +5078,27 @@ second part, and specifying @code{NeverDt} in the @code{Integral} term.
 Time loop of a Newmark scheme. The parameters are: the initial time, the end
 time, the time step, the beta and the gamma parameter.
 
-Warning: same restrictions apply for time-dependent functions in the
-weak formulations as for @code{TimeLoopTheta}.
+The terms without time derivative are weighted by beta, (1/2 + gamma - 2
+beta) and (1/2 - gamma + beta) at the current time step and the two previous
+ones, at which they are evaluated with the solutions and the times of these
+steps, as with @code{TimeLoopTheta} (and so are the equations without time
+derivative, which are algebraic). The scheme with beta = 1/4 and gamma = 1/2
+is of second order, also for nonlinear problems. @code{JacNL} terms are
+weighted by beta, and @code{DtDofJacNL} terms as the @code{DtDof} terms (by
+gamma / dt). A @code{Dt} term is evaluated at the three time steps, with the
+weights of the first order time derivative of the scheme. The time step must
+be constant. An unknown associated with an imposed quantity in an equation
+with a time derivative (e.g. the flux associated with an imposed voltage) is
+given by the second difference of the solution divided by @code{dt^2}: it
+does not converge, and alternates from one time step to the next (it does in
+an equation without time derivative).
 
 @item TimeLoopAdaptive
 @code{[@var{expression-cst},@var{expression-cst},@var{expression-cst},@var{expression-cst},
 @var{expression-cst},@var{integration-method},<@var{expression-cst-list}>,@*
 System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},@var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},@var{norm-type}@}
-... @} ]}@*
+... @} <,> ... ]}@*
 @code{@{ @var{resolution-op} @}}@*
 @code{@{ @var{resolution-op} @}}
 
@@ -4351,13 +5115,24 @@ absolute LTE tolerance, norm-type for LTE calculation.
 
 Possible choices for @var{integration-method} are: @code{Euler,
 Trapezoidal, Gear_2, Gear_3, Gear_4, Gear_5, Gear_6}.  The Gear methods
-correspond to backward differentiation formulas of order 2..6.
+correspond to backward differentiation formulas of order 2..6. The
+trapezoidal method is the theta scheme of @code{TimeLoopTheta} with theta =
+0.5 (after a first time step with theta = 1), of second order also for
+nonlinear problems. The order of the method starts at 1 and increases by one
+after each accepted time step up to that of @var{integration-method}; it goes
+back to 1 after a nonlinear iteration that has not converged (or a solver
+error), and when a time step of the minimum size is rejected (it is then
+computed again with order 1, and the loop stops if it is still rejected). With
+the same minimum and maximum time steps, and large tolerances, the time steps
+are constant (the BDF of order 2 and the trapezoidal method are then of second
+order, see also @code{TimeLoopBDF}).
 
 Possible choices for @var{norm-type}: @code{L1Norm, MeanL1Norm, L2Norm,
 MeanL2Norm, LinfNorm}.
 
-@code{MeanL1Norm} and @code{MeanL2Norm} correspond to @code{L1Norm} and
-@code{L2Norm} divided by the number of degrees of freedom, respectively.
+@code{MeanL1Norm} is @code{L1Norm} divided by the number of degrees of
+freedom (arithmetic mean), and @code{MeanL2Norm} is @code{L2Norm} divided by
+the square root of this number (quadratic mean).
 
 The first @var{resolution-op} is executed every time step. The second
 one is only executed if the actual time step is accepted (LTE is in the
@@ -4381,13 +5156,19 @@ and the relaxation factor (multiplies the iterative correction
 System @{ @{@var{system-id},@var{expression-cst},@var{expression-cst},
 @var{assessed-object} @var{norm-type}@} ... @} |@*
 PostOperation @{ @{@var{post-operation-id},@var{expression-cst},@var{expression-cst},
-@var{norm-type}@} ... @} ]}@*
+@var{norm-type}@} ... @} |@*
+LinearSolverTolerance @{ @var{expression-cst} <,@var{expression-cst}> @} |@*
+LineSearch @{ @var{expression-cst} @} <,> ... ]}@*
 @{ @var{resolution-op} @}
 
 Similar to @code{IterativeLoop[]} but lets the tolerances and the type
 of norm used for convergence assessment be specified in detail. The
 parameters are: the maximum number of iterations (if no convergence),
-the relaxation factor (multiplies the iterative correction @var{dx}).
+the relaxation factor (multiplies the iterative correction @var{dx}),
+followed by the options, separated by commas (the commas between the options
+can be omitted, as in earlier versions), e.g. @code{IterativeLoopAdvanced[20,
+1, System @{ @{A, 1e-6, 1e-12, Solution LinfNorm@} @}, LineSearch @{ 1/16 @}]
+@{ GenerateJac[A]; SolveJac[A]; @}}.
 
 The convergence assessment can be based on all DOFs of a system and/or
 on a PostOperation result. The parameters here are:
@@ -4411,21 +5192,77 @@ higher computational effort per iteration. Assessing the residual can
 only be used for Newton's method.
 
 For each quantity of interest @var{x_i} an error ratio @var{q_i = |Delta
-x_i| / tol_abs + |x_i| tol_rel}. As the error ratio is calculated for
-each quantity of interest (e.g. one @var{q_i} per DOF of a given system)
-we need a norm in order to assess the overall error ratio. Possible
-choices for @var{norm-type} are: @code{L1Norm, MeanL1Norm, L2Norm,
-MeanL2Norm, LinfNorm}. @code{MeanL1Norm} and @code{MeanL2Norm}
-correspond to @code{L1Norm} and @code{L2Norm} divided by the number of
-quantities of interest, respectively.
+x_i| / (tol_abs + |x_i| tol_rel)} is computed, where @var{Delta x_i} is the
+change of @var{x_i} during the iteration (for @code{Residual} and
+@code{RecalcResidual}: @var{q_i = |r_i| / (tol_abs + |b_i| tol_rel)}, with
+@var{r} the residual and @var{b} the right-hand side of the system). As the
+error ratio is calculated for each quantity of interest (e.g. one @var{q_i}
+per DOF of a given system) we need a norm in order to assess the overall error
+ratio: the loop has converged when it is smaller than 1 for all the systems
+and post-operations. Possible choices for @var{norm-type} are: @code{L1Norm,
+MeanL1Norm, L2Norm, MeanL2Norm, LinfNorm}. @code{MeanL1Norm} is @code{L1Norm}
+divided by the number of quantities of interest (arithmetic mean), and
+@code{MeanL2Norm} is @code{L2Norm} divided by the square root of this number
+(quadratic mean).
+
+With @code{LinearSolverTolerance} the relative tolerance of the iterative
+linear solvers of the iterations is set by the loop (inexact Newton method):
+with one value it is fixed, and with two values (a maximum and a minimum) it
+follows the decrease of the residual: the maximum for the first solve, then
+@code{0.9 (|r_k| / |r_k-1|)^2} (where @code{r_k} is the right-hand side of the
+@var{k}-th solve, i.e. the residual for @code{SolveJac}), but at least
+@code{0.9 eta_k-1^2} if this is larger than @code{0.1} (Eisenstat and Walker,
+1996), kept between the minimum and the maximum. The linear solves of the
+first iterations are then cheaper (e.g. @code{LinearSolverTolerance @{ 1e-1,
+1e-8 @}}), as long as the convergence of the loop is tested on the residual or
+the solution, and not on the iterations of the linear solver. A direct solver
+is not affected.
+
+With @code{LineSearch @{ @var{expression-cst} @}} each @code{SolveJac} of the
+loop first checks the iterate of the previous iteration, @code{x_k = x_k-1 +
+dx_k-1}: it is kept if the norm of its residual @code{r_k = b(x_k) - A(x_k)
+x_k}, which the generation of the system (@code{GenerateJac}) has just
+computed, is smaller than that of @code{x_k-1} (by @code{1e-4} times the factor
+of the increment); otherwise the increment is halved (@code{x_k = x_k-1 +
+dx_k-1 / 2}), the system and its Jacobian are generated again, and so on down
+to the smallest factor @var{expression-cst} (e.g. @code{1/16}). If the
+residual still does not decrease, the iterate goes back to @code{x_k-1} and
+the loop stops, as not converged (an enclosing @code{TimeLoopAdaptive} then
+rejects the time step; @code{$NonlinearConverged} is 0). Unlike
+@code{SolveJac_AdaptRelax}, which evaluates the residual of several factors at
+each iteration, this costs nothing more than a loop without line search as long
+as the full Newton steps decrease the residual: it keeps a Newton iteration that
+diverges from blowing up (e.g. when an adaptive time step grows too much),
+instead of rejecting the time step.
 
 This operation was called @code{IterativeLoopN[]} in earlier versions of
 GetDP. The old name is deprecated and kept only for backward
 compatibility.
 
 @item IterativeLinearSolver
+@code{[@var{expression-char}, @var{expression-char}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}]}
+@{ @var{resolution-op} @} < @{ @var{resolution-op} @} >
 
-Generic iterative linear solver. To be documented.
+Matrix-free iterative solution, with PETSc, of a linear system whose unknowns
+are the values of fields (Gmsh post-processing views, e.g. the interface data
+of a domain decomposition method). The arguments are: the system (@code{"A"},
+@code{"I-A"} or @code{"I+A"}, for @code{A x = b}, @code{(I - A) x = b} or
+@code{(I + A) x = b}); the solver (the type of a PETSc KSP, e.g.
+@code{"gmres"}, with the suffix @code{_pcleft} for a left preconditioner;
+@code{"jacobi"} for the iteration @code{x = A x + b} of the system
+@code{"I-A"}; or @code{"print"}, which solves nothing and prints the matrix
+of the system and the right-hand side in the files @file{file_mat_itmat.m}
+and @file{file_vec_rhs.m}); the relative tolerance; the maximum number of
+iterations; the restart of GMRES (0 for the default); the tags of the fields
+of the process; and, for each of these fields, the number of its neighbours
+followed by their tags (in a single list): the fields of the other processes
+that the operations read. If all the processes give neighbours, the fields are
+only exchanged between neighbours; otherwise all the fields are sent to all
+the processes. The last list is not used. On entry the fields hold the
+right-hand side, on exit the solution. The first operations apply @code{A}:
+they are run with @code{x} in the fields, and leave @code{A x} in them; the
+optional second operations apply a preconditioner in the same way. The options
+of the PETSc solver can be given on the command line (@code{-ksp_...}).
 
 @item PostOperation
 @code{[@var{post-operation-id}]}
@@ -4493,7 +5330,7 @@ Delete a file.
 
 Rename a file.
 
-@item CreateDir | CreateDirectory
+@item CreateDir
 @code{[@var{expression-char}]}
 
 Create a directory.
@@ -4516,18 +5353,48 @@ MPI barrier (blocks until all processes have reached this call).
 @item MPI_BroadcastFields
 @code{[ < @var{expression-list} > ]}
 
-Broadcast all fields over MPI (except those listed in the list).
+Broadcast fields (Gmsh post-processing views) over MPI: each process sends
+the views that it has to the other processes, all of them or those whose tags
+are in the list. In the operations of an @code{IterativeLinearSolver}, the
+fields of the solver are broadcast instead, except those whose tags are in the
+list.
 
 @item MPI_BroadcastVariables
 @code{[]}
 
 Broadcast all runtime variables over MPI.
 
+@item ChangeOfCoordinates
+@code{[@var{group-id}, @var{expression}]}
+
+Move the nodes of the group @var{group-id} (of type @code{NodesOf}) to the
+positions given by @var{expression}, a vector evaluated at each node with its
+coordinates as the current ones (@code{X[]}, @code{Y[]}, @code{Z[]}, or
+@code{$X}, @code{$Y}, @code{$Z}), e.g. @code{Rotate[Vector[$X, $Y, $Z], 0, 0,
+$1]} for a rotation about the z axis. The topology of the mesh does not
+change: the elements follow their nodes. It is used to move a part of the
+mesh with a moving band (@code{MeshMovingBand2D}) or a sliding surface (a
+@code{Link} constraint between coincident curves, updated with
+@code{UpdateConstraint}). See tutorial 16.
+
+@item InitMovingBand2D
+@code{[@var{group-id}]}
+
+Initialize the moving band @var{group-id} (@pxref{Group}, @code{MovingBand2D}):
+the nodes of its two curves, in order.
+
+@item MeshMovingBand2D
+@code{[@var{group-id}]}
+
+Mesh the moving band @var{group-id} again, for the current positions of the
+nodes of its curves (e.g. after a @code{ChangeOfCoordinates} of the moving
+part): the triangles connect the nodes of both curves that face each other.
+The new elements change the sparsity pattern of the matrices, which are
+created again at the next generation.
+
 @c todo:
 
 @c @item Perturbation
-
-@c @item ChangeOfCoordinates
 
 @c @item SaveMesh
 
@@ -4653,7 +5520,7 @@ Broadcast all runtime variables over MPI.
 @tindex NameOfSystem
 @tindex Quantity
 @tindex Value
-@tindex Local
+@tindex Term
 @tindex Integral
 @tindex In
 @tindex Integration
@@ -4663,7 +5530,7 @@ Broadcast all runtime variables over MPI.
 @vindex @var{post-quantity-id}
 @vindex @var{post-quantity-type}
 @vindex @var{post-value}
-@vindex @var{local-value}
+@vindex @var{term-value}
 @vindex @var{integral-value}
 
 Building on the quantities defined in a @code{Formulation}, the
@@ -4695,14 +5562,16 @@ PostProcessing @{
   @var{string} ~ @{ @var{expression-cst} @}
 
 @var{post-value}:
-  Local @{ @var{local-value} @} | Integral @{ @var{integral-value} @}
+  Term @{ @var{term-value} @} | Integral @{ @var{integral-value} @}
 
-@var{local-value}:
-  [ @var{expression} ]; In @var{group-def}; Jacobian @var{jacobian-id};
+@var{term-value}:
+  [ @var{expression} ]; < In @var{group-def}; >
+  < Jacobian @var{jacobian-id} | Auto; >
 
 @var{integral-value}:
-  [ @var{expression} ]; In @var{group-def};
-  Integration @var{integration-id}; Jacobian @var{jacobian-id};
+  [ @var{expression} ]; < In @var{group-def}; >
+  < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
+  < Jacobian @var{jacobian-id} | Auto; >
 @end example
 
 @noindent Notes:
@@ -4718,14 +5587,14 @@ the @code{Append} @code{Quantity} level is automatically 1 if omitted.
 Fixing the @code{Append} @code{Quantity} level to @var{-n} suppresses
 the @var{n} most recently defined @code{Quantity}s before appending.
 @item
-The quantity defined with @var{integral-value} is piecewise defined over
-the elements of the mesh of @var{group-def}, and takes, in each element,
+A value applies to the regions of its @code{In} group, or everywhere if it
+has none. The quantity defined with @var{integral-value} is piecewise defined
+over the elements of the mesh of @var{group-def}, and takes, in each element,
 the value of the integration of @var{expression} over this element. The
-global integral of @var{expression} over a whole region (being either
-@var{group-def} or a subset of @var{group-def}) has to be defined in the
-@code{PostOperation} with the
-@code{@var{post-quantity-id}[@var{group-def}]} command
-(@pxref{PostOperation}).
+integral over a region, or over the regions of @var{group-def}, is computed by
+the @code{Print} of the quantity (@code{OnRegion} or @code{OnGlobal},
+possibly with a support @code{@var{post-quantity-id}[@var{group-def}]}): see
+``What to print, and how'' in @ref{PostOperation}.
 @item
 If @code{NameOfSystem @var{system-id}} is not given, the system is
 automatically selected as the one to which the first quantity listed in
@@ -4740,15 +5609,27 @@ the @code{Quantity} field of @var{formulation-id} is associated.
 @var{post-value}:
 @ftable @code
 
-@item Local
-@{ @var{local-value} @}
+@item Term
+@{ @var{term-value} @}
 
-To compute a local quantity.
+To evaluate the expression where the quantity is printed: at a point, or in a
+region (see ``What to print, and how'' in @ref{PostOperation}). (Older name:
+@code{Local}.)
+
+The expression is evaluated according to the quantities that it uses: a
+@code{Term} of a local quantity (a field, e.g. @code{@{u@}}) is evaluated at
+a point, in the element that contains it; a @code{Term} of a global quantity
+(e.g. the voltage @code{@{U@}} of an electrode) is evaluated in a region, the
+region of the element or the region printed. A @code{Term} cannot use both
+kinds of quantities: such an expression has to be split into two
+@code{Term}s. An expression without quantity (e.g. a constant, or a function
+of the coordinates) is evaluated at a point or in a region alike.
 
 @item Integral
 @{ @var{integral-value} @}
 
-To integrate the expression over each element.
+To integrate the expression over each element (and over regions, when the
+quantity is printed @code{OnRegion} or @code{OnGlobal}).
 
 @end ftable
 
@@ -4783,9 +5664,91 @@ To integrate the expression over each element.
 
 The @code{PostOperation} object is the bridge between GetDP's results
 and the outside world. It performs elementary operations on
-@code{PostProcessing} quantities — plotting on a region, taking a
-section on a user-defined plane, and so on — and writes the results in
+@code{PostProcessing} quantities---plotting on a region, taking a
+section on a user-defined plane, and so on---and writes the results in
 several file formats.
+
+@subheading What to print, and how
+
+@cindex Post-operation, values per region
+@cindex Values per region
+
+A @code{Print} computes either a field or values per region, depending on
+its @var{print-support} (see below):
+
+@itemize @bullet
+@item
+@strong{A field}, to visualize it or to sample it at given points:
+@code{OnElementsOf}, @code{OnGrid}, @code{OnSection}, @code{OnPoint},
+@code{OnLine}, @code{OnPlane} and @code{OnBox}. A @code{Term} is evaluated
+at each point; an @code{Integral} gives, in each element, the integral over
+that element.
+
+@item
+@strong{Values per region}: @code{OnRegion @var{group-def}} gives one value
+for each region of @var{group-def}, and @code{OnGlobal} a single value.
+Each value of the quantity is computed over the regions it applies to: the
+regions of its @code{In} group, within the support of the quantity
+(@code{@var{post-quantity-id}[@var{group-def}]}) if one is given, and
+within the region with @code{OnRegion}. An @code{Integral} value is
+integrated over these regions. A @code{Term} is evaluated in each of these
+regions (e.g. a global quantity, such as the voltage of an electrode), and the
+values are summed; a @code{Term} without @code{In} (e.g. a constant) is
+evaluated once. A @code{Term} of a field (e.g. @code{@{u@}}) has no value in
+a region: it is an error.
+@end itemize
+
+@noindent Typical uses:
+
+@table @asis
+@item A field, to view it or sample it
+@example
+Print[ u, OnElementsOf Omega ];
+Print[ u, OnPoint @{x, y, z@} ];
+@end example
+
+@item A value per region, e.g. the voltage of each electrode (a global quantity)
+@example
+Print[ U, OnRegion Electrodes ];
+@end example
+With @code{Format RegionValue}, their sum is printed as well.
+
+@item An integral, e.g. the losses in the conductors
+@example
+Print[ P[Conductors], OnGlobal ];
+@end example
+Without the support (@code{Print[ P, OnGlobal ]}), the integral is over the
+@code{In} group of @code{P}.
+
+@item The same integral, region by region
+@example
+Print[ P, OnRegion Conductors ];
+@end example
+
+@item The integral in each element, as a field
+@example
+Print[ P, OnElementsOf Conductors ];
+@end example
+
+@item A total shown on elements, e.g. the torque on the elements of the air gap
+@example
+Print[ T[AirGap], OnElementsOf AirGap ];
+@end example
+Each element shows the integral over the support @code{AirGap}.
+
+@item A total that adds integrals and global quantities
+@example
+@{ Name Total; Value @{
+    Integral @{ [ w[] ]; In Omega; Jacobian Vol; Integration I; @}
+    Term @{ [ @{U@} ]; In Electrodes; @} @} @}
+@dots{}
+Print[ Total, OnGlobal ];
+@end example
+The value is the integral over @code{Omega} plus the sum of @code{U} over the
+electrodes, whatever the order of the two values.
+@end table
+
+@subheading Syntax
 
 @example
 PostOperation @{
@@ -4799,7 +5762,7 @@ PostOperation @{
     < NoMesh @var{expression-cst}; > < AppendToExistingFile @var{expression-cst}; >
     < ResampleTime[@var{expression-cst}, @var{expression-cst}, @var{expression-cst}]; >
     < AppendTimeStepToFileName < @var{expression-cst} >; >
-    < Distributed < @var{expression-cst} >; >
+    < SingleProcess < @var{expression-cst} >; >
     Operation @{
       < @var{post-operation-op}; > @dots{}
     @}
@@ -4860,9 +5823,13 @@ The @code{ResampleTime} option allows equidistant resampling of the time steps b
 spline interpolation. The parameters are: start time, stop time, time step.
 @item
 The optional argument @code{[@var{group-def}]} of the @var{post-quantity-id}
-can only be used when this quantity has been defined as an
-@var{integral-value} (@pxref{PostProcessing}). In this case, the sum of all
-elementary integrals is performed over the region @var{group-def}.
+gives the support of the quantity: its values are computed over the regions of
+their @code{In} group that are in @var{group-def}. With @code{OnRegion} and
+@code{OnGlobal}, the integrals (@var{integral-value}) are thus summed over the
+elements of these regions, and the other values summed over these regions
+(see ``What to print, and how'' above); with the other print supports, the
+single value that @code{OnGlobal} would give is printed on each element or
+point.
 @end enumerate
 
 @cindex Post-operation, types
@@ -4883,10 +5850,16 @@ stage.
 @item OnRegion
 @var{group-def}
 
-To compute a global quantity associated with the region @var{group-def}.
+To compute one value of the quantity for each region of @var{group-def}: its
+@code{Term}s are evaluated in the region, its @code{Integral} values
+integrated over the region (within the support of the quantity, if any), see
+``What to print, and how'' above.
 
 @item OnGlobal
-To compute a global integral quantity, with no associated region.
+To compute a single value of the quantity: its @code{Integral} values are
+integrated over the regions of their @code{In} group (within the support of
+the quantity, if any), and its @code{Term}s summed over these
+regions, see ``What to print, and how'' above.
 
 @item OnSection
 @{ @{ @var{expression-cst-list} @} @{ @var{expression-cst-list} @} @{ @var{expression-cst-list} @} @}
@@ -4894,7 +5867,11 @@ To compute a global integral quantity, with no associated region.
 To compute a quantity on a section of the mesh defined by three points
 (i.e., on the intersection of the mesh with a cutting plane, specified by
 three points). Each @var{expression-cst-list} must contain exactly three
-elements (the coordinates of the points).
+elements (the coordinates of the points). All the elements of the mesh are
+cut, whatever their dimension (and order): in a 3D mesh, those of the
+boundary surfaces give segments, where a quantity that is only defined on the
+volumes is zero (a scalar zero, in a view of vectors). @code{Dimension 3}
+(resp. @code{2}) only cuts the volumes (resp. the surfaces).
 
 @item OnGrid
 @var{group-def}
@@ -5004,7 +5981,40 @@ the label).
 Recursive division of the elements if @var{expression-cst} is greater than
 zero, derefinement if @var{expression-cst} is smaller than zero. If
 @var{expression-cst} is equal to zero, evaluation at the barycenter of the
-elements.
+elements. With a depth @var{d} greater than one each element is divided
+@var{d}-1 times, i.e. in 2^(@var{d}-1) intervals along its edges, and the
+quantity is evaluated at the vertices of all the parts (all the shapes of
+elements can be divided: a pyramid is divided in pyramids and tetrahedra).
+
+@item Order
+@var{expression-cst} | Auto
+
+Export the quantity on elements of order @var{expression-cst}: the quantity is
+evaluated at the nodes of the Lagrange elements of that order built on the
+elements of the mesh, which are written with the result as a mesh of their
+own, made on the fly (the nodes on the vertices, the edges and the faces are
+shared by the elements). This is the way to export a high order field: a
+polynomial field is exported exactly on elements of its order, at a fraction
+of the cost (in time and in file size) of a recursive division. With
+@code{Auto} the order is the highest order of the basis functions of the
+quantity on the elements of the region, and at least the order of these
+elements. @code{Order} applies to the mesh-based views in @code{Gmsh} format of
+a single quantity on the elements of a region (@code{OnElementsOf}), written
+with their mesh, and requires GetDP to be linked with the Gmsh library; in all
+the other cases the elements are divided instead, with the @code{Depth} that
+gives as many intervals along the edges.
+
+@item InterpolationScheme
+Export the quantity of a @code{Print} with @code{Order} (@code{Order Auto} if
+none is given) on the elements of the mesh, instead of on new elements with new
+nodes: the values at the nodes of the Lagrange elements of that order are
+written for each element of the mesh, with the shape functions that interpolate
+them (an interpolation scheme, for each shape of element). The file is smaller
+(the mesh is unchanged, and need not be written at all with @code{NoMesh}), and
+the view shares the mesh of the other views in Gmsh, which displays the field
+with its @code{Adapt visualization grid} option; without it, and in what does
+not use the interpolation scheme, the field is interpolated at first order from
+its values at the vertices.
 
 @item AtGaussPoints
 @var{expression-cst}
@@ -5023,14 +6033,37 @@ Smooth the solution at the nodes.
 @var{expression-cst}
 
 Convert a harmonic solution into a time-dependent one (with @var{expression-cst}
-steps).
+steps, at as many instants of the period of the fundamental frequency): in
+the (default) mesh-based Gmsh format, one step per instant, whose time value
+is the instant.
+
+@item FourierTransform
+@itemx CosineTransform
+
+Write, instead of the time history of a global quantity (@code{OnGlobal} or
+@code{OnRegion}), its Fourier series: the time steps are supposed to cover one
+period (the last one being one period after the first, its value is not used),
+and for each frequency @var{k}/@var{period} a line gives the frequency and, for
+each component of the value, its amplitude @var{A} and its phase @var{p}, the
+time history being the sum of @var{A} @code{Cos[2*Pi*}@var{k}@code{*$Time/}@var{period}@code{ + }@var{p}@code{]}
+(the first line being the mean value). With @code{FourierTransform} the
+amplitude is positive and the phase is in ]-@code{Pi}, @code{Pi}]; with
+@code{CosineTransform} the phase is in [-@code{Pi}/2, @code{Pi}/2] and the
+amplitude has the sign of the cosine part.
+
+@item TimeToHarmonic
+@var{expression-cst}
+
+The number of frequencies written with @code{FourierTransform} or
+@code{CosineTransform} (all of them by default); alone, it implies
+@code{FourierTransform}.
 
 @item Dimension
 @var{expression-cst}
 
 Force the dimension of the elements to consider in an element
-search. Specify the problem dimension during an adaptation (h- or
-p-refinement).
+search, or of the elements cut by @code{OnSection}. Specify the problem
+dimension during an adaptation (h- or p-refinement).
 
 @item TimeStep
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
@@ -5045,26 +6078,29 @@ Output results for the specified time value(s) only.
 @item TimeImagValue
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
 
-Output results for the specified imaginary time value(s) only.
+Output results for the eigenvectors of which the imaginary part of the
+eigenvalue is (are) the specified value(s) only.
 
 @item LastTimeStepOnly
 
 Output results for the last time step only (useful when calling a
 @code{PostOperation} directly in a @code{Resolution}, for example).
 
-@item Distributed
+@item SingleProcess
 
-Distributes the post-processing suboperations over all MPI processes
-(useful for very large number of post-processing suboperations). In this
-case, each suboperation is executed on a single, different MPI
-process. Default value is 0, meaning that all suboperations are executed
-on all MPI processes, with integral quantities distributed over all
-processes when @code{-sparsity} is used. Do not use this option if
-@code{PostOperation} to be used for error estimation in
-@code{TimeLoopAdaptive} or @code{IterativeLoopAdvanced}. This is an
-expert-only option. An optional @var{expression-cst} can be given to
-enable or disable it, with the same meaning as omitting or specifying
-the keyword.
+In parallel, do the operation with a single process, on the whole mesh: the
+operations with this option are shared among the processes in turn, without
+communication (what an operation stores is then sent to all the
+processes). Without it, the processes evaluate each @code{Print} operation
+on their partition, one operation after the other without waiting for each
+other (@pxref{Running GetDP in parallel}), which already spreads many small
+operations over the processes; @code{SingleProcess} helps when many of them
+lie in the same part of the mesh. It needs all the degrees of freedom on all
+the processes, which GetDP then defines (as with @code{-all-dofs}). Given for
+a @code{PostOperation}, it applies to all its operations, and
+@code{SingleProcess 0} excludes one of them. Do not use it in a
+@code{PostOperation} used for error estimation in @code{TimeLoopAdaptive} or
+@code{IterativeLoopAdvanced}.
 
 @item AppendExpressionToFileName
 @var{expression}
@@ -5142,24 +6178,6 @@ Output results for the specified frequencies only.
 @var{post-operation-fmt}
 
 Output results in the specified format.
-
-@item Adapt
-@code{P1 | H1 | H2}
-
-Perform p- or h-refinement on the post-processing result, considered as an
-error map.
-
-@item Target
-@var{expression-cst}
-
-Specify the target for the optimizer during adaptation (error for
-@code{P1|H1}, number of elements for @code{H2}).
-
-@item Value
-@code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
-
-Specify acceptable output values for discrete optimization (e.g. the
-available interpolation orders with @code{Adapt P1}).
 
 @item Sort
 @code{Position | Connection}
@@ -5241,34 +6259,40 @@ of an @code{OnElementsOf} post-processing operation occurs, in the register
 @code{@var{expression-cst}}
 
 Store the result of a post-processing operation in the field (Gmsh
-list-based post-processing view) with tag @var{expression-cst}.
+list-based post-processing view) with tag @var{expression-cst}. In parallel,
+each process stores the field of its part of the mesh (see @ref{Running
+GetDP in parallel}).
 
 @item StoreInMeshBasedField
 @code{@var{expression-cst}}
 
 Store the result of a post-processing operation in the mesh-based field
-(Gmsh mesh-based post-processing view) with tag @var{expression-cst}.
+(Gmsh mesh-based post-processing view) with tag @var{expression-cst}. In
+parallel each process stores the field on the elements of its mesh partition.
 
 @item TimeLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
-Include a time legend in Gmsh plots. If the three optional expressions
-giving the position of the legend are not specified, the legend is centered
-on top of the plot.
+Include a time legend in list-based Gmsh plots. If the three optional
+expressions giving the position of the legend are not specified, the legend is
+centered on top of the plot. (A mesh-based Gmsh view has the time of each step,
+which Gmsh shows with the scale of the view: there the option is ignored.)
 
 @item FrequencyLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
 Include a frequency legend in Gmsh plots. If the three optional expressions
 giving the position of the legend are not specified, the legend is centered
-on top of the plot.
+on top of the plot. The Gmsh view is then list-based.
 
 @item EigenvalueLegend
 @code{< @{ @var{expression}, @var{expression}, @var{expression} @} >}
 
-Include an eigenvalue legend in Gmsh plots. If the three optional
-expressions giving the position of the legend are not specified, the legend
-is centered on top of the plot.
+Include an eigenvalue legend in list-based Gmsh plots. If the three optional
+expressions giving the position of the legend are not specified, the legend is
+centered on top of the plot. (A mesh-based Gmsh view has the eigenvalue of each
+step, which Gmsh shows with the scale of the view: there the option is
+ignored.)
 
 @end ftable
 
@@ -5345,9 +6369,6 @@ Table of global quantity values, per region.
 Table of global quantity values, per region, with frequency in the first
 column.
 
-@item Adaptation
-Adaptation map, suitable for the GetDP @code{-adapt} command line option.
-
 @c TODO : document RegionValue
 
 @end ftable
@@ -5356,7 +6377,7 @@ Adaptation map, suitable for the GetDP @code{-adapt} command line option.
 @c Comments and scripting features
 @c -------------------------------------------------------------------------
 
-@node Comments and scripting features,  , PostOperation, GetDP problem definition language
+@node Comments and scripting features, Older names, PostOperation, GetDP problem definition language
 @section Comments and scripting features
 
 @cindex Comments
@@ -5395,6 +6416,39 @@ after an include command on the same line is ignored.
 
 See @ref{Constants}, for the definition of the character expression
 @var{expression-char}.
+
+@cindex Relative paths
+@cindex Paths, relative
+
+A relative file name is resolved in one of two ways, so that a file can
+include another one from a different directory (e.g. a template library,
+found through the @env{GETDP_TEMPLATES} environment variable if it is not in
+the directory of the including file):
+
+@itemize @bullet
+@item
+the files that are read (included files, the meshes of the systems,
+@code{GmshRead}, @code{GmshOpen} and @code{GmshMerge}, @code{ReadTable},
+@code{ListFromFile}, @code{FileExists}) are relative to the directory of the
+file that names them;
+@item
+the files that are written (@code{Print ... File}, in a
+@code{PostOperation} or in a @code{Resolution}, @code{GmshWrite},
+@code{Printf ... >}, the @file{.pre} and @file{.res} files), and the files
+and directories handled by @code{CreateDir}, @code{DeleteFile},
+@code{RenameFile} and @code{SendMergeFileRequest} (wherever they are named),
+are relative to the directory of the main @file{.pro} file, or of the
+@code{-name} option if it is given.
+@end itemize
+
+@noindent
+So the results of a template library are written next to the model that
+includes it. A file that a resolution writes and then reads back (e.g. a
+@code{Print} read with @code{GmshRead}) should thus be named from
+@code{MainDirectory} (the absolute directory of the main file, see
+@ref{Constants}),
+e.g. @code{StrCat[MainDirectory, "res/a.pos"]}, if it is named in a file of
+another directory.
 
 @cindex Macros
 @cindex Loops
@@ -5500,11 +6554,439 @@ Variable equal to the level of nesting of a body in an
 Parse the given string.
 @end ftable
 
+@c -------------------------------------------------------------------------
+@c Older names
+@c -------------------------------------------------------------------------
+
+@node Older names,  , Comments and scripting features, GetDP problem definition language
+@section Older names
+
+@cindex Older names
+@cindex Synonyms
+@cindex Deprecated names
+
+Over the years, some keywords, functions and other names of the problem
+definition language were given new names. The older names are still
+accepted, and mean exactly the same, but the new names should be used in new
+problem definitions, and are the only ones this manual uses. When a problem
+uses older names, GetDP lists them, with the names to use instead, in an
+information message once the problem is read.
+
+@multitable @columnfractions .45 .55
+@headitem Older name @tab Name to use
+@item @emph{Keywords} @tab
+@item @code{Galerkin} @tab @code{Integral}
+@item @code{Distributed} @tab @code{SingleProcess}
+@item @code{Const} @tab @code{Constant}
+@item @code{DefineVariable} @tab @code{DefineConstant}
+@item @code{CreateDirectory} @tab @code{CreateDir}
+@item @code{CurrentDir} @tab @code{CurrentDirectory}
+@item @code{DeformeMesh} @tab @code{DeformMesh}
+@item @code{IterativeLoopN} @tab @code{IterativeLoopAdvanced}
+@item @code{MHLinear}, @code{MHTransform} @tab @code{MHFromTime}
+@item @code{MHJacNL}, @code{MHBilinear} @tab @code{MHCouplingFromTime}
+@item @code{DummyFrequencies} @tab @code{FrequencySpectrum}
+@item @code{PostQuantity} @tab @code{Quantity}
+@item @code{OnCut} @tab @code{OnSection}
+@item @code{Store} @tab @code{StoreInRegister}
+@item @code{CrossProduct} @tab @code{Cross}
+@item @code{ACos} @tab @code{Acos}
+@item @code{ASin} @tab @code{Asin}
+@item @code{N2S} @tab @code{NameToString}
+@item @code{S2N} @tab @code{StringToName}
+@item @code{Barrier} @tab @code{MPI_Barrier}
+@item @code{SetCommSelf} @tab @code{MPI_SetCommSelf}
+@item @code{SetCommWorld} @tab @code{MPI_SetCommWorld}
+@item @code{BroadcastFields} @tab @code{MPI_BroadcastFields}
+@item @code{BroadcastVariables} @tab @code{MPI_BroadcastVariables}
+@item @code{GatherVariables} @tab @code{MPI_GatherVariables}
+@item @code{ScatterVariables} @tab @code{MPI_ScatterVariables}
+@item @code{CopyDofs} @tab @code{CopyDegreesOfFreedom}
+@item @code{CopyRHS} @tab @code{CopyRightHandSide}
+@item @code{GetNormRHS} @tab @code{GetNormRightHandSide}
+@item @code{GenerateRHSGroup} @tab @code{GenerateRightHandSideGroup}
+@item @code{GenerateRHSGroupCumulative} @tab @code{GenerateRightHandSideGroupCumulative}
+@item @emph{Types of quantities (@code{Formulation})} @tab
+@item @code{LocalQuantity} @tab @code{Local}
+@item @code{GlobalQuantity} @tab @code{Global}
+@item @code{IntegralQuantity} @tab @code{Integral}
+@item @emph{Types of systems (@code{Resolution})} @tab
+@item @code{RealValue} @tab @code{Real}
+@item @code{ComplexValue} @tab @code{Complex}
+@item @emph{Operations} @tab
+@item @code{GenerateRHS} @tab @code{GenerateRightHandSide}
+@item @code{GenerateRHSCumulative} @tab @code{GenerateRightHandSideCumulative}
+@item @code{SetRHSAsSolution} @tab @code{SetRightHandSideAsSolution}
+@item @code{SetSolutionAsRHS} @tab @code{SetSolutionAsRightHandSide}
+@item @code{SwapSolutionAndRHS} @tab @code{SwapSolutionAndRightHandSide}
+@item @code{SetGlobalSolverOptions} @tab @code{SetSolverOptions}
+@item @emph{Operators} @tab
+@item @code{Rot} @tab @code{Curl}
+@item @code{RotInv} @tab @code{CurlInv}
+@item @emph{Subtypes of equation terms} @tab
+@item @code{MutualAndSelf} @tab @code{SelfAndMutual}
+@item @emph{Post-processing values} @tab
+@item @code{Local} @tab @code{Term}
+@item @code{Integral @{ Type Global @}} @tab a support in the @code{Print}, e.g. @code{@var{post-quantity-id}[@var{group-def}]}
+@item @emph{Formats of @code{Print}} @tab
+@item @code{HarmonicToTimeTable} @tab @code{TimeTable}
+@item @code{NX} @tab @code{Unv}
+@item @emph{Functions} @tab
+@item @code{Normalized} @tab @code{Unit}
+@item @code{F_Cos_wt_p} @tab @code{Cos_wt_p}
+@item @code{F_Sin_wt_p} @tab @code{Sin_wt_p}
+@item @code{F_Period} @tab @code{Period}
+@item @code{CoordX} @tab @code{X}
+@item @code{CoordY} @tab @code{Y}
+@item @code{CoordZ} @tab @code{Z}
+@item @code{CoordXYZ} @tab @code{XYZ}
+@item @code{CpuTime} @tab @code{GetCpuTime}
+@item @code{Memory} @tab @code{GetMemory}
+@item @emph{Current values} @tab
+@item @code{$Iter} @tab @code{$Iteration}
+@item @code{$NLIteration} @tab @code{$Iteration}
+@item @code{$NLResidual} @tab @code{$Residual}
+@item @code{$Eigenvalue} @tab @code{$EigenvalueReal}
+@item @code{$ReOmega} @tab @code{$EigenvalueReal}
+@item @code{$wr} @tab @code{$EigenvalueReal}
+@item @code{$ImOmega} @tab @code{$EigenvalueImag}
+@item @code{$wi} @tab @code{$EigenvalueImag}
+@item @code{$TimeImag} @tab @code{$EigenvalueImag}
+@item @code{$U} @tab @code{$X}
+@item @code{$V} @tab @code{$Y}
+@item @code{$W} @tab @code{$Z}
+@item @code{$US} @tab @code{$XS}
+@item @code{$VS} @tab @code{$YS}
+@item @code{$WS} @tab @code{$ZS}
+@item @code{$QP} @tab @code{$QuadraturePointIndex}
+@item @code{$KSPIts} @tab @code{$KSPIterations}
+@item @emph{Mesh formats} @tab
+@item @code{gmsh} @tab @code{Gmsh}
+@end multitable
+
+@c =========================================================================
+@c Solvers
+@c =========================================================================
+
+@node Solvers, Internal file formats, GetDP problem definition language, Top
+@chapter Solvers
+
+@cindex Solvers
+@cindex Linear solvers
+@cindex PETSc
+
+GetDP solves its linear systems with PETSc (or Sparskit, @pxref{Frequently
+asked questions}). The PETSc solver is selected with PETSc options, given on
+the command line (e.g. @code{-ksp_type gmres -pc_type ilu}), in the file of
+the @code{-solver} option, in the file @file{~/.petscrc}, or in the
+@code{Resolution} with @code{SetSolverOptions}. The default is a direct
+solver (MUMPS if PETSc was built with it), which is robust but whose time and
+memory grow faster than the size of the problem. For large problems, in
+serial and in parallel (@pxref{Running GetDP in parallel}), GetDP helps with
+three kinds of iterative solvers: multigrid preconditioners, alone or in
+blocks (@pxref{Multigrid preconditioners}), chosen automatically from the
+unknowns of the problem (@pxref{Automatic choice of the solver}), and
+domain decomposition preconditioners on the partitions of the mesh
+(@pxref{Domain decomposition}).
+
+For a symmetric positive definite matrix (e.g. that of a Laplacian, or of a
+curl-curl operator with a tree gauge), a Cholesky factorization
+(@code{-pc_type cholesky}) needs about half the work and memory of LU. MUMPS
+can then also skip pivoting, but only if the matrix is known to be positive
+definite, which GetDP cannot tell: with @code{-getdp_mat_spd} the matrices are
+declared symmetric positive definite, and each factorization is typically
+20% faster (in real arithmetic; it is meant for such matrices only). On one
+process @code{-pc_type cholesky} uses the factorization of PETSc: add
+@code{-pc_factor_mat_solver_type mumps} for that of MUMPS. Direct
+solvers spend most of their time in the dense matrix operations of the BLAS
+library that PETSc was built with: a reference BLAS (e.g. the
+@file{libblas.so.3} of a Linux distribution without an optimized one) makes
+them several times slower than an optimized BLAS (OpenBLAS, Intel MKL, Apple
+Accelerate).
+
+@menu
+* Multigrid preconditioners::
+* Automatic choice of the solver::
+* Domain decomposition::
+@end menu
+
+@c -------------------------------------------------------------------------
+@c Multigrid preconditioners
+@c -------------------------------------------------------------------------
+
+@node Multigrid preconditioners, Automatic choice of the solver, Solvers, Solvers
+@section Multigrid preconditioners
+
+@cindex Multigrid
+@cindex BoomerAMG
+@cindex AMS
+@cindex Fieldsplit
+
+An iterative solver with a multigrid preconditioner can be used when the
+problem allows it, e.g. with hypre (if PETSc was built with it):
+
+@itemize @bullet
+@item
+for a symmetric positive definite problem with nodal unknowns (a scalar
+potential): @code{-ksp_type cg -pc_type hypre -pc_hypre_type boomeramg}. In 3D
+the options @code{-pc_hypre_boomeramg_coarsen_type HMIS
+-pc_hypre_boomeramg_interp_type ext+i -pc_hypre_boomeramg_P_max 4
+-pc_hypre_boomeramg_agg_nl 1 -pc_hypre_boomeramg_strong_threshold 0.5} make
+each iteration much cheaper than with the default options, for a few more
+iterations, which pays off more and more as the number of processes grows;
+@item
+for a symmetric positive (semi-)definite problem whose unknowns are the
+circulations of a vector field on the edges of the mesh (lowest order edge
+elements, a single basis function): @code{-ksp_type cg -pc_type hypre
+-pc_hypre_type ams}. GetDP gives the preconditioner the discrete gradient and
+the coordinates of the nodes that it needs. A matrix without mass term (e.g.
+magnetostatics without gauge), whose kernel contains the discrete gradients,
+is found by checking that it vanishes on the gradient of a random field: AMS
+is then told so, and the part of the right-hand side that is not orthogonal to
+the gradients, with which the system has no solution, is removed (it comes
+e.g. from a source current density that is not exactly divergence-free). A
+matrix with a mass term in some regions only (e.g. eddy currents without
+gauge and without conductivity in the air) is found node by node: the
+diagonal of @code{G^T A G} is of the order of the round-off at the nodes
+inside the regions without mass term. AMS is given these nodes (with PETSc
+3.18 or later), and the right-hand side loses its part on their gradients
+and on the gradient of a potential equal to 1 on each floating region with
+mass term (none of whose nodes is on the boundary of the unknowns, e.g. a
+conductor with eddy currents only, away from the boundary), which are also
+in the kernel. The small conductivity in the air that such a formulation
+needs otherwise is then useless; if there is one, and it is so small that
+the mass term is negligible at some nodes only, nothing is done. The same is
+done for AMS in a fieldsplit or in PRESB (see below), and such a
+preconditioner is not kept by @code{-getdp_reuse_preconditioner} for the next
+matrices (which may not have the same mass term). With
+@code{-getdp_ams_zero_beta} the matrix is declared to have no mass term (or
+to have one, with @code{-getdp_ams_zero_beta 0}), and with
+@code{-getdp_ams_clean_rhs} (or @code{-getdp_ams_clean_rhs 0}) the
+right-hand side is cleaned on all the gradients of AMS (or not at all);
+@code{-getdp_ams_check} prints the check (@code{|A G x| / (|A| |G x|)},
+round-off for a matrix without mass term).
+@end itemize
+
+Unknowns of several kinds are the fields of the block preconditioner
+@code{-pc_type fieldsplit}: each field is made of the unknowns of a basis
+function (or of a global quantity), and is named by its coefficient (a name
+that several function spaces use being followed by the name of the space,
+e.g. @code{I_SpaceA} and @code{I_SpaceB}). E.g. @code{-pc_type fieldsplit
+-fieldsplit_phi_pc_type hypre -fieldsplit_h_pc_type hypre
+-fieldsplit_h_pc_hypre_type ams} for an h-phi formulation whose coefficients
+are @code{h} on the edges of the conductors and @code{phi} on the nodes of the
+air. With @code{-getdp_fieldsplit_fields phi,t} only the fields @code{phi} and
+@code{t} are kept, the other unknowns making a last field named @code{rest}
+(e.g. the global quantities and the unknowns of circuits, whose blocks alone
+can be singular).
+
+@c -------------------------------------------------------------------------
+@c Automatic choice of the solver
+@c -------------------------------------------------------------------------
+
+@node Automatic choice of the solver, Domain decomposition, Multigrid preconditioners, Solvers
+@section Automatic choice of the solver
+
+@cindex Automatic solver
+
+With @code{-getdp_solver auto} (e.g. in @code{SetSolverOptions}, and if
+PETSc has hypre in real arithmetic) GetDP chooses an iterative solver from the
+basis functions of the unknowns:
+
+@itemize @bullet
+@item
+BoomerAMG with the options above if they are all nodal (@code{BF_Node}, or
+@code{BF_GradNode} as for the scalar potential of an h-phi formulation);
+@item
+AMS if they are all lowest order edge unknowns (@code{BF_Edge});
+@item
+for the high order spaces (@code{BF_H1Legendre}, @code{BF_HcurlLegendre},
+@code{BF_HcurlLegendreNoGrad}, @dots{}), BoomerAMG or AMS on their functions
+of lowest order (the nodal functions, the Whitney functions), and SOR on the
+others, which make the field @code{high} (two levels in the order, as in
+p-multigrid). The iterations do not depend on the mesh, and grow moderately
+with the order: e.g.@: on the unit ball with @code{BF_H1Legendre}, 32, 47 and
+67 for the orders 2, 3 and 4 (330,537 unknowns at order 3, 4 processes: 2 s
+instead of 13 s with MUMPS), and on the unit cube with
+@code{BF_HcurlLegendreNoGrad} (curl-curl and a small mass term), 33 and 47
+for the orders 2 and 3. In H(curl), the space without the gradients of high
+order (@code{BF_HcurlLegendreNoGrad}) has fewer unknowns and needs fewer
+iterations when the right-hand side has a gradient part;
+@item
+otherwise the multiplicative block preconditioner @code{-pc_type fieldsplit}
+with BoomerAMG and AMS on the nodal and edge fields and a direct solver on the
+other unknowns (global quantities, other basis functions), which make the
+field @code{rest}: as its block alone can be singular (e.g. with the global
+quantities of an electrode and of a circuit), the pseudo-inverse of the block
+if it has at most 1000 unknowns (block Jacobi: of the diagonal block of each
+process, without communication), and MUMPS with null pivot detection
+otherwise;
+@item
+for a complex system, whose real and imaginary parts are two unknowns in
+real arithmetic, i.e.@: the real system @code{[Ar, -Ai; Ai, Ar]} of
+@code{(Ar + i Ai) x = b}, the PRESB preconditioner @code{[Ar, -Ai; Ai, Ar + 2
+Ai]}, for Ar and Ai symmetric positive semi-definite, e.g.@: eddy currents
+in the frequency domain (the curl-curl matrix and the conductivity mass
+matrix times the angular frequency). It is applied with two solves with the
+real matrix @code{Ar + Ai}, by AMS, BoomerAMG, or both in a fieldsplit, as
+above (with the prefix @code{-presb_}, e.g.@:
+@code{-presb_pc_hypre_ams_cycle_type}), the other unknowns making the field
+@code{rest} of a fieldsplit whose field @code{presb} has PRESB. On an
+induction heating problem (a helical coil around a tube, with an a-v
+formulation without gauge: 875,604 unknowns, 4 processes), it solves in 100
+iterations and 10 s, instead of 94 s with MUMPS (with a conductivity of
+0.01 S/m in the air, which can also be zero, see AMS above).
+@end itemize
+
+@noindent The Krylov solver is GMRES with right preconditioning, whose
+convergence test is then on the true residual, and a relative tolerance of
+@code{1e-8}. A system without nodal or edge unknowns keeps the direct solver.
+These are defaults, which the PETSc options given explicitly replace (e.g.
+@code{-ksp_rtol 1e-10} or @code{-fieldsplit_h_pc_type lu}).
+
+Three options help with iterative solvers in nonlinear and time-dependent
+problems:
+
+@itemize @bullet
+@item
+in a Newton iteration the tolerance of the linear solves can follow the
+decrease of the residual (@code{LinearSolverTolerance} in
+@code{IterativeLoopAdvanced}, @pxref{Resolution});
+@item
+with @code{-getdp_reuse_preconditioner @var{factor}} the preconditioner is
+kept for the next solves (with new matrices) as long as their convergence
+rate (the digits of the residual gained per iteration) is at least that of the
+solve that followed its setup divided by @var{factor} (e.g. 2), a solve that
+does not converge with it being done again with a new one. This pays off when
+the matrices change little between solves, but not in a strongly nonlinear
+problem whose Jacobian changes much from one Newton iteration to the next, nor
+when the setup is cheap, as with the options of @code{-getdp_solver auto};
+@item
+with @code{-getdp_fallback_direct} a solve that does not converge is done
+again with a direct solver (MUMPS if PETSc has it, with the options of prefix
+@code{-getdp_fallback_}).
+@end itemize
+
+@c -------------------------------------------------------------------------
+@c Domain decomposition
+@c -------------------------------------------------------------------------
+
+@node Domain decomposition,  , Automatic choice of the solver, Solvers
+@section Domain decomposition
+
+@cindex Domain decomposition
+@cindex PCASM
+@cindex PCHPDDM
+@cindex ORAS
+@cindex GenEO
+
+The domain decomposition preconditioners of PETSc (@code{-pc_type asm},
+@code{-pc_type hpddm}) build the subdomain of each process from its rows,
+extended algebraically through the graph of the matrix
+(@code{-pc_asm_overlap}).
+
+With a mesh partitioned by Gmsh with an overlap, one partition per process
+(or a multiple of their number) and layers of elements of the neighboring
+partitions around each one, and the option @code{-getdp_mesh_overlap}, the
+subdomain of a process is instead its mesh partition extended by its overlap:
+the unknowns of these elements, through the Link constraints if any (a periodic
+copy of an unknown stands for it), and those of the global quantities they
+involve. This is usually a much better subdomain for edge elements than the
+algebraic overlap. E.g.:
+
+@example
+> gmsh model.geo -3 -part 8 -overlap 1 -save_all
+> mpiexec -n 8 getdp model.pro -solve @var{resolution-id} -ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap
+@end example
+
+@noindent The option must be given on the command line, in the file of
+@code{-solver} or in @file{~/.petscrc} (not in @code{SetSolverOptions}):
+the overlap is read with the mesh, and the processes define the degrees of
+freedom of its elements in the pre-processing (with @code{-pre} then
+@code{-cal}, both runs need the option and the same number of processes;
+@pxref{File pre}). With MUMPS, GetDP makes it the default solver of the
+subdomains (@code{-sub_pc_factor_mat_solver_type} for PCASM, and the options
+of prefix @code{-pc_hpddm_levels_1_sub_} and @code{-pc_hpddm_levels_1_st_}
+for PCHPDDM), much faster than the factorization of PETSc on the subdomains
+of 3D meshes. The subdomains are used as follows:
+
+@itemize @bullet
+@item
+PCASM gets it as its local subdomain (restricted additive Schwarz by
+default, without algebraic overlap unless @code{-pc_asm_overlap} is given).
+@item
+PCHPDDM gets it as the subdomain of its first level, with the matrix of the
+subdomain with natural (Neumann) conditions on its artificial boundary, which
+GetDP assembles with the system (from the elements of the subdomain only,
+including those of the overlap and the elements of lower dimension in it,
+e.g. with a boundary term; the system matrix is not changed): this gives the
+GenEO coarse space, built from local generalized eigenproblems, for symmetric
+positive (semi-)definite problems, e.g. @code{-ksp_type gmres -pc_type hpddm
+-pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 20
+-pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. The eigensolver then uses
+the factorization of the subdomains (unless
+@code{-pc_hpddm_levels_1_st_share_sub_ksp false} is given), except with
+transmission conditions or a block with the role @code{"Neumann"}, whose
+subdomain matrices differ from those of the eigenproblems. E.g.@: on a cube
+with 9 channels of a conductivity 10^6 times larger, crossing all the
+subdomains, with an electrode whose current is imposed (82,770 unknowns), it
+takes 7 to 13 iterations on 2 to 8 processes whatever the contrast, PCASM 15
+to 41, and BoomerAMG (@code{-getdp_solver auto}) 16 to 21, in less time at
+this size. With @code{-getdp_coarse_constant}, the coarse space is instead
+one constant per subdomain (the Nicolaides coarse space, for a scalar
+problem), given to PCHPDDM as the deflation vector of the subdomain, which
+needs no local matrices nor eigenproblems: it removes most of the growth of
+the number of iterations of PCASM with the number of subdomains, but not that
+due to jumps of the coefficients (see tutorial 13). PCHPDDM loads the library
+of HPDDM of SLEPc from the directory of @code{-hpddm_dir}, by default that of
+the SLEPc library GetDP was built with; GetDP gives it the subdomains and
+their matrices with PETSc 3.25 or newer. The
+local matrices are only assembled with @code{-pc_type hpddm} (when the system
+is generated, without @code{GenerateSeparate}; with @code{GenerateOnly}, the
+local matrices of the blocks are kept with them). Without them PCHPDDM has a
+single level, whose options have the prefix @code{-pc_hpddm_coarse_} (its
+algebraic coarse spaces, e.g. with @code{-pc_hpddm_harmonic_overlap}, build
+their own subdomains).
+@end itemize
+
+Transmission conditions on the boundaries of the subdomains are @code{Integral}
+terms of the formulation on an @code{OverlapBoundary} group (@pxref{Group}),
+e.g. the absorbing condition @code{Integral @{ [ -Complex[0, 1] * k[] *
+Dof@{u@}, @{u@} ]; In Sigma; ... @}} with @code{Sigma =
+OverlapBoundary[Domain];} for the Helmholtz equation, or the same impedance
+condition on the electric field @code{e} of the time-harmonic Maxwell
+equations (an edge quantity being its tangential trace on these elements).
+PCASM then uses the local matrices with these conditions (assembled with the
+system): this is the optimized restricted additive Schwarz method (ORAS),
+e.g. with @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
+-getdp_mesh_overlap} (see @file{tests/helmholtz_oras.pro} and
+@file{tests/maxwell_oras.pro}). Conditions of higher order are written the
+same way, @code{@{d u@}} being the tangential gradient of a nodal quantity on
+the elements of @code{OverlapBoundary} and @code{@{d e@}} the surface curl of
+an edge quantity (with coefficients that depend on the problem, the mesh and
+the overlap).
+
+PCHPDDM uses the local matrices with these conditions on its first level, and
+the Neumann matrices for its coarse space (GenEO, whose local eigenproblems
+are not Hermitian for a complex wave problem: see
+@code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
+Maxwell equations this coarse space hardly improves on ORAS alone. The
+operators of the eigenproblems can be given as terms of the formulation kept
+apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix},
+@pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
+]} plus @code{[ k[]^2 * Dof@{u@}, @{u@} ]} on the right-hand side (H-GenEO,
+with the eigenvalues of smallest real part:
+@code{-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real}),
+or the Laplacian on both sides (Delta-GenEO); see
+@file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro} (with 40
+eigenvectors per subdomain, H-GenEO saves a few iterations for Maxwell, none
+for Helmholtz).
+
 @c =========================================================================
 @c Internal file Formats
 @c =========================================================================
 
-@node Internal file formats, Compiling the source code, GetDP problem definition language, Top
+@node Internal file formats, Compiling the source code, Solvers, Top
 @appendix Internal file formats
 
 GetDP uses two internal file formats to store pre-processing data and
@@ -5533,15 +7015,21 @@ unknowns, fixed values, initial values, etc.).
 
 @example
 $Resolution /* '@var{resolution-id}' */
-@var{main-resolution-number} @var{number-of-dofdata}
+@var{main-resolution-number} @var{number-of-dofdata} @var{number-of-sections}
 $EndResolution
 $DofData /* #@var{dofdata-number} */
 @var{resolution-number} @var{system-number}
 @var{number-of-function-spaces} @var{function-space-number} @dots{}
 @var{number-of-time-functions} @var{time-function-number} @dots{}
-@var{number-of-partitions} @var{partition-index} @dots{}
+@var{number-of-partition-bounds} @var{first-equation-of-partition} @dots{}
 @var{number-of-any-dof} @var{number-of-dof}
 @var{dof-basis-function-number} @var{dof-entity} @var{dof-harmonic} @var{dof-type} @var{dof-data}
+@dots{}
+$SubdomainDofs
+@var{process} @var{number-of-processes} @var{number-of-subdomain-dofs}
+@var{dof-basis-function-number} @var{dof-entity}
+@dots{}
+$EndSubdomainDofs
 @dots{}
 $EndDofData
 @dots{}
@@ -5572,6 +7060,18 @@ the resolution (including those considered in pre-resolutions).
 The @var{dofdata-number} of a @code{$DofData} field is determined by the order
 of this field in the @file{.pre} file.
 @item
+In a parallel run where each process only defines the degrees of freedom of its
+mesh partition (@pxref{Running GetDP in parallel}), each process writes its own
+@code{$DofData} field for each system: there are then
+@var{number-of-sections} consecutive @code{$DofData} fields for each system
+(@var{number-of-sections} is 1 if it is omitted), with
+@var{number-of-any-dof} the number of degrees of freedom in the field, and a
+degree of freedom that several processes define is in the field of each of
+them. The file can be read by a run on any number of processes. It ends with
+a @code{$Sections} field that gives the position in the file of the fields
+written by each process, followed by the position of this field: a run on the
+same number of processes uses it to read only the fields of each process.
+@item
 @var{number-of-dof} is the dimension of the considered system of equations, while
 @var{number-of-any-dof} is the total number of degrees of freedom before
 the application of constraints.
@@ -5581,6 +7081,18 @@ associated basis function, entity and harmonic numbers, i.e.,
 @var{dof-basis-function-number}, @var{dof-entity} and @var{dof-harmonic}.
 @item
 @var{nnz} is not used at the moment.
+@item
+The @code{$SubdomainDofs} fields are only written in a parallel run with
+@code{-getdp_mesh_overlap} (@pxref{Domain decomposition}): for each
+process (numbered from 0, out of @var{number-of-processes}), the degrees of
+freedom of the elements of its subdomain (its mesh partition and the overlap of
+the partition), by their basis function and entity (all their harmonics). Each
+process writes its own in its @code{$DofData} fields, or the process that
+writes the file writes those of all the processes. A later run with
+@code{-getdp_mesh_overlap} on the same number of processes reads them to build
+the subdomains of the domain decomposition preconditioners. With
+@code{-bin}, the pairs of integers are written in binary after the line of
+@var{number-of-subdomain-dofs}, which then ends with @code{binary}.
 @end enumerate
 
 
@@ -5601,10 +7113,10 @@ interruption).
 
 @example
 $ResFormat /* GetDP v@var{getdp-version-number}, @var{string-for-format} */
-1.1 @var{file-res-format}
+1.2 @var{file-res-format}
 $EndResFormat
 $Solution  /* DofData #@var{dofdata-number} */
-@var{dofdata-number} @var{time-value} @var{time-imag-value} @var{time-step-number}
+@var{dofdata-number} @var{time-value} @var{time-step-number} < @var{solution-attribute} @dots{} >
 @var{solution-value}
 @dots{}
 $EndSolution
@@ -5617,10 +7129,21 @@ $EndSolution
 A @code{$Solution} field contains the solution associated with a
 @code{$DofData} field.
 @item
-There is one @code{$Solution} field for each time step, of which the time is
-@var{time-value} (0 for non time dependent or non modal analyses) and the
-imaginary time is @var{time-imag-value} (0 for non time dependent or non
-modal analyses).
+There is one @code{$Solution} field for each time step (or each
+eigenvector), of which the time is @var{time-value} (0 for non time dependent
+analyses).
+@item
+The optional @var{solution-attribute}s (format 1.2), on the same line, are
+@example
+Frequency @var{number-of-frequencies} @var{frequency-value} @dots{}
+Eigenvalue @var{eigenvalue-real} @var{eigenvalue-imag}
+@end example
+@noindent with the frequencies (in Hz) of a complex system when the solution
+was computed (see @code{SetFrequency}), and the eigenvalue of an eigenvector
+(see @code{EigenSolve}). Format 1.1 has no attributes but an imaginary time
+between @var{time-value} and @var{time-step-number}: the frequencies are then
+those of the system, and the (complex) time of an eigenvector is its
+eigenvalue. Format 1.0 has neither.
 @item
 The order of the @var{solution-value}s in a @code{$Solution} field follows
 the numbering of the equations given in the @file{.pre} file
@@ -5737,8 +7260,10 @@ With PETSc-based linear solvers you can either specify options on the
 command line (e.g. with @code{-ksp_type gmres -pc_type ilu}), through a
 specific option file (with @code{-solver file}), through the
 @file{.petscrc} file located in your home directly, or directly in the
-@code{Resolution} field using the @code{SetGlobalSolverOptions[]}
-command.
+@code{Resolution} field using the @code{SetSolverOptions[]}
+command. The iterative solvers for large problems (multigrid and block
+preconditioners, their automatic choice, domain decomposition) are described
+in @ref{Solvers}.
 
 With Sparskit-based linear solvers can either specify options directly
 on command line (e.g. with @code{-Nb_Fill 200}), specify an option file

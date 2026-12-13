@@ -230,8 +230,8 @@ Resolution {
 PostProcessing {
   { Name The; NameOfFormulation Thermal_T;
     Quantity {
-      { Name T; Value{ Local{ [ {T} ]; In Vol_The; Jacobian Vol;} } }
-      { Name q; Value{ Local{ [ -k[] * {d T} ]; In Vol_The; Jacobian Vol; } } }
+      { Name T; Value{ Term{ [ {T} ]; In Vol_The; Jacobian Vol;} } }
+      { Name q; Value{ Term{ [ -k[] * {d T} ]; In Vol_The; Jacobian Vol; } } }
     }
   }
 }

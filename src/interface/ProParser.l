@@ -14,8 +14,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-extern std::string getdp_yystring;
-
 // Redefinition of YY_INPUT to allow input character count (this is
 // slower than fread(), but the .pro files are never that big) and
 // direct parsing from a string
@@ -31,6 +29,18 @@ extern std::string getdp_yystring;
   }                                                     \
   else{                                                 \
     c = getc(getdp_yyin);				\
+    /* read "\r\n" and "\r" line ends as "\n" */         \
+    if(c == '\r'){                                      \
+      int c2 = getc(getdp_yyin);                        \
+      if(c2 == EOF){                                    \
+        /* the line end is not parsed yet */            \
+        if(!ferror(getdp_yyin)) clearerr(getdp_yyin);   \
+      }                                                 \
+      else if(c2 != '\n'){                              \
+        ungetc(c2, getdp_yyin);                         \
+      }                                                 \
+      c = '\n';                                         \
+    }                                                   \
   }                                                     \
   getdp_yycolnum++;					\
   result = (c == EOF) ? YY_NULL : (buf[0] = c, 1);	\
@@ -83,10 +93,9 @@ string     {alpha}({alpha}|{digit})*
 3D                           return t3D;
 
 AbsolutePath                 return tAbsolutePath;
-ACos                         return tAcos;
-ASin                         return tAsin;
+ACos                         { Pro_NoteOlderName(NULL, yytext); return tAcos; }
+ASin                         { Pro_NoteOlderName(NULL, yytext); return tAsin; }
 Acos                         return tAcos;
-Adapt                        return tAdapt;
 AddCorrection                return tAddCorrection ;
 AddMHMoving                  return tAddMHMoving;
 AddOppositeFullSolution      return tAddOppositeFullSolution ;
@@ -109,14 +118,14 @@ Atan2                        return tAtan2;
 Atanh                        return tAtanh;
 Auto                         return tAuto;
 
-Barrier			     return tBarrier;
+Barrier			     { Pro_NoteOlderName(NULL, yytext); return tBarrier; }
 BaseFileName                 return tBaseFileName;
 BasisFunction                return tBasisFunction;
 Beta                         return tBeta;
 Branch                       return tBranch;
 Break                        return tBreak;
-BroadcastFields              return tBroadcastFields;
-BroadcastVariables           return tBroadcastVariables;
+BroadcastFields              { Pro_NoteOlderName(NULL, yytext); return tBroadcastFields; }
+BroadcastVariables           { Pro_NoteOlderName(NULL, yytext); return tBroadcastVariables; }
 
 Call                         return tCall;
 CallTest                     return tCallTest;
@@ -132,27 +141,28 @@ ClearVectors                 return tClearVectors;
 CodeName                     return tCodeName;
 Coefficient                  return tCoefficient;
 Comma                        return tComma;
-Const                        return tConstant;
+Const                        { Pro_NoteOlderName(NULL, yytext); return tConstant; }
 Constant                     return tConstant;
 Constraint                   return tConstraint;
-CopyDofs                     return tCopyDofs;
+CopyDofs                     { Pro_NoteOlderName(NULL, yytext); return tCopyDofs; }
 CopyDegreesOfFreedom         return tCopyDofs;
 CopyIncrement                return tCopyIncrement;
 CopyResidual                 return tCopyResidual;
-CopyRHS                      return tCopyRHS;
+CopyRHS                      { Pro_NoteOlderName(NULL, yytext); return tCopyRHS; }
 CopyRightHandSide            return tCopyRHS;
 CopySolution                 return tCopySolution;
 Cos                          return tCos;
 Cosh                         return tCosh;
 CosineTransform              return tCosineTransform;
 CreateDir                    return tCreateDir;
-CreateDirectory              return tCreateDir;
+CreateDirectory              { Pro_NoteOlderName(NULL, yytext); return tCreateDir; }
 Criterion                    return tCriterion;
 CreateSolution               return tCreateSolution;
 Cross                        return tCrossProduct;
-CrossProduct                 return tCrossProduct;
+CrossProduct                 { Pro_NoteOlderName(NULL, yytext); return tCrossProduct; }
 CurrentDirectory             return tCurrentDirectory;
-CurrentDir                   return tCurrentDirectory;
+MainDirectory                return tMainDirectory;
+CurrentDir                   { Pro_NoteOlderName(NULL, yytext); return tCurrentDirectory; }
 CurrentFileName              return tCurrentFileName;
 
 DTime                        return tDTime;
@@ -163,9 +173,9 @@ DefineFunction               return tDefineFunction;
 DefineGroup                  return tDefineGroup;
 DefineNumber                 return tDefineNumber;
 DefineString                 return tDefineString;
-DefineVariable               return tDefineConstant;
+DefineVariable               { Pro_NoteOlderName(NULL, yytext); return tDefineConstant; }
 DeformMesh                   return tDeformMesh;
-DeformeMesh                  return tDeformMesh;
+DeformeMesh                  { Pro_NoteOlderName(NULL, yytext); return tDeformMesh; }
 Delete                       return tDelete;
 DeleteFile                   return tDeleteFile;
 Depth                        return tDepth;
@@ -175,7 +185,7 @@ dFunction                    return tdFunction;
 Dimension                    return tDimension;
 DimNameSpace                 return tDimNameSpace;
 DirName                      return tDirName;
-Distributed                  return tDistributed;
+Distributed                  { Pro_NoteOlderName(NULL, yytext); return tSingleProcess; }
 DivisionCoefficient          return tDivisionCoefficient;
 DofValue                     return tDofValue;
 Dt                           return tDt;
@@ -224,15 +234,15 @@ FourierTransformJ            return tFourierTransformJ;
 Frequency                    return tFrequency;
 FrequencyLegend              return tFrequencyLegend;
 FrequencySpectrum            return tFrequencySpectrum;
-DummyFrequencies             return tFrequencySpectrum;
+DummyFrequencies             { Pro_NoteOlderName(NULL, yytext); return tFrequencySpectrum; }
 Full_Matrix                  return tFull_Matrix;
 Function                     return tFunction;
 FunctionRef                  return tFunctionRef;
 FunctionSpace                return tFunctionSpace;
 
-Galerkin                     return tIntegral;
+Galerkin                     { Pro_NoteOlderName(NULL, yytext); return tIntegral; }
 Gamma                        return tGamma;
-GatherVariables              return tGatherVariables;
+GatherVariables              { Pro_NoteOlderName(NULL, yytext); return tGatherVariables; }
 GenerateGroup                return tGenerateGroup;
 GenerateGroupCumulative      return tGenerateGroupCumulative;
 GenerateJacGroup             return tGenerateJacGroup;
@@ -242,9 +252,9 @@ GenerateMHMovingSeparate     return tGenerateMHMovingSeparate;
 GenerateOnly                 return tGenerateOnly;
 GenerateOnlyJac              return tGenerateOnlyJac;
 GenerateListOfRHS            return tGenerateListOfRHS;
-GenerateRHSGroup             return tGenerateRHSGroup;
+GenerateRHSGroup             { Pro_NoteOlderName(NULL, yytext); return tGenerateRHSGroup; }
 GenerateRightHandSideGroup   return tGenerateRHSGroup;
-GenerateRHSGroupCumulative   return tGenerateRHSGroupCumulative;
+GenerateRHSGroupCumulative   { Pro_NoteOlderName(NULL, yytext); return tGenerateRHSGroupCumulative; }
 GenerateRightHandSideGroupCumulative return tGenerateRHSGroupCumulative;
 GeoElement                   return tGeoElement;
 GetForced                    return tGetForced;
@@ -255,7 +265,7 @@ GetRegions                   return tGetRegions ;
 GetResidual                  return tGetResidual;
 GetNormSolution              return tGetNormSolution;
 GetNormResidual              return tGetNormResidual;
-GetNormRHS                   return tGetNormRHS;
+GetNormRHS                   { Pro_NoteOlderName(NULL, yytext); return tGetNormRHS; }
 GetNormRightHandSide         return tGetNormRHS;
 GetNormIncrement             return tGetNormIncrement;
 GetString                    return tGetString;
@@ -286,11 +296,12 @@ IndexOfSystem                return tIndexOfSystem;
 InitMovingBand2D             return tInitMovingBand2D;
 Integral                     return tIntegral;
 Integration                  return tIntegration;
+InterpolationScheme          return tInterpolationScheme;
 Iso                          return tIso;
 IterativeLinearSolver        return tIterativeLinearSolver;
 IterativeLoop                return tIterativeLoop;
 IterativeLoopAdvanced        return tIterativeLoopAdvanced;
-IterativeLoopN               return tIterativeLoopAdvanced;
+IterativeLoopN               { Pro_NoteOlderName(NULL, yytext); return tIterativeLoopAdvanced; }
 IterativeTimeReduction       return tIterativeTimeReduction;
 
 JacNL                        return tJacNL;
@@ -301,6 +312,8 @@ LastTimeStepOnly             return tLastTimeStepOnly;
 LevelInclude                 return tLevelInclude;
 LevelTest                    return tLevelTest;
 LinSpace                     return tLinSpace;
+LinearSolverTolerance        return tLinearSolverTolerance;
+LineSearch                   return tLineSearch;
 List                         return tList;
 ListAlt                      return tListAlt;
 ListFromFile                 return tListFromFile;
@@ -309,10 +322,12 @@ Log                          return tLog;
 Log10                        return tLog10;
 LogSpace                     return tLogSpace;
 
-MHBilinear                   return tMHBilinear;
-MHJacNL                      return tMHBilinear;
-MHLinear                     return tMHTransform;
-MHTransform                  return tMHTransform;
+MHBilinear                   { Pro_NoteOlderName(NULL, yytext); return tMHCouplingFromTime; }
+MHCouplingFromTime           return tMHCouplingFromTime;
+MHFromTime                   return tMHFromTime;
+MHJacNL                      { Pro_NoteOlderName(NULL, yytext); return tMHCouplingFromTime; }
+MHLinear                     { Pro_NoteOlderName(NULL, yytext); return tMHFromTime; }
+MHTransform                  { Pro_NoteOlderName(NULL, yytext); return tMHFromTime; }
 MPI_Barrier		     return tBarrier;
 MPI_BroadcastFields          return tBroadcastFields;
 MPI_BroadcastVariables       return tBroadcastVariables;
@@ -336,7 +351,7 @@ MultiplySolution             return tMultiplySolution ;
 
 Name                         return tName;
 NameToString                 return tNameToString;
-N2S                          return tNameToString;
+N2S                          { Pro_NoteOlderName(NULL, yytext); return tNameToString; }
 NameOfBasisFunction          return tNameOfBasisFunction;
 NameOfCoef                   return tNameOfCoef;
 NameOfConstraint             return tNameOfConstraint;
@@ -358,7 +373,7 @@ NumberOfPoints               return tNumberOfPoints;
 NumInclude                   return tNumInclude;
 
 OnBox                        return tOnBox;
-OnCut                        return tOnSection;
+OnCut                        { Pro_NoteOlderName(NULL, yytext); return tOnSection; }
 OnElementsOf                 return tOnElementsOf;
 OnelabAction                 return tOnelabAction;
 OnGlobal                     return tOnGlobal;
@@ -381,7 +396,7 @@ Pi                           return tPi;
 Plot                         return tPlot;
 PostOperation                return tPostOperation;
 PostProcessing               return tPostProcessing;
-PostQuantity                 return tQuantity;
+PostQuantity                 { Pro_NoteOlderName(NULL, yytext); return tQuantity; }
 Print                        return tPrint;
 PrintConstants               return tPrintConstants;
 PrintGroup                   return tPrintGroup;
@@ -406,23 +421,26 @@ SaveMesh                     return tSaveMesh;
 SaveSolutionExtendedMH       return tSaveSolutionExtendedMH;
 SaveSolutionMHtoTime         return tSaveSolutionMHtoTime;
 SaveSolutionWithEntityNum    return tSaveSolutionWithEntityNum;
-ScatterVariables             return tScatterVariables;
+ScatterVariables             { Pro_NoteOlderName(NULL, yytext); return tScatterVariables; }
 SelectCorrection             return tSelectCorrection ;
 SendMergeFileRequest         return tSendMergeFileRequest;
 SendToServer                 return tSendToServer;
-SetCommSelf                  return tSetCommSelf;
-SetCommWorld                 return tSetCommWorld;
+SetCommSelf                  { Pro_NoteOlderName(NULL, yytext); return tSetCommSelf; }
+SetCommWorld                 { Pro_NoteOlderName(NULL, yytext); return tSetCommWorld; }
 SetDTime                     return tSetDTime;
 SetExtrapolationOrder        return tSetExtrapolationOrder;
 SetFrequency                 return tSetFrequency;
-SetGlobalSolverOptions       return tSetGlobalSolverOptions;
+SetGlobalSolverOptions       { Pro_NoteOlderName(NULL, yytext); return tSetSolverOptions; }
 SetNumber                    return tSetNumber;
+SetSolverMatrix              return tSetSolverMatrix;
+SetSolverOptions             return tSetSolverOptions;
 SetString                    return tSetString;
 SetTime                      return tSetTime;
 SetTimeStep                  return tSetTimeStep;
 Sign                         return tSign;
 Sin                          return tSin;
 Sinh                         return tSinh;
+SingleProcess                return tSingleProcess;
 Skin                         return tSkin;
 Sleep                        return tSleep;
 Smoothing                    return tSmoothing;
@@ -434,7 +452,7 @@ Sort                         return tSort;
 Sprintf                      return tSprintf;
 Sqrt                         return tSqrt;
 StoppingCriterion            return tStoppingCriterion;
-Store                        return tStoreInRegister;
+Store                        { Pro_NoteOlderName(NULL, yytext); return tStoreInRegister; }
 StoreInVariable              return tStoreInVariable;
 StoreInField                 return tStoreInField;
 StoreInMeshBasedField        return tStoreInMeshBasedField;
@@ -458,7 +476,7 @@ StrLen                       return tStrLen;
 StrList                      return tStrList;
 StrSub                       return tStrSub;
 StringToName                 return tStringToName;
-S2N                          return tStringToName;
+S2N                          { Pro_NoteOlderName(NULL, yytext); return tStringToName; }
 Struct                       return tDefineStruct;
 SubFunction                  return tSubFunction;
 SubRegion                    return tSubRegion;
@@ -474,13 +492,14 @@ SystemCommand                return tSystemCommand;
 
 Tan                          return tTan;
 Tanh                         return tTanh;
-Target                       return tTarget;
 Test                         return tTest;
 Theta                        return tTheta;
 Time0                        return tTime0;
 TimeFunction                 return tTimeFunction;
 TimeLegend                   return tTimeLegend;
 TimeLoopAdaptive             return tTimeLoopAdaptive;
+TimeLoopBDF                  return tTimeLoopBDF;
+TimeLoopMidpoint             return tTimeLoopMidpoint;
 TimeLoopNewmark              return tTimeLoopNewmark;
 TimeLoopRungeKutta           return tTimeLoopRungeKutta;
 TimeLoopTheta                return tTimeLoopTheta;
@@ -739,7 +758,6 @@ void skipUntil_test(const char *skip, const char *until,
     for(int i = 1; i < l; i++){
       chars[i] = input();
       if(chars[i] == '\n'){
-        // getdp_yylinenum++;
         unput(chars[i]); chars[i] = 0; l = i; flag_EOL_EOF = 1;
         break;
       }
@@ -764,7 +782,6 @@ void skipUntil_test(const char *skip, const char *until,
       *type_until2 = 1; // Found word is full until2 (e.g., "ElseIf")
       for(int i = 1; i <= l; i++){ // Only correct if l == l_until2
         unput(chars[l-i]);
-        // if(chars[l-i] == '\n') getdp_yylinenum--;
       } // New file position points "ElseIf", that will be then analysed by the parser
       return;
     }
@@ -772,14 +789,12 @@ void skipUntil_test(const char *skip, const char *until,
       *type_until2 = 2; // Found word is subword from until2 (e.g., "Else")
       for(int i = 1; i <= l-l_until2_sub; i++){ // Only correct if l_until2_sub < l
         unput(chars[l-i]);
-        // if(chars[l-i] == '\n') getdp_yylinenum--;
       }
       return;
     }
     else if(!strncmp(chars,until,l_until) && !is_alpha(c_next_until)){
       for(int i = 1; i <= l-l_until; i++){
         unput(chars[l-i]);
-        // if(chars[l-i] == '\n') getdp_yylinenum--;
       }
       if(!nb_skip){
 	return;
@@ -794,7 +809,6 @@ void skipUntil_test(const char *skip, const char *until,
     else{
       for(int i = 1; i < l - 1; i++){
 	unput(chars[l-i]);
-        // if(chars[l-i] == '\n') getdp_yylinenum--;
       }
     }
 

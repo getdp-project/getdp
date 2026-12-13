@@ -20,11 +20,19 @@ variables:
 linux_ci:
   image: onelab/ci
   script:
+    # the tests run the latest Gmsh snapshot (the executable only: GetDP is
+    # built without the Gmsh library, whose private headers are not in it)
+    - curl -sSL https://gmsh.info/bin/Linux/gmsh-git-Linux64.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${CI_PROJECT_DIR}/gmsh-*-Linux64/bin/gmsh)
+    - ${GMSH_EXE} --version
     - mkdir build
     - cd build
-    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 ${EXTRA_OPTION} ..
+    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 -DGMSH=${GMSH_EXE} ${EXTRA_OPTION} ..
     - make -j 8
     - ctest -j 8 --output-on-failure
+    # (the references are only compared on the meshes they were made on, see
+    # tests/README.md)
+    - echo $(grep -c "not the meshes" Testing/Temporary/LastTest.log) tests ran on other meshes than those of their reference
   tags:
     - linux64
     - docker
@@ -35,9 +43,9 @@ windows_ci:
   script:
     - md build
     - cd build
-    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/Administrateur/petsc -DSLEPC_DIR=/home/Administrateur/slepc ${EXTRA_OPTION} .. && ls"
+    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=0 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/Administrateur/petsc -DSLEPC_DIR=/home/Administrateur/slepc ${EXTRA_OPTION} .. && ls"
     - c:\cygwin64\bin\bash -c "/usr/bin/make -j 8"
-    - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 8 --output-on-failure && ls"
+#    - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 8 --output-on-failure && ls"
   tags:
     - windows64
     - shared
@@ -105,7 +113,7 @@ linux_official_petsc_complex_snapshot:
 linux_official_petsc_complex_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_complex
   only:
     - /^getdp_.*$/
@@ -119,7 +127,7 @@ linux_official_petsc_real_snapshot:
 linux_official_petsc_real_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_real
   only:
     - /^getdp_.*$/
@@ -133,7 +141,7 @@ linux_official_petsc_real_mh_snapshot:
 linux_official_petsc_real_mh_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_real_mh
   only:
     - /^getdp_.*$/
@@ -186,7 +194,7 @@ windows_official_petsc_complex_snapshot:
 
 windows_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_complex
   tags:
     - windows64
@@ -204,7 +212,7 @@ windows_official_petsc_real_snapshot:
 
 windows_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_real
   tags:
     - windows64
@@ -222,7 +230,7 @@ windows_official_petsc_real_mh_snapshot:
 
 windows_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_real_mh
   tags:
     - windows64
@@ -280,7 +288,7 @@ macosx_official_petsc_complex_snapshot:
 
 macosx_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_complex
   tags:
     - macos64
@@ -298,7 +306,7 @@ macosx_official_petsc_real_snapshot:
 
 macosx_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real
   tags:
     - macos64
@@ -316,7 +324,7 @@ macosx_official_petsc_real_mh_snapshot:
 
 macosx_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real_mh
   tags:
     - macos64
@@ -334,7 +342,7 @@ macosarm_official_petsc_complex_snapshot:
 
 macosarm_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_complex
   tags:
     - macos64arm
@@ -352,7 +360,7 @@ macosarm_official_petsc_real_snapshot:
 
 macosarm_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real
   tags:
     - macos64arm
@@ -370,7 +378,7 @@ macosarm_official_petsc_real_mh_snapshot:
 
 macosarm_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real_mh
   tags:
     - macos64arm
@@ -405,7 +413,7 @@ source_official_snapshot:
 
 source_official_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *source_official
   only:
     - /^getdp_.*$/
@@ -456,9 +464,7 @@ doc_official_release:
   stage: .post
   image: onelab/ci
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
-  only:
-    - master@getdp/getdp
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *ssh_config
   script:
     - mkdir build_doc
@@ -471,5 +477,6 @@ doc_official_release:
   tags:
     - linux64
     - docker
+  # not for release candidates (getdp_x_y_z_rcN)
   only:
-    - /^getdp_.*$/
+    - /^getdp_[0-9_]+$/

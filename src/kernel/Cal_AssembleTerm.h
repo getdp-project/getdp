@@ -8,6 +8,17 @@
 
 #include "ProData.h"
 
+void Cal_InitSeparate(int k);
+// The matrix M<k>, the vector m<k> and the list of vectors m<k>s (one per
+// time function) of the separate assembly, for k from 1 to 7
+void Cal_GetSeparate(struct DofData *D, int k, gMatrix **M, gVector **m,
+                     List_T ***ms);
+int Cal_GetSeparateIndex(int TypeTimeDerivative);
+bool Cal_HasJacobianMatrix();
+double Cal_CurrentStepWeight(struct Dof *Equ);
+bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
+                               gVector **Vec, List_T **Vecs, double Factor[2],
+                               bool *RowWeights);
 void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[]);
@@ -30,5 +41,11 @@ void Cal_AssembleTerm_DtDofJacNL(struct Dof *Equ, struct Dof *Dof,
                                  double Val[]);
 void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[]);
+
+// The function that assembles an entry of an elementary matrix, for the time
+// derivative of a term (NODT_, DTDOF_, ...): NULL if unknown
+typedef void (*AssembleTerm_Pointer)(struct Dof *Equ, struct Dof *Dof,
+                                     double Val[]);
+AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative);
 
 #endif

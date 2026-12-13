@@ -151,7 +151,7 @@ Resolution {
     System {
       { Name A; NameOfFormulation Electrostatics_vf;
         If(Flag_FrequencyDomain)
-          Type ComplexValue; Frequency Freq;
+          Type Complex; Frequency Freq;
         EndIf
       }
     }
@@ -163,7 +163,7 @@ Resolution {
 
 PostProcessing {
   { Name Electrostatics_v; NameOfFormulation Electrostatics_vf;
-    PostQuantity {
+    Quantity {
       { Name v; Value {
           Term { [ {v} ]; In Vol_Ele; Jacobian JacVol_Ele; }
         }

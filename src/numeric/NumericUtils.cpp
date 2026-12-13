@@ -3,6 +3,8 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <math.h>
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "Message.h"
 
@@ -41,7 +43,6 @@ double fn1(double x, void *params)
 
 // Returns the minimum betwen ax and cx to a given tolerance tol using
 // brent's method.
-
 double brent(double ax, double bx, double cx, double (*f)(double), double tol,
              double *xmin)
 {

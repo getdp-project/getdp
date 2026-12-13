@@ -27,12 +27,6 @@
 #define CUB(a) ((a) * (a) * (a))
 #define ONE_OVER_FOUR_PI 7.9577471545947668E-02
 
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  G F _ H e l m h o l t z                                                 */
-/* ------------------------------------------------------------------------ */
-
 void GF_Helmholtz(GF_ARG)
 {
   double r, kr;
@@ -67,10 +61,6 @@ void GF_Helmholtz(GF_ARG)
     break;
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G F _ H e l m h o l t z T h i n W i r e                                 */
-/* ------------------------------------------------------------------------ */
 
 void GF_HelmholtzThinWire(GF_ARG)
 {
@@ -112,11 +102,7 @@ void GF_HelmholtzThinWire(GF_ARG)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ G r a d H e l m h o l t z                                         */
-/* ------------------------------------------------------------------------ */
-
-/* the gradient is taken relative to the destination point (x,y,z) */
+// the gradient is taken relative to the destination point (x,y,z)
 
 void GF_GradHelmholtz(GF_ARG)
 {
@@ -179,10 +165,6 @@ void GF_GradHelmholtz(GF_ARG)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ N P x G r a d H e l m h o l t z                                   */
-/* ------------------------------------------------------------------------ */
-
 void GF_NPxGradHelmholtz(GF_ARG)
 {
 #if !defined(HAVE_KERNEL)
@@ -191,7 +173,7 @@ void GF_NPxGradHelmholtz(GF_ARG)
   double N[3];
   struct Value ValGrad;
 
-  /* Vectorial product N[] /\ Grad G */
+  // Vectorial product N[] /\ Grad G
   if(Current.NbrHar != 2)
     Message::Error("Wrong Number of Harmonics in 'GF_NPxGradHelmholtz'");
 
@@ -228,9 +210,7 @@ void GF_NPxGradHelmholtz(GF_ARG)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G F _ N S x G r a d  H e l m h o l t z                                  */
-/* ------------------------------------------------------------------------ */
+// GF_NSxGrad Helmholtz
 
 void GF_NSxGradHelmholtz(GF_ARG)
 {

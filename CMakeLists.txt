@@ -32,7 +32,7 @@ opt(BUILD_DYNAMIC "Enable dynamic GetDP executable (linked with shared lib)" OFF
 opt(BUILD_ANDROID "Enable Android NDK library target (experimental)" OFF)
 opt(BUILD_IOS "Enable iOS (ARM) library target (experimental)" OFF)
 opt(COVERAGE "Enable code coverage instrumentation (GCC/Clang only)" OFF)
-opt(FORTRAN "Enable Fortran (needed for Arpack/Sparskit/Zitsol & Bessel)" ${DEFAULT})
+opt(FORTRAN "Enable Fortran (needed for Arpack/Sparskit & Bessel)" ${DEFAULT})
 opt(GMSH "Enable Gmsh functions (for field interpolation)" ${DEFAULT})
 opt(GSL "Enable GSL functions (for some built-in functions)" ${DEFAULT})
 opt(KERNEL "Enable kernel (required for actual computations)" ON)
@@ -43,7 +43,6 @@ opt(MULTIHARMONIC "Enable multi-harmonic support" OFF)
 opt(NR "Enable NR functions (if GSL is unavailable)" ${DEFAULT})
 opt(NX "Enable proprietary NX extension" OFF)
 opt(OCTAVE "Enable Octave functions" OFF)
-opt(OPENMP "Enable OpenMP parallelization of some functions (experimental)" OFF)
 opt(PETSC "Enable PETSc linear solver" ${DEFAULT})
 opt(PRIVATE_API "Enable private API" OFF)
 opt(PYTHON "Enable Python functions" ${DEFAULT})
@@ -53,7 +52,6 @@ opt(SPARSKIT "Enable Sparskit solver instead of PETSc (requires Fortran)" ${DEFA
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 opt(PEWE "Enable PeWe exact solutions (requires Fortran)" ${DEFAULT})
 opt(WRAP_PYTHON "Build Python wrappers" OFF)
-opt(ZITSOL "Enable Zitsol solvers (requires PETSc and Fortran)" OFF)
 
 if(ENABLE_FORTRAN)
   project(getdp CXX C Fortran)
@@ -71,6 +69,10 @@ set(GETDP_MINOR_VERSION 0)
 set(GETDP_PATCH_VERSION 0)
 if(NOT GETDP_EXTRA_VERSION)
   set(GETDP_EXTRA_VERSION "")
+endif()
+# a release candidate is built from a tag of the form getdp_x_y_z_rcN
+if(GETDP_RELEASE AND GETDP_RELEASE_TAG MATCHES "_(rc[0-9]+)$")
+  set(GETDP_EXTRA_VERSION "-${CMAKE_MATCH_1}${GETDP_EXTRA_VERSION}")
 endif()
 set(GETDP_EXTRA_VERSION_TEXI "${GETDP_EXTRA_VERSION}")
 set(GETDP_EXTRA_VERSION_ORIG ${GETDP_EXTRA_VERSION})
@@ -234,16 +236,6 @@ if(MSVC)
         string(REGEX REPLACE "/MD" "/MT" ${VAR} "${${VAR}}")
       endif()
     endforeach()
-  endif()
-endif()
-
-if(ENABLE_OPENMP)
-  find_package(OpenMP)
-  if(OPENMP_FOUND)
-    set_config_option(HAVE_OPENMP "OpenMP")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-    set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} ${OpenMP_Fortran_FLAGS}")
   endif()
 endif()
 
@@ -434,7 +426,7 @@ if(ENABLE_MPI)
   if(MPI_FOUND)
     set_config_option(HAVE_MPI "MPI")
     list(APPEND EXTERNAL_INCLUDES ${MPI_CXX_INCLUDE_PATH})
-    list(APPEND EXTERNAL_LIBRARIES ${MPI_CXX_LIBRARIES})
+    # the MPI libraries are added after PETSc (see below)
     set(CMAKE_C_COMPILER ${MPI_C_COMPILER})
     set(CMAKE_CXX_COMPILER ${MPI_CXX_COMPILER})
     set(CMAKE_Fortran_COMPILER ${MPI_Fortran_COMPILER})
@@ -450,6 +442,15 @@ if(ENABLE_GMSH)
     list(APPEND EXTERNAL_LIBRARIES ${GMSH_LIB})
     list(APPEND EXTERNAL_INCLUDES ${GMSH_INC} ${GMSH_INC}/gmsh)
     set_config_option(HAVE_GMSH "Gmsh")
+    # the hierarchical basis functions of Gmsh (contrib/HierarchicalBasis),
+    # whose headers are searched for first, before those of the former module
+    # with the same names that an older Gmsh might have left in ${GMSH_INC}/gmsh
+    find_path(GMSH_HIERARCHICAL_INC "HcurlTetrahedron.h"
+              HINTS ${GMSH_INC}/gmsh PATH_SUFFIXES include/gmsh)
+    if(GMSH_HIERARCHICAL_INC)
+      list(INSERT EXTERNAL_INCLUDES 0 ${GMSH_HIERARCHICAL_INC})
+      set_config_option(HAVE_GMSH_HIERARCHICAL "GmshHierarchical")
+    endif()
   endif()
 endif()
 
@@ -478,39 +479,36 @@ if(ENABLE_PETSC)
     endif()
   endforeach()
   if(PETSC_VARIABLES)
-    # try to find PETSC_CC_INCLUDES for PETSc >= 3.4
+    # the libraries and the SLEPc paths are cached, while the includes are read
+    # from petscvariables at each configure: look for them again if PETSc or
+    # SLEPc changed (e.g. another PETSC_ARCH), so that they are not mixed
+    if(SLEPC_DIR)
+      set(PETSC_SLEPC_PATHS "${ENV_PETSC_DIR}/${ENV_PETSC_ARCH};${SLEPC_DIR}")
+    else()
+      set(PETSC_SLEPC_PATHS "${ENV_PETSC_DIR}/${ENV_PETSC_ARCH};$ENV{SLEPC_DIR}")
+    endif()
+    if(NOT "${PETSC_SLEPC_PATHS}" STREQUAL "${GETDP_PETSC_SLEPC_PATHS}")
+      unset(PETSC_LIBS CACHE)
+      unset(SLEPC_LIB CACHE)
+      unset(SLEPC_INC CACHE)
+      unset(SLEPC_INC2 CACHE)
+      set(GETDP_PETSC_SLEPC_PATHS "${PETSC_SLEPC_PATHS}" CACHE INTERNAL "")
+    endif()
+    # the includes (PETSC_CC_INCLUDES)
     string(REGEX MATCH "PETSC_CC_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
            ${PETSC_VARIABLES})
     if(PETSC_PACKAGES_INCLUDES)
       string(REPLACE "PETSC_CC_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
              ${PETSC_PACKAGES_INCLUDES})
-    else()
-      # try to find PETSC_PACKAGES_INCLUDES in older versions
-      list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/include)
-      list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/include)
-      string(REGEX MATCH "PACKAGES_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
-             ${PETSC_VARIABLES})
-      string(REPLACE "PACKAGES_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
-             ${PETSC_PACKAGES_INCLUDES})
+      string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+      string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+      foreach(VAR ${PETSC_PACKAGES_INCLUDES})
+        list(APPEND EXTERNAL_INCLUDES ${VAR})
+      endforeach()
     endif()
-    if(PETSC_PACKAGES_INCLUDES)
-      if(PETSC_PACKAGES_INCLUDES)
-        string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-        string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-        foreach(VAR ${PETSC_PACKAGES_INCLUDES})
-          list(APPEND EXTERNAL_INCLUDES ${VAR})
-        endforeach()
-      endif()
-    endif()
-    # find libraries (<= 3.0)
-    set(PETSC_LIBS_REQUIRED petscksp petscdm petscmat petscvec petsc)
-    find_all_libraries(PETSC_LIBS PETSC_LIBS_REQUIRED
-                       ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib "")
-    # petsc 3.1 creates only one library (libpetsc)
-    if(NOT PETSC_LIBS)
-      find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
-                   NO_DEFAULT_PATH)
-    endif()
+    # the library (a single one, libpetsc)
+    find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
+                 NO_DEFAULT_PATH)
     if(PETSC_LIBS)
       set_config_option(HAVE_PETSC "PETSc")
       if(NOT HAVE_BLAS)
@@ -586,6 +584,16 @@ if(ENABLE_PETSC)
     endif()
   endif()
 endif()
+if(ENABLE_MPI AND MPI_FOUND)
+  # The MPI library must come after PETSc and the Fortran MPI libraries that
+  # PETSc brings in for its Fortran packages (e.g. MUMPS). Open MPI defines the
+  # marker of MPI_IN_PLACE in both its C library and one of its Fortran
+  # libraries, and its Fortran interface uses the one of the library that is
+  # loaded first; with the C library first, the Fortran code in PETSc (which is
+  # bound to the other one) gets garbage from every in-place reduction: MUMPS
+  # then crashes or returns NaN on more than one rank.
+  list(APPEND EXTERNAL_LIBRARIES ${MPI_CXX_LIBRARIES})
+endif()
 
 if(ENABLE_FORTRAN)
   if(ENABLE_SPARSKIT AND NOT HAVE_PETSC AND
@@ -601,12 +609,6 @@ if(ENABLE_FORTRAN)
   if(ENABLE_PEWE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/pewe)
     add_subdirectory(contrib/pewe)
     set_config_option(HAVE_PEWE "PeWe")
-  endif()
-
-  if(ENABLE_ZITSOL AND HAVE_PETSC AND
-     EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/ZITSOL_1)
-    add_subdirectory(contrib/ZITSOL_1)
-    set_config_option(HAVE_ZITSOL "Zitsol")
   endif()
 
   if(ENABLE_ARPACK)
@@ -780,6 +782,12 @@ foreach(OPT ${CONFIG_OPTIONS})
   set(GETDP_CONFIG_OPTIONS "${GETDP_CONFIG_OPTIONS} ${OPT}")
 endforeach()
 
+# the directory of the SLEPc library, where PETSc's PCHPDDM looks for the
+# HPDDM library of SLEPc (see LinAlg_InitializeSolver)
+if(HAVE_SLEPC AND SLEPC_LIB)
+  get_filename_component(GETDP_SLEPC_LIB_DIR "${SLEPC_LIB}" DIRECTORY)
+endif()
+
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/GetDPConfig.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/src/common/GetDPConfig.h)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/GetDPVersion.h.in
@@ -830,6 +838,13 @@ if(NOT ENABLE_BUILD_DYNAMIC AND NOT ENABLE_BUILD_SHARED)
       list(APPEND LINK_LIBRARIES2 ${STR2})
     endforeach()
     set(LINK_LIBRARIES ${LINK_LIBRARIES2})
+    # the static libgfortran needs libquadmath, if gfortran was built with it
+    # (otherwise it only comes with the link libraries of PETSc)
+    get_filename_component(GFORTRAN_STATIC_DIR ${GFORTRAN_STATIC} DIRECTORY)
+    find_library(QUADMATH_STATIC libquadmath.a HINTS ${GFORTRAN_STATIC_DIR})
+    if(QUADMATH_STATIC)
+      list(APPEND LINK_LIBRARIES ${QUADMATH_STATIC})
+    endif()
   endif()
 endif()
 
@@ -909,9 +924,14 @@ else()
   target_link_libraries(getdp ${LINK_LIBRARIES})
 endif()
 
-# OS specific linker options
+# OS specific linker options; on Windows, reserve 16 MB of stack for the main
+# thread (instead of 1 MB by default): with multi-harmonic support each Value
+# takes 14 kB (NBR_MAX_HARMONIC = 200), and the stack frames of the assembly
+# (Cal_GalerkinTermOfFemEquation, Cal_WholeQuantity, MHCouplingFromTime terms)
+# take several MB
+set(STACK_SIZE 16777216)
 if(WIN32 AND NOT MSVC)
-  set(FLAGS "-Wl,--image-base -Wl,0x10000000")
+  set(FLAGS "-Wl,--image-base -Wl,0x10000000 -Wl,--stack,${STACK_SIZE}")
   if(ENABLE_MINGW_STATIC)
     set(FLAGS "${FLAGS} -static")
   endif()
@@ -922,6 +942,10 @@ if(WIN32 AND NOT MSVC)
     set(CMAKE_EXE_LINK_DYNAMIC_C_FLAGS)
     set(CMAKE_EXE_LINK_DYNAMIC_CXX_FLAGS)
   endif()
+elseif(CYGWIN)
+  set_target_properties(getdp PROPERTIES LINK_FLAGS "-Wl,--stack,${STACK_SIZE}")
+elseif(MSVC)
+  set_target_properties(getdp PROPERTIES LINK_FLAGS "/STACK:${STACK_SIZE}")
 elseif(APPLE)
   set_target_properties(getdp PROPERTIES LINK_FLAGS "-Wl,-no_compact_unwind")
 endif()
@@ -1183,7 +1207,7 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 set(CPACK_SOURCE_IGNORE_FILES "${CMAKE_CURRENT_BINARY_DIR}" "/CVS/" "/.svn" "/.git"
     "~$" "DS_Store$" "GetDPConfig.h$" "GetDPVersion.h$" "/benchmarks*" "/tmp/"
     "/bin/" "/lib/" "/nightly/" "GPATH" "GRTAGS" "GSYMS" "GTAGS" "/HTML/"
-    "/contrib/NR/" "/contrib/NX/" "/contrib/ZITSOL_1/")
+    "/contrib/NR/" "/contrib/NX/")
 
 if(UNIX)
   # make sure we remove previous installs before doing the next one
@@ -1208,49 +1232,10 @@ endif()
 
 include(CPack)
 
+# the tests (see tests/README.md)
 include(CTest)
-find_package(Python3 COMPONENTS Interpreter)
-find_program(GMSH gmsh)
-
-if(${Python3_FOUND} AND GMSH)
-  function(test_tuto name dir file opts)
-    add_test(NAME tutorial_${name}
-             COMMAND ${Python3_EXECUTABLE}
-             ${CMAKE_SOURCE_DIR}/utils/misc/run_test.py
-             --gmsh ${GMSH}
-             --getdp $<TARGET_FILE:getdp>
-             --workdir ${CMAKE_SOURCE_DIR}/tutorials/${dir}
-             --name "${name}"
-             --gmsh-options "${file}.geo -3 ${opts} -bin"
-             --getdp-options "${file}.pro -solve \#1 -pos \#1 -bin ${opts}")
-  endfunction()
-  test_tuto(01a 01-Electrostatics "microstrip" "")
-  test_tuto(02a 02-Thermal "radiator" "")
-  test_tuto(02b 02-Thermal "radiator" "-setnumber dim 3 -setnumber N 2")
-  test_tuto(02c 02-Thermal "radiator" "-setnumber AnalysisType 1")
-  test_tuto(03a 03-Magnetostatics "electromagnet" "")
-  test_tuto(03b 03-Magnetostatics "electromagnet" "-setnumber SymmetryType 1")
-  test_tuto(03c 03-Magnetostatics "electromagnet" "-setnumber NonlinearCore 1")
-  test_tuto(03d 03-Magnetostatics "electromagnet" "-setnumber NonlinearCore 1 -setnumber Current 100")
-  test_tuto(03e 03-Magnetostatics "electromagnet" "-setnumber NonlinearCore 1 -setnumber NewtonRaphson 0")
-  test_tuto(04a 04-Magneto-quasistatics "electromagnet" "")
-  test_tuto(04b 04-Magneto-quasistatics "electromagnet" "-setnumber AnalysisType 0")
-  test_tuto(04c 04-Magneto-quasistatics "electromagnet" "-setnumber Axisymmetric 1")
-  test_tuto(05a 05-Full_wave "full_wave" "")
-  test_tuto(05b 05-Full_wave "full_wave" "-setnumber dim 3 -setnumber res 0.5")
-  test_tuto(06a 06-Global_quantities "microstrip" "")
-  test_tuto(06b 06-Global_quantities "microstrip" "-setnumber TypeBC 1")
-  test_tuto(06c 06-Global_quantities "microstrip" "-setnumber DisplayGlobalBasisFunctions 1")
-  test_tuto(07a 07-Coupled_problems "busbar" "")
-  test_tuto(07b 07-Coupled_problems "busbar" "-setnumber NonLinear 0")
-  test_tuto(08a 08-Circuit_coupling "circuit" "")
-  test_tuto(08b 08-Circuit_coupling "circuit" "-setnumber dim 3 -setnumber s 1.5")
-  test_tuto(08c 08-Circuit_coupling "circuit" "-setnumber AnalysisType 0")
-  test_tuto(09a 09-Template_library "transfo" "")
-  test_tuto(09b 09-Template_library "transfo" "-setnumber LoadType 1")
-  test_tuto(09c 09-Template_library "transfo" "-setnumber LoadType 2")
-  test_tuto(10a 10-Gauging "transfo" "")
-  test_tuto(10b 10-Gauging "transfo" "-setnumber GaugeType 1")
+if(BUILD_TESTING)
+  add_subdirectory(tests)
 endif()
 
 if(ENABLE_COVERAGE)

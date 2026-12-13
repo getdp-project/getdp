@@ -4,21 +4,24 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <string.h>
+#include <algorithm>
+#include <map>
+#include <vector>
 #include "GeoData.h"
 #include "ProData.h"
 #include "GeoEntity.h"
+#include "GeoEntityTable.h"
+#include "DofData.h"
+#include "ListUtils.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include "GetDPConfig.h"
 
-extern FILE *File_PRE;
-extern struct GeoData *CurrentGeoData;
-extern int Flag_XDATA;
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s _ u v w                                         */
-/* ------------------------------------------------------------------------ */
-
-double *Geo_GetNodes_uvw(int Type, int *nbn)
+const double *Geo_GetNodes_uvw(int Type, int *nbn)
 {
   switch(Type) {
   case POINT_ELEMENT: *nbn = NbrNodes_Point; return (*Nodes_Point);
@@ -47,28 +50,100 @@ double *Geo_GetNodes_uvw(int Type, int *nbn)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e E d g e s O f E l e m e n t                         */
-/* ------------------------------------------------------------------------ */
+void Geo_GetNodeKey(int Num_Node, struct Geo_NodeKey &Key)
+{
+  Key.orig = Key.tag = Num_Node;
+  Key.links.clear();
+  extern struct CurrentData Current;
+  if(!Current.GeoData) return;
+  std::map<int, std::pair<int, int> > *periodic = Current.GeoData->PeriodicNodes;
+  if(!periodic || periodic->empty()) return;
+  // follow the chain of periodic copies to its end; a chain cannot be longer
+  // than the number of periodic nodes, unless it loops
+  auto it = periodic->find(Key.tag);
+  while(it != periodic->end() && it->second.first != Key.tag) {
+    if(Key.links.size() > periodic->size()) {
+      Message::Error("Loop in the periodic copies of node %d", Num_Node);
+      break;
+    }
+    Key.tag = it->second.first;
+    Key.links.push_back(it->second.second);
+    it = periodic->find(Key.tag);
+  }
+  std::sort(Key.links.begin(), Key.links.end());
+}
+
+bool Geo_IsNodeKeyBefore(const struct Geo_NodeKey &a,
+                         const struct Geo_NodeKey &b)
+{
+  if(a.tag != b.tag) return a.tag < b.tag;
+  if(a.links.size() != b.links.size()) return a.links.size() < b.links.size();
+  if(a.links != b.links) return a.links < b.links;
+  return a.orig < b.orig;
+}
+
+int Geo_GetFirstOrderElementType(int Type)
+{
+  switch(Type) {
+  case LINE_2:
+  case LINE_3:
+  case LINE_4: return LINE;
+  case TRIANGLE_2:
+  case TRIANGLE_3:
+  case TRIANGLE_4: return TRIANGLE;
+  case QUADRANGLE_2:
+  case QUADRANGLE_2_8N:
+  case QUADRANGLE_3:
+  case QUADRANGLE_4: return QUADRANGLE;
+  case TETRAHEDRON_2:
+  case TETRAHEDRON_3:
+  case TETRAHEDRON_4: return TETRAHEDRON;
+  case HEXAHEDRON_2:
+  case HEXAHEDRON_2_20N:
+  case HEXAHEDRON_3:
+  case HEXAHEDRON_4: return HEXAHEDRON;
+  case PRISM_2:
+  case PRISM_2_15N:
+  case PRISM_3:
+  case PRISM_4: return PRISM;
+  case PYRAMID_2:
+  case PYRAMID_2_13N:
+  case PYRAMID_3: return PYRAMID;
+  default: return Type;
+  }
+}
+
+int Geo_GetNbrVerticesOfElementType(int Type)
+{
+  switch(Geo_GetFirstOrderElementType(Type)) {
+  case POINT_ELEMENT: return 1;
+  case LINE: return 2;
+  case TRIANGLE: return 3;
+  case QUADRANGLE: return 4;
+  case TETRAHEDRON: return 4;
+  case HEXAHEDRON: return 8;
+  case PRISM: return 6;
+  case PYRAMID: return 5;
+  default: return 0;
+  }
+}
 
 void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element)
 {
-  int Nbr_Entities2, *D_Element;
+  int Nbr_Entities2;
+  const int *D_Element;
 
   D_Element = Geo_GetIM_Den(Geo_Element->Type, &Nbr_Entities2);
   if(!Nbr_Entities2) return;
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrNodes, Geo_Element->NumNodes,
     &Geo_Element->NbrEdges, &Geo_Element->NumEdges,
-    &CurrentGeoData->NbrElementsWithEdges, &CurrentGeoData->NumCurrentEdge,
-    CurrentGeoData->EdgesXNodes);
+    &Current.GeoData->NbrElementsWithEdges, &Current.GeoData->NumCurrentEdge,
+    Current.GeoData->EdgesXNodes);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s O f E d g e I n E l e m e n t                   */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element, int Num_Edge)
+const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
+                                       int Num_Edge)
 {
   int Nbr_Entities2;
 
@@ -76,12 +151,8 @@ int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element, int Num_Edge)
           Num_Edge * NBR_MAX_SUBENTITIES_IN_ELEMENT);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t N o d e s O f F a c e t I n E l e m e n t                 */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
-                                  int Num_Facet)
+const int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
+                                        int Num_Facet)
 {
   int Nbr_Entities2;
 
@@ -89,28 +160,21 @@ int *Geo_GetNodesOfFacetInElement(struct Geo_Element *Geo_Element,
           Num_Facet * NBR_MAX_SUBENTITIES_IN_ELEMENT);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e F a c e t s O f E l e m e n t                       */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element)
 {
-  int Nbr_Entities2, *D_Element;
+  int Nbr_Entities2;
+  const int *D_Element;
 
   D_Element = Geo_GetIM_Dfe(Geo_Element->Type, &Nbr_Entities2);
   if(!Nbr_Entities2) return;
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrEdges, Geo_Element->NumEdges,
     &Geo_Element->NbrFacets, &Geo_Element->NumFacets,
-    &CurrentGeoData->NbrElementsWithFacets, &CurrentGeoData->NumCurrentFacet,
-    CurrentGeoData->FacetsXEdges);
+    &Current.GeoData->NbrElementsWithFacets, &Current.GeoData->NumCurrentFacet,
+    Current.GeoData->FacetsXEdges);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D e n                                               */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetIM_Den(int Type_Element, int *Nbe)
+const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbe = NbrEdges_Point; return (NULL);
@@ -151,7 +215,7 @@ int *Geo_GetIM_Den(int Type_Element, int *Nbe)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbe = NbrEdges_Pyramid;
     return (*Den_Pyramid);
 
@@ -162,11 +226,7 @@ int *Geo_GetIM_Den(int Type_Element, int *Nbe)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f e                                               */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
+const int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbf = NbrFacets_Point; return (NULL);
@@ -207,7 +267,7 @@ int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbf = NbrFacets_Pyramid;
     return (*Dfe_Pyramid);
 
@@ -218,11 +278,7 @@ int *Geo_GetIM_Dfe(int Type_Element, int *Nbf)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f n                                               */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
+const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
 {
   switch(Type_Element) {
   case POINT_ELEMENT: *Nbf = NbrFacets_Point; return (NULL);
@@ -263,7 +319,7 @@ int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbf = NbrFacets_Pyramid;
     return (*Dfn_Pyramid);
 
@@ -274,11 +330,7 @@ int *Geo_GetIM_Dfn(int Type_Element, int *Nbf)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D e n _ X p                                         */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
+const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
 {
   switch(Type_Element) {
   case POINT_ELEMENT:
@@ -340,7 +392,7 @@ int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *Nbe = NbrEdges_Pyramid;
     *Nbn = NbrNodes_Pyramid;
     return (Den_Pyramid_Xp);
@@ -352,11 +404,7 @@ int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ G e t I M _ D f e _ X p                                         */
-/* ------------------------------------------------------------------------ */
-
-int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
+const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
 {
   switch(Type_Element) {
   case POINT_ELEMENT:
@@ -418,7 +466,7 @@ int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     *nbf = NbrFacets_Pyramid;
     *nbe = NbrEdges_Pyramid;
     return (Dfe_Pyramid_Xp);
@@ -430,20 +478,16 @@ int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ C r e a t e E n t i t i e s O f E l e m e n t                   */
-/* ------------------------------------------------------------------------ */
-
 void Geo_CreateEntitiesOfElement(
-  int Nbr_Entities2, int *D_Element, int Geo_Element_NbrEntities1,
+  int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
   int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
   int **Geo_Element_NumEntities2, int *Geo_NbrElementsWithEntities2,
-  int *Geo_NumCurrentEntity2, Tree_T *Geo_Entities2XEntities1)
+  int *Geo_NumCurrentEntity2, GeoEntityTable *Geo_Entities2XEntities1)
 {
   int i, j, Nbr_Entities1, Num_Entities1[NBR_MAX_SUBENTITIES_IN_ELEMENT],
     Sign_Entity2;
-  int *Entity_P, Entity;
-  struct Entity2XEntity1 Entity2XEntities1, *Entity2XEntities1_P;
+  const int *Entity_P;
+  int Entity;
 
   *Geo_Element_NbrEntities2 = Nbr_Entities2;
   *Geo_Element_NumEntities2 = (int *)Malloc(Nbr_Entities2 * sizeof(int));
@@ -466,28 +510,206 @@ void Geo_CreateEntitiesOfElement(
     else
       Sign_Entity2 = 1;
 
-    Entity2XEntities1.NbrEntities = Nbr_Entities1;
-    Entity2XEntities1.NumEntities = Num_Entities1;
-
-    if((Entity2XEntities1_P = (struct Entity2XEntity1 *)Tree_PQuery(
-          Geo_Entities2XEntities1, &Entity2XEntities1)) == NULL) {
-      Entity2XEntities1.Num = ++(*Geo_NumCurrentEntity2);
-      Entity2XEntities1.NumEntities =
-        (int *)Malloc(Nbr_Entities1 * sizeof(int));
-      for(j = 0; j < Nbr_Entities1; j++)
-        Entity2XEntities1.NumEntities[j] = Num_Entities1[j];
-
-      Tree_Add(Geo_Entities2XEntities1, &Entity2XEntities1);
-      (*Geo_Element_NumEntities2)[i] = Entity2XEntities1.Num * Sign_Entity2;
+    bool created;
+    struct Entity2XEntity1 &Entity2 =
+      Geo_Entities2XEntities1->get(Nbr_Entities1, Num_Entities1, created);
+    if(created) {
+      // When the ranks only have a part of the mesh, an edge or facet
+      // numbered here does not have the number the other ranks give it. This
+      // is fine as long as the numbers are only used on this rank (e.g. the
+      // facets, to find the elements on one side of a surface), i.e. when
+      // they were not numbered over the ranks (Geo_CreateEdgesAndFacets);
+      // otherwise all the elements already have theirs.
+      int level =
+        (Geo_Entities2XEntities1 == Current.GeoData->EdgesXNodes) ? 1 : 2;
+      if(Geo_IsDistributed(Current.GeoData) &&
+         Current.GeoData->EntitiesLevel >= level)
+        Message::Error("%s created on a part of the mesh: its number is not "
+                       "the one of the other ranks (use -all-dofs)",
+                       (level == 1) ? "Edge" : "Facet");
+      Entity2.Num = ++(*Geo_NumCurrentEntity2);
     }
-    else
-      (*Geo_Element_NumEntities2)[i] = Entity2XEntities1_P->Num * Sign_Entity2;
+    (*Geo_Element_NumEntities2)[i] = Entity2.Num * Sign_Entity2;
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  f c m p _ E 2 X E 1                                                     */
-/* ------------------------------------------------------------------------ */
+#if defined(HAVE_MPI)
+// Gives the same numbers on all the ranks to the edges (or to the facets) that
+// each rank has created, with numbers of its own, for the elements of its part
+// of the mesh.
+//
+// An entity is identified by its list of nodes (or of edges), and is owned by
+// the lowest of the ranks of the partitions of the elements that contain it.
+// As a rank does not have all these elements, it does not know the owner: the
+// ranks agree on it through a third rank, chosen from the list alone (a hash
+// of it), to which each rank sends its entities with the lowest rank it sees.
+// The owners then number their entities, one rank after the other, and the
+// other ranks ask them for these numbers.
+static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
+                                        int *NumCurrentEntity)
+{
+  struct GeoData *geo = Current.GeoData;
+  const int np = Message::GetCommSize(), me = Message::GetCommRank();
+  std::vector<struct Entity2XEntity1> &entities = table->entities();
+  const int n = (int)entities.size();
+  const int L = 4; // largest number of nodes of an edge, or of edges of a facet
+
+  // the position of each entity from its own number, and the lowest rank of
+  // the partitions of the elements of this rank that contain it
+  std::vector<int> position(*NumCurrentEntity + 1, -1), lowest(n, np);
+  for(int i = 0; i < n; i++) {
+    if(entities[i].NbrEntities > L) {
+      Message::Error("Edge or facet with %d nodes or edges",
+                     entities[i].NbrEntities);
+      return;
+    }
+    position[entities[i].Num] = i;
+  }
+  for(int e = 0; e < List_Nbr(geo->Elements); e++) {
+    struct Geo_Element *ge = (struct Geo_Element *)List_Pointer(geo->Elements, e);
+    int rank = Geo_RankOfPartition(ge->Partition);
+    int nbr = facets ? ge->NbrFacets : ge->NbrEdges;
+    int *num = facets ? ge->NumFacets : ge->NumEdges;
+    for(int k = 0; k < nbr; k++) {
+      int i = position[abs(num[k])];
+      lowest[i] = std::min(lowest[i], rank);
+    }
+  }
+
+  // ask the owner of each entity to the rank given by its list
+  auto key = [&](int i, int *list) {
+    std::fill(list, list + L, 0);
+    std::copy(entities[i].NumEntities,
+              entities[i].NumEntities + entities[i].NbrEntities, list);
+  };
+  std::vector<std::vector<int> > send(np), recv, asked(np);
+  for(int i = 0; i < n; i++) {
+    int list[L];
+    key(i, list);
+    int rank = (int)(GeoEntityTable::hash(list, L) % (std::size_t)np);
+    send[rank].insert(send[rank].end(), list, list + L);
+    send[rank].push_back(lowest[i]);
+    asked[rank].push_back(i);
+  }
+  Message::Exchange(send, recv);
+  {
+    std::map<std::vector<int>, int> owners;
+    for(int r = 0; r < np; r++)
+      for(std::size_t j = 0; j < recv[r].size(); j += L + 1) {
+        std::vector<int> list(recv[r].begin() + j, recv[r].begin() + j + L);
+        auto it = owners.find(list);
+        if(it == owners.end())
+          owners[list] = recv[r][j + L];
+        else
+          it->second = std::min(it->second, recv[r][j + L]);
+      }
+    for(int r = 0; r < np; r++) {
+      send[r].clear();
+      for(std::size_t j = 0; j < recv[r].size(); j += L + 1)
+        send[r].push_back(owners[std::vector<int>(recv[r].begin() + j,
+                                                  recv[r].begin() + j + L)]);
+    }
+  }
+  Message::Exchange(send, recv);
+  std::vector<int> owner(n);
+  for(int r = 0; r < np; r++)
+    for(std::size_t j = 0; j < recv[r].size(); j++) owner[asked[r][j]] = recv[r][j];
+
+  // number the entities owned by this rank, sorted by list, after those of
+  // the previous ranks
+  std::vector<int> owned;
+  for(int i = 0; i < n; i++)
+    if(owner[i] == me) owned.push_back(i);
+  std::sort(owned.begin(), owned.end(), [&](int a, int b) {
+    int la[L], lb[L];
+    key(a, la);
+    key(b, lb);
+    return std::lexicographical_compare(la, la + L, lb, lb + L);
+  });
+  int count = (int)owned.size(), before = 0, total = 0;
+  MPI_Scan(&count, &before, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(&count, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  before -= count;
+  std::vector<int> number(n, 0);
+  for(int j = 0; j < count; j++) number[owned[j]] = before + j + 1;
+
+  // ask the numbers of the other entities to their owners
+  for(int r = 0; r < np; r++) {
+    send[r].clear();
+    asked[r].clear();
+  }
+  for(int i = 0; i < n; i++) {
+    if(owner[i] == me) continue;
+    int list[L];
+    key(i, list);
+    send[owner[i]].insert(send[owner[i]].end(), list, list + L);
+    asked[owner[i]].push_back(i);
+  }
+  Message::Exchange(send, recv);
+  for(int r = 0; r < np; r++) {
+    send[r].clear();
+    for(std::size_t j = 0; j < recv[r].size(); j += L) {
+      int nbr = 0;
+      while(nbr < L && recv[r][j + nbr]) nbr++;
+      bool created;
+      struct Entity2XEntity1 &entity = table->get(nbr, &recv[r][j], created);
+      int i = (int)(&entity - &entities[0]);
+      if(created || number[i] == 0)
+        Message::Error("Edge or facet of rank %d unknown on rank %d", r, me);
+      send[r].push_back(created ? 0 : number[i]);
+    }
+  }
+  Message::Exchange(send, recv);
+  for(int r = 0; r < np; r++)
+    for(std::size_t j = 0; j < recv[r].size(); j++) number[asked[r][j]] = recv[r][j];
+
+  // replace the numbers
+  for(int e = 0; e < List_Nbr(geo->Elements); e++) {
+    struct Geo_Element *ge = (struct Geo_Element *)List_Pointer(geo->Elements, e);
+    int nbr = facets ? ge->NbrFacets : ge->NbrEdges;
+    int *num = facets ? ge->NumFacets : ge->NumEdges;
+    for(int k = 0; k < nbr; k++)
+      num[k] = (num[k] > 0) ? number[position[num[k]]] : -number[position[-num[k]]];
+  }
+  for(int i = 0; i < n; i++) entities[i].Num = number[i];
+  *NumCurrentEntity = total;
+}
+#endif
+
+// Creates the edges (and the facets) of all the elements of the current mesh.
+//
+// The edges and facets are numbered in the order of their creation, and these
+// numbers identify their Dofs: in parallel all the ranks must have the same
+// ones. When the ranks only have a part of the mesh (Geo_IsDistributed), each
+// one creates those of its elements, which are then numbered over the ranks;
+// the facets, which are defined by their edges, after the edges.
+void Geo_CreateEdgesAndFacets(bool facets)
+{
+  struct GeoData *geo = Current.GeoData;
+  int level = facets ? 2 : 1;
+  if(geo->EntitiesLevel >= level) return;
+  int n = List_Nbr(geo->Elements);
+  struct Geo_Element *e0 =
+    n ? (struct Geo_Element *)List_Pointer(geo->Elements, 0) : NULL;
+
+  if(geo->EntitiesLevel < 1) {
+    for(int e = 0; e < n; e++)
+      if(e0[e].NbrEdges == 0) Geo_CreateEdgesOfElement(&e0[e]);
+#if defined(HAVE_MPI)
+    if(Geo_IsDistributed(geo))
+      Geo_NumberEntitiesOverRanks(geo->EdgesXNodes, false, &geo->NumCurrentEdge);
+#endif
+  }
+  if(facets) {
+    for(int e = 0; e < n; e++)
+      if(e0[e].NbrFacets == 0) Geo_CreateFacetsOfElement(&e0[e]);
+#if defined(HAVE_MPI)
+    if(Geo_IsDistributed(geo))
+      Geo_NumberEntitiesOverRanks(geo->FacetsXEdges, true, &geo->NumCurrentFacet);
+#endif
+  }
+  geo->EntitiesLevel = level;
+}
 
 int fcmp_E2XE1(const void *a, const void *b)
 {
@@ -510,84 +732,111 @@ int fcmp_E2XE1(const void *a, const void *b)
   return 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  f r e e _ E 2 X E 1                                                     */
-/* ------------------------------------------------------------------------ */
-
 void free_E2XE1(void *a, void *b)
 {
   Free(((struct Entity2XEntity1 *)a)->NumEntities);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ W r i t e F i l e P R E                                         */
-/* ------------------------------------------------------------------------ */
+// The number of elements of the partition of this rank and the sum of their
+// numbers, to check that a mesh is partitioned as another one.
+static void Geo_CountElementsOfPartition(struct GeoData *GeoData_P,
+                                         long long *count, long long *sum)
+{
+  *count = *sum = 0;
+  for(int i = 0; i < List_Nbr(GeoData_P->Elements); i++) {
+    struct Geo_Element *e =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, i);
+    if(!Dof_IsPartitionOfThisRank(e->Partition)) continue;
+    (*count)++;
+    *sum += e->Num;
+  }
+}
+
+// The edges (what = 0) or the facets (1) of the elements of the mesh, which
+// are identified by their number. A rank that only has a part of the mesh
+// writes those of all its elements (those of its partition and their
+// neighbours, which the section of another rank also has); the first rank, if
+// it has the whole mesh, those of the elements of its partition.
+static void Geo_PrintElementEntitiesPRE(struct GeoData *GeoData_P, int what,
+                                        bool byRank)
+{
+  int n = List_Nbr(GeoData_P->Elements), count = 0;
+  struct Geo_Element *e0 =
+    n ? (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0) : NULL;
+  auto nbr = [&](int i) {
+    if(byRank && GeoData_P->HasParts &&
+       !Dof_IsPartitionOfThisRank(e0[i].Partition))
+      return 0;
+    return what ? e0[i].NbrFacets : e0[i].NbrEdges;
+  };
+  for(int i = 0; i < n; i++)
+    if(nbr(i)) count++;
+  Dof_PrintfPRE(what ? "$ElementFacets\n" : "$ElementEdges\n");
+  Dof_PrintfPRE("%d %d\n", GeoData_P->Num, count);
+  for(int i = 0; i < n; i++) {
+    if(!nbr(i)) continue;
+    int *num = what ? e0[i].NumFacets : e0[i].NumEdges;
+    Dof_PrintfPRE("%d %d", e0[i].Num, nbr(i));
+    for(int j = 0; j < nbr(i); j++) Dof_PrintfPRE(" %d", num[j]);
+    Dof_PrintfPRE("\n");
+  }
+  Dof_PrintfPRE(what ? "$EndElementFacets\n" : "$EndElementEdges\n");
+}
 
 void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
 {
-  if(Message::GetIsCommWorld() && Message::GetCommRank()) return;
+  const bool byRank = Geo_IsDistributed(GeoData_P);
+  const bool write = !(Message::GetIsCommWorld() && Message::GetCommRank());
 
-  int i, Nbr_Elements, j, Index_Group, Nbr_Entities, *Num_Entities;
-  struct Geo_Element *Geo_Element_P0, *Geo_Element_P;
+  if(byRank || write) {
+    if(byRank) {
+      long long count, sum;
+      Geo_CountElementsOfPartition(GeoData_P, &count, &sum);
+      Dof_PrintfPRE("$ElementsOfPartition\n%d %lld %lld\n"
+                    "$EndElementsOfPartition\n", GeoData_P->Num, count, sum);
+    }
+    if(GeoData_P->NumCurrentEdge)
+      Geo_PrintElementEntitiesPRE(GeoData_P, 0, byRank);
+    if(GeoData_P->NumCurrentFacet)
+      Geo_PrintElementEntitiesPRE(GeoData_P, 1, byRank);
+    // the groups that each rank has its own part of (Geo_AddGroupForPRE)
+    for(int i = 0; byRank && i < List_Nbr(GeoData_P->GroupForPREByRank); i++) {
+      int index;
+      List_Read(GeoData_P->GroupForPREByRank, i, &index);
+      struct Group *Group_P = (struct Group *)List_Pointer(Group_L, index);
+      int n = List_Nbr(Group_P->ExtendedList);
+      Dof_PrintfPRE("$ExtendedGroup  /* %s */\n%d %d\n", Group_P->Name, index, n);
+      for(int j = 0; j < n; j++)
+        Dof_PrintfPRE((j % 10 == 9 || j == n - 1) ? "%d\n" : "%d ",
+                      *(int *)List_Pointer(Group_P->ExtendedList, j));
+      Dof_PrintfPRE("$EndExtendedGroup\n");
+    }
+    Dof_WriteSectionPRE(byRank);
+  }
+
+  if(!write) return;
+
+  int i, j, Index_Group, Nbr_Entities, *Num_Entities;
   struct Group *Group_P;
 
-  Nbr_Elements = List_Nbr(GeoData_P->Elements);
-
-  /*  E l e m e n t s X E d g e s  */
-
-  if(Nbr_Elements && GeoData_P->NumCurrentEdge) {
-    fprintf(File_PRE, "$ElementsXEdges\n");
+  if(Opt.XData && GeoData_P->NumCurrentEdge) {
+    fprintf(File_PRE, "$EdgesXNodes  /* Never used, only for test */\n");
     fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-            GeoData_P->NbrElementsWithEdges);
-    Geo_Element_P0 = (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0);
-    for(i = 0; i < Nbr_Elements; i++) {
-      if((Geo_Element_P0 + i)->NbrEdges) {
-        Geo_Element_P = Geo_Element_P0 + i;
-        fprintf(File_PRE, "%d %d", i, Geo_Element_P->NbrEdges);
-        for(j = 0; j < Geo_Element_P->NbrEdges; j++)
-          fprintf(File_PRE, " %d", Geo_Element_P->NumEdges[j]);
-        fprintf(File_PRE, "\n");
-      }
-    }
-    fprintf(File_PRE, "$EndElementsXEdges\n");
-
-    if(Flag_XDATA) {
-      fprintf(File_PRE, "$EdgesXNodes  /* Never used, only for test */\n");
-      fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-              Tree_Nbr(GeoData_P->EdgesXNodes));
-      Tree_Action(GeoData_P->EdgesXNodes, Geo_WriteEntities2XEntities1);
-      fprintf(File_PRE, "$EndEdgesXNodes\n");
-    }
+            (int)GeoData_P->EdgesXNodes->size());
+    for(auto e : GeoData_P->EdgesXNodes->sorted())
+      Geo_WriteEntities2XEntities1(e, NULL);
+    fprintf(File_PRE, "$EndEdgesXNodes\n");
+  }
+  if(Opt.XData && GeoData_P->NumCurrentFacet) {
+    fprintf(File_PRE, "$FacetsXEdges  /* Never used, only for test */\n");
+    fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
+            (int)GeoData_P->FacetsXEdges->size());
+    for(auto e : GeoData_P->FacetsXEdges->sorted())
+      Geo_WriteEntities2XEntities1(e, NULL);
+    fprintf(File_PRE, "$EndFacetsXEdges\n");
   }
 
-  /*  E l e m e n t s X F a c e t s  */
-
-  if(Nbr_Elements && GeoData_P->NumCurrentFacet) {
-    fprintf(File_PRE, "$ElementsXFacets\n");
-    fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-            GeoData_P->NbrElementsWithFacets);
-    Geo_Element_P0 = (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0);
-    for(i = 0; i < Nbr_Elements; i++) {
-      if((Geo_Element_P0 + i)->NbrFacets) {
-        Geo_Element_P = Geo_Element_P0 + i;
-        fprintf(File_PRE, "%d %d", i, Geo_Element_P->NbrFacets);
-        for(j = 0; j < Geo_Element_P->NbrFacets; j++)
-          fprintf(File_PRE, " %d", Geo_Element_P->NumFacets[j]);
-        fprintf(File_PRE, "\n");
-      }
-    }
-    fprintf(File_PRE, "$EndElementsXFacets\n");
-
-    if(Flag_XDATA) {
-      fprintf(File_PRE, "$FacetsXEdges  /* Never used, only for test */\n");
-      fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-              Tree_Nbr(GeoData_P->FacetsXEdges));
-      Tree_Action(GeoData_P->FacetsXEdges, Geo_WriteEntities2XEntities1);
-      fprintf(File_PRE, "$EndFacetsXEdges\n");
-    }
-  }
-
-  /*  E x t e n d e d G r o u p  */
+  // ExtendedGroup
 
   if(GeoData_P->GroupForPRE != NULL) {
     for(i = 0; i < List_Nbr(GeoData_P->GroupForPRE); i++) {
@@ -610,10 +859,6 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
   }
 }
 
-/* --------------------------------------------------------- */
-/*  G e o _ W r i t e E n t i t i e s 2 X E n t i t i e s 1  */
-/* --------------------------------------------------------- */
-
 void Geo_WriteEntities2XEntities1(void *a, void *b)
 {
   int i;
@@ -625,9 +870,35 @@ void Geo_WriteEntities2XEntities1(void *a, void *b)
   fprintf(File_PRE, "\n");
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o _ R e a d F i l e P R E                                           */
-/* ------------------------------------------------------------------------ */
+// Records the edges (or facets) of an element read from the .pre file in the
+// table of the mesh and in the counter, so that the elements that get theirs
+// later (e.g. surface elements, in a separate post-processing) get the same
+// numbers.
+static void Geo_RegisterEntitiesOfElement(struct GeoData *geo,
+                                          struct Geo_Element *e, bool facets)
+{
+  int n2;
+  const int *D = facets ? Geo_GetIM_Dfe(e->Type, &n2) :
+                          Geo_GetIM_Den(e->Type, &n2);
+  const int *num1 = facets ? e->NumEdges : e->NumNodes;
+  const int *num2 = facets ? e->NumFacets : e->NumEdges;
+  if(!num1 || !num2) return;
+  GeoEntityTable *table = facets ? geo->FacetsXEdges : geo->EdgesXNodes;
+  int &current = facets ? geo->NumCurrentFacet : geo->NumCurrentEdge;
+  for(int i = 0; i < n2; i++) {
+    const int *p = D + i * NBR_MAX_SUBENTITIES_IN_ELEMENT;
+    int n1 = 0, list[NBR_MAX_SUBENTITIES_IN_ELEMENT], entity;
+    while((entity = *(p++)))
+      list[n1++] = (entity > 0) ? num1[entity - 1] : -num1[-entity - 1];
+    qsort(list, n1, sizeof(int), fcmp_absint);
+    if(list[0] < 0)
+      for(int j = 0; j < n1; j++) list[j] *= -1;
+    bool created;
+    struct Entity2XEntity1 &x = table->get(n1, list, created);
+    if(created) x.Num = std::abs(num2[i]);
+    current = std::max(current, std::abs(num2[i]));
+  }
+}
 
 void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
                      List_T *Group_L)
@@ -648,16 +919,85 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
     }
   }
 
+  // a rank that only has its part of the mesh only reads its section
+  const bool own = Dof_ReadsOwnSectionsPRE() && GeoData_P0->IsPart;
+
   while(1) {
+    if(own) Dof_SkipOtherSectionsPRE();
     do {
       if(!fgets(String, sizeof(String), File_PRE) || feof(File_PRE)) break;
     } while(String[0] != '$');
 
     if(feof(File_PRE)) break;
 
-    /*  E l e m e n t s X E d g e s  */
+    // ElementsOfPartition
 
-    if(!strncmp(&String[1], "ElementsXEdges", 14)) {
+    if(!strncmp(&String[1], "ElementsOfPartition", 19)) {
+      long long count, sum, c, s;
+      if(fscanf(File_PRE, "%d %lld %lld", &GeoDataIndex, &count, &sum) != 3 ||
+         GeoDataIndex > NbrGeoData - 1) {
+        Message::Error("Could not read the elements of the partition");
+        return;
+      }
+      if(own) {
+        Geo_CountElementsOfPartition(GeoData_P0 + GeoDataIndex, &c, &s);
+        if(c != count || s != sum) {
+          Message::Error("The mesh partition of rank %d is not the one of the "
+                         "pre-processing (%lld elements instead of %lld): use "
+                         "the same mesh files or -all-dofs",
+                         Message::GetCommRank(), c, count);
+          return;
+        }
+      }
+    }
+
+    // ElementEdges, ElementFacets
+
+    // the edges or the facets of elements given by their number (there can be
+    // several such sections, see Geo_WriteFilePRE)
+    else if(!strncmp(&String[1], "ElementEdges", 12) ||
+            !strncmp(&String[1], "ElementFacets", 13)) {
+      const bool facets = (String[8] == 'F');
+      if(fscanf(File_PRE, "%d %d", &GeoDataIndex, &Nbr_Entities) != 2 ||
+         GeoDataIndex > NbrGeoData - 1) {
+        Message::Error("Could not read the edges or facets of the elements");
+        return;
+      }
+      GeoData_P = GeoData_P0 + GeoDataIndex;
+      const int count = Nbr_Entities;
+      std::vector<int> num;
+      for(i = 0; i < count; i++) {
+        struct Geo_Element key;
+        if(fscanf(File_PRE, "%d %d", &key.Num, &Nbr_Entities) != 2) {
+          Message::Error("Could not read element and number of edges or facets");
+          return;
+        }
+        num.resize(Nbr_Entities + 1);
+        for(j = 0; j < Nbr_Entities; j++) {
+          if(fscanf(File_PRE, "%d", &num[j]) != 1) {
+            Message::Error("Could not read edge or facet");
+            return;
+          }
+        }
+        Geo_Element_P =
+          (struct Geo_Element *)List_PQuery(GeoData_P->Elements, &key, fcmp_Elm);
+        if(!Geo_Element_P) continue; // not in the part of the mesh of the rank
+        int *&list = facets ? Geo_Element_P->NumFacets : Geo_Element_P->NumEdges;
+        int &nbr = facets ? Geo_Element_P->NbrFacets : Geo_Element_P->NbrEdges;
+        if(nbr) continue; // already read
+        nbr = Nbr_Entities;
+        list = (int *)Malloc(Nbr_Entities * sizeof(int));
+        std::copy(num.begin(), num.begin() + Nbr_Entities, list);
+        (facets ? GeoData_P->NbrElementsWithFacets :
+                  GeoData_P->NbrElementsWithEdges)++;
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, facets);
+      }
+    }
+
+    // ElementsXEdges (elements given by their position, as
+    // written by the previous versions)
+
+    else if(!strncmp(&String[1], "ElementsXEdges", 14)) {
       if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
         Message::Error("Could not read GeoData index");
         return;
@@ -689,10 +1029,11 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
             return;
           }
         }
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, false);
       }
     }
 
-    /*  E l e m e n t s X F a c e t s  */
+    // ElementsXFacets
 
     else if(!strncmp(&String[1], "ElementsXFacets", 15)) {
       if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
@@ -726,10 +1067,11 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
             return;
           }
         }
+        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, true);
       }
     }
 
-    /*  E x t e  n d e d G r o u p  */
+    // ExtendedGroup
 
     else if(!strncmp(&String[1], "ExtendedGroup", 13)) {
       if(fscanf(File_PRE, "%d %d", &Index_Group, &Nbr_Entities) != 2) {
@@ -738,7 +1080,11 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
         return;
       }
       Group_P = (struct Group *)List_Pointer(Group_L, Index_Group);
-      Group_P->ExtendedList = List_Create(Nbr_Entities, 1, sizeof(int));
+      // (a group written by each rank in its section, read from several
+      // sections, is their union)
+      const bool merge = (Group_P->ExtendedList != NULL);
+      if(!merge)
+        Group_P->ExtendedList = List_Create(Nbr_Entities + 1, 1, sizeof(int));
       for(i = 0; i < Nbr_Entities; i++) {
         if(fscanf(File_PRE, "%d", &Num_Entity) != 1) {
           Message::Error("Could not read entity");
@@ -746,23 +1092,26 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
         }
         List_Add(Group_P->ExtendedList, &Num_Entity);
       }
+      if(merge) {
+        int *a = (int *)List_Pointer(Group_P->ExtendedList, 0);
+        std::vector<int> all(a, a + List_Nbr(Group_P->ExtendedList));
+        std::sort(all.begin(), all.end());
+        all.erase(std::unique(all.begin(), all.end()), all.end());
+        List_Reset(Group_P->ExtendedList);
+        for(int num : all) List_Add(Group_P->ExtendedList, &num);
+      }
     }
 
     do {
       if(!fgets(String, sizeof(String), File_PRE) || feof(File_PRE)) break;
     } while(String[0] != '$');
-
-  } /* while 1 ... */
+  } // while 1 ...
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e o  _ A d d G r o u p F o r P R E                                    */
-/* ------------------------------------------------------------------------ */
-
-void Geo_AddGroupForPRE(int Num)
+void Geo_AddGroupForPRE(int Num, bool byRank)
 {
-  if(CurrentGeoData->GroupForPRE == NULL)
-    CurrentGeoData->GroupForPRE = List_Create(2, 2, sizeof(int));
-
-  List_Add(CurrentGeoData->GroupForPRE, &Num);
+  List_T *&list =
+    byRank ? Current.GeoData->GroupForPREByRank : Current.GeoData->GroupForPRE;
+  if(list == NULL) list = List_Create(2, 2, sizeof(int));
+  List_Add(list, &Num);
 }
