@@ -67,20 +67,16 @@ approach, see "Photonics tutorials" below):
 
      - a bonus of tutorial 16: the mechanical equation coupled with the
        magnetic one, the rotor turning under its own torque;
-     - a bonus of tutorial 15: forces in 3D (draft in
-       tutorials-wip/12-Forces);
+     - a bonus of tutorial 15: forces in 3D;
      - a bonus of tutorial 14: superconductors, with a power law in h-phi on
        the model of tutorial 12;
-     - movement in 3D: a sliding surface for an academic 3D machine (draft in
-       tutorials-wip/14-Movement_in_3D);
-     - linear elasticity, with Grad and SymGrad (draft in
-       tutorials-wip/15-Elasticity).
+     - movement in 3D: a sliding surface for an academic 3D machine;
+     - linear elasticity, with Grad and SymGrad.
 
      Longer-term ideas: superconductors; electric machines; a mesh
      convergence study (a loop over the mesh size); error estimators and
      adaptive meshes; a 3D brake with a velocity term; thin shells;
-     homogenization of windings and of laminations (see also
-     tutorials-wip/TODO.md). -->
+     homogenization of windings and of laminations. -->
 
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)
