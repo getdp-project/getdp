@@ -813,7 +813,8 @@ if(HAVE_PETSC)
   getdp_test(NAME tutorial_01spd DIR tutorials/01-Electrostatics BINARY
              GMSH "microstrip.geo -3 -bin"
              GETDP "microstrip.pro -solve \#1 -pos \#1 -pc_type cholesky \
-                    -pc_factor_mat_solver_type mumps -getdp_mat_spd")
+                    -pc_factor_mat_solver_type mumps -getdp_mat_spd"
+             REQUIRES "MUMPS")
 endif()
 
 # a quantity without terms: only the Dofs fixed by its constraints, also with

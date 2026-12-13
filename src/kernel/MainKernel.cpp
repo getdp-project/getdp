@@ -98,14 +98,22 @@ static void Info(int level, char *arg0)
     fprintf(stderr, "Build host       : %s\n", GETDP_HOST);
     fprintf(stderr, "Build options    :%s\n", GETDP_CONFIG_OPTIONS);
 #if defined(HAVE_PETSC)
-    fprintf(stderr, "PETSc version    : %d.%d.%d (%s arithmetic)\n",
+    // (and the external packages of PETSc that GetDP uses, if any)
+    std::string packages;
+#if defined(PETSC_HAVE_MUMPS)
+    packages += ", MUMPS";
+#endif
+#if defined(PETSC_HAVE_HYPRE)
+    packages += ", hypre";
+#endif
+    fprintf(stderr, "PETSc version    : %d.%d.%d (%s arithmetic%s)\n",
             PETSC_VERSION_MAJOR, PETSC_VERSION_MINOR, PETSC_VERSION_SUBMINOR,
 #if defined(PETSC_USE_COMPLEX)
-            "complex"
+            "complex",
 #else
-            "real"
+            "real",
 #endif
-    );
+            packages.c_str());
 #endif
 #if defined(HAVE_GMSH)
     fprintf(stderr, "Gmsh lib version : %s%s (%s)\n", GMSH_VERSION,
