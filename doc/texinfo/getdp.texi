@@ -1103,7 +1103,7 @@ Character expressions are defined as follows:
   Sprintf[ @var{expression-char}, @var{expression-cst-list} ] |
   NameToString ( @var{string} ) |
   GetString[ @var{expression-char} <, @var{expression-char},> ] |
-  Date | CurrentDirectory |
+  Date | CurrentDirectory | MainDirectory |
   AbsolutePath [ @var{expression-char} ] |
   DirName [ @var{expression-char} ] |
   OnelabAction
@@ -1128,7 +1128,11 @@ string.  @code{GetString} retrieves the value of a ONELAB string
 variable (the optional second argument specifies the default value
 returned if the variable does not exist).  @code{Date} returns the
 current date. @code{CurrentDirectory} returns the
-directory of the @code{.pro} file. @code{AbsolutePath} returns the
+directory of the @code{.pro} file being read (that of an included file, in
+an included file), and @code{MainDirectory} the absolute directory of the
+main @code{.pro} file (or of the @code{-name} option), against which the output
+files are resolved (@pxref{Comments and scripting features}).
+@code{AbsolutePath} returns the
 absolute path of a file. @code{DirName} returns the directory of a
 file. @code{OnelabAction} returns the current ONELAB action
 (e.g. @code{check} or @code{compute}).
@@ -6353,6 +6357,39 @@ after an include command on the same line is ignored.
 
 See @ref{Constants}, for the definition of the character expression
 @var{expression-char}.
+
+@cindex Relative paths
+@cindex Paths, relative
+
+A relative file name is resolved in one of two ways, so that a file can
+include another one from a different directory (e.g. a template library,
+found through the @env{GETDP_TEMPLATES} environment variable if it is not in
+the directory of the including file):
+
+@itemize @bullet
+@item
+the files that are read (included files, the meshes of the systems,
+@code{GmshRead}, @code{GmshOpen} and @code{GmshMerge}, @code{ReadTable},
+@code{ListFromFile}, @code{FileExists}) are relative to the directory of the
+file that names them;
+@item
+the files that are written (@code{Print ... File}, in a
+@code{PostOperation} or in a @code{Resolution}, @code{GmshWrite},
+@code{Printf ... >}, the @file{.pre} and @file{.res} files), and the files
+and directories handled by @code{CreateDir}, @code{DeleteFile},
+@code{RenameFile} and @code{SendMergeFileRequest} (wherever they are named),
+are relative to the directory of the main @file{.pro} file, or of the
+@code{-name} option if it is given.
+@end itemize
+
+@noindent
+So the results of a template library are written next to the model that
+includes it. A file that a resolution writes and then reads back (e.g. a
+@code{Print} read with @code{GmshRead}) should thus be named from
+@code{MainDirectory} (the absolute directory of the main file, see
+@ref{Constants}),
+e.g. @code{StrCat[MainDirectory, "res/a.pos"]}, if it is named in a file of
+another directory.
 
 @cindex Macros
 @cindex Loops

@@ -703,6 +703,15 @@ if(HAVE_PETSC)
                     -pc_factor_mat_solver_type mumps -getdp_mat_spd")
 endif()
 
+# relative paths in a model included from another directory: the files that it
+# writes are relative to the main file, and those it reads to its own directory,
+# with the main file run from its parent directory (see relative_paths/main.pro)
+getdp_test(NAME relative_paths GMSH "parallel.geo -2"
+           GETDP "relative_paths/main.pro -msh parallel.msh -solve Poisson \
+                  -pos Map"
+           EXTRA_FILES relative_paths/main.pro relative_paths/inc/model.pro
+                       relative_paths/inc/table.tab)
+
 # a static (real) field read in a harmonic (complex) formulation, without and
 # with the cast <a_dc>[...]: the same results (see dc_bias.pro)
 foreach(c 0 1)

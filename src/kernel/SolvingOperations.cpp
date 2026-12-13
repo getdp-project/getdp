@@ -526,9 +526,12 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_PostOperation(Resolution_P, DofData_P0, GeoData_P0,
                               Operation_P->Case.PostOperation.PostOperations);
       break;
+    // (the files and folders are relative to the main file, as the output
+    // files, see Fix_RelativePath)
     case OPERATION_DELETEFILE:
       Message::Info("DeleteFile[%s]", Operation_P->Case.DeleteFile.FileName);
-      RemoveFile(Operation_P->Case.DeleteFile.FileName);
+      RemoveFile(Fix_RelativePath(Operation_P->Case.DeleteFile.FileName,
+                                  Opt.Path.c_str()));
       // in parallel, a rank late to delete (or rename) a file would delete
       // what the first rank has written in it since
       Message::Barrier();
@@ -537,13 +540,16 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Message::Info("RenameFile[%s, %s]",
                     Operation_P->Case.RenameFile.OldFileName,
                     Operation_P->Case.RenameFile.NewFileName);
-      RenameFile(Operation_P->Case.RenameFile.OldFileName,
-                 Operation_P->Case.RenameFile.NewFileName);
+      RenameFile(Fix_RelativePath(Operation_P->Case.RenameFile.OldFileName,
+                                  Opt.Path.c_str()),
+                 Fix_RelativePath(Operation_P->Case.RenameFile.NewFileName,
+                                  Opt.Path.c_str()));
       Message::Barrier();
       break;
     case OPERATION_CREATEDIR:
       Message::Info("CreateDir[%s]", Operation_P->Case.CreateDir.DirName);
-      CreateDirs(Operation_P->Case.CreateDir.DirName);
+      CreateDirs(Fix_RelativePath(Operation_P->Case.CreateDir.DirName,
+                                  Opt.Path.c_str()));
       Message::Barrier();
       break;
     case OPERATION_TIMELOOPADAPTIVE: {

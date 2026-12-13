@@ -291,7 +291,7 @@ struct doubleXstring{
 
 %token  tPi tMPI_Rank tMPI_Size t0D t1D t2D t3D tLevelTest
 %token  tTotalMemory tNumInclude
-%token  tCurrentDirectory tAbsolutePath tDirName tBaseFileName tCurrentFileName
+%token  tCurrentDirectory tMainDirectory tAbsolutePath tDirName tBaseFileName tCurrentFileName
 %token  tGETDP_MAJOR_VERSION tGETDP_MINOR_VERSION tGETDP_PATCH_VERSION
 
 %token  tExp tLog tLog10 tSqrt tSin tAsin tCos tAcos tTan tMin tMax
@@ -5865,7 +5865,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = -1;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5877,7 +5880,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = (int)$5;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5889,7 +5895,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = (int)$5;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = $7;
@@ -5901,7 +5910,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = -1;
       Operation_P->Case.GmshRead.RunTimeVar = $6;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5927,8 +5939,8 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_DELETEFILE;
-      Operation_P->Case.DeleteFile.FileName = strSave(Fix_RelativePath($3).c_str());
-      Free($3);
+      // (relative to the main file, as the output files: see Treatment_Operation)
+      Operation_P->Case.DeleteFile.FileName = $3;
     }
 
   | tRenameFile '[' CharExpr ',' CharExpr ']' tEND
@@ -5936,10 +5948,8 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_RENAMEFILE;
-      Operation_P->Case.RenameFile.OldFileName = strSave(Fix_RelativePath($3).c_str());
-      Operation_P->Case.RenameFile.NewFileName = strSave(Fix_RelativePath($5).c_str());
-      Free($3);
-      Free($5);
+      Operation_P->Case.RenameFile.OldFileName = $3;
+      Operation_P->Case.RenameFile.NewFileName = $5;
     }
 
   | tCreateDir '[' CharExpr ']' tEND
@@ -5947,8 +5957,7 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_CREATEDIR;
-      Operation_P->Case.CreateDir.DirName = strSave(Fix_RelativePath($3).c_str());
-      Free($3);
+      Operation_P->Case.CreateDir.DirName = $3;
     }
 
   | tReadTable '[' CharExpr ',' CharExpr ']' tEND
@@ -8652,10 +8661,12 @@ ParserCommands :
   | GmshOperation '[' CharExpr ']' tEND
     {
 #if defined(HAVE_GMSH)
+      // (relative to the file, as the other files that are read)
+      std::string name = Fix_RelativePath($3);
       switch($1){
-      case OPERATION_GMSHREAD: GmshMergePostProcessingFile($3); break;
-      case OPERATION_GMSHOPEN: GmshOpenProject($3); break;
-      case OPERATION_GMSHMERGE: GmshMergeFile($3); break;
+      case OPERATION_GMSHREAD: GmshMergePostProcessingFile(name); break;
+      case OPERATION_GMSHOPEN: GmshOpenProject(name); break;
+      case OPERATION_GMSHMERGE: GmshMergeFile(name); break;
       }
 #else
       vyyerror(0, "You need to compile GetDP with Gmsh support for this operation");
@@ -8666,14 +8677,18 @@ ParserCommands :
     {
 #if defined(HAVE_GMSH)
       if($5 >= 0) PView::setGlobalTag($5);
+      // (relative to the file, as the other files that are read, and to the
+      // main file for GmshWrite, as the other files that are written)
+      std::string name = ($1 == OPERATION_GMSHWRITE) ?
+        Fix_RelativePath($3, Opt.Path.c_str()) : Fix_RelativePath($3);
       switch($1){
-      case OPERATION_GMSHREAD: GmshMergePostProcessingFile($3); break;
-      case OPERATION_GMSHOPEN: GmshOpenProject($3); break;
-      case OPERATION_GMSHMERGE: GmshMergeFile($3); break;
+      case OPERATION_GMSHREAD: GmshMergePostProcessingFile(name); break;
+      case OPERATION_GMSHOPEN: GmshOpenProject(name); break;
+      case OPERATION_GMSHMERGE: GmshMergeFile(name); break;
       case OPERATION_GMSHWRITE:
         {
           PView *view = PView::getViewByTag($5);
-          if(view) view->write($3, 10);
+          if(view) view->write(name, 10);
         }
         break;
       }
@@ -8691,20 +8706,22 @@ ParserCommands :
       vyyerror(0, "You need to compile GetDP with Gmsh support for this operation");
 #endif
     }
+  // (relative to the main file, as the output files)
   | tDeleteFile '[' CharExpr ']' tEND
     {
-      RemoveFile($3);
+      RemoveFile(Fix_RelativePath($3, Opt.Path.c_str()));
       Free($3);
     }
   | tRenameFile '[' CharExpr ',' CharExpr ']' tEND
     {
-      RenameFile($3, $5);
+      RenameFile(Fix_RelativePath($3, Opt.Path.c_str()),
+                 Fix_RelativePath($5, Opt.Path.c_str()));
       Free($3);
       Free($5);
     }
   | tCreateDir '[' CharExpr ']' tEND
     {
-      CreateDirs($3);
+      CreateDirs(Fix_RelativePath($3, Opt.Path.c_str()));
       Free($3);
     }
   ;
@@ -9033,7 +9050,8 @@ Affectation :
 
   | Printf LP CharExprNoVar RP SendToFile CharExpr tEND
     {
-      std::string tmp = Fix_RelativePath($6);
+      // (relative to the main file, as the output files)
+      std::string tmp = Fix_RelativePath($6, Opt.Path.c_str());
       FILE *fp = FOpen(tmp.c_str(), $5);
       if(!fp){
 	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
@@ -9084,7 +9102,7 @@ Affectation :
 
   | Printf LP CharExprNoVar ',' RecursiveListOfFExpr RP SendToFile CharExpr tEND
     {
-      std::string tmp = Fix_RelativePath($8);
+      std::string tmp = Fix_RelativePath($8, Opt.Path.c_str());
       FILE *fp = FOpen(tmp.c_str(), $7);
       if(!fp){
 	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
@@ -10508,6 +10526,20 @@ CharExprNoVar :
       strcpy($$, tmp.c_str());
     }
 
+  | tMainDirectory
+    {
+      // the absolute directory of the main file (or of -name), also if it does
+      // not exist yet
+      std::string dir = Opt.Path.empty() ? std::string(".") : Opt.Path;
+      std::string full = GetFullPath(dir);
+      if(full == dir && !(dir[0] == '/' || dir[0] == '\\' ||
+                          (dir.size() > 1 && dir[1] == ':')))
+        full = GetFullPath(".") + "/" + dir;
+      if(full.empty() || (full.back() != '/' && full.back() != '\\'))
+        full += "/";
+      $$ = strSave(full.c_str());
+    }
+
   | tAbsolutePath LP CharExpr RP
     {
       $$ = strSave(GetFullPath($3).c_str());
@@ -11794,7 +11826,8 @@ List_T * Treat_Struct_FullName_dot_tSTRING_ListOfString
 void Read_Table(const std::string &FileName, const std::string &TableName,
                 List_T *TableData)
 {
-  std::string tmp = Fix_RelativePath(FileName.c_str());
+  // (FileName is resolved by the parser: relative to the file that names it)
+  std::string tmp = FileName;
   FILE *File = FOpen(tmp.c_str(), "rb");
   if(!File){
     Message::Error("Could not open file '%s'", tmp.c_str());

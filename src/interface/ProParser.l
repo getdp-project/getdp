@@ -161,6 +161,7 @@ CreateSolution               return tCreateSolution;
 Cross                        return tCrossProduct;
 CrossProduct                 { Pro_NoteOlderName(NULL, yytext); return tCrossProduct; }
 CurrentDirectory             return tCurrentDirectory;
+MainDirectory                return tMainDirectory;
 CurrentDir                   { Pro_NoteOlderName(NULL, yytext); return tCurrentDirectory; }
 CurrentFileName              return tCurrentFileName;
 
