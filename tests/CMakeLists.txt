@@ -671,6 +671,12 @@ if(HAVE_PETSC)
   getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
+# AddVector when some of its vectors are the same (see add_vector.pro)
+if(HAVE_PETSC)
+  getdp_test(NAME add_vector GMSH "parallel.geo -2"
+             GETDP "add_vector.pro -msh parallel.msh -solve Combine")
+endif()
+
 # the electrostatic problem of tutorial 1 with a Cholesky factorization by
 # MUMPS of a matrix declared symmetric positive definite (-getdp_mat_spd: no
 # pivoting): the results of tutorial_01a
