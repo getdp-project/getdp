@@ -714,6 +714,14 @@ getdp_test(NAME measure_0 GMSH "measure.geo -2 -part 3"
 getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
            GETDP "measure.pro -msh measure.msh -setnumber Shape 1 -solve Check")
 
+# solutions added and removed between two solves (#226): CreateSolution once
+# or twice, RemoveLastSolution of the only solution, and both in a time loop
+# (see create_solution.pro)
+foreach(v 0 1 2 3)
+  getdp_test(NAME create_solution_${v} GMSH "create_solution.geo -1"
+             GETDP "create_solution.pro -msh create_solution.msh -solve Check -setnumber Variant ${v}")
+endforeach()
+
 # the values per region of a post-processing (Print OnRegion and OnGlobal),
 # with Integral and Term values, in any order (see post_regions.pro)
 getdp_test(NAME post_regions GMSH "post_regions.geo -2"

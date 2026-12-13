@@ -768,10 +768,11 @@ void Operation_RemoveLastSolution(struct Resolution *Resolution_P,
       Solution_P->SolutionExist = 0;
     }
     List_Pop(DofData_P->Solutions);
-    DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
-      DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
   }
-  else {
-    DofData_P->CurrentSolution = 0;
-  }
+  // (none if the only solution was removed)
+  DofData_P->CurrentSolution =
+    List_Nbr(DofData_P->Solutions) ?
+      (struct Solution *)List_Pointer(DofData_P->Solutions,
+                                      List_Nbr(DofData_P->Solutions) - 1) :
+      NULL;
 }

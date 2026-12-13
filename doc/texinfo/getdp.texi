@@ -4748,7 +4748,14 @@ Same as @code{InitSolution}, but uses the first value given in the
 @code{[@var{system-id}]}
 
 Create a new solution vector, add it to the solution vector list for
-@var{system-id}, and initialize the solution to zero.
+@var{system-id}, and initialize the solution to zero. The new solution is
+that of the current time step, e.g., to start a nonlinear iteration again
+from zero: the operations on the system (e.g., @code{Generate}) take the last
+solution of the current time step. In a time loop, the solution before the
+current one must be that of the previous time step (the time schemes use
+it): use @code{RemoveLastSolution} before creating another solution of the
+current time step (also with @code{InitSolution}), otherwise
+@code{Generate} stops with an error.
 
 @item CreateSolution
 @code{[@var{system-id}, @var{expression-cst}]}
@@ -4834,7 +4841,8 @@ one solution at once, e.g., @code{EigenSolve} or @code{FourierTransform}.
 @code{[@var{system-id}]}
 
 Remove the last solution (i.e. associated with the last time step) of
-system @var{system-id}.
+system @var{system-id}, also if it is the only one (the next
+@code{Generate} then creates a new solution).
 
 @item TransferSolution
 @code{[@var{system-id}]}

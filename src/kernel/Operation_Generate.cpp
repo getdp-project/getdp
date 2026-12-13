@@ -254,6 +254,21 @@ void Init_CurrentSolution(struct DofData *DofData_P, int Flag_Separate)
     Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
   }
 
+  // in a time loop, the solution before the current one is that of the
+  // previous time step for the time scheme, and not another solution of the
+  // current time step, e.g. one that CreateSolution or InitSolution added
+  // (the past time steps would be shifted)
+  struct Solution *First =
+    (struct Solution *)List_Pointer(DofData_P->Solutions, 0);
+  if(Run.TypeTime != TIME_STATIC && !Flag_Separate &&
+     DofData_P->CurrentSolution > First &&
+     (DofData_P->CurrentSolution - 1)->TimeStep ==
+       DofData_P->CurrentSolution->TimeStep)
+    Message::Error("Several solutions at time step %d in a time loop: use "
+                   "RemoveLastSolution before creating a new solution of the "
+                   "time step (CreateSolution, InitSolution)",
+                   DofData_P->CurrentSolution->TimeStep);
+
   // the matrices of GenerateSeparate are multiplied by the time functions
   // when the system is updated (Update): they are assembled with time
   // functions equal to 1
