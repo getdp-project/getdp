@@ -166,6 +166,34 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
       Message::Info(-3, "System %d/%d: %d Dofs", i + 1, Nbr_DefineSystem,
                     DofData_P->NbrDof);
   }
+
+  // the quantities that appear in no term of their formulation, and whose
+  // function spaces belong to none of the systems: the Dofs fixed by their
+  // constraints, in the system of their formulation (see
+  // Pre_QuantitiesWithoutTerms)
+  std::vector<int> spaces;
+  for(i = 0; i < Nbr_DefineSystem; i++) {
+    DofData_P = DofData_P0 + i;
+    for(int j = 0; j < List_Nbr(DofData_P->FunctionSpaceIndex); j++)
+      spaces.push_back(*(int *)List_Pointer(DofData_P->FunctionSpaceIndex, j));
+  }
+  for(i = 0; i < Nbr_DefineSystem; i++) {
+    DefineSystem_P = DefineSystem_P0 + i;
+    DofData_P = DofData_P0 + i;
+    Current.DofData = DofData_P;
+    Current.GeoData = GeoData_P0 + DofData_P->GeoDataIndex;
+    Current.NbrHar = Current.DofData->NbrHar;
+    for(k = 0; k < List_Nbr(DefineSystem_P->FormulationIndex); k++) {
+      List_Read(DefineSystem_P->FormulationIndex, k, &Index_Formulation);
+      Formulation_P = (struct Formulation *)List_Pointer(Problem_S.Formulation,
+                                                         Index_Formulation);
+      Pre_QuantitiesWithoutTerms(Formulation_P, spaces);
+    }
+    // (with rank-local Dofs, the ranks that lack a non-local fixed Dof of these
+    // quantities get it, as those of the other quantities at numbering time:
+    // UpdateConstraint only updates the values)
+    Dof_ShareNonLocalFixedDofs();
+  }
 }
 
 // A SingleProcess sub-operation is done by rank i_POP % size alone: what it

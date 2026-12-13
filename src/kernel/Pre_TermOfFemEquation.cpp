@@ -79,6 +79,15 @@ static void Pre_DefineDof(struct QuantityStorageBasisFunction *BF,
   }
 }
 
+// Defines the Dof of a basis function only if a constraint gives it (see
+// Pre_QuantitiesWithoutTerms): an unconstrained Dof, which has no equation, is
+// not an unknown
+void Pre_DefineConstrainedDof(struct QuantityStorageBasisFunction *BF,
+                              int Partition)
+{
+  Pre_DefineDof(BF, Partition, false);
+}
+
 // Updates the value of the constraint of the Dof of a basis function (when the
 // constraints are evaluated again, e.g. at a new time step): the fixed values
 // (and the initial ones with Init) and the coefficients of the links
@@ -98,6 +107,11 @@ static void Cst_UpdateDof(struct QuantityStorageBasisFunction *BF, bool Init)
                       BF->Value, BF->CodeEntity_Link);
     break;
   }
+}
+
+void Cst_UpdateConstrainedDof(struct QuantityStorageBasisFunction *BF)
+{
+  Cst_UpdateDof(BF, true);
 }
 
 void Pre_TermOfFemEquation(struct Element *Element,

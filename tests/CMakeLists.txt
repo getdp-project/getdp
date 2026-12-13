@@ -703,6 +703,14 @@ if(HAVE_PETSC)
                     -pc_factor_mat_solver_type mumps -getdp_mat_spd")
 endif()
 
+# a quantity without terms: only the Dofs fixed by its constraints, also with
+# UpdateConstraint and with rank-local Dofs (see no_terms.pro)
+foreach(c 0 1 2 3 4)
+  getdp_test(NAME no_terms_${c} GMSH "no_terms.geo -2"
+             GETDP "no_terms.pro -msh no_terms.msh -setnumber Variant ${c} \
+                    -setnumber WithUpdate 1 -solve R -pos P")
+endforeach()
+
 # relative paths in a model included from another directory: the files that it
 # writes are relative to the main file, and those it reads to its own directory,
 # with the main file run from its parent directory (see relative_paths/main.pro)

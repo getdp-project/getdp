@@ -23,6 +23,8 @@
 #include "ExtendedGroup.h"
 #include "Message.h"
 
+static void Cst_QuantitiesWithoutTerms(struct Formulation *Formulation_P);
+
 // Cal_FemGlobalEquation
 
 struct Dof *Cal_FemGlobalEquation2(int Index_DefineQuantity, int Num_Region,
@@ -1220,10 +1222,202 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
   List_Delete(FemLocalTermActive_L);
   Free_QuantityStorage(QuantityStorage_L);
   if(!Run.MHMovingMatrix) Cal_EndGalerkinTermOfFemEquation();
+
+  if(Run.Status == STATUS_CST) Cst_QuantitiesWithoutTerms(Formulation_P);
 }
 
 void Treatment_GlobalFormulation(struct Formulation *Formulation_P)
 { Message::Error("You should not be here!"); }
+
+// Quantities whose function space belongs to no system
+//
+// A function space belongs to the systems in which it is the space of a Dof{}
+// of a term (or of a NoDof{}). Two kinds of quantities of a formulation can
+// have a function space that belongs to no system, once all the systems are
+// pre-processed:
+//
+//  - a quantity that is the test function of terms without Dof{} only (e.g.
+//    the right-hand side of a system that is not solved, like nodal forces):
+//    its Dofs are defined by its terms, and its function space is given to the
+//    system of the formulation;
+//
+//  - a quantity that appears in no term (e.g. a function fixed by its
+//    constraints and only used in the post-processing, like the function
+//    "gamma" of the eggshell method): the Dofs that its constraints fix are
+//    defined in the system of the formulation (its other Dofs, which have no
+//    equation, are not unknowns), and they are updated with the constraints.
+//
+// A quantity whose function space belongs to a system, e.g. a quantity of
+// another system used in a coupled formulation, keeps the Dofs of that system.
+
+// Whether the quantity of index iq is the test function of a local term
+static bool Is_TestQuantity(struct Formulation *Formulation_P, int iq)
+{
+  for(int i = 0; i < List_Nbr(Formulation_P->Equation); i++) {
+    struct EquationTerm *E =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i);
+    if(E->Type == GALERKIN && E->Case.LocalTerm.Term.DefineQuantityIndexEqu == iq)
+      return true;
+  }
+  return false;
+}
+
+// Whether the quantity of index iq appears in a term of the formulation
+static bool Is_QuantityInTerms(struct Formulation *Formulation_P, int iq)
+{
+  for(int i = 0; i < List_Nbr(Formulation_P->Equation); i++) {
+    struct EquationTerm *E =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i);
+    int n = 0, *table = nullptr;
+    switch(E->Type) {
+    case GALERKIN:
+      if(E->Case.LocalTerm.Term.DefineQuantityIndexEqu == iq ||
+         E->Case.LocalTerm.Term.DefineQuantityIndexDof == iq ||
+         E->Case.LocalTerm.Term.DefineQuantityIndexNoDof == iq)
+        return true;
+      n = E->Case.LocalTerm.Term.NbrQuantityIndex;
+      table = E->Case.LocalTerm.Term.QuantityIndexTable;
+      break;
+    case GLOBALTERM:
+      if(E->Case.GlobalTerm.Term.DefineQuantityIndexEqu == iq ||
+         E->Case.GlobalTerm.Term.DefineQuantityIndexDof == iq ||
+         E->Case.GlobalTerm.Term.DefineQuantityIndexNoDof == iq)
+        return true;
+      n = E->Case.GlobalTerm.Term.NbrQuantityIndex;
+      table = E->Case.GlobalTerm.Term.QuantityIndexTable;
+      break;
+    case GLOBALEQUATION:
+      for(int j = 0; j < List_Nbr(E->Case.GlobalEquation.GlobalEquationTerm);
+          j++) {
+        struct GlobalEquationTerm *G = (struct GlobalEquationTerm *)List_Pointer(
+          E->Case.GlobalEquation.GlobalEquationTerm, j);
+        if(G->DefineQuantityIndexNode == iq ||
+           G->DefineQuantityIndexLoop == iq || G->DefineQuantityIndexEqu == iq)
+          return true;
+      }
+      break;
+    }
+    for(int j = 0; j < n; j++)
+      if(table[j] == iq) return true;
+  }
+  return false;
+}
+
+// The local quantities of the formulation without terms, given in the system
+// of the formulation (not in another system)
+static std::vector<struct DefineQuantity *>
+Get_QuantitiesWithoutTerms(struct Formulation *Formulation_P)
+{
+  std::vector<struct DefineQuantity *> quantities;
+  if(Formulation_P->Type != FEMEQUATION) return quantities;
+  for(int iq = 0; iq < List_Nbr(Formulation_P->DefineQuantity); iq++) {
+    struct DefineQuantity *Q =
+      (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, iq);
+    if(Q->Type != LOCALQUANTITY || Q->DofDataIndex >= 0 ||
+       Is_QuantityInTerms(Formulation_P, iq))
+      continue;
+    quantities.push_back(Q);
+  }
+  return quantities;
+}
+
+// Defines (pre-processing) or updates (UpdateConstraint) the Dofs fixed by
+// the constraints of a quantity, on the elements of the current mesh: those
+// given by Assign or AssignFromResolution (pass 0), then the links whose
+// reference is defined (pass 1, until no new one is). A quantity without terms
+// has no unknowns: Init gives none, nor a link to an unconstrained Dof. Returns
+// the number of Dofs defined.
+static int Treatment_ConstrainedDofsOfQuantity(struct DefineQuantity *Q,
+                                               int pass = 0)
+{
+  int defined = 0;
+  struct FunctionSpace *FS = (struct FunctionSpace *)List_Pointer(
+    Problem_S.FunctionSpace, Q->FunctionSpaceIndex);
+  struct QuantityStorage QS;
+  QS.DefineQuantity = Q;
+  QS.FunctionSpace = FS;
+  QS.TypeQuantity = FS->Type;
+  QS.BasisFunctionsFor = QS.DofsDefinedFor = QS.EquationsDefinedFor = 0;
+  QS.NbrElementaryBasisFunction = 0;
+
+  struct Element Element;
+  Get_InitDofOfElement(&Element);
+  for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+    if(Dof_UseLocalDofs() && !IsElementOfThisRank(i)) continue;
+    Element.GeoElement = Geo_GetGeoElement(i);
+    Element.Num = Element.GeoElement->Num;
+    Element.Type = Element.GeoElement->Type;
+    Element.Region = Current.Region = Element.GeoElement->Region;
+    Get_DofOfElement(&Element, FS, &QS, Q->IndexInFunctionSpace);
+    for(int k = 0; k < QS.NbrElementaryBasisFunction; k++) {
+      struct QuantityStorageBasisFunction *BF = &QS.BasisFunction[k];
+      bool exists = Dof_IsDefined(BF->CodeBasisFunction, BF->CodeEntity);
+      if(Run.Status == STATUS_PRE) {
+        bool link =
+          (BF->Constraint == CST_LINK || BF->Constraint == CST_LINKCPLX);
+        bool fixed = (BF->Constraint == ASSIGN ||
+                      BF->Constraint == ASSIGNFROMRESOLUTION);
+        if(exists || (pass == 0 && !fixed) ||
+           (pass == 1 &&
+            (!link || !Dof_IsDefined(BF->CodeBasisFunction,
+                                     BF->CodeEntity_Link))))
+          continue;
+        // (see Pre_TermOfFemEquation)
+        bool NonLocal = BF->BasisFunction && BF->BasisFunction->ExtendedSupport;
+        Pre_DefineConstrainedDof(BF,
+                                 NonLocal ? -1 : Element.GeoElement->Partition);
+        defined++;
+      }
+      else if(exists)
+        Cst_UpdateConstrainedDof(BF);
+    }
+  }
+  QuantityStorage_Free(&QS);
+  return defined;
+}
+
+void Pre_QuantitiesWithoutTerms(struct Formulation *Formulation_P,
+                                std::vector<int> &SpacesOfSystems)
+{
+  // the test functions of terms without Dof{} only
+  if(Formulation_P->Type == FEMEQUATION) {
+    for(int iq = 0; iq < List_Nbr(Formulation_P->DefineQuantity); iq++) {
+      struct DefineQuantity *Q = (struct DefineQuantity *)List_Pointer(
+        Formulation_P->DefineQuantity, iq);
+      if(Q->Type != LOCALQUANTITY || Q->DofDataIndex >= 0 ||
+         std::find(SpacesOfSystems.begin(), SpacesOfSystems.end(),
+                   Q->FunctionSpaceIndex) != SpacesOfSystems.end() ||
+         !Is_TestQuantity(Formulation_P, iq))
+        continue;
+      Dof_AddFunctionSpaceIndex(Q->FunctionSpaceIndex);
+      SpacesOfSystems.push_back(Q->FunctionSpaceIndex);
+    }
+  }
+  // the quantities without terms
+  for(struct DefineQuantity *Q : Get_QuantitiesWithoutTerms(Formulation_P)) {
+    if(std::find(SpacesOfSystems.begin(), SpacesOfSystems.end(),
+                 Q->FunctionSpaceIndex) != SpacesOfSystems.end())
+      continue;
+    Message::Info("Quantity '%s' of Formulation '%s' without terms: the Dofs "
+                  "fixed by its constraints", Q->Name, Formulation_P->Name);
+    Dof_AddFunctionSpaceIndex(Q->FunctionSpaceIndex);
+    SpacesOfSystems.push_back(Q->FunctionSpaceIndex);
+    Treatment_ConstrainedDofsOfQuantity(Q, 0);
+    while(Treatment_ConstrainedDofsOfQuantity(Q, 1)) {}
+  }
+}
+
+// (with UpdateConstraint: the quantities whose Dofs are in the current system,
+// see Pre_QuantitiesWithoutTerms)
+static void Cst_QuantitiesWithoutTerms(struct Formulation *Formulation_P)
+{
+  for(struct DefineQuantity *Q : Get_QuantitiesWithoutTerms(Formulation_P)) {
+    if(Current.DofData->FunctionSpaceIndex &&
+       List_Search(Current.DofData->FunctionSpaceIndex, &Q->FunctionSpaceIndex,
+                   fcmp_int))
+      Treatment_ConstrainedDofsOfQuantity(Q);
+  }
+}
 
 void Treatment_Formulation(struct Formulation *Formulation_P)
 {

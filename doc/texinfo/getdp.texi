@@ -4088,6 +4088,23 @@ quantities belong to the same function space, but to different systems of
 equations. The @var{integer} parameter then specifies the index in the list
 of an @code{OriginSystem} command (@pxref{Resolution}).
 @item
+The degrees of freedom of a local quantity are defined by the terms that use
+it, and its function space then belongs to the system of the formulation (when
+it is the space of a @code{Dof@{@}}). Once all the systems of the resolution
+are pre-processed, a local quantity whose function space belongs to none of
+them (and which is not given by another system, see @code{IndexOfSystem})
+gets its degrees of freedom in the system of its formulation: if it is only
+the test function of terms without @code{Dof@{@}} (e.g. a right-hand side
+used with @code{SetRightHandSideAsSolution}), those that its terms define; if
+it appears in no term (e.g. a function fixed by its constraints and only used
+in the post-processing, like the function of the eggshell method of tutorials
+15 and 16), those that its constraints fix (its other degrees of freedom,
+which have no equation, are not unknowns), updated with the constraints by
+@code{UpdateConstraint}. No term (e.g. @code{[ 0 * Dof@{q@}, @{q@} ]}) is
+needed for that. A quantity whose function space belongs to a system, e.g. a
+quantity of another system used in a coupled formulation, keeps the degrees
+of freedom of that system.
+@item
 A @code{GlobalTerm} defines a term to be assembled in an equation associated
 with a global quantity. This equation is a finite element equation if that
 global quantity is linked with local quantities. The optional associated

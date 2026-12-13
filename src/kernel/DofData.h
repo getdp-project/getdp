@@ -354,6 +354,7 @@ void Dof_TransferSolutionToConstraint(struct DofData *DofData_P);
 void Dof_TransferDof(struct DofData *DofData1_P, struct DofData **DofData2_P);
 
 struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3);
+bool Dof_IsDefined(int D1, int D2);
 gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P);
 void Dof_GetRealDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
                          double *d);

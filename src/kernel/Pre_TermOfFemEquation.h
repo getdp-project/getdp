@@ -27,6 +27,11 @@ void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
                            struct DefineQuantity *DefineQuantity_P0,
                            struct QuantityStorage *QuantityStorage_P0);
 
+void Pre_DefineConstrainedDof(struct QuantityStorageBasisFunction *BF,
+                              int Partition);
+
+void Cst_UpdateConstrainedDof(struct QuantityStorageBasisFunction *BF);
+
 void Cst_TermOfFemEquation(struct Element *Element,
                            struct EquationTerm *EquationTerm_P,
                            struct QuantityStorage *QuantityStorage_P0);

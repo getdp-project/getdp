@@ -2471,6 +2471,18 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
 
 // PROCESSING (Codes in List)
 
+// Whether the Dof (D1, D2) of the first harmonic is defined in the current
+// system (in its tree in the pre-processing, in its list otherwise)
+bool Dof_IsDefined(int D1, int D2)
+{
+  struct Dof Dof;
+  Dof.NumType = D1;
+  Dof.Entity = D2;
+  Dof.Harmonic = 0;
+  return Dof_Find(Current.DofData, &Dof, Current.DofData->DofTree != NULL) !=
+         NULL;
+}
+
 struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
 {
   struct Dof Dof;
