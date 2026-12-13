@@ -19,18 +19,18 @@ commands can also be separated by " ; "; either can be empty). The test
 passes if they all succeed; the temporary directory is then removed, and
 otherwise kept for inspection (its path is printed).
 
-Parallel tests: with --mpiexec and --ranks, the getdp commands are also run
-on each number of ranks ("mpiexec -n N getdp ...", on the same mesh, in a
-copy of the directory), and the numbers of all the text files that the run
-without MPI wrote (.txt, .dat, .pos) are compared with those of each parallel
-run. The test fails if a file is missing, if two files do not hold the same
-number of values, or if they differ by more than --tolerance, relative to the
-largest value of their column (see compare_numbers: the columns of rounding
-errors around zero in both files are not compared; --ignore leaves a file
-out). No reference solution
-is stored: the run without MPI of the same executable is the reference, so
-the test does not depend on the machine or on the version of the solver. The
-results must be written in text format (no "-bin" in the getdp options).
+Parallel tests: with --mpiexec and --ranks, the getdp commands are also run on
+each number of ranks ("mpiexec -n N getdp ...", on the same mesh, in a copy of
+the directory), and the numbers of all the text files that the run without MPI
+wrote (.txt, .dat, .pos, .vtu) are compared with those of each parallel run.
+The test fails if a file is missing, if two files do not hold the same number
+of values, or if they differ by more than --tolerance, relative to the largest
+value of their column (see compare_numbers: the columns of rounding errors
+around zero in both files are not compared; --ignore leaves a file out). No
+reference solution is stored: the run without MPI of the same executable is the
+reference, so the test does not depend on the machine or on the version of the
+solver. The results must be written in text format (no "-bin" in the getdp
+options).
 
 Reference: with --reference, a summary of the result files of the run without
 MPI (for the lines of each length of each text file, their number and the
@@ -235,12 +235,12 @@ def is_binary(path):
 
 
 def result_files(directory):
-    """Return the result files of a run directory (.txt, .dat, .pos), relative
-    to it, sorted."""
+    """Return the result files of a run directory (.txt, .dat, .pos, .vtu),
+    relative to it, sorted."""
     paths = []
     for root, _, files in os.walk(directory):
         for name in files:
-            if name.lower().endswith(('.txt', '.dat', '.pos')):
+            if name.lower().endswith(('.txt', '.dat', '.pos', '.vtu')):
                 path = os.path.relpath(os.path.join(root, name), directory)
                 paths.append(path.replace(os.sep, '/'))
     return sorted(paths)

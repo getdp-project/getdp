@@ -1773,6 +1773,7 @@ struct PostOpSolutions {
 #define FORMAT_ELEMENT_TABLE 23
 #define FORMAT_NODE_VTU 24
 #define FORMAT_NODE_VTU_COMPONENT 25
+#define FORMAT_ELEMENT_VTU 26
 
 // PostSubOperation.Sort
 #define SORT_BY_POSITION 1

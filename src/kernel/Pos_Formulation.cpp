@@ -564,7 +564,14 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
       // opens its file then
       View.Stream = NULL;
     }
-    else if(!PostSubOperation_P->CatFile) {
+    else if(!PostSubOperation_P->CatFile ||
+            PostSubOperation_P->Format == FORMAT_NODE_VTU ||
+            PostSubOperation_P->Format == FORMAT_NODE_VTU_COMPONENT ||
+            PostSubOperation_P->Format == FORMAT_ELEMENT_VTU) {
+      // (a VTU file holds a single grid: it is not appended to)
+      if(PostSubOperation_P->CatFile)
+        Message::Warning("A VTU file cannot be appended to: '%s' is "
+                         "overwritten", View.FileName);
       if((View.Stream = FOpen(View.FileName, Opt.Binary ? "wb" : "w")))
         Message::Direct(4, "          > '%s'", View.FileName);
       else {

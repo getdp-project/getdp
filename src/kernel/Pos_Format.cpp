@@ -119,11 +119,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(View.Stream) {
-      View.NodeTableStartNew = 1;
-      VTU_PrintHeader(View.Stream, name, Time, TimeStep);
-    }
-    break;
+  case FORMAT_ELEMENT_VTU: VTU_PrintHeader(name, Time); break;
   case FORMAT_GNUPLOT:
     if(View.Stream) {
       fprintf(View.Stream, "# PostData '%s'\n", name);
@@ -323,9 +319,10 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(View.Stream) {
-      NodeTable_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, PE, true);
-    }
+  case FORMAT_ELEMENT_VTU:
+    if(View.Stream)
+      VTU_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, HarmonicToTime, PE,
+                       PSO_P->Format == FORMAT_ELEMENT_VTU);
     break;
   case FORMAT_GMSH:
     if(PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) {

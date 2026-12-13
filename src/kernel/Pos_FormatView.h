@@ -49,8 +49,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                           int NumElement, int NbrNodes, double *x, double *y,
                           double *z, double *ExtraColumns, struct Value *Value);
 void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
-                            struct PostElement *PE,
-                            bool StoreElementNodes = false);
+                            struct PostElement *PE);
 void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                                struct PostElement *PE);
 void StorePostOpResult(int NbrHarmonics, struct PostElement *PE);
@@ -69,9 +68,11 @@ void Unv_PrintNodeTable(FILE *PostStream,
 void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
                      int NbrHarmonics, int Size, struct Value *Value,
                      double &NXUnv_UnitFactor);
-void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep);
-void VTU_PrintFooter(FILE *PostStream);
-void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent);
+void VTU_PrintHeader(const char *name, double Time);
+void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
+                      int HarmonicToTime, struct PostElement *PE,
+                      bool byElement);
+void VTU_PrintFile(FILE *PostStream, bool multiComponent);
 void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer);
 
 #endif

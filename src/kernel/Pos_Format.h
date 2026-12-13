@@ -25,6 +25,24 @@ static const int GmshNumComp[GmshNumKinds] = {1, 3, 9};
 // element to the next until the view is complete (from Format_PostHeader to
 // Format_PostFooter). These are global variables, gathered in this single
 // structure, View.
+// The unstructured grid of a VTU file, filled element by element: the points
+// (shared by the elements through the numbers of the nodes of the mesh with
+// NodeVTU, those of each element with ElementVTU) with their values at each
+// time step and harmonic, and the cells
+struct VTUData {
+  std::string Name;
+  double Time = 0.;
+  int Size = 0, NbrTimeSteps = 0, NbrHarmonics = 0; // the values of a point
+  std::vector<double> xyz, Values;
+  std::map<int, int> PointOfNode;
+  std::vector<int> Connectivity, Offsets;
+  std::vector<unsigned char> Types;
+  // the points of the last element (the same at each of its time steps)
+  std::vector<int> LastPoints;
+  bool Error = false;
+  void clear() { *this = VTUData(); }
+};
+
 struct ViewState {
   // --- The Print
 
@@ -75,13 +93,12 @@ struct ViewState {
   std::vector<double> Table;
   int NodeTableStartNew = 0;
   std::map<int, std::vector<double> > NodeTable;
-  std::map<int, std::vector<int> > ElementNodeTable;
   int ElementTableStartNew = 0;
   std::map<int, std::vector<double> > ElementTable;
   // the values of Format Loop (the errors of an iterative loop)
   List_T *PostOpResults = NULL;
-  // the name of the field of a VTU file
-  std::string VTU_FieldName;
+  // the VTU file of a Print (NodeVTU, ElementVTU: see VTU_PrintElement)
+  struct VTUData VTU;
   // UNV format: the factor applied to the values, and where the data are
   // (1: at the nodes, 2: on the elements, 3: at the nodes of the elements)
   double UnvUnitFactor = 1.;

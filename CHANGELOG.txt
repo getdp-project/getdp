@@ -11,7 +11,8 @@ preconditioners, domain decomposition preconditioners on overlapping partitions
 time stepping of second order also for nonlinear problems and circuits (theta,
 Newmark), new TimeLoopMidpoint and TimeLoopBDF; faster multi-harmonic analysis,
 which can start a time stepping; field maps on high-order elements, mesh-based
-in MSH 4.2 by default; output files relative to the main file (MainDirectory);
+in MSH 4.2 by default; VTU output for ParaView (NodeVTU, new ElementVTU);
+output files relative to the main file (MainDirectory);
 quantities without Dof{} terms get their degrees of freedom; new ReadTable,
 SingleProcess, ValueFromMap, ...; SLEPc is the default eigensolver; .res format
 1.2 (frequencies and eigenvalues stored apart from the time); renamed

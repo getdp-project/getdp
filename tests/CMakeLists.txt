@@ -688,6 +688,15 @@ foreach(o 1 2)
              GETDP "on_section.pro -msh parallel.msh -solve Poisson -pos Cut")
 endforeach()
 
+# the VTU formats (NodeVTU, NodeVTUComponent, ElementVTU), with Depth, a
+# complex system and HarmonicToTime, and on prisms (see vtu.pro)
+getdp_test(NAME vtu_0 GMSH "vtu.geo -2"
+           GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
+getdp_test(NAME vtu_1 GMSH "vtu.geo -2"
+           GETDP "vtu.pro -msh vtu.msh -setnumber Complex 1 -solve R -pos Map")
+getdp_test(NAME vtu_2 GMSH "vtu.geo -3 -setnumber Shape 1"
+           GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
+
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
 # the instants of each view span a period of its own frequency; and with a real
 # solution, ignored (see harmonic_to_time.pro)

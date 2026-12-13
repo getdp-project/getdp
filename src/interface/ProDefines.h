@@ -363,6 +363,7 @@ const struct StringXDefine PostSubOperation_Format[] = {
   {"NX", FORMAT_NXUNV},
   {"NodeVTU", FORMAT_NODE_VTU},
   {"NodeVTUComponent", FORMAT_NODE_VTU_COMPONENT},
+  {"ElementVTU", FORMAT_ELEMENT_VTU},
   {"Gnuplot", FORMAT_GNUPLOT},
   {NULL, FORMAT_GMSH}};
 

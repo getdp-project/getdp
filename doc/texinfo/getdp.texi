@@ -6362,6 +6362,15 @@ name of the @code{PostOperation} quantity. The values are also directly
 usable by the @code{ValueFromTable} function, which makes it possible to
 use them as values in an element-wise @code{Constraint}.
 
+@item NodeVTU
+@itemx NodeVTUComponent
+@itemx ElementVTU
+VTK unstructured grid (@file{.vtu}), e.g. for ParaView, with the values at
+the nodes (@code{NodeVTU}, or one array per component with
+@code{NodeVTUComponent}) or at the nodes of each element, for discontinuous
+fields (@code{ElementVTU}). Each time step and harmonic is a separate array
+(suffixes @code{_step}@var{k}, @code{_real}, @code{_imag}).
+
 @item RegionTable
 Table of global quantity values, per region.
 

@@ -246,20 +246,11 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
 // each element)
 
 void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
-                            struct PostElement *PE, bool StoreElementNodes)
+                            struct PostElement *PE)
 {
   if(View.NodeTableStartNew) {
     View.NodeTableStartNew = 0;
     View.NodeTable.clear();
-    View.ElementNodeTable.clear();
-  }
-  if(StoreElementNodes) {
-    if(PE->Index >= 0 && PE->Index < Geo_GetNbrGeoElements()) {
-      int numEle = Geo_GetGeoElement(PE->Index)->Num;
-      View.ElementNodeTable[numEle].resize(PE->NbrNodes);
-      for(int i = 0; i < PE->NbrNodes; i++)
-        View.ElementNodeTable[numEle][i] = PE->NumNodes[i];
-    }
   }
   for(int i = 0; i < PE->NbrNodes; i++) {
     int n = PE->NumNodes[i];
@@ -379,135 +370,224 @@ void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
 { Message::Error("UNV export not available in this version"); }
 #endif
 
-// VTU (Unstructured VTK) format
+// VTU (Unstructured VTK) format: an unstructured grid, made of the post
+// elements of the Print (its cells: the elements of order 1, or their pieces
+// with Depth), with the values at their points. With NodeVTU the points are
+// those of the nodes of the mesh, shared by the elements (a point that is not
+// a node, e.g. inside an element divided with Depth, is not shared); with
+// ElementVTU each element has its own points, for fields that are
+// discontinuous between the elements. The values of each time step and
+// harmonic are a separate array, named after the quantity (with "_real" and
+// "_imag", or "_harmonic<k>", and "_step<k>" if there are several); with
+// HarmonicToTime, the instants are steps, of real values.
 
-void VTU_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep)
+void VTU_PrintHeader(const char *name, double Time)
 {
-  fprintf(PostStream, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-  fprintf(PostStream, "<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" "
-                      "byte_order=\"LittleEndian\">\n");
-  fprintf(PostStream, "<UnstructuredGrid>\n");
-  View.VTU_FieldName = name;
+  View.VTU.clear();
+  View.VTU.Name = name;
+  View.VTU.Time = Time;
 }
 
-void VTU_PrintFooter(FILE *PostStream)
+// the VTK type and number of nodes of the cell of a post element (0 if none)
+static int VTU_CellType(int Type, int &NbrNodes)
 {
-  fprintf(PostStream, "</UnstructuredGrid>\n");
-  fprintf(PostStream, "</VTKFile>\n");
+  switch(Type) {
+  case POINT_ELEMENT: NbrNodes = 1; return 1; // VTK_VERTEX
+  case LINE: NbrNodes = 2; return 3; // VTK_LINE
+  case TRIANGLE: NbrNodes = 3; return 5; // VTK_TRIANGLE
+  case QUADRANGLE: NbrNodes = 4; return 9; // VTK_QUAD
+  case TETRAHEDRON: NbrNodes = 4; return 10; // VTK_TETRA
+  case HEXAHEDRON: NbrNodes = 8; return 12; // VTK_HEXAHEDRON
+  case PRISM: NbrNodes = 6; return 13; // VTK_WEDGE
+  case PYRAMID: NbrNodes = 5; return 14; // VTK_PYRAMID
+  default: NbrNodes = 0; return 0;
+  }
 }
 
-void VTU_PrintNodeTable(FILE *PostStream, bool multiComponent)
+void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
+                      int HarmonicToTime, struct PostElement *PE,
+                      bool byElement)
 {
-  if(View.NodeTable.empty()) {
-    Message::Warning("Empty node data for VTU export");
+  struct VTUData &D = View.VTU;
+  const int Size = Size_OfValue(PE->Value[0].Type);
+  if(!Size || D.Error) return;
+  const bool toTime = (HarmonicToTime > 1 && NbrHarmonics > 1);
+  if(!D.Size) {
+    D.Size = Size;
+    D.NbrTimeSteps = toTime ? NbTimeStep * HarmonicToTime : NbTimeStep;
+    D.NbrHarmonics = toTime ? 1 : NbrHarmonics;
+  }
+  else if(Size != D.Size) {
+    Message::Error("VTU export of values of different types");
+    D.Error = true;
     return;
   }
-
-  fprintf(PostStream, "<Piece NumberOfPoints=\"%zu\" NumberOfCells=\"%zu\">\n",
-          View.NodeTable.size(), View.ElementNodeTable.size());
-
-  fprintf(PostStream, "<PointData>\n");
-
-  fprintf(PostStream, "<DataArray type=\"Float64\" "
-                      "Name=\"Material_settings\" Format=\"ascii\">\n");
-  // TODO
-  for(std::size_t i = 0; i < View.NodeTable.size(); i++) {
-    fprintf(PostStream, "0\n");
-  }
-  fprintf(PostStream, "</DataArray>\n");
-
-  int numComp = View.NodeTable.begin()->second.size();
-  if(multiComponent) {
-    if(numComp > 1)
-      fprintf(PostStream,
-              "<DataArray type=\"Float64\" NumberOfComponents=\"%d\" "
-              "Name=\"%s\" Format=\"ascii\">\n",
-              numComp, View.VTU_FieldName.c_str());
-    else
-      fprintf(PostStream,
-              "<DataArray type=\"Float64\" "
-              "Name=\"%s\" Format=\"ascii\">\n",
-              View.VTU_FieldName.c_str());
-    for(auto &it : View.NodeTable) {
-      for(std::size_t i = 0; i < it.second.size(); i++) {
-        fprintf(PostStream, " %.16g", it.second[i]);
-      }
-      fprintf(PostStream, "\n");
+  const int nv = D.NbrTimeSteps * D.NbrHarmonics * D.Size;
+  // the cell and its points, at the first time step of the element
+  if(TimeStep == 0) {
+    int NbrNodes;
+    const int type = VTU_CellType(PE->Type, NbrNodes);
+    if(!type || NbrNodes != PE->NbrNodes) {
+      Message::Error("VTU export of elements of this kind (%d nodes) not "
+                     "available (Order: use Depth instead)", PE->NbrNodes);
+      D.Error = true;
+      return;
     }
+    D.LastPoints.clear();
+    // (the triangle of nodes 0 1 2 of a wedge of VTK has its normal pointing
+    // away from the other one, that of a prism of Gmsh towards it)
+    static const int prism[6] = {0, 2, 1, 3, 5, 4};
+    for(int ii = 0; ii < PE->NbrNodes; ii++) {
+      const int i = (PE->Type == PRISM) ? prism[ii] : ii;
+      const int num = PE->NumNodes[i];
+      int p = -1;
+      if(!byElement && num > 0) {
+        auto it = D.PointOfNode.find(num);
+        if(it != D.PointOfNode.end()) p = it->second;
+      }
+      if(p < 0) {
+        p = (int)(D.xyz.size() / 3);
+        D.xyz.insert(D.xyz.end(), {PE->x[i], PE->y[i], PE->z[i]});
+        D.Values.resize(D.Values.size() + nv, 0.);
+        if(!byElement && num > 0) D.PointOfNode[num] = p;
+      }
+      D.LastPoints.push_back(p);
+      D.Connectivity.push_back(p);
+    }
+    D.Offsets.push_back((int)D.Connectivity.size());
+    D.Types.push_back((unsigned char)type);
+  }
+  if((int)D.LastPoints.size() != PE->NbrNodes) return;
+  for(int ii = 0; ii < PE->NbrNodes; ii++) {
+    static const int prism[6] = {0, 2, 1, 3, 5, 4};
+    const int i = (PE->Type == PRISM) ? prism[ii] : ii;
+    double *v = &D.Values[(std::size_t)D.LastPoints[ii] * nv];
+    if(toTime) {
+      // (the real values at the instants of a period, as steps)
+      for(int k = 0; k < HarmonicToTime; k++) {
+        struct Value V;
+        double t;
+        F_MHToTime0(k + ii, &PE->Value[i], &V, k, HarmonicToTime, &t);
+        for(int j = 0; j < D.Size; j++)
+          v[(TimeStep * HarmonicToTime + k) * D.Size + j] = V.Val[j];
+      }
+    }
+    else if(TimeStep < D.NbrTimeSteps) {
+      for(int k = 0; k < D.NbrHarmonics; k++)
+        for(int j = 0; j < D.Size; j++)
+          v[(TimeStep * D.NbrHarmonics + k) * D.Size + j] =
+            PE->Value[i].Val[MAX_DIM * k + j];
+    }
+  }
+}
+
+// the name of the array of a time step and a harmonic (and a component, if
+// comp >= 0), escaped for XML
+static std::string VTU_ArrayName(int step, int har, int comp)
+{
+  const struct VTUData &D = View.VTU;
+  std::string name = D.Name;
+  if(D.NbrHarmonics == 2)
+    name += har ? "_imag" : "_real";
+  else if(D.NbrHarmonics > 2)
+    name += "_harmonic" + std::to_string(har);
+  if(D.NbrTimeSteps > 1) name += "_step" + std::to_string(step);
+  if(comp >= 0) {
+    static const char *vec[3] = {"x", "y", "z"};
+    static const char *ten[9] = {"xx", "xy", "xz", "yx", "yy",
+                                 "yz", "zx", "zy", "zz"};
+    name += std::string("_") + (D.Size == 3 ? vec[comp] : ten[comp]);
+  }
+  std::string s;
+  for(char c : name) {
+    switch(c) {
+    case '&': s += "&amp;"; break;
+    case '<': s += "&lt;"; break;
+    case '>': s += "&gt;"; break;
+    case '"': s += "&quot;"; break;
+    default: s += c; break;
+    }
+  }
+  return s;
+}
+
+void VTU_PrintFile(FILE *PostStream, bool multiComponent)
+{
+  const struct VTUData &D = View.VTU;
+  const std::size_t np = D.xyz.size() / 3, nc = D.Types.size();
+  if(!np) Message::Warning("Empty VTU export");
+  fprintf(PostStream, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+  fprintf(PostStream, "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" "
+                      "byte_order=\"LittleEndian\" "
+                      "header_type=\"UInt64\">\n");
+  fprintf(PostStream, "<UnstructuredGrid>\n");
+  if(D.NbrTimeSteps == 1) {
+    // (the time, which ParaView reads)
+    fprintf(PostStream, "<FieldData>\n");
+    fprintf(PostStream, "<DataArray type=\"Float64\" Name=\"TimeValue\" "
+                        "NumberOfTuples=\"1\" format=\"ascii\">\n");
+    fprintf(PostStream, "%.16g\n", D.Time);
     fprintf(PostStream, "</DataArray>\n");
+    fprintf(PostStream, "</FieldData>\n");
   }
-  else {
-    for(int comp = 0; comp < numComp; comp++) {
-      fprintf(PostStream,
-              "<DataArray type=\"Float64\" "
-              "Name=\"%s,_%s_component\" Format=\"ascii\">\n",
-              View.VTU_FieldName.c_str(),
-              (comp == 0) ? "x" :
-              (comp == 1) ? "y" :
-                            "z");
-      for(auto &it : View.NodeTable) {
-        fprintf(PostStream, "%.16g\n", it.second[comp]);
+  fprintf(PostStream, "<Piece NumberOfPoints=\"%zu\" NumberOfCells=\"%zu\">\n",
+          np, nc);
+  fprintf(PostStream, "<PointData>\n");
+  const int nv = D.NbrTimeSteps * D.NbrHarmonics * D.Size;
+  for(int step = 0; step < D.NbrTimeSteps; step++) {
+    for(int har = 0; har < D.NbrHarmonics; har++) {
+      const int first = (step * D.NbrHarmonics + har) * D.Size;
+      const bool together = (multiComponent || D.Size == 1);
+      for(int comp = 0; comp < (together ? 1 : D.Size); comp++) {
+        fprintf(PostStream,
+                "<DataArray type=\"Float64\" Name=\"%s\" "
+                "NumberOfComponents=\"%d\" format=\"ascii\">\n",
+                VTU_ArrayName(step, har, together ? -1 : comp).c_str(),
+                together ? D.Size : 1);
+        for(std::size_t p = 0; p < np; p++) {
+          const double *v = &D.Values[p * nv + first];
+          if(together)
+            for(int j = 0; j < D.Size; j++)
+              fprintf(PostStream, j ? " %.16g" : "%.16g", v[j]);
+          else
+            fprintf(PostStream, "%.16g", v[comp]);
+          fprintf(PostStream, "\n");
+        }
+        fprintf(PostStream, "</DataArray>\n");
       }
-      fprintf(PostStream, "</DataArray>\n");
     }
   }
-
   fprintf(PostStream, "</PointData>\n");
-
   fprintf(PostStream, "<Points>\n");
-
   fprintf(PostStream, "<DataArray type=\"Float64\" NumberOfComponents=\"3\" "
-                      "Format=\"ascii\">\n");
-  std::map<int, int> nmap;
-  int index = 0;
-  for(auto &it : View.NodeTable) {
-    int num = it.first;
-    Geo_Node *n = Geo_GetGeoNodeOfNum(num);
-    fprintf(PostStream, "%.16g %.16g %.16g\n", n->x, n->y, n->z);
-    nmap[num] = index++;
-  }
+                      "format=\"ascii\">\n");
+  for(std::size_t p = 0; p < np; p++)
+    fprintf(PostStream, "%.16g %.16g %.16g\n", D.xyz[3 * p], D.xyz[3 * p + 1],
+            D.xyz[3 * p + 2]);
   fprintf(PostStream, "</DataArray>\n");
-
   fprintf(PostStream, "</Points>\n");
-
   fprintf(PostStream, "<Cells>\n");
-
-  fprintf(PostStream, "<DataArray type=\"Int32\" Name=\"connectivity\" "
-                      "Format=\"ascii\">\n");
-  std::vector<int> offsets, types;
-  int o = 0;
-  for(auto &it : View.ElementNodeTable) {
-    int num = it.first;
-    Geo_Element *e = Geo_GetGeoElementOfNum(num);
-    switch(e->Type) {
-    case POINT_ELEMENT: types.push_back(8); break;
-    case LINE: types.push_back(3); break;
-    case TRIANGLE: types.push_back(5); break;
-    case QUADRANGLE: types.push_back(9); break;
-    case TETRAHEDRON: types.push_back(10); break;
-    case HEXAHEDRON: types.push_back(12); break;
-    case PRISM: types.push_back(13); break;
-    case PYRAMID: types.push_back(14); break;
-    default: types.push_back(0); break;
-    }
-    o += e->NbrNodes;
-    offsets.push_back(o);
-    for(int i = 0; i < e->NbrNodes; i++)
-      fprintf(PostStream, " %d", nmap[e->NumNodes[i]]);
+  fprintf(PostStream, "<DataArray type=\"Int64\" Name=\"connectivity\" "
+                      "format=\"ascii\">\n");
+  for(std::size_t c = 0, k = 0; c < nc; c++) {
+    for(; k < (std::size_t)D.Offsets[c]; k++)
+      fprintf(PostStream, (k + 1 < (std::size_t)D.Offsets[c]) ? "%d " : "%d",
+              D.Connectivity[k]);
     fprintf(PostStream, "\n");
   }
   fprintf(PostStream, "</DataArray>\n");
-  fprintf(PostStream, "<DataArray type=\"Int32\" Name=\"offsets\" "
-                      "Format=\"ascii\">\n");
-  for(auto o : offsets) fprintf(PostStream, "%d\n", o);
+  fprintf(PostStream, "<DataArray type=\"Int64\" Name=\"offsets\" "
+                      "format=\"ascii\">\n");
+  for(int o : D.Offsets) fprintf(PostStream, "%d\n", o);
   fprintf(PostStream, "</DataArray>\n");
   fprintf(PostStream, "<DataArray type=\"UInt8\" Name=\"types\" "
-                      "Format=\"ascii\">\n");
-  for(auto t : types) fprintf(PostStream, "%d\n", t);
+                      "format=\"ascii\">\n");
+  for(unsigned char t : D.Types) fprintf(PostStream, "%d\n", (int)t);
   fprintf(PostStream, "</DataArray>\n");
-
   fprintf(PostStream, "</Cells>\n");
   fprintf(PostStream, "</Piece>\n");
+  fprintf(PostStream, "</UnstructuredGrid>\n");
+  fprintf(PostStream, "</VTKFile>\n");
 }
 
 static void pruneHarmonics(std::vector<double> &v, List_T *harmonics)
@@ -540,10 +620,10 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     break;
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
-    if(View.Stream) {
-      VTU_PrintNodeTable(View.Stream, PSO_P->Format == FORMAT_NODE_VTU);
-      VTU_PrintFooter(View.Stream);
-    }
+  case FORMAT_ELEMENT_VTU:
+    if(View.Stream)
+      VTU_PrintFile(View.Stream, PSO_P->Format != FORMAT_NODE_VTU_COMPONENT);
+    View.VTU.clear();
     break;
   case FORMAT_NODE_TABLE:
     if(View.Stream && View.NodeTable.size()) {
