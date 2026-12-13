@@ -671,6 +671,16 @@ if(HAVE_PETSC)
   getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
+# the electrostatic problem of tutorial 1 with a Cholesky factorization by
+# MUMPS of a matrix declared symmetric positive definite (-getdp_mat_spd: no
+# pivoting): the results of tutorial_01a
+if(HAVE_PETSC)
+  getdp_test(NAME tutorial_01spd DIR tutorials/01-Electrostatics BINARY
+             GMSH "microstrip.geo -3 -bin"
+             GETDP "microstrip.pro -solve \#1 -pos \#1 -pc_type cholesky \
+                    -pc_factor_mat_solver_type mumps -getdp_mat_spd")
+endif()
+
 
 # The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
 # TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,

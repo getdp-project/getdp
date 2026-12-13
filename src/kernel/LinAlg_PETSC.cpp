@@ -2498,6 +2498,17 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 
   if(kspIndex != 0) Message::Info("Using solver index %d", kspIndex);
 
+  // With -getdp_mat_spd the user states that the matrices are symmetric
+  // positive definite, which GetDP cannot know: a Cholesky factorization by
+  // MUMPS then does no pivoting (SYM = 1 instead of 2). The flags are set
+  // before each solve, as an assembly resets them.
+  PetscBool spd = PETSC_FALSE;
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_mat_spd", &spd, NULL));
+  if(spd) {
+    _try(MatSetOption(A->M, MAT_SYMMETRIC, PETSC_TRUE));
+    _try(MatSetOption(A->M, MAT_SPD, PETSC_TRUE));
+  }
+
   KSP &ksp = Solver->ksp[kspIndex];
   double &reuseRate = Solver->state->reuseRate[kspIndex];
   bool &setUpAgain = Solver->state->setUpAgain[kspIndex];

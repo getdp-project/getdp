@@ -6560,6 +6560,21 @@ unknowns of the problem (@pxref{Automatic choice of the solver}), and
 domain decomposition preconditioners on the partitions of the mesh
 (@pxref{Domain decomposition}).
 
+For a symmetric positive definite matrix (e.g. that of a Laplacian, or of a
+curl-curl operator with a tree gauge), a Cholesky factorization
+(@code{-pc_type cholesky}) needs about half the work and memory of LU. MUMPS
+can then also skip pivoting, but only if the matrix is known to be positive
+definite, which GetDP cannot tell: with @code{-getdp_mat_spd} the matrices are
+declared symmetric positive definite, and each factorization is typically
+20% faster (in real arithmetic; it is meant for such matrices only). On one
+process @code{-pc_type cholesky} uses the factorization of PETSc: add
+@code{-pc_factor_mat_solver_type mumps} for that of MUMPS. Direct
+solvers spend most of their time in the dense matrix operations of the BLAS
+library that PETSc was built with: a reference BLAS (e.g. the
+@file{libblas.so.3} of a Linux distribution without an optimized one) makes
+them several times slower than an optimized BLAS (OpenBLAS, Intel MKL, Apple
+Accelerate).
+
 @menu
 * Multigrid preconditioners::
 * Automatic choice of the solver::
