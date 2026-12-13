@@ -551,6 +551,13 @@ if(HAVE_GMSH_HIERARCHICAL)
                     -setnumber FE_order 2" IGNORE E_modes.pos)
     photonics_test(p25 P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
                    "${eig}" "" IGNORE modes.pos)
+    # (NLEIGS crashes inside SLEPc on Windows, in a write to an address cut to
+    # 32 bits, with the PETSc, SLEPc and OpenBLAS of the official builds: an
+    # expected failure there until this is understood, reported as a failure
+    # if it runs again)
+    if(GETDP_OS MATCHES "^Windows")
+      set_tests_properties(photonics_p25 PROPERTIES WILL_FAIL TRUE)
+    endif()
     photonics_test(p25b P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
                    "${eig}" "-setnumber formulation 4" IGNORE modes.pos)
   endif()
