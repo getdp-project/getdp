@@ -977,6 +977,44 @@ if(TEST_HYPRE)
                       -solve R -pos P ${ams} -ksp_rtol 1e-12 \
                       -getdp_ams_tree_group Tree")
   endforeach()
+  # eddy currents without gauge and without conductivity in the air, with
+  # -getdp_solver auto (see ams_air.pro): AMS is given the nodes of the air and
+  # the coil, and the right-hand side is cleaned on their gradients and on that
+  # of the floating block; a voltage imposed on the bar (0: AMS in a fieldsplit
+  # with v, 11-12 iterations; 1: PRESB, 19-20; the right-hand side has no part
+  # to remove), the current density of the coil (2: plain AMS, 12-13; 3: PRESB,
+  # 18), on 1 to 3 ranks; then the current density of the coil with: 4, 5: a
+  # small conductivity in the air, at a low frequency or with a large time step
+  # (nothing given to AMS: 16 and 13 iterations; on 1 rank only, as the results,
+  # which depend on the large gradients in the air that the source drives,
+  # differ by up to 1e-2 with the number of ranks); 6: PRESB in a fieldsplit
+  # with another unknown (18); 7: a static solve before the time steps, whose
+  # preconditioner must not be kept (-getdp_reuse_preconditioner); 8: the
+  # cleaning asked for with -getdp_ams_clean_rhs; and a solve with SetCommSelf
+  # on the first rank only, under mpirun (ams_air_self.pro)
+  function(ams_air_test name opts)
+    getdp_test(NAME ams_air_${name} GMSH "ams_air.geo -3" ${ARGN}
+               GETDP "ams_air.pro -msh ams_air.msh ${opts} -getdp_solver auto \
+                      -ksp_rtol 1e-10 -ksp_max_it 40 \
+                      -ksp_error_if_not_converged")
+  endfunction()
+  ams_air_test(0 "-setnumber Source 0 -solve Transient -pos Map")
+  ams_air_test(1 "-setnumber Source 0 -solve Harmonic -pos Map")
+  ams_air_test(2 "-setnumber Source 1 -solve Transient -pos Map")
+  ams_air_test(3 "-setnumber Source 1 -solve Harmonic -pos Map")
+  ams_air_test(4 "-setnumber Source 1 -setnumber SigmaAir 0.01 \
+                  -setnumber Freq 0.16 -solve Harmonic -pos Map" NO_MPI)
+  ams_air_test(5 "-setnumber Source 1 -setnumber SigmaAir 1e-5 \
+                  -solve Transient -pos Map" NO_MPI)
+  ams_air_test(6 "-setnumber Source 1 -setnumber Rest 1 -solve Harmonic \
+                  -pos Map")
+  ams_air_test(7 "-setnumber Source 1 -solve StaticTransient -pos Map \
+                  -getdp_reuse_preconditioner 2")
+  ams_air_test(8 "-setnumber Source 1 -solve Harmonic -pos Map \
+                  -getdp_ams_clean_rhs")
+  getdp_test(NAME ams_air_self MPI_ONLY GMSH "ams_air.geo -3"
+             GETDP "ams_air_self.pro -msh ams_air.msh -setnumber Source 1 \
+                    -solve Self -getdp_solver auto")
   # the same in BF_HcurlLegendreNoGrad of order 2 with -getdp_solver auto: AMS
   # on the Whitney functions, with the discrete gradient of the periodic
   # nodes, and SOR on the others (32 iterations, 65-68 on 2 and 3 ranks: on

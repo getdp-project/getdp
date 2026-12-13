@@ -439,10 +439,12 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
   return ncols;
 }
 
-// With -getdp_ams_check: prints |A G x| / (|A| |G x|) for a random x on the
-// nodes whose edges are all unknowns (inside[i] for the i-th column of this
-// rank), which is round-off for a correct G and a matrix without mass term
-static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
+// |A G x| / (|A| |G x|) for a random x on the nodes whose edges are all
+// unknowns (inside[i] for the i-th column of this rank), which is round-off for
+// a correct G and a matrix without mass term (below 1e-15, while a small mass
+// term that regularizes the matrix, e.g. 1e-9 times the curl-curl term, gives
+// about 1e-12)
+static PetscReal _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
 {
   Vec x, Gx, AGx;
   _try(MatCreateVecs(G, &x, &Gx));
@@ -459,10 +461,230 @@ static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
   _try(MatNorm(A, NORM_INFINITY, &nA));
   _try(VecNorm(Gx, NORM_INFINITY, &nGx));
   _try(VecNorm(AGx, NORM_INFINITY, &nAGx));
-  Message::Info("AMS check: |A G x| / (|A| |G x|) = %g", nAGx / (nA * nGx));
   _try(VecDestroy(&x));
   _try(VecDestroy(&Gx));
   _try(VecDestroy(&AGx));
+  return nAGx / (nA * nGx);
+}
+
+// Gives hypre's AMS the nodes inside the regions without mass term (e.g. the
+// air of an a-v formulation without gauge, where the conductivity is zero), and
+// returns the gradients on which the right-hand side must have no part (see
+// _cleanRHSForAMS), or NULL if there are no such nodes.
+//
+// The row of such a node in the nodal problem N = G^T A G of AMS is zero (A
+// maps its gradient g_i to zero), but only up to rounding errors, with which
+// AMS does not converge: hypre leaves these nodes out when it is told which
+// ones they are. They are those whose diagonal term g_i . A g_i is of the order
+// of the rounding errors, compared to the sum of the diagonal terms of A on the
+// edges of the node.
+//
+// The kernel of A then also has the gradient of a potential equal to 1 on each
+// floating conductor (a region with mass term that does not reach the boundary
+// of the unknowns, e.g. a conductor with eddy currents only), equal to 0 on the
+// other nodes: G e_c, with e_c the indicator of its nodes in N, which are
+// connected by the terms of N above the rounding errors, and none of which is
+// on the boundary of the unknowns (G has a column for the nodes there too, so
+// that the gradients of all the sets sum to zero). Removing the part of the
+// right-hand side on the gradients of the interior nodes only would make it
+// incompatible on these.
+static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G,
+                                const std::vector<char> &outside)
+{
+  Mat Gclean = NULL;
+#if PETSC_VERSION_GE(3, 18, 0) // PCHYPREAMSSetInteriorNodes
+  MPI_Comm comm = PetscObjectComm((PetscObject)G);
+  Vec diagA, diag, scale;
+  Mat N, AG, DG;
+  _try(MatCreateVecs(G, &diag, &diagA));
+  _try(VecDuplicate(diag, &scale));
+  // the diagonals of N = G^T A G and of G^T diag(A) G
+  _try(MatPtAP(A, G, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &N));
+  _try(MatGetDiagonal(N, diag));
+  _try(MatGetDiagonal(A, diagA));
+  _try(MatDuplicate(G, MAT_COPY_VALUES, &DG));
+  _try(MatDiagonalScale(DG, diagA, NULL));
+  _try(MatTransposeMatMult(G, DG, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &AG));
+  _try(MatGetDiagonal(AG, scale));
+  _try(MatDestroy(&AG));
+  _try(MatDestroy(&DG));
+  _try(VecDestroy(&diagA));
+  PetscInt n, cstart;
+  _try(VecGetLocalSize(diag, &n));
+  _try(VecGetOwnershipRange(diag, &cstart, NULL));
+  std::vector<PetscReal> sc(n), dN(n);
+  std::vector<char> inside(n);
+  int weak = 0;
+  {
+    PetscScalar *p;
+    const PetscScalar *q;
+    _try(VecGetArray(diag, &p));
+    _try(VecGetArrayRead(scale, &q));
+    for(PetscInt i = 0; i < n; i++) {
+      sc[i] = PetscAbsScalar(q[i]);
+      dN[i] = PetscAbsScalar(p[i]);
+      inside[i] = dN[i] < 1e-14 * sc[i];
+      if(!inside[i] && dN[i] < 1e-9 * sc[i]) weak = 1;
+      p[i] = inside[i] ? 1. : 0.; // (1 for the interior nodes, 0 otherwise)
+    }
+    _try(VecRestoreArray(diag, &p));
+    _try(VecRestoreArrayRead(scale, &q));
+  }
+  // (nothing is done if a mass term is not negligible at all the nodes but is
+  // not either clearly above the rounding errors at all the others, e.g. a
+  // small conductivity in the air: the interior nodes would only be some of
+  // the nodes of the air)
+  MPI_Allreduce(MPI_IN_PLACE, &weak, 1, MPI_INT, MPI_MAX, comm);
+  PetscScalar num;
+  _try(VecSum(diag, &num));
+  if(weak && PetscRealPart(num) > 0.)
+    Message::Info("AMS: %ld nodes without mass term, but a small mass term at "
+                  "others: not given to AMS", (long)PetscRealPart(num));
+  if(!weak && PetscRealPart(num) > 0.) {
+    _try(PCHYPREAMSSetInteriorNodes(pc, diag));
+
+    // the other nodes, connected by the terms of N above the rounding errors:
+    // union-find on this rank, then the smallest (global) node of each set
+    // propagated to the sets of the other ranks
+    std::vector<PetscInt> parent(n), label(n, -1);
+    for(PetscInt i = 0; i < n; i++) parent[i] = i;
+    std::function<PetscInt(PetscInt)> find = [&](PetscInt i) {
+      while(parent[i] != i) i = parent[i] = parent[parent[i]];
+      return i;
+    };
+    std::vector<std::pair<PetscInt, PetscInt> > ghosts; // (local, global)
+    for(PetscInt i = 0; i < n; i++) {
+      if(inside[i]) continue;
+      PetscInt nc;
+      const PetscInt *cols;
+      const PetscScalar *vals;
+      _try(MatGetRow(N, cstart + i, &nc, &cols, &vals));
+      for(PetscInt k = 0; k < nc; k++) {
+        if(cols[k] == cstart + i || PetscAbsScalar(vals[k]) < 1e-14 * sc[i])
+          continue;
+        PetscInt j = cols[k] - cstart;
+        if(j >= 0 && j < n) {
+          if(!inside[j]) parent[find(i)] = find(j);
+        }
+        else
+          ghosts.push_back({i, cols[k]});
+      }
+      _try(MatRestoreRow(N, cstart + i, &nc, &cols, &vals));
+    }
+    for(PetscInt i = 0; i < n; i++) {
+      if(inside[i]) continue;
+      PetscInt r = find(i);
+      if(label[r] < 0 || cstart + i < label[r]) label[r] = cstart + i;
+    }
+    std::vector<PetscInt> gidx;
+    for(auto &g : ghosts) gidx.push_back(g.second);
+    std::sort(gidx.begin(), gidx.end());
+    gidx.erase(std::unique(gidx.begin(), gidx.end()), gidx.end());
+    Vec lab, glab;
+    IS gis;
+    VecScatter scat;
+    _try(VecDuplicate(diag, &lab));
+    _try(VecCreateSeq(PETSC_COMM_SELF, (PetscInt)gidx.size(), &glab));
+    _try(ISCreateGeneral(PETSC_COMM_SELF, (PetscInt)gidx.size(), gidx.data(),
+                         PETSC_COPY_VALUES, &gis));
+    _try(VecScatterCreate(lab, gis, glab, NULL, &scat));
+    while(true) {
+      PetscScalar *p;
+      _try(VecGetArray(lab, &p));
+      for(PetscInt i = 0; i < n; i++)
+        p[i] = inside[i] ? -1. : (PetscScalar)label[find(i)];
+      _try(VecRestoreArray(lab, &p));
+      _try(VecScatterBegin(scat, lab, glab, INSERT_VALUES, SCATTER_FORWARD));
+      _try(VecScatterEnd(scat, lab, glab, INSERT_VALUES, SCATTER_FORWARD));
+      const PetscScalar *q;
+      _try(VecGetArrayRead(glab, &q));
+      int changed = 0;
+      for(auto &g : ghosts) {
+        PetscInt k = std::lower_bound(gidx.begin(), gidx.end(), g.second) -
+                     gidx.begin();
+        PetscInt l = (PetscInt)PetscRealPart(q[k]), r = find(g.first);
+        if(l >= 0 && l < label[r]) label[r] = l, changed = 1;
+      }
+      _try(VecRestoreArrayRead(glab, &q));
+      MPI_Allreduce(MPI_IN_PLACE, &changed, 1, MPI_INT, MPI_MAX, comm);
+      if(!changed) break;
+    }
+    _try(VecScatterDestroy(&scat));
+    _try(ISDestroy(&gis));
+    _try(VecDestroy(&glab));
+    // the floating sets: those without a node on the boundary of the unknowns
+    // (with an edge that is not an unknown, e.g. on a Dirichlet boundary),
+    // whose gradient is then not in the kernel
+    _try(VecDestroy(&lab));
+    std::map<PetscInt, int> grounded; // label -> 1 if not floating
+    for(PetscInt i = 0; i < n; i++) {
+      if(inside[i]) continue;
+      int &g = grounded[label[find(i)]];
+      if(outside[i]) g = 1;
+    }
+    // (the sets of all the ranks of the communicator of G)
+    std::vector<PetscInt> mine, all;
+    for(auto &g : grounded) {
+      mine.push_back(g.first);
+      mine.push_back(g.second);
+    }
+    PetscMPIInt size;
+    MPI_Comm_size(comm, &size);
+    std::vector<int> counts(size), displs(size, 0);
+    int nmine = (int)mine.size();
+    MPI_Allgather(&nmine, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
+    for(int r = 1; r < size; r++) displs[r] = displs[r - 1] + counts[r - 1];
+    all.resize(displs[size - 1] + counts[size - 1]);
+    MPI_Allgatherv(mine.data(), nmine, MPIU_INT, all.data(), counts.data(),
+                   displs.data(), MPIU_INT, comm);
+    std::map<PetscInt, int> sets;
+    for(std::size_t k = 0; k + 1 < all.size(); k += 2)
+      sets[all[k]] |= (int)all[k + 1];
+    std::map<PetscInt, PetscInt> floating; // label -> index
+    for(auto &s : sets)
+      if(!s.second) floating.emplace(s.first, (PetscInt)floating.size());
+    PetscInt nf = (PetscInt)floating.size();
+
+    // the gradients to clean: G S, with S selecting the interior nodes, and
+    // summing the nodes of each floating set (the columns of rank 0, after its
+    // interior nodes)
+    PetscMPIInt rank;
+    MPI_Comm_rank(comm, &rank);
+    PetscInt ni = 0, off = 0, ni0;
+    for(PetscInt i = 0; i < n; i++) ni += inside[i];
+    MPI_Exscan(&ni, &off, 1, MPIU_INT, MPI_SUM, comm);
+    if(!rank) off = 0;
+    ni0 = ni;
+    MPI_Bcast(&ni0, 1, MPIU_INT, 0, comm);
+    if(rank) off += nf;
+    Mat S;
+    _try(MatCreateAIJ(comm, n, ni + (rank ? 0 : nf), PETSC_DETERMINE,
+                      PETSC_DETERMINE, 1, NULL, 1, NULL, &S));
+    _try(MatSetOption(S, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
+    PetscInt c = off;
+    for(PetscInt i = 0; i < n; i++) {
+      PetscInt col = -1;
+      if(inside[i])
+        col = c++;
+      else {
+        auto it = floating.find(label[find(i)]);
+        if(it != floating.end()) col = ni0 + it->second;
+      }
+      if(col >= 0) _try(MatSetValue(S, cstart + i, col, 1., INSERT_VALUES));
+    }
+    _try(MatAssemblyBegin(S, MAT_FINAL_ASSEMBLY));
+    _try(MatAssemblyEnd(S, MAT_FINAL_ASSEMBLY));
+    _try(MatMatMult(G, S, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &Gclean));
+    _try(MatDestroy(&S));
+    Message::Info("AMS: %ld nodes in the regions without mass term, %ld "
+                  "floating region(s) with mass term",
+                  (long)PetscRealPart(num), (long)nf);
+  }
+  _try(MatDestroy(&N));
+  _try(VecDestroy(&diag));
+  _try(VecDestroy(&scale));
+#endif
+  return Gclean;
 }
 
 // Gives hypre's AMS (Hiptmair-Xu) preconditioner, selected with -pc_type hypre
@@ -475,8 +697,11 @@ static void _checkAMS(Mat A, Mat G, const std::vector<char> &inside)
 // numbered the same way by all the ranks, or by their owner (see
 // _numberAMSNodes).
 // Options read here: -getdp_ams_zero_beta for a matrix without mass term,
-// -getdp_ams_check (see _checkAMS). With a field, pc and A are those of the
-// field (see _setupAMSOfFields).
+// which is otherwise found by _checkAMS (the gradients are then in the kernel
+// of A: AMS gets no Poisson matrix for them, and the right-hand side is made
+// compatible, see _cleanRHSForAMS), and -getdp_ams_check, which prints the
+// result of _checkAMS. With a field, pc and A are those of the field (see
+// _setupAMSOfFields).
 void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
 {
   AMSEdges a;
@@ -529,25 +754,46 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   _try(PCHYPRESetDiscreteGradient(pc, G));
   _try(PCHYPRESetEdgeConstantVectors(pc, cst[0], cst[1], cst[2]));
   for(int k = 0; k < 3; k++) _try(VecDestroy(&cst[k]));
-  PetscBool zeroBeta = PETSC_FALSE, check = PETSC_FALSE;
+  PetscBool zeroBeta = PETSC_FALSE, given = PETSC_FALSE, check = PETSC_FALSE;
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_zero_beta",
-                           &zeroBeta, NULL));
+                           &zeroBeta, &given));
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_check", &check,
                            NULL));
+  bool found = false; // (no mass term found by _checkAMS)
+  if(!given || check) {
+    std::vector<char> inside(nloc);
+    for(PetscInt i = 0; i < nloc; i++)
+      inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
+    PetscReal r = _checkAMS(A, G, inside);
+    if(check) Message::Info("AMS check: |A G x| / (|A| |G x|) = %g", r);
+    if(!given && r < 1e-13) zeroBeta = PETSC_TRUE, found = true;
+  }
   if(zeroBeta) _try(PCHYPRESetBetaPoissonMatrix(pc, NULL));
+  Mat G0 = NULL;
+  if(!zeroBeta) {
+    std::vector<char> outside(nloc);
+    for(PetscInt i = 0; i < nloc; i++)
+      outside[i] = a.outside[a.nodeIndex.at(myNodes[i])];
+    G0 = _setAMSInteriorNodes(pc, A, G, outside);
+  }
   PetscInt nrows;
   _try(MatGetSize(A, &nrows, NULL));
   Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s%s",
                 (int)nrows, (int)ncols,
                 a.periodic.empty() ? "" : " (periodic copies merged)",
-                zeroBeta ? ", no mass term" : "");
-  if(check) {
-    std::vector<char> inside(nloc);
-    for(PetscInt i = 0; i < nloc; i++)
-      inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
-    _checkAMS(A, G, inside);
-  }
+                zeroBeta ? (found ? ", no mass term (found)" : ", no mass term")
+                         : "");
   _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_G", (PetscObject)G));
+  // (G also marks the preconditioner whose right-hand sides are cleaned)
+  if(found)
+    _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_clean", (PetscObject)G));
+  else if(G0) {
+    _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_clean", (PetscObject)G0));
+    // (for a field, also in the rows of the whole system)
+    if(field && field->is)
+      _cleanRHSForAMSInRows(pc, field->A, field->is, "getdp_ams_clean_full");
+  }
+  _try(MatDestroy(&G0));
   _try(MatDestroy(&G)); // referenced by the preconditioner
 }
 
@@ -818,33 +1064,111 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
                 "tree %g", name, (int)tree.size(), glob);
 }
 
-// Without a gauge the curl-curl matrix is singular, its kernel being the
-// gradients G x, and CG needs a compatible right-hand side, G^T b = 0. With
-// -getdp_ams_clean_rhs, remove the incompatible part of b (e.g. from a source
-// current density that is not exactly divergence-free):
-// b <- b - G (G^T G)^-1 G^T b, with CG + BoomerAMG on the nodal Laplacian G^T G
-// (options prefix -getdp_ams_clean_)
-void _cleanRHSForAMS(PC pc, gVector *B)
+// The gradients G0 of the nodes in the regions without mass term of the AMS
+// preconditioner amsPC of a field (see _setAMSInteriorNodes), in the rows of
+// the matrix A of the whole system, attached to amsPC with the given name: the
+// row k of the field on this rank is the row rows[k] of A (e.g. the real or the
+// imaginary rows of the pairs of PRESB, see LinAlg_PETSC_PRESB.cpp)
+void _cleanRHSForAMSInRows(PC amsPC, Mat A, IS rows, const char *name)
 {
-  PetscBool clean = PETSC_FALSE;
-  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs",
-                           &clean, NULL));
-  Mat G = _getAMSGradient(pc), L;
-  if(!clean || !G) return;
-  Vec b = B->V;
+  PetscObject o = NULL;
+  _try(PetscObjectQuery((PetscObject)amsPC, "getdp_ams_clean", &o));
+  Mat G0 = (Mat)o;
+  if(!G0 || G0 == _getAMSGradient(amsPC)) return; // (no mass term at all)
+  PetscInt n, nA, first;
+  const PetscInt *idx;
+  _try(ISGetLocalSize(rows, &n));
+  _try(MatGetLocalSize(A, &nA, NULL));
+  _try(MatGetOwnershipRange(G0, &first, NULL));
+  Mat P, G;
+  _try(MatCreateAIJ(PetscObjectComm((PetscObject)A), nA, n, PETSC_DETERMINE,
+                    PETSC_DETERMINE, 1, NULL, 1, NULL, &P));
+  _try(MatSetOption(P, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
+  _try(ISGetIndices(rows, &idx));
+  for(PetscInt k = 0; k < n; k++)
+    _try(MatSetValue(P, idx[k], first + k, 1., INSERT_VALUES));
+  _try(ISRestoreIndices(rows, &idx));
+  _try(MatAssemblyBegin(P, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(P, MAT_FINAL_ASSEMBLY));
+  _try(MatMatMult(P, G0, MAT_INITIAL_MATRIX, PETSC_DEFAULT, &G));
+  _try(PetscObjectCompose((PetscObject)amsPC, name, (PetscObject)G));
+  _try(MatDestroy(&G));
+  _try(MatDestroy(&P));
+}
+
+// The matrices with which the right-hand side is cleaned (see below), in the
+// rows of the whole system: those found by _setupAMS for pc if it is AMS, and
+// for the AMS preconditioners of its fields or of PRESB
+static void _getRHSCleanings(PC pc, bool top, std::vector<Mat> &Gs)
+{
+  if(_isHypre(pc)) {
+    const char *names[3] = {"getdp_ams_clean", "getdp_ams_clean_full",
+                            "getdp_ams_clean_im"};
+    for(int k = top ? 0 : 1; k < (top ? 1 : 3); k++) {
+      PetscObject o = NULL;
+      _try(PetscObjectQuery((PetscObject)pc, names[k], &o));
+      if(o) Gs.push_back((Mat)o);
+    }
+    return;
+  }
+  PetscBool split;
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCFIELDSPLIT, &split));
+  if(split) {
+    PetscInt n;
+    KSP *sub;
+    _try(PCFieldSplitGetSubKSP(pc, &n, &sub));
+    for(PetscInt i = 0; i < n; i++) {
+      PC subpc;
+      _try(KSPGetPC(sub[i], &subpc));
+      _getRHSCleanings(subpc, false, Gs);
+    }
+    _try(PetscFree(sub));
+    return;
+  }
+  PC inner = _innerPCOfPRESB(pc);
+  if(inner) _getRHSCleanings(inner, false, Gs);
+}
+
+// Whether the right-hand sides of ksp are cleaned with what was found from the
+// matrix of its setup (see _cleanRHSForAMS)
+bool _cleansRHSForAMS(KSP ksp)
+{
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+  std::vector<Mat> Gs;
+  _getRHSCleanings(pc, true, Gs);
+  return !Gs.empty();
+}
+
+// b <- b - G (G^T G)^-1 G^T b, with GMRES + BoomerAMG on G^T G (options
+// prefix -getdp_ams_clean_)
+static void _cleanRHSWith(Mat G, Vec b)
+{
   Vec r, phi, Gphi;
+  Mat L;
   _try(MatCreateVecs(G, &r, &Gphi));
   _try(VecDuplicate(r, &phi));
   _try(MatMultTranspose(G, b, r));
   PetscReal nb, nr0, nr1;
   _try(VecNorm(b, NORM_2, &nb));
   _try(VecNorm(r, NORM_2, &nr0));
+  if(nr0 == 0.) { // (e.g. no source in the rows of a field)
+    _try(VecDestroy(&r));
+    _try(VecDestroy(&phi));
+    _try(VecDestroy(&Gphi));
+    return;
+  }
   _try(MatTransposeMatMult(G, G, MAT_INITIAL_MATRIX, PETSC_DETERMINE, &L));
   KSP ksp;
   PC lpc;
   _try(KSPCreate(PetscObjectComm((PetscObject)G), &ksp));
   _try(KSPSetOperators(ksp, L, L));
-  _try(KSPSetType(ksp, KSPCG));
+  // (GMRES: BoomerAMG is not symmetric with the columns of the floating
+  // regions, which couple all the nodes around them; right preconditioning,
+  // for the residual itself, G^T b once cleaned)
+  _try(KSPSetType(ksp, KSPGMRES));
+  _try(KSPGMRESSetRestart(ksp, 100));
+  _try(KSPSetPCSide(ksp, PC_RIGHT));
   _try(KSPGetPC(ksp, &lpc));
   _try(PCSetType(lpc, PCHYPRE));
   _try(PCHYPRESetType(lpc, "boomeramg"));
@@ -856,7 +1180,6 @@ void _cleanRHSForAMS(PC pc, gVector *B)
   _try(KSPGetIterationNumber(ksp, &its));
   _try(MatMult(G, phi, Gphi));
   _try(VecAXPY(b, -1., Gphi));
-  _markseq(B);
   _try(MatMultTranspose(G, b, r));
   _try(VecNorm(r, NORM_2, &nr1));
   Message::Info("AMS: |G^T b| / |b| = %g -> %g (%d iterations)", nr0 / nb,
@@ -867,6 +1190,32 @@ void _cleanRHSForAMS(PC pc, gVector *B)
   _try(VecDestroy(&phi));
   _try(VecDestroy(&Gphi));
 }
+
+// Without a gauge the curl-curl matrix is singular, its kernel being the
+// gradients G x, and the Krylov solver needs a compatible right-hand side,
+// G^T b = 0. If _setupAMS found that the matrix has no mass term, remove the
+// incompatible part of b (e.g. from a source current density that is not
+// exactly divergence-free); if it has no mass term in some regions only, the
+// part of b on the gradients G0 of the nodes inside these regions, also for
+// the AMS preconditioners of fields and of PRESB (for its real and imaginary
+// parts). With -getdp_ams_clean_rhs 0 nothing is removed, and with
+// -getdp_ams_clean_rhs the part of b on all the gradients of G if pc is AMS
+// (and what was found otherwise).
+void _cleanRHSForAMS(PC pc, gVector *B)
+{
+  PetscBool clean = PETSC_FALSE, given = PETSC_FALSE;
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs",
+                           &clean, &given));
+  if(given && !clean) return;
+  std::vector<Mat> Gs;
+  if(given && _getAMSGradient(pc))
+    Gs.push_back(_getAMSGradient(pc));
+  else
+    _getRHSCleanings(pc, true, Gs);
+  if(Gs.empty()) return;
+  for(Mat G : Gs) _cleanRHSWith(G, B->V);
+  _markseq(B);
+}
 #else
 // (no AMS without hypre)
 bool _isHypre(PC pc) { return false; }
@@ -874,6 +1223,8 @@ bool _needsAMSSetup(PC pc) { return false; }
 void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *) {}
 void _gaugeOnTreeForAMS(PC pc, gVector *X) {}
 void _cleanRHSForAMS(PC pc, gVector *B) {}
+bool _cleansRHSForAMS(KSP ksp) { return false; }
+void _cleanRHSForAMSInRows(PC amsPC, Mat A, IS rows, const char *name) {}
 #endif
 
 #if defined(PETSC_HAVE_HYPRE)

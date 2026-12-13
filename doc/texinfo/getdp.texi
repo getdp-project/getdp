@@ -6588,11 +6588,32 @@ for a symmetric positive (semi-)definite problem whose unknowns are the
 circulations of a vector field on the edges of the mesh (lowest order edge
 elements, a single basis function): @code{-ksp_type cg -pc_type hypre
 -pc_hypre_type ams}. GetDP gives the preconditioner the discrete gradient and
-the coordinates of the nodes that it needs. With @code{-getdp_ams_zero_beta}
-the matrix is declared to have no mass term (e.g. magnetostatics without
-gauge, whose right-hand side must then be compatible: see
-@code{-getdp_ams_clean_rhs}), and @code{-getdp_ams_check} prints a check of
-the discrete gradient.
+the coordinates of the nodes that it needs. A matrix without mass term (e.g.
+magnetostatics without gauge), whose kernel contains the discrete gradients,
+is found by checking that it vanishes on the gradient of a random field: AMS
+is then told so, and the part of the right-hand side that is not orthogonal to
+the gradients, with which the system has no solution, is removed (it comes
+e.g. from a source current density that is not exactly divergence-free). A
+matrix with a mass term in some regions only (e.g. eddy currents without
+gauge and without conductivity in the air) is found node by node: the
+diagonal of @code{G^T A G} is of the order of the round-off at the nodes
+inside the regions without mass term. AMS is given these nodes (with PETSc
+3.18 or later), and the right-hand side loses its part on their gradients
+and on the gradient of a potential equal to 1 on each floating region with
+mass term (none of whose nodes is on the boundary of the unknowns, e.g. a
+conductor with eddy currents only, away from the boundary), which are also
+in the kernel. The small conductivity in the air that such a formulation
+needs otherwise is then useless; if there is one, and it is so small that
+the mass term is negligible at some nodes only, nothing is done. The same is
+done for AMS in a fieldsplit or in PRESB (see below), and such a
+preconditioner is not kept by @code{-getdp_reuse_preconditioner} for the next
+matrices (which may not have the same mass term). With
+@code{-getdp_ams_zero_beta} the matrix is declared to have no mass term (or
+to have one, with @code{-getdp_ams_zero_beta 0}), and with
+@code{-getdp_ams_clean_rhs} (or @code{-getdp_ams_clean_rhs 0}) the
+right-hand side is cleaned on all the gradients of AMS (or not at all);
+@code{-getdp_ams_check} prints the check (@code{|A G x| / (|A| |G x|)},
+round-off for a matrix without mass term).
 @end itemize
 
 Unknowns of several kinds are the fields of the block preconditioner
@@ -6662,9 +6683,8 @@ above (with the prefix @code{-presb_}, e.g.@:
 @code{rest} of a fieldsplit whose field @code{presb} has PRESB. On an
 induction heating problem (a helical coil around a tube, with an a-v
 formulation without gauge: 875,604 unknowns, 4 processes), it solves in 100
-iterations and 10 s, instead of 94 s with MUMPS (without gauge the
-formulation needs a small conductivity in the air, e.g.@: 0.01 S/m, for the
-iterative solves).
+iterations and 10 s, instead of 94 s with MUMPS (with a conductivity of
+0.01 S/m in the air, which can also be zero, see AMS above).
 @end itemize
 
 @noindent The Krylov solver is GMRES with right preconditioning, whose

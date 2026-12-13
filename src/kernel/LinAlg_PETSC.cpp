@@ -2488,6 +2488,9 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   double reuseFactor = _reuseFactor();
   bool keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0. &&
                !setUpAgain);
+  // (not a preconditioner whose right-hand sides are cleaned with what was
+  // found from its matrix, which the new one may not share, e.g. a mass term)
+  if(keep && _cleansRHSForAMS(ksp)) keep = false;
   // A solver whose preconditioner cannot be set up again for a new matrix is
   // created again instead: hypre's AMS does not free the data of its previous
   // setup, and PCHPDDM gets the local matrices of the subdomains before its
@@ -2530,7 +2533,13 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   Message::Info("N: %ld - %s %s%s%s", long(i), ksptype, pctype,
                 stype ? " " : "", stype ? stype : "");
 
-  if(_isHypre(pc)) _cleanRHSForAMS(pc, B);
+  // (PRESB sets AMS up when it is set up, also in a field, whose solver is set
+  // up with the blocks)
+  if(_isPRESB(pc)) {
+    _try(KSPSetUp(ksp));
+    _try(KSPSetUpOnBlocks(ksp));
+  }
+  _cleanRHSForAMS(pc, B);
   // a failure of the solver (see _solveErrorHandler) is reported as a failed
   // solve, as when MUMPS fails, instead of a PETSc error with its traceback on
   // every rank

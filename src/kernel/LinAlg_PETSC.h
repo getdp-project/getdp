@@ -105,12 +105,15 @@ void _setupAMSOfFields(struct DofData *D, KSP ksp, PC pc, Mat A);
 bool _usesAMS(KSP ksp);
 void _gaugeOnTreeForAMS(PC pc, gVector *X);
 void _cleanRHSForAMS(PC pc, gVector *B);
+bool _cleansRHSForAMS(KSP ksp);
+void _cleanRHSForAMSInRows(PC amsPC, Mat A, IS rows, const char *name);
 
 // ---- LinAlg_PETSC_PRESB.cpp (they do nothing without hypre in real arithmetic)
 
 bool _autoSolverPRESB(struct DofData *D, KSP ksp, Mat A);
 bool _isPRESB(PC pc);
 void _setupPRESB(struct DofData *D, KSP ksp, PC pc, Mat A);
+PC _innerPCOfPRESB(PC pc);
 
 // ---- LinAlg_PETSC_DDM.cpp
 

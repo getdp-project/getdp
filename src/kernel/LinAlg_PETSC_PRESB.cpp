@@ -37,6 +37,7 @@
 // preconditioner is PRESB.
 
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <string>
 #include <vector>
@@ -194,10 +195,11 @@ static void _setupPRESBSolver(_PRESB *p)
   // the positions in B, and in A for AMS, of the real rows of each type
   PetscInt first;
   _try(MatGetOwnershipRange(p->B, &first, NULL));
-  std::map<int, std::vector<PetscInt> > inB, inA;
+  std::map<int, std::vector<PetscInt> > inB, inA, imA;
   for(std::size_t i = 0; i < p->rows.type.size(); i++) {
     inB[p->rows.type[i]].push_back(first + (PetscInt)i);
     inA[p->rows.type[i]].push_back(p->rows.re[i]);
+    imA[p->rows.type[i]].push_back(p->rows.im[i]);
   }
   std::vector<DofField> fields;
   DofKind k0 = _kindOfDofType(types[0]);
@@ -236,6 +238,15 @@ static void _setupPRESBSolver(_PRESB *p)
                          PETSC_COPY_VALUES, &field.is));
     _setupAMS(p->D, amsPC, M, &field);
     _try(ISDestroy(&field.is));
+    // (the gradients of the nodes in the regions without mass term, if any,
+    // for the imaginary rows: their real rows are set by _setupAMS, see
+    // _cleanRHSForAMS)
+    std::vector<PetscInt> &im = imA[type];
+    IS is;
+    _try(ISCreateGeneral(comm, (PetscInt)im.size(), im.data(),
+                         PETSC_COPY_VALUES, &is));
+    _cleanRHSForAMSInRows(amsPC, p->A, is, "getdp_ams_clean_im");
+    _try(ISDestroy(&is));
   };
   if(_needsAMSSetup(pc))
     setupAMS(pc, p->B, types[0]);
@@ -388,6 +399,23 @@ bool _autoSolverPRESB(struct DofData *D, KSP ksp, Mat A)
   return true;
 }
 
+// The preconditioner of B in PRESB, if pc is PRESB and is set up
+PC _innerPCOfPRESB(PC pc)
+{
+  PetscBool shell;
+  _try(PetscObjectTypeCompare((PetscObject)pc, PCSHELL, &shell));
+  if(!shell) return NULL;
+  const char *name = NULL;
+  _try(PCShellGetName(pc, &name));
+  if(!name || strcmp(name, "PRESB")) return NULL;
+  _PRESB *p = NULL;
+  _try(PCShellGetContext(pc, (void **)&p));
+  if(!p || !p->ksp) return NULL;
+  PC inner;
+  _try(KSPGetPC(p->ksp, &inner));
+  return inner;
+}
+
 bool _isPRESB(PC pc)
 {
   PetscObject is = NULL;
@@ -463,6 +491,7 @@ void _setupPRESB(struct DofData *D, KSP ksp, PC pc, Mat A)
 
 bool _autoSolverPRESB(struct DofData *D, KSP ksp, Mat A) { return false; }
 bool _isPRESB(PC pc) { return false; }
+PC _innerPCOfPRESB(PC pc) { return NULL; }
 void _setupPRESB(struct DofData *D, KSP ksp, PC pc, Mat A) {}
 
 #endif
