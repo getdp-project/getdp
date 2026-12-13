@@ -3034,7 +3034,8 @@ Constraint @{
     Name @var{constraint-id}; Type @var{constraint-type};
     Case @{
       @{ Region @var{group-def}; < Type @var{constraint-type}; >
-        < SubRegion @var{group-def}; > < TimeFunction @var{expression}; >
+        < SubRegion @var{group-def}; > < SubRegion2 @var{group-def}; >
+        < TimeFunction @var{expression}; >
         < RegionRef @var{group-def}; > < SubRegionRef @var{group-def}; >
         < Coefficient @var{expression}; > < Function @var{expression}; >
         < Filter @var{expression}; >
@@ -3086,6 +3087,19 @@ The region type @code{Region @var{group-def}} will be the main
 constraints of @code{FunctionSpace}s. The optional region type
 @code{SubRegion @var{group-def}} will be the argument of the associated
 @var{group-sub-type}.
+@item
+For a tree of edges (@code{EdgesOfTreeIn} with @code{StartingOn}), the
+optional @code{SubRegion2 @var{group-def}} is a surface whose edges are put
+first in the tree, e.g. a sliding surface, whose tree must not depend on the
+position of the moving part. With @code{Region[@var{group-list}, WithConstant
+@var{c}]}, only the edges of the surface along which @var{c} is constant are
+put first: @var{c} is @code{X}, @code{Y} or @code{Z} for a coordinate, or
+@code{AngleX}, @code{AngleY} or @code{AngleZ} for the angle about an axis.
+E.g. @code{SubRegion2 Region[Sliding, WithConstant Z];} for a machine turning
+about the z axis: the edges of the sliding surface (a cylinder about that
+axis) along which z is constant go round the axis, and they are the same
+whatever the angle of the rotor. (The older name of @code{WithConstant} is
+@code{AlignedWith}, with @code{Rx}, @code{Ry} and @code{Rz} for the angles.)
 @item
 @var{expression} in @code{Value} of @var{constraint-val} cannot be time
 dependent (@code{$Time}) because it is evaluated only once during the
@@ -6629,6 +6643,8 @@ information message once the problem is read.
 @item @code{SetSolutionAsRHS} @tab @code{SetSolutionAsRightHandSide}
 @item @code{SwapSolutionAndRHS} @tab @code{SwapSolutionAndRightHandSide}
 @item @code{SetGlobalSolverOptions} @tab @code{SetSolverOptions}
+@item @emph{Groups} @tab
+@item @code{AlignedWith} (@code{Rx}, @code{Ry}, @code{Rz}) @tab @code{WithConstant} (@code{AngleX}, @code{AngleY}, @code{AngleZ})
 @item @emph{Operators} @tab
 @item @code{Rot} @tab @code{Curl}
 @item @code{RotInv} @tab @code{CurlInv}

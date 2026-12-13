@@ -241,6 +241,7 @@ struct doubleXstring{
 %token <c> tSTRING tBIGSTR
 
 %type <i>  GroupRHS ReducedGroupRHS
+%type <i>  WithConstantKeyword
 %type <i>  FunctionForGroup SuppListTypeForGroup
 %type <i>  Expression Printf
 %type <i>  ArgumentsForFunction RecursiveListOfQuantity
@@ -303,6 +304,7 @@ struct doubleXstring{
 %token  tAppend
 
 %token  tGroup tDefineGroup tAll tInSupport tMovingBand2D tAlignedWith
+%token  tWithConstant
 
 %token  tDefineFunction tUndefineFunction
 
@@ -678,31 +680,37 @@ SuppListOfRegion :
         vyyerror(0, "More than 2 supplementary lists of Regions not allowed");
     }
 
-  | SuppListOfRegion Comma tAlignedWith tSTRING
+  | SuppListOfRegion Comma WithConstantKeyword tSTRING
     {
-      // This is a bit of a hack, due to the fact the groups needed for trees
-      // with autosimilarity constraints are constructed in the parser when
-      // analysing the Constraint field. Since we cannot "just create a group",
-      // we use the SuppList type to encode the AlignedWith parameter.
+      // WithConstant X, Y or Z: the edges along which the coordinate is
+      // constant; WithConstant AngleX, AngleY or AngleZ: the edges along which
+      // the angle about the axis is constant (e.g. the edges of a sliding
+      // surface kept in a tree, see GeoTree.cpp). This is a bit of a hack, due
+      // to the fact the groups needed for trees with autosimilarity
+      // constraints are constructed in the parser when analysing the
+      // Constraint field. Since we cannot "just create a group", we use the
+      // SuppList type to encode the parameter. (AlignedWith, the older name,
+      // takes Rx, Ry and Rz for the angles.)
       if (nb_SuppList+1 <= 2) {
-        if(!strcmp($4, "Z")) {
-          Type_SuppLists[nb_SuppList] = -3;
+        static const struct { const char *name; int type; } values[] = {
+          {"X", -1}, {"Y", -2}, {"Z", -3}, {"AngleX", -4}, {"AngleY", -5},
+          {"AngleZ", -6}, {"Rx", -4}, {"Ry", -5}, {"Rz", -6}};
+        Type_SuppLists[nb_SuppList] = SUPPLIST_NONE;
+        for(auto &v : values) {
+          // (Rx, Ry and Rz only with AlignedWith)
+          if(v.name[0] == 'R' && $3 != 1) continue;
+          if(!strcmp($4, v.name)) Type_SuppLists[nb_SuppList] = v.type;
         }
-        else if(!strcmp($4, "Rx")) {
-          Type_SuppLists[nb_SuppList] = -4;
-        }
-        else if(!strcmp($4, "Rz")) {
-          Type_SuppLists[nb_SuppList] = -6;
-        }
-        else{
-          vyyerror(0, "Unknown AlignedWith parameter: %s", $4);
-          Type_SuppLists[nb_SuppList] = SUPPLIST_NONE;
-        }
+        if(Type_SuppLists[nb_SuppList] == SUPPLIST_NONE)
+          vyyerror(0, "Unknown %s parameter: %s (X, Y, Z, AngleX, AngleY or "
+                   "AngleZ expected)", ($3 == 1) ? "AlignedWith" : "WithConstant",
+                   $4);
         ListsOfRegion[nb_SuppList] = NULL;
         nb_SuppList++;
       }
       else
         vyyerror(0, "More than 2 supplementary lists not allowed");
+      Free($4);
     }
 ;
 
@@ -962,6 +970,12 @@ DefineGroups :
   ;
 
 Comma : /* none */ | ',' ;
+
+// (1 for the older name of WithConstant)
+WithConstantKeyword :
+    tWithConstant { $$ = 0; }
+  | tAlignedWith { $$ = 1; }
+  ;
 
 // Function
 

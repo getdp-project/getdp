@@ -100,7 +100,7 @@ AddCorrection                return tAddCorrection ;
 AddMHMoving                  return tAddMHMoving;
 AddOppositeFullSolution      return tAddOppositeFullSolution ;
 AddVector                    return tAddVector;
-AlignedWith                  return tAlignedWith;
+AlignedWith                  { Pro_NoteOlderName(NULL, yytext); return tAlignedWith; }
 All                          return tAll;
 Append                       return tAppend;
 AppendTimeStepToFileName     return tAppendTimeStepToFileName;
@@ -528,6 +528,7 @@ ValueIndex                   return tValueIndex;
 ValueName                    return tValueName;
 
 WithArgument                 return tWithArgument;
+WithConstant                 return tWithConstant;
 While                        return tWhile;
 Write                        return tWrite;
 
