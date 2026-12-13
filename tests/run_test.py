@@ -725,12 +725,25 @@ def main(argv=None):
     print('=== {} ==='.format(label), flush=True)
 
     if args.requires:
-        try:
-            info = subprocess.run([args.getdp, '-info'], check=False,
-                                  capture_output=True, text=True)
-            info = info.stdout + info.stderr
-        except OSError as exc:
-            sys.stderr.write('ERROR running getdp -info: {}\n'.format(exc))
+        # (with a timeout, tried again: it was seen to hang once in a while
+        # on Windows, under Cygwin, which then took the whole test timeout)
+        info = None
+        for attempt in range(3):
+            try:
+                proc = subprocess.run([args.getdp, '-info'], check=False,
+                                      stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True,
+                                      timeout=60)
+                info = proc.stdout + proc.stderr
+                break
+            except subprocess.TimeoutExpired:
+                print('[requires] getdp -info timed out (attempt {})'.format(
+                    attempt + 1), flush=True)
+            except OSError as exc:
+                sys.stderr.write('ERROR running getdp -info: {}\n'.format(exc))
+                return 2
+        if info is None:
+            sys.stderr.write('ERROR: getdp -info did not complete\n')
             return 2
         missing = [r for r in args.requires if r not in info]
         if missing:
