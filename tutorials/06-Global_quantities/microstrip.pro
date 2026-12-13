@@ -337,11 +337,11 @@ PostOperation {
         // To better visualize the global function, print some Gmsh options in
         // an additional option file, that will also be automatically merged by
         // Gmsh and that will modify the view's display options:
+        // (View[-1] is the last view, i.e. the one just merged)
         Echo[ StrCat[
-            "l = PostProcessing.NbViews - 1;", // get last view index
-            "View[l].IntervalsType = 1;", // display iso-curves
-            "View[l].NbIso = 40;", // display 40 iso-curves
-            "View[l].ShowElement = 1;" // display the element outlines
+            "View[-1].IntervalsType = 'iso';", // display iso-curves
+            "View[-1].NbIso = 40;", // display 40 iso-curves
+            "View[-1].ShowElement = 1;" // display the element outlines
           ], File "sf.opt"];
 
         // Do the same with the global function associated with the microstrip:

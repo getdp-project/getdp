@@ -19,8 +19,8 @@ approach, see "Photonics tutorials" below):
    Dirichlet constraint through an auxiliary resolution.
 6. **Global quantities**: Global basis functions, floating potentials,
    electrode charges and capacitances.
-7. **Coupled problems**: a-v formulation with global currents and voltages,
-   magneto-thermal coupling, staggered resolution.
+7. **Multiphysics**: magneto-thermal coupling with a staggered resolution,
+   a-v formulation with global currents and voltages.
 8. **Circuit coupling**: Lumped circuit elements, network constraints,
    Kirchhoff's laws, tree-cotree gauging in 3D.
 9. **Template library**: Generic formulation library, transformer with
@@ -34,19 +34,53 @@ approach, see "Photonics tutorials" below):
    device, cuts drawn by hand or computed by Gmsh, currents and voltages of
    massive conductors.
 
-
-<!-- (tutorial 13, on linear solvers, is in preparation) -->
+13. **Linear solvers**: direct and iterative solvers (algebraic multigrid,
+   additive Schwarz with coarse spaces) on a 3D heat conduction problem with
+   jumps of the conductivity, steady and transient; reuse of factorizations
+   and preconditioners; AMS and PRESB for edge elements in magnetostatics and
+   eddy currents.
 
 14. **Nonlinear solvers**: convergence tests, relaxation, line search, inexact
    Newton method, PETSc nonlinear solvers, continuation with an extrapolated
    initial guess, on a hard-saturated electromagnet.
 
-<!-- (tutorials 15 and 16, on forces and movement, are in preparation) -->
+15. **Magnetic forces**: magnetic stress tensor of linear and saturable
+   materials, resultant force and torque with the eggshell method, nodal
+   forces, deformation under the magnetic forces, virtual work.
+
+16. **Movement**: moving band, sliding surface and full remeshing compared on
+   the cogging torque and the flux linkages of a permanent magnet machine.
 
 17. **Multi-harmonic analysis**: harmonic balance of a nonlinear three-phase
    inductor fed through a circuit, compared with time stepping; sources and
    results as spectra, per frequency or in time; initial solution from fewer
    harmonics.
+
+<!-- Planned (not shown in the list):
+
+     - a bonus of tutorial 17: multi-harmonic analysis with movement;
+     - tutorial 18 (18-Wave_solvers): linear solvers for time-harmonic waves,
+       nodal Helmholtz in the base and edge Maxwell in its bonus (ORAS, GenEO),
+       once ORAS and GenEO work as expected.
+
+     Proposed, not decided:
+
+     - a bonus of tutorial 16: the mechanical equation coupled with the
+       magnetic one, the rotor turning under its own torque;
+     - a bonus of tutorial 15: forces in 3D (draft in
+       tutorials-wip/12-Forces);
+     - a bonus of tutorial 14: superconductors, with a power law in h-phi on
+       the model of tutorial 12;
+     - movement in 3D: a sliding surface for an academic 3D machine (draft in
+       tutorials-wip/14-Movement_in_3D);
+     - linear elasticity, with Grad and SymGrad (draft in
+       tutorials-wip/15-Elasticity).
+
+     Longer-term ideas: superconductors; electric machines; a mesh
+     convergence study (a loop over the mesh size); error estimators and
+     adaptive meshes; a 3D brake with a velocity term; thin shells;
+     homogenization of windings and of laminations (see also
+     tutorials-wip/TODO.md). -->
 
 Each [tutorial directory](https://gitlab.onelab.info/getdp/getdp/tree/master/tutorials/)
 contains a `.geo` file (geometry and mesh), a `.pro` file (finite element model)
@@ -120,6 +154,12 @@ topic to more general background.
   Transactions on Magnetics 35(3), pp. 1626-1629 and 1630-1633, 1999. Global
   basis functions of the currents and voltages of tutorials 8, 10 and 12, and
   the functions of the cuts drawn by hand of tutorial 12.
+
+- **F. Henrotte, C. Geuzaine**, *Electromagnetic forces and their finite
+  element computation*, International Journal of Numerical Modelling:
+  Electronic Networks, Devices and Fields 37, e3290, 2024. Forces from the
+  energy balance and the magnetic stress tensor of the materials: the resultant
+  forces and torques, and the local (nodal) forces, of tutorial 15.
 
 - **A. Ern, J.-L. Guermond**, *Theory and Practice of Finite Elements*, Applied
   Mathematical Sciences vol. 159, Springer, 2004 (ISBN 0-387-20574-8;

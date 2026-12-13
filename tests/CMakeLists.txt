@@ -192,8 +192,8 @@ tutorial_test(06b 06-Global_quantities microstrip "-setnumber TypeBC 1")
 tutorial_test(06c 06-Global_quantities microstrip
               "-setnumber DisplayGlobalBasisFunctions 1")
 
-tutorial_test(07a 07-Coupled_problems busbar "" MESH "-clscale 2")
-tutorial_test(07b 07-Coupled_problems busbar "-setnumber NonLinear 0"
+tutorial_test(07a 07-Multiphysics busbar "" MESH "-clscale 2")
+tutorial_test(07b 07-Multiphysics busbar "-setnumber NonLinear 0"
               MESH "-clscale 2")
 
 tutorial_test(08a 08-Circuit_coupling circuit "")
@@ -300,6 +300,7 @@ tutorial_test(14g 14-Nonlinear_solvers electromagnet
 tutorial_test(14k 14-Nonlinear_solvers/bonus bulk "")
 tutorial_test(14l 14-Nonlinear_solvers/bonus bulk
               "-setnumber TimeStepping 0 -setnumber NbSteps 10 -setnumber n 50")
+
 if(HAVE_PETSC)
   tutorial_test(14h 14-Nonlinear_solvers electromagnet
                 "-setnumber NonlinearSolver 5")
@@ -308,6 +309,108 @@ if(HAVE_PETSC)
   tutorial_test(14j 14-Nonlinear_solvers electromagnet
                 "-setnumber NonlinearSolver 6 -setnumber NbSteps 5")
 endif()
+
+# Tutorial 15 runs its three post-operations (forces, nodal forces and
+# deformation), with linear steel, with the saturable steel at a current that
+# saturates it, and with the armature rotated
+function(forces_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/15-Forces BINARY
+             GMSH "actuator.geo -2 ${opts} -bin"
+             GETDP "actuator.pro -solve Analysis \
+                    -pos Forces NodalForces Deformation ${opts}")
+endfunction()
+forces_test(15a "")
+forces_test(15b "-setnumber NonlinearSteel 1 -setnumber NI 20000")
+forces_test(15c "-setnumber Angle 2")
+
+# Tutorial 13 solves its heat conduction problem with the direct solver, on a
+# coarser mesh than the tutorial's: in the steady state, with a constant time
+# step (the matrix is generated once, then GenerateRHS and SolveAgain), and with
+# growing time steps; then with -getdp_solver auto (hypre's BoomerAMG: 15-16
+# iterations on 1 to 3 ranks in the steady state), also with the reuse of the
+# preconditioner from one time step to the next
+function(solvers_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers BINARY
+             GMSH "plate.geo -3 -setnumber s 2 -bin"
+             GETDP "plate.pro -solve Analysis -pos Results ${opts}" ${ARGN})
+endfunction()
+set(constant_dt "-setnumber Analysis 1 -setnumber tMax 50")
+set(growing_dt "-setnumber Analysis 2 -setnumber tMax 1000")
+solvers_test(13a "")
+solvers_test(13b "${constant_dt}")
+solvers_test(13c "${growing_dt}")
+if(TEST_HYPRE)
+  solvers_test(13d "-setnumber LinearSolver 2 -setnumber MaxIt 25 \
+                    -ksp_error_if_not_converged")
+  solvers_test(13e "-setnumber LinearSolver 2 ${growing_dt}")
+endif()
+# and its domain decomposition solvers, on the 6 partitions of the mesh with
+# their overlap: PCASM (17-19 iterations on 2 and 3 ranks in the steady state),
+# and PCHPDDM with a constant per subdomain (13-14) and with GenEO (5); then
+# with a constant time step, whose solves after the first one keep the
+# preconditioner (SolveAgain: the levels of PCHPDDM are not set up again), and
+# GenEO with growing time steps
+function(solvers_dd_test name solver max_it opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers MPI_ONLY
+             GMSH "plate.geo -3 -setnumber s 2 -part 6 -overlap 1 -save_all \
+                   -o plate_overlap.msh"
+             GETDP "plate.pro -msh plate_overlap.msh -getdp_mesh_overlap \
+                    -solve Analysis -pos Results -setnumber LinearSolver \
+                    ${solver} -setnumber MaxIt ${max_it} ${opts}")
+endfunction()
+set(converged "-ksp_error_if_not_converged")
+solvers_dd_test(13f 3 30 "${converged}")
+if(TEST_HPDDM)
+  solvers_dd_test(13g 4 20 "${converged}")
+  solvers_dd_test(13h 5 10 "${converged}")
+  solvers_dd_test(13i 4 20 "${constant_dt} ${converged}")
+  solvers_dd_test(13j 5 1000 "${growing_dt}")
+endif()
+
+# The bonus of tutorial 13 solves its magnetostatic (with a tree gauge) and eddy
+# current problems with the direct solver, then with -getdp_solver auto: AMS
+# without gauge (the matrix without mass term is found, and the right-hand side
+# made compatible: 21-23 iterations on 1 to 3 ranks), and PRESB (30-32), also
+# without conductivity in the air (30-32: AMS is given the nodes of the air)
+function(solvers_bonus_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers/bonus BINARY
+             GMSH "plate.geo -3 -setnumber s 2 -bin"
+             GETDP "plate.pro -solve Analysis -pos Results ${opts}")
+endfunction()
+solvers_bonus_test(13k "-setnumber LinearSolver 0")
+solvers_bonus_test(13l "-setnumber LinearSolver 0 -setnumber Problem 1")
+if(TEST_HYPRE)
+  set(auto "-setnumber LinearSolver 2 -ksp_error_if_not_converged")
+  solvers_bonus_test(13m "${auto} -setnumber MaxIt 30")
+  solvers_bonus_test(13n "${auto} -setnumber Problem 1 -setnumber MaxIt 40")
+  solvers_bonus_test(13o "${auto} -setnumber Problem 1 -setnumber sigmaAir 0 \
+                          -setnumber MaxIt 40")
+endif()
+
+# Tutorial 16 turns the rotor of its machine by 30 degrees with the moving band
+# (by steps of 1 degree: the band is meshed at positions where the Delaunay
+# criterion picks a contour that is already complete, e.g. 7 and 28 degrees),
+# by 6 degrees with the sliding surface, and computes the position of 5 degrees
+# with full remeshing
+function(movement_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/16-Movement BINARY
+             GMSH "machine.geo -2 ${opts} -bin"
+             GETDP "machine.pro -solve Analysis ${opts}" ${ARGN})
+endfunction()
+movement_test(16a "-setnumber Method 0 -setnumber AngleMax 30")
+movement_test(16b "-setnumber Method 1 -setnumber AngleMax 6")
+movement_test(16c "-setnumber Method 2 -setnumber Angle 5")
+# the moving band of tutorial 16 with a moving side much coarser than its fixed
+# side, which must not fold at any position (see moving_band_coarse.pro)
+getdp_test(NAME moving_band_coarse
+           GMSH "moving_band_coarse.geo -2 -setnumber Method 0"
+           GETDP "moving_band_coarse.pro -msh moving_band_coarse.msh \
+                  -solve Analysis -setnumber Method 0 -setnumber AngleMax 30 \
+                  -setnumber AngleStep 1.5 -setnumber ShowField 0"
+           EXTRA_FILES ../tutorials/16-Movement/machine.geo
+                       ../tutorials/16-Movement/machine.pro
+                       ../tutorials/16-Movement/machine_common.pro
+           IGNORE b.pos az.pos)
 
 # (the harmonic balance of tutorial 17, which needs a multi-harmonic build: with
 # 3 harmonics, and with 2 harmonics from the solution with 1 harmonic, as in the
@@ -678,6 +781,7 @@ if(HAVE_PETSC)
   getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
+
 # AddVector when some of its vectors are the same (see add_vector.pro)
 if(HAVE_PETSC)
   getdp_test(NAME add_vector GMSH "parallel.geo -2"

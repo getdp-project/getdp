@@ -326,7 +326,7 @@ PostOperation {
       Echo[ Str[
           "For i In {0 : PostProcessing.NbViews - 1}",
           "  If(!StrCmp(View[i].Name, 'Normalized frequency, imaginary part'))",
-          "    View[i].PointType = 1;",
+          "    View[i].PointType = 'sphere';",
           "    View[i].PointSize = 12;",
           "    View[i].ColormapNumber = 0;",
           "  EndIf",

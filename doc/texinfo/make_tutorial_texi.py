@@ -56,7 +56,9 @@ import sys
 
 def tex_escape(text):
     """Escape Texinfo special characters in inline text."""
-    return text.replace('@', '@@').replace('{', '@{').replace('}', '@}')
+    text = text.replace('@', '@@').replace('{', '@{').replace('}', '@}')
+    # (non-ASCII characters that the TeX fonts of the manual lack)
+    return text.replace('\u00b1', '+/-')
 
 
 # ---------------------------------------------------------------------------
@@ -66,12 +68,13 @@ def tex_escape(text):
 # headings, bullet/numbered lists (with continuation lines and blank lines
 # between items; a numbered list starts at the number of its first item),
 # tables, fenced code blocks, inline code, bold, italic, links. HTML comments
-# on their own lines are dropped.
+# are dropped, also over several lines.
 # ---------------------------------------------------------------------------
 
 INLINE_CODE_RE = re.compile(r'`([^`]+)`')
 TABLE_RE = re.compile(r'^\s*\|.*\|\s*$')
 COMMENT_RE = re.compile(r'^\s*<!--.*-->\s*$')
+HTML_COMMENT_RE = re.compile(r'<!--.*?-->', re.DOTALL)
 BOLD_RE = re.compile(r'\*\*([^*]+)\*\*')
 ITALIC_RE = re.compile(r'(?<!\*)\*([^*\n]+)\*(?!\*)')
 LINK_RE = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
@@ -155,6 +158,8 @@ def convert_markdown(md_text, level_offset=0, link_handler=None):
 
     ``link_handler'' is passed through to convert_inline (see there).
     """
+    # HTML comments, possibly over several lines and paragraphs, are dropped
+    md_text = HTML_COMMENT_RE.sub('', md_text)
     lines = md_text.split('\n')
     out = []
     n = len(lines)

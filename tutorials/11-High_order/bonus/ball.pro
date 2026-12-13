@@ -185,6 +185,20 @@ PostOperation {
       // the mesh if it is higher (see tutorial 11): the elements of the view
       // are curved as those of the mesh.
       Print [ u, OnElementsOf Vol, Order Auto, File "u.pos" ];
+      // Gmsh only shows the values at the vertices of these elements, unless
+      // it adapts the view: it then divides the elements recursively where the
+      // field is not well represented, up to "MaxRecursionLevel" times (the
+      // polynomials of the highest order, "Max[p, order]", need about
+      // "log2(Max[p, order]) + 1" levels). Filled iso-values ("IntervalsType
+      // 'filled-iso'") show how regular the field is: smooth bands for the "H1"
+      // formulation, steps across the elements for "L2". The options are
+      // written in a file that Gmsh merges after the view ("View[-1]" is the
+      // last view):
+      Echo[ StrCat["View[-1].AdaptVisualizationGrid = 1; ",
+                   Sprintf["View[-1].MaxRecursionLevel = %g; ",
+                           Max[1, Ceil[Log[Max[p, order]] / Log[2]] + 1]],
+                   "View[-1].IntervalsType = 'filled-iso';"],
+            File "u.opt" ];
       Print [ error2[Vol], OnGlobal, Format Table,
         StoreInVariable $error2, File > "error.txt" ];
       Print [ norm2[Vol], OnGlobal, Format Table,

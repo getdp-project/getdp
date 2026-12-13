@@ -21,8 +21,10 @@ For d In {0 : 2}
   Plugin(NearToFarField).dB = 0;
   Plugin(NearToFarField).MatlabOutputFile = "";
   Plugin(NearToFarField).Run;
-  View[PostProcessing.NbViews - 1].Name =
+  // (a negative index counts from the last view: the far field, after the two
+  // views merged for the plugin)
+  View[-1].Name =
     StrCat["Far field relative to the free dipole, dipole along ", dirs(d)];
-  Delete View[PostProcessing.NbViews - 3];
-  Delete View[PostProcessing.NbViews - 2];
+  Delete View[-3];
+  Delete View[-2];
 EndFor

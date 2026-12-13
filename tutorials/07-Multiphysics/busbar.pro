@@ -352,8 +352,11 @@ Formulation {
       // The coefficients in the magneto-quasistatic formulation will be
       // complex-valued, while those in the thermal formulation will be
       // real-valued. The "<T>[ ... ]" syntax instructs GetDP to evaluate the
-      // expression inside in real arithmetic (in the FunctionSpace of "T"),
-      // even though the formulation is complex-valued:
+      // expression inside in the arithmetic of the system of "T", i.e. in real
+      // arithmetic, even though the formulation is complex-valued. Here it is
+      // optional: a real field read in a complex formulation gets a zero
+      // imaginary part, so "sigma[{T}]" would give the same; but it is needed
+      // in the other direction, in the thermal formulation below:
       Integral { DtDof [ sigma[<T>[{T}]] * Dof{a} , {a} ];
         In Vol_C_Mag; Jacobian Vol; Integration Int; }
       Integral { [ sigma[<T>[{T}]] * Dof{ur} / CoefGeo[] , {a} ];
