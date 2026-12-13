@@ -5787,7 +5787,11 @@ regions, see ``What to print, and how'' above.
 To compute a quantity on a section of the mesh defined by three points
 (i.e., on the intersection of the mesh with a cutting plane, specified by
 three points). Each @var{expression-cst-list} must contain exactly three
-elements (the coordinates of the points).
+elements (the coordinates of the points). All the elements of the mesh are
+cut, whatever their dimension (and order): in a 3D mesh, those of the
+boundary surfaces give segments, where a quantity that is only defined on the
+volumes is zero (a scalar zero, in a view of vectors). @code{Dimension 3}
+(resp. @code{2}) only cuts the volumes (resp. the surfaces).
 
 @item OnGrid
 @var{group-def}
@@ -5978,8 +5982,8 @@ The number of frequencies written with @code{FourierTransform} or
 @var{expression-cst}
 
 Force the dimension of the elements to consider in an element
-search. Specify the problem dimension during an adaptation (h- or
-p-refinement).
+search, or of the elements cut by @code{OnSection}. Specify the problem
+dimension during an adaptation (h- or p-refinement).
 
 @item TimeStep
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}

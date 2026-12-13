@@ -305,14 +305,12 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
       Element.Type = Element.GeoElement->Type;
       Current.Region = Element.Region = Element.GeoElement->Region;
 
-      if((PSO_P->Dimension == DIM_ALL &&
-          (Element.GeoElement->Type != POINT_ELEMENT)) ||
-         (PSO_P->Dimension == DIM_3D &&
-          (Element.GeoElement->Type &
-           (TETRAHEDRON | HEXAHEDRON | PRISM | PYRAMID))) ||
-         (PSO_P->Dimension == DIM_2D &&
-          (Element.GeoElement->Type & (TRIANGLE | QUADRANGLE))) ||
-         (PSO_P->Dimension == DIM_1D && (Element.GeoElement->Type & LINE))) {
+      // (the dimension of the element, of any order)
+      const int dimElement = Geo_GetDimOfElement(Element.GeoElement->Type);
+      if((PSO_P->Dimension == DIM_ALL && dimElement > 0) ||
+         (PSO_P->Dimension == DIM_3D && dimElement == 3) ||
+         (PSO_P->Dimension == DIM_2D && dimElement == 2) ||
+         (PSO_P->Dimension == DIM_1D && dimElement == 1)) {
         NbCut = Pos_CutElement(&Element, A, B, C, D, !Integrated, e);
 
         // the cut: a polygon, divided into triangles from its first point, or

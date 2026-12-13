@@ -578,6 +578,13 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
 # 4. Post-processing
 # ---------------------------------------------------------------------------
 
+# OnSection on meshes of order 1 and 2, of all the elements and of the
+# surfaces only (Dimension 2), see on_section.pro
+foreach(o 1 2)
+  getdp_test(NAME on_section_${o} GMSH "parallel.geo -2 -order ${o}"
+             GETDP "on_section.pro -msh parallel.msh -solve Poisson -pos Cut")
+endforeach()
+
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
 # the instants of each view span a period of its own frequency; and with a real
 # solution, ignored (see harmonic_to_time.pro)
