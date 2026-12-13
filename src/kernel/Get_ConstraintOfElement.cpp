@@ -19,6 +19,28 @@
 #include "Message.h"
 #include "rtree.h"
 
+// Sets Current.{x,y,z} to the center of the nodes of an edge or a facet of the
+// current element (their positions in the element, from 1 and signed, as given
+// by Geo_GetNodesOfEdgeInElement and Geo_GetNodesOfFacetInElement; the list of
+// a facet ends with 0)
+static void Set_CenterOfEntityInElement(const int *nodes, bool edge)
+{
+  struct Geo_Element *ge = Current.Element->GeoElement;
+  double x = 0., y = 0., z = 0.;
+  int n = 0;
+  for(; edge ? n < 2 : nodes[n] != 0; n++) {
+    int num = ge->NumNodes[abs(nodes[n]) - 1];
+    double xn, yn, zn;
+    Geo_GetNodesCoordinates(1, &num, &xn, &yn, &zn);
+    x += xn;
+    y += yn;
+    z += zn;
+  }
+  Current.x = x / n;
+  Current.y = y / n;
+  Current.z = z / n;
+}
+
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
@@ -82,7 +104,8 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
 
     if(Type == ASSIGN || Type == INIT) {
       // the value, evaluated at the entity: at the coordinates of a node, in
-      // the element for a volume, or on an edge of the element
+      // the element for a volume, at the midpoint of an edge or at the center
+      // of a facet
       bool KeepCurrentElement = false;
       if(Local) {
         switch(EntityType) {
@@ -101,6 +124,17 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
         case EDGESOF:
           Current.NumEntity = Entity;
           Current.NumEntityInElement = i_Entity;
+          Set_CenterOfEntityInElement(
+            Geo_GetNodesOfEdgeInElement(Current.Element->GeoElement, i_Entity),
+            true);
+          break;
+        case FACETSOF:
+          Current.NumEntity = Entity;
+          Current.NumEntityInElement = i_Entity;
+          Set_CenterOfEntityInElement(
+            Geo_GetNodesOfFacetInElement(Current.Element->GeoElement,
+                                         i_Entity),
+            false);
           break;
         }
       }

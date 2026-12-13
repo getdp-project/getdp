@@ -677,6 +677,15 @@ if(HAVE_PETSC)
              GETDP "add_vector.pro -msh parallel.msh -solve Combine")
 endif()
 
+# an Assign constraint depending on the coordinates on edges, with and without
+# nodes constrained too: the value is evaluated at the midpoints of the edges
+# (see assign_edges.pro)
+foreach(n 0 1)
+  getdp_test(NAME assign_edges_${n} GMSH "assign_edges.geo -2"
+             GETDP "assign_edges.pro -msh assign_edges.msh -setnumber \
+                    WithNodes ${n} -solve Fix -pos Check")
+endforeach()
+
 # the electrostatic problem of tutorial 1 with a Cholesky factorization by
 # MUMPS of a matrix declared symmetric positive definite (-getdp_mat_spd: no
 # pivoting): the results of tutorial_01a

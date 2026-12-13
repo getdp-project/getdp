@@ -3066,7 +3066,19 @@ in @code{TimeFunction @var{expression}}.
 @ftable @code
 
 @item Assign
-To assign a value (e.g., for boundary condition).
+To assign a value (e.g., for boundary condition). The value is given to the
+coefficients of the basis functions borne by the entities of the constraint:
+for nodal functions it is the value of the field at the nodes, but for the
+functions of edges or facets (e.g. @code{BF_Edge}, @code{BF_Facet}) it is the
+circulation of the field along the edge or its flux through the facet, with
+the sign of the orientation of the entity (an edge goes from its node with
+the smaller number to the other), which the user does not choose. An
+expression that depends on the coordinates (@code{X[]}, @code{Y[]},
+@code{Z[]}) is evaluated at the node, at the midpoint of the edge or at the
+center of the facet. To impose a given field on edges or facets (e.g. a
+tangential field on a boundary), its coefficients should thus be computed by
+a projection of the field in a pre-resolution, with
+@code{AssignFromResolution} (as in @ref{Tutorial Full wave}).
 
 @item Init
 To give an initial value (e.g., initial value in a time domain
