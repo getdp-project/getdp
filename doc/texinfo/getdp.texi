@@ -2711,13 +2711,19 @@ Returns the volume of the current element.
 @item SurfaceArea
 @code{[]@{@var{expression-cst-list}@}}
 
-Returns the area of the region group of tags @var{expression-cst-list}
-or of the current region group if @var{expression-cst-list} is empty.
+Returns the area of the regions of tags @var{expression-cst-list}, whatever
+the current region, or of the current region if @var{expression-cst-list} is
+empty (the length of the line elements, i.e., their area for a thickness of
+1, is summed with the area of the surface elements). The measure of each
+element is the integral of the determinant of its Jacobian, also on curved
+(high-order) elements.
 
 @item GetVolume
-@code{[]}
+@code{[]@{@var{expression-cst-list}@}}
 
-Returns the volume of the current region group.
+Returns the volume of the regions of tags @var{expression-cst-list},
+whatever the current region, or of the current region if
+@var{expression-cst-list} is empty (computed as with @code{SurfaceArea}).
 
 @item CompElementNum
 @code{[]}

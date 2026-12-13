@@ -705,6 +705,15 @@ getdp_test(NAME harmonic_to_time GMSH "harmonic_to_time.geo -2"
 getdp_test(NAME harmonic_to_time_real GMSH "harmonic_to_time.geo -2"
            GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve Real")
 
+# SurfaceArea[] and GetVolume[] (#224, #225): the measure of curved
+# second-order elements, of the current region or of a list of regions (see
+# measure.pro); the meshes are partitioned, so that with MPI each rank only
+# reads its part and the measures are summed over the ranks
+getdp_test(NAME measure_0 GMSH "measure.geo -2 -part 3"
+           GETDP "measure.pro -msh measure.msh -solve Check")
+getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
+           GETDP "measure.pro -msh measure.msh -setnumber Shape 1 -solve Check")
+
 # the values per region of a post-processing (Print OnRegion and OnGlobal),
 # with Integral and Term values, in any order (see post_regions.pro)
 getdp_test(NAME post_regions GMSH "post_regions.geo -2"

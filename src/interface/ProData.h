@@ -508,13 +508,9 @@ struct FunctionActive {
       double *mi, *bi, *ci, *di; // Akima
     } Interpolation;
     struct {
-      List_T *RegionList;
       int RegionCurrent;
       double Value;
-    } SurfaceArea;
-    struct {
-      double Value;
-    } GetVolume;
+    } Measure; // SurfaceArea and GetVolume
     struct {
       int Value;
     } GetNumElements;

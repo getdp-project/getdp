@@ -14,7 +14,8 @@ which can start a time stepping; field maps on high-order elements, mesh-based
 in MSH 4.2 by default; VTU output for ParaView (NodeVTU, new ElementVTU);
 output files relative to the main file (MainDirectory);
 quantities without Dof{} terms get their degrees of freedom; new ReadTable,
-SingleProcess, ValueFromMap, ...; SLEPc is the default eigensolver; .res format
+SingleProcess, ValueFromMap, ...; SurfaceArea and GetVolume of curved elements
+and of lists of regions; SLEPc is the default eigensolver; .res format
 1.2 (frequencies and eigenvalues stored apart from the time); renamed
 IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
 and MHCouplingFromTime (the older names are reported); removed deprecated

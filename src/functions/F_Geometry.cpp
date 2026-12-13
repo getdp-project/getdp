@@ -19,6 +19,8 @@
 #include "GeoData.h"
 #include "DofData.h"
 #include "Get_Geometry.h"
+#include "Get_FunctionValue.h"
+#include "Gauss.h"
 #endif
 
 #define SQU(a) ((a) * (a))
@@ -260,75 +262,58 @@ void F_ElementVol(F_ARG)
 }
 
 #if defined(HAVE_KERNEL)
-// the area of a surface element (or of a line element, times 1 m), or -1
+// The measure of an element of dimension dim (its length, area or volume),
+// the integral of the determinant of its Jacobian, or -1 if the element is of
+// another dimension. The determinant is constant on the straight simplices,
+// but not on the other elements, nor on the curved ones (e.g. the six-node
+// triangles, where its value at a vertex was taken): the quadrature is exact
+// for the determinant of the volumes and of the plane surfaces (whose degree,
+// on the reference element, is at most dim times the order of the geometry),
+// with two more degrees per order beyond the first for the square root in
+// that of the lines and of the surfaces in 3D (a rule of thumb).
+static double Get_MeasureOfElement(struct Element &Element, int dim)
+{
+  if(Geo_GetDimOfElement(Element.Type) != dim) return -1.;
+  bool simplex;
+  const int order = Get_GeometricOrder(Element.Type, &simplex);
+  int degree = dim * order + 2 * (order - 1);
+  // (the rule of GetDP on the pyramids is of degree 3 only)
+  if(Element.Type == PYRAMID || Element.Type == PYRAMID_2 ||
+     Element.Type == PYRAMID_2_13N || Element.Type == PYRAMID_3)
+    degree = std::min(degree, 3);
+  struct Quadrature *Quadrature_P =
+    Get_AutomaticQuadrature(Element.Type, degree);
+  if(!Quadrature_P) return -1.;
+  void (*Get_IntPoint)(int, int, double *, double *, double *, double *) =
+    (void (*)(int, int, double *, double *, double *, double *))
+      Quadrature_P->Function;
+  Get_NodesCoordinatesOfElement(&Element);
+  double measure = 0.;
+  for(int i = 0; i < Quadrature_P->NumberOfPoints; i++) {
+    double u, v, w, weight;
+    Get_IntPoint(Quadrature_P->NumberOfPoints, i, &u, &v, &w, &weight);
+    Get_BFGeoElement(&Element, u, v, w);
+    MATRIX3x3 Jac;
+    const double DetJac = (dim == 3) ? JacobianVol3D(&Element, &Jac) :
+                          (dim == 2) ? JacobianSur3D(&Element, &Jac) :
+                                       JacobianLin3D(&Element, &Jac);
+    measure += weight * fabs(DetJac);
+  }
+  return measure;
+}
+
+// the area of a surface element (or the length of a line element, i.e. its
+// area for a thickness of 1 m), or -1
 static double Get_SurfaceAreaOfElement(struct Element &Element)
 {
-  if(Element.Type == TRIANGLE || Element.Type == QUADRANGLE ||
-     Element.Type == TRIANGLE_2) {
-    Get_NodesCoordinatesOfElement(&Element);
-    Get_BFGeoElement(&Element, 0., 0., 0.);
-    double c11 = 0., c21 = 0., c12 = 0., c22 = 0., c13 = 0., c23 = 0.;
-    for(int i = 0; i < Element.GeoElement->NbrNodes; i++) {
-      c11 += Element.x[i] * Element.dndu[i][0];
-      c21 += Element.x[i] * Element.dndu[i][1];
-      c12 += Element.y[i] * Element.dndu[i][0];
-      c22 += Element.y[i] * Element.dndu[i][1];
-      c13 += Element.z[i] * Element.dndu[i][0];
-      c23 += Element.z[i] * Element.dndu[i][1];
-    }
-    double DetJac =
-      sqrt(SQU(c11 * c22 - c12 * c21) + SQU(c13 * c21 - c11 * c23) +
-           SQU(c12 * c23 - c13 * c22));
-    return fabs(DetJac) * ((Element.Type == QUADRANGLE) ? 4. : 0.5);
-  }
-  else if(Element.Type == LINE || Element.Type == LINE_2) {
-    Get_NodesCoordinatesOfElement(&Element);
-    Get_BFGeoElement(&Element, 0., 0., 0.);
-    double c11 = 0., c12 = 0., c13 = 0.;
-    for(int i = 0; i < Element.GeoElement->NbrNodes; i++) {
-      c11 += Element.x[i] * Element.dndu[i][0];
-      c12 += Element.y[i] * Element.dndu[i][0];
-      c13 += Element.z[i] * Element.dndu[i][0];
-    }
-    return fabs(sqrt(SQU(c11) + SQU(c12) + SQU(c13))) * 2; // LINE x 1m
-  }
-  return -1.;
+  const double area = Get_MeasureOfElement(Element, 2);
+  return (area >= 0.) ? area : Get_MeasureOfElement(Element, 1);
 }
 
 // the volume of a volume element, or -1
 static double Get_VolumeOfElement(struct Element &Element)
 {
-  if(Element.Type == TETRAHEDRON || Element.Type == TETRAHEDRON_2 ||
-     Element.Type == HEXAHEDRON || Element.Type == PRISM ||
-     Element.Type == PYRAMID) {
-    Get_NodesCoordinatesOfElement(&Element);
-    Get_BFGeoElement(&Element, 0., 0., 0.);
-    double c11 = 0, c21 = 0, c31 = 0, c12 = 0, c22 = 0, c32 = 0, c13 = 0,
-           c23 = 0, c33 = 0;
-    for(int i = 0; i < Element.GeoElement->NbrNodes; i++) {
-      c11 += Element.x[i] * Element.dndu[i][0];
-      c21 += Element.x[i] * Element.dndu[i][1];
-      c31 += Element.x[i] * Element.dndu[i][2];
-
-      c12 += Element.y[i] * Element.dndu[i][0];
-      c22 += Element.y[i] * Element.dndu[i][1];
-      c32 += Element.y[i] * Element.dndu[i][2];
-
-      c13 += Element.z[i] * Element.dndu[i][0];
-      c23 += Element.z[i] * Element.dndu[i][1];
-      c33 += Element.z[i] * Element.dndu[i][2];
-    }
-    double DetJac = c11 * c22 * c33 + c13 * c21 * c32 + c12 * c23 * c31 -
-                    c13 * c22 * c31 - c11 * c23 * c32 - c12 * c21 * c33;
-    switch(Element.Type) {
-    case TETRAHEDRON:
-    case TETRAHEDRON_2: return 1. / 6. * fabs(DetJac);
-    case HEXAHEDRON: return 8. * fabs(DetJac);
-    case PRISM: return fabs(DetJac);
-    case PYRAMID: return 4. / 3. * fabs(DetJac);
-    }
-  }
-  return -1.;
+  return Get_MeasureOfElement(Element, 3);
 }
 
 // SurfaceArea[], GetVolume[] and GetNumElements[] sum over all the elements of
@@ -391,102 +376,85 @@ static double Get_MeasureOfRegions(List_T *Regions, int what, bool all = false)
 }
 #endif
 
+#if defined(HAVE_KERNEL)
+// The area (what = 0, SurfaceArea[]) or the volume (what = 1, GetVolume[]) of
+// the regions given as parameters, computed once, or of the current region,
+// computed again when the region changes (and always outside of a region, e.g.
+// with Print OnGlobal)
+static double Get_MeasureOfFunction(struct Function *Fct, int what)
+{
+  const char *name = what ? "GetVolume" : "SurfaceArea";
+  if(Fct->Active && !Fct->NbrParameters &&
+     (Current.Region == -1 ||
+      Current.Region != Fct->Active->Case.Measure.RegionCurrent)) {
+    Free(Fct->Active);
+    Fct->Active = NULL;
+  }
+  if(Fct->Active) return Fct->Active->Case.Measure.Value;
+
+  // (the regions are sorted by List_Search)
+  List_T *Regions = NULL;
+  if(Fct->NbrParameters) {
+    Regions = List_Create(Fct->NbrParameters, 1, sizeof(int));
+    for(int i = 0; i < Fct->NbrParameters; i++) {
+      int num = (int)Fct->Para[i];
+      List_Add(Regions, &num);
+    }
+  }
+
+  double value = 0.;
+  int found = 0;
+  if(Current.GeoData->IsPart) { // only a part of the mesh is here
+    value = Get_MeasureOfRegions(Regions, what);
+    found = 1;
+  }
+  else {
+    for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+      struct Element Element;
+      Element.GeoElement = Geo_GetGeoElement(i);
+      if(Regions ? !List_Search(Regions, &Element.GeoElement->Region,
+                                fcmp_int) :
+                   Element.GeoElement->Region != Current.Region)
+        continue;
+      found++;
+      Element.Num = Element.GeoElement->Num;
+      Element.Type = Element.GeoElement->Type;
+      double measure = what ? Get_VolumeOfElement(Element) :
+                              Get_SurfaceAreaOfElement(Element);
+      if(measure >= 0.)
+        value += measure;
+      else
+        Message::Error("Function '%s' not valid for %s", name,
+                       Get_StringForDefine(Element_Type, Element.Type));
+    }
+  }
+  List_Delete(Regions);
+  if(!found) Message::Info("No element found in %s[]", name);
+
+  Fct->Active = (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
+  Fct->Active->Case.Measure.RegionCurrent = Current.Region;
+  Fct->Active->Case.Measure.Value = value;
+  return value;
+}
+#endif
+
+static void Set_ScalarOfAllHarmonics(struct Value *V, double val)
+{
+  V->Type = SCALAR;
+  V->Val[0] = val;
+  V->Val[MAX_DIM] = 0.;
+  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+    V->Val[MAX_DIM * k] = val;
+    V->Val[MAX_DIM * (k + 1)] = 0.;
+  }
+}
+
 void F_SurfaceArea(F_ARG)
 {
 #if !defined(HAVE_KERNEL)
   Message::Error("F_SurfaceArea requires Kernel");
 #else
-  struct Element Element;
-
-  // check if the cache can be reused
-  if(Fct->Active) {
-    bool recompute = false;
-    if(Fct->NbrParameters !=
-       List_Nbr(Fct->Active->Case.SurfaceArea.RegionList)) {
-      recompute = true;
-    }
-    else if(Fct->NbrParameters >= 1) {
-      for(int i = 0; i < Fct->NbrParameters; i++) {
-        int num;
-        List_Read(Fct->Active->Case.SurfaceArea.RegionList, i, &num);
-        if(num != (int)(Fct->Para[i])) {
-          recompute = true;
-          break;
-        }
-      }
-    }
-    else if(Current.Region == -1) {
-      // in case e.g. of Print OnGlobal: stay on the safe side and always
-      // recompute
-      recompute = true;
-    }
-    else if(Current.Region != Fct->Active->Case.SurfaceArea.RegionCurrent) {
-      recompute = true;
-    }
-    if(recompute) {
-      List_Delete(Fct->Active->Case.SurfaceArea.RegionList);
-      Free(Fct->Active);
-      Fct->Active = NULL;
-    }
-  }
-
-  if(!Fct->Active) {
-    Fct->Active =
-      (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
-
-    List_T *InitialList_L = NULL;
-    if(Fct->NbrParameters >= 1) {
-      InitialList_L = List_Create(Fct->NbrParameters, 1, sizeof(int));
-      for(int i = 0; i < Fct->NbrParameters; i++) {
-        int Index_Region = (int)(Fct->Para[i]);
-        List_Add(InitialList_L, &Index_Region);
-      }
-    }
-
-    double Val_Surface = 0.;
-    int Nbr_Element = Geo_GetNbrGeoElements();
-    int Nbr_Found_Element = 0;
-    if(Current.GeoData->IsPart) { // only a part of the mesh is here
-      Val_Surface = Get_MeasureOfRegions(InitialList_L, 0);
-      Nbr_Found_Element = 1;
-      Nbr_Element = 0;
-    }
-    for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-      Element.GeoElement = Geo_GetGeoElement(i_Element);
-      if((InitialList_L &&
-          List_Search(InitialList_L, &(Element.GeoElement->Region),
-                      fcmp_int)) ||
-         (!InitialList_L && Element.GeoElement->Region == Current.Region)) {
-        Nbr_Found_Element++;
-
-        Element.Num = Element.GeoElement->Num;
-        Element.Type = Element.GeoElement->Type;
-
-        double area = Get_SurfaceAreaOfElement(Element);
-        if(area >= 0.)
-          Val_Surface += area;
-        else {
-          Message::Error(
-            "Function 'SurfaceArea' only valid for line, triangle or "
-            "quandrangle elements");
-        }
-      }
-    }
-    Fct->Active->Case.SurfaceArea.RegionList = InitialList_L;
-    Fct->Active->Case.SurfaceArea.RegionCurrent = Current.Region;
-    Fct->Active->Case.SurfaceArea.Value = Val_Surface;
-
-    if(!Nbr_Found_Element) Message::Info("No element found in SurfaceArea[]");
-  }
-
-  V->Type = SCALAR;
-  V->Val[0] = Fct->Active->Case.SurfaceArea.Value;
-  V->Val[MAX_DIM] = 0.;
-
-  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Set_ScalarOfAllHarmonics(V, Get_MeasureOfFunction(Fct, 0));
 #endif
 }
 
@@ -495,61 +463,7 @@ void F_GetVolume(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_GetVolume requires Kernel");
 #else
-  struct Element Element;
-  List_T *InitialList_L;
-
-  int Nbr_Element, i_Element;
-  double Val_Volume;
-  int k;
-
-  if(!Fct->Active) {
-    Fct->Active =
-      (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
-
-    if(Fct->NbrParameters == 1) {
-      int Index_Region = (int)(Fct->Para[0]);
-      InitialList_L = List_Create(1, 1, sizeof(int));
-      List_Add(InitialList_L, &Index_Region);
-    }
-    else {
-      InitialList_L = NULL;
-    }
-
-    Val_Volume = 0.;
-    Nbr_Element = Geo_GetNbrGeoElements();
-    if(Current.GeoData->IsPart) { // only a part of the mesh is here
-      Val_Volume = Get_MeasureOfRegions(InitialList_L, 1);
-      Nbr_Element = 0;
-    }
-    for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-      Element.GeoElement = Geo_GetGeoElement(i_Element);
-      if((InitialList_L &&
-          List_Search(InitialList_L, &(Element.GeoElement->Region),
-                      fcmp_int)) ||
-         (!InitialList_L && Element.GeoElement->Region == Current.Region)) {
-        Element.Num = Element.GeoElement->Num;
-        Element.Type = Element.GeoElement->Type;
-
-        double volume = Get_VolumeOfElement(Element);
-        if(volume >= 0.)
-          Val_Volume += volume;
-        else {
-          Message::Error("Function 'GetVolume' not valid for %s",
-                         Get_StringForDefine(Element_Type, Element.Type));
-        }
-      }
-    }
-    Fct->Active->Case.GetVolume.Value = Val_Volume;
-  }
-
-  V->Type = SCALAR;
-  V->Val[0] = Fct->Active->Case.GetVolume.Value;
-  V->Val[MAX_DIM] = 0.;
-
-  for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Set_ScalarOfAllHarmonics(V, Get_MeasureOfFunction(Fct, 1));
 #endif
 }
 
