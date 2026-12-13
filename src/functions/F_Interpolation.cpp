@@ -35,8 +35,7 @@ void F_InterpolationLinear(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = (y[up] - y[lo]) / (x[up] - x[lo]);
     yp = y[up] + (xp - x[up]) * a;
@@ -80,8 +79,7 @@ void F_dInterpolationLinear(F_ARG)
     dyp = (y[N - 1] - y[N - 2]) / (x[N - 1] - x[N - 2]);
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     dyp = (y[up] - y[lo]) / (x[up] - x[lo]);
   }
@@ -123,8 +121,7 @@ void F_dInterpolationLinear2(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = (y[up] - y[lo]) / (x[up] - x[lo]);
     yp = y[up] + (xp - x[up]) * a;
@@ -168,8 +165,7 @@ void F_InterpolationAkima(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = xp - x[lo];
     a2 = a * a;
@@ -214,8 +210,7 @@ void F_dInterpolationAkima(F_ARG)
     dyp = (y[N - 1] - y[N - 2]) / (x[N - 1] - x[N - 2]);
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = xp - x[lo];
     a2 = a * a;

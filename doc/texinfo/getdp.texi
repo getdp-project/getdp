@@ -2440,7 +2440,8 @@ Creates a unit vector in z-direction.
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
 Linear interpolation of points. The number of constant expressions in
-@var{expression-cst-list} must be even.
+@var{expression-cst-list} must be even (pairs of abscissa and value, the
+abscissae increasing).
 
 @item dInterpolationLinear
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
@@ -2465,7 +2466,8 @@ The result is a vector.
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
 Akima interpolation of points. The number of constant expressions in
-@var{expression-cst-list} must be even.
+@var{expression-cst-list} must be even (pairs of abscissa and value, the
+abscissae increasing).
 
 @item dInterpolationAkima
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
