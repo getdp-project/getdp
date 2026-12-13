@@ -1356,21 +1356,44 @@ functions allowed in a constant definition (see the definition of
 @tindex $TimeStep
 @tindex $Breakpoint
 @tindex $Iteration
+@tindex $Residual
 @tindex $NonlinearConverged
+@tindex $RelaxFac
+@tindex $NbrTestedFac
+@tindex $SolveJacAdaptFailed
+@tindex $ResidualN
 @tindex $EigenvalueReal
 @tindex $EigenvalueImag
 @tindex $X
 @tindex $XS
+@tindex $XP
 @tindex $Y
 @tindex $YS
+@tindex $YP
 @tindex $Z
 @tindex $ZS
+@tindex $ZP
+@tindex $U
+@tindex $V
+@tindex $W
 @tindex $A
 @tindex $B
 @tindex $C
+@tindex $Val0
+@tindex $QuadraturePointIndex
+@tindex $KSPIteration
+@tindex $KSPResidual
+@tindex $KSPIterations
+@tindex $KSPConvergedReason
+@tindex $KSPSystemSize
 
 Current values return the current floating point value of an internal
-GetDP variable:
+GetDP variable. Their names are reserved: they are looked for before the
+run-time variables (@pxref{Run-time variables and registers}), so that a
+run-time variable with one of these names (e.g., @code{$V} or @code{$A},
+given to @code{Evaluate} or @code{StoreInVariable}) can be set but not read,
+the name giving the current value. This is the complete list (the names are
+case sensitive):
 
 @table @code
 @item $Time
@@ -1386,37 +1409,10 @@ Number of the current time step in a time stepping algorithm.
 When a breakpoint is hit in @code{TimeLoopAdaptive}, this is the number of
 the current breakpoint; otherwise (when @code{$Time} does not correspond to
 a breakpoint) the value is -1.
-@item $Iteration
+@item $Iteration, $Iter, $NLIteration
 Current iteration in a nonlinear loop.
-@item $Residual
+@item $Residual, $NLResidual
 Current residual in a nonlinear loop.
-@item $EigenvalueReal
-Real part of the current eigenvalue: in the post-processing, the eigenvalue
-of the eigenvector of the current step.
-@item $EigenvalueImag
-Imaginary part of the current eigenvalue.
-@item $X, $XS
-Value of the current (destination or source) X-coordinate.
-@item $Y, $YS
-Value of the current (destination or source) Y-coordinate.
-@item $Z, $ZS
-Value of the current (destination or source) Z-coordinate.
-@item $A, $B, $C
-Value of the current parametric coordinates used in the parametric
-@code{OnGrid} @code{PostOperation}.
-@item $QuadraturePointIndex
-Index of the current quadrature point.
-@item $KSPIteration
-Current iteration in a Krylov subspace solver.
-@item $KSPResidual
-Current residual in a Krylov subspace solver.
-@item $KSPIterations
-Total number of iterations of Krylov subspace solver.
-@item $KSPConvergedReason
-Convergence status of Krylov subspace solver (negative values indicate
-divergence; see PETSc @code{KSPConvergedReason}).
-@item $KSPSystemSize
-System size of Krylov subspace solver.
 @item $NonlinearConverged
 1 if the last nonlinear loop that ended (@code{IterativeLoop},
 @code{IterativeLoopAdvanced} or @code{SolveNL}) has converged, 0 otherwise
@@ -1425,6 +1421,57 @@ error ratio is below 1: not when its line search fails, when it reaches its
 maximum number of iterations, or when it is stopped by @code{Break} or by an
 error of the solver. A time loop written with @code{While} can thus reject a
 time step, as @code{TimeLoopAdaptive} does.
+@item $RelaxFac
+Relaxation factor of the last iteration of a nonlinear loop (the one chosen
+by @code{SolveJac_AdaptRelax}).
+@item $NbrTestedFac
+Number of relaxation factors tried by the last @code{SolveJac_AdaptRelax}.
+@item $SolveJacAdaptFailed
+1 if no relaxation factor of @code{SolveJac_AdaptRelax} decreased the
+residual since the start of the current nonlinear loop, 0 otherwise.
+@item $ResidualN
+Largest error ratio of the last iteration of @code{IterativeLoopAdvanced}.
+@item $Residual_Iter1
+Always 1 (kept for older files).
+@item $EigenvalueReal, $Eigenvalue
+Real part of the current eigenvalue: in the post-processing, the eigenvalue
+of the eigenvector of the current step.
+@item $EigenvalueImag
+Imaginary part of the current eigenvalue.
+@item $ReOmega, $wr, $ImOmega, $wi, $TimeImag
+Former names of @code{$EigenvalueReal} (@code{$ReOmega}, @code{$wr}) and
+@code{$EigenvalueImag} (the others).
+@item $X, $XS, $XP
+Value of the current (destination, source, or printed point) X-coordinate.
+@item $Y, $YS, $YP
+Value of the current (destination, source, or printed point) Y-coordinate.
+@item $Z, $ZS, $ZP
+Value of the current (destination, source, or printed point) Z-coordinate.
+The printed point is the current point of a @code{Print} on a grid
+(@code{OnPoint}, @code{OnLine}, @code{OnPlane}, @code{OnBox}, @code{OnGrid}).
+@item $U, $V, $W, $US, $VS, $WS
+Other names of @code{$X}, @code{$Y}, @code{$Z}, @code{$XS}, @code{$YS} and
+@code{$ZS}.
+@item $A, $B, $C
+Value of the current parametric coordinates used in the parametric
+@code{OnGrid} @code{PostOperation}.
+@item $Val0, $Val1, ..., $Val8
+Components of the value at the current node in the expressions of the
+@code{ChangeOfCoordinates} and @code{ChangeOfValues} options of a
+@code{Print}.
+@item $QuadraturePointIndex, $QP
+Index of the current quadrature point.
+@item $KSPIteration
+Current iteration in a Krylov subspace solver.
+@item $KSPResidual
+Current residual in a Krylov subspace solver.
+@item $KSPIterations, $KSPIts
+Total number of iterations of Krylov subspace solver.
+@item $KSPConvergedReason
+Convergence status of Krylov subspace solver (negative values indicate
+divergence; see PETSc @code{KSPConvergedReason}).
+@item $KSPSystemSize
+System size of Krylov subspace solver.
 @end table
 
 @noindent Note:
