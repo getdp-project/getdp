@@ -6781,9 +6781,15 @@ with 9 channels of a conductivity 10^6 times larger, crossing all the
 subdomains, with an electrode whose current is imposed (82,770 unknowns), it
 takes 7 to 13 iterations on 2 to 8 processes whatever the contrast, PCASM 15
 to 41, and BoomerAMG (@code{-getdp_solver auto}) 16 to 21, in less time at
-this size. PCHPDDM loads the library
-of HPDDM of SLEPc, which can need @code{-hpddm_dir $SLEPC_DIR/$PETSC_ARCH/lib};
-GetDP gives it the subdomains and their matrices with PETSc 3.25 or newer. The
+this size. With @code{-getdp_coarse_constant}, the coarse space is instead
+one constant per subdomain (the Nicolaides coarse space, for a scalar
+problem), given to PCHPDDM as the deflation vector of the subdomain, which
+needs no local matrices nor eigenproblems: it removes most of the growth of
+the number of iterations of PCASM with the number of subdomains, but not that
+due to jumps of the coefficients (see tutorial 13). PCHPDDM loads the library
+of HPDDM of SLEPc from the directory of @code{-hpddm_dir}, by default that of
+the SLEPc library GetDP was built with; GetDP gives it the subdomains and
+their matrices with PETSc 3.25 or newer. The
 local matrices are only assembled with @code{-pc_type hpddm} (when the system
 is generated, without @code{GenerateSeparate}; with @code{GenerateOnly}, the
 local matrices of the blocks are kept with them). Without them PCHPDDM has a

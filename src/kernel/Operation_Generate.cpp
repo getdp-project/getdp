@@ -96,7 +96,8 @@ static void Add_OnlyMatrices(struct DofData *DofData_P)
       LinAlg_AddMatrixMatrix(&DofData_P->A, A, &DofData_P->A);
     LinAlg_AddVectorVector(&DofData_P->b, b, &DofData_P->b);
   }
-  LinAlg_AssembleMatrix(&DofData_P->A);
+  // (see Finalize_System)
+  if(!DofData_P->Flag_RHS) LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
 }
 
@@ -675,7 +676,10 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
     }
   }
   else {
-    LinAlg_AssembleMatrix(&DofData_P->A);
+    // (not the matrix if only the right-hand side was generated: assembling it
+    // would mark it as changed, and the preconditioners kept by SolveAgain,
+    // e.g. the levels of PCHPDDM, would be set up again)
+    if(!DofData_P->Flag_RHS) LinAlg_AssembleMatrix(&DofData_P->A);
     LinAlg_AssembleVector(&DofData_P->b);
     if(DofData_P->Flag_Only) {
       for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {

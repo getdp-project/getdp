@@ -777,6 +777,12 @@ foreach(OPT ${CONFIG_OPTIONS})
   set(GETDP_CONFIG_OPTIONS "${GETDP_CONFIG_OPTIONS} ${OPT}")
 endforeach()
 
+# the directory of the SLEPc library, where PETSc's PCHPDDM looks for the
+# HPDDM library of SLEPc (see LinAlg_InitializeSolver)
+if(HAVE_SLEPC AND SLEPC_LIB)
+  get_filename_component(GETDP_SLEPC_LIB_DIR "${SLEPC_LIB}" DIRECTORY)
+endif()
+
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/GetDPConfig.h.in
                ${CMAKE_CURRENT_BINARY_DIR}/src/common/GetDPConfig.h)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/common/GetDPVersion.h.in

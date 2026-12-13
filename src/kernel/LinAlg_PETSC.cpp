@@ -113,10 +113,29 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
     }
   }
 
+  // PCHPDDM loads the HPDDM library of SLEPc from the directory of
+  // -hpddm_dir, by default that of the SLEPc library GetDP was built with
+  PetscBool dir = PETSC_FALSE;
+  PetscOptionsHasName(NULL, NULL, "-hpddm_dir", &dir);
+  if(!dir && strlen(GETDP_SLEPC_LIB_DIR)) {
+    for(const char *ext : {".dylib", ".so"}) {
+      std::string lib =
+        std::string(GETDP_SLEPC_LIB_DIR) + "/libhpddm_petsc" + ext;
+      if(FILE *fp = fopen(lib.c_str(), "rb")) {
+        fclose(fp);
+        PetscOptionsSetValue(NULL, "-hpddm_dir", GETDP_SLEPC_LIB_DIR);
+        // (looked up once, so that it is not reported as an unused option when
+        // PCHPDDM is not used)
+        PetscOptionsHasName(NULL, NULL, "-hpddm_dir", &dir);
+        break;
+      }
+    }
+  }
+
   // The subdomains of PCASM and PCHPDDM can be the mesh partitions extended
   // by their overlap (see _setMeshOverlapSubdomains). The overlap is read with
   // the mesh, and its elements are treated by the pre-processing: the option
-  // must be known before, i.e. given here (not by SetGlobalSolverOptions).
+  // must be known before, i.e. given here (not by SetSolverOptions).
   PetscBool overlap = PETSC_FALSE;
   PetscOptionsGetBool(NULL, NULL, "-getdp_mesh_overlap", &overlap, NULL);
   Opt.MeshOverlap = overlap;

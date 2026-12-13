@@ -48,7 +48,7 @@ static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
                               PetscInt hi, MPI_Comm comm,
                               std::vector<PetscInt> &rows)
 {
-  int recorded = !D->SubdomainDofs.empty();
+  int recorded = D->HasSubdomain;
   MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN, comm);
   if(!recorded) return false;
   std::vector<int> equ;
@@ -439,7 +439,44 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
     _setDefaultOption(prefix + "pc_hpddm_levels_1_sub_mat_mumps_icntl_24", "1");
     _setDefaultOption(prefix + "pc_hpddm_levels_1_st_mat_mumps_icntl_24", "1");
 #endif
-    if(local) {
+    // -getdp_coarse_constant: a coarse space of one constant per subdomain
+    // (Nicolaides) instead of GenEO, given to PCHPDDM as the deflation
+    // vector of its subdomain (PCHPDDM weights it by the partition of unity)
+    PetscBool constant = PETSC_FALSE;
+    _try(PetscOptionsGetBool(NULL, NULL, "-getdp_coarse_constant", &constant,
+                             NULL));
+    if(constant) {
+      // (a rank that owns no row would have a zero vector, its subdomain
+      // being weighted by the partition of unity)
+      int owns = (hi > lo);
+      MPI_Allreduce(MPI_IN_PLACE, &owns, 1, MPI_INT, MPI_MIN,
+                    PetscObjectComm((PetscObject)pc));
+      if(!owns) {
+        if(!Message::GetCommRank())
+          Message::Warning("No coarse space of one constant per subdomain: "
+                           "a rank owns no unknown");
+        constant = PETSC_FALSE;
+      }
+    }
+    if(constant) {
+      PetscInt nr;
+      _try(ISGetLocalSize(is, &nr));
+      Mat U;
+      _try(MatCreateSeqDense(PETSC_COMM_SELF, nr, 1, NULL, &U));
+      PetscScalar *u;
+      _try(MatDenseGetArrayWrite(U, &u));
+      for(PetscInt i = 0; i < nr; i++) u[i] = 1.;
+      _try(MatDenseRestoreArrayWrite(U, &u));
+      _try(MatAssemblyBegin(U, MAT_FINAL_ASSEMBLY));
+      _try(MatAssemblyEnd(U, MAT_FINAL_ASSEMBLY));
+      Message::Info("Coarse space of PCHPDDM: one constant per subdomain");
+      _try(PCHPDDMSetDeflationMat(pc, is, U));
+      _try(MatDestroy(&U));
+      // (PCHPDDM counts its levels when it reads its options, which it did
+      // before it had the deflation matrix)
+      _try(PCSetFromOptions(pc));
+    }
+    else if(local) {
       // the GenEO eigenproblems N v = lambda B v: N is the Neumann matrix of
       // the system, or the local matrix of the block with the role Neumann
       // (SetSolverMatrix), and B is the local matrix of the block with the

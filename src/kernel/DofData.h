@@ -239,6 +239,9 @@ struct DofData {
   // Dofs (basis function, entity) of the elements of the partition of this
   // rank and of its overlap, its subdomain (see Dof_GetSubdomainEquations)
   std::vector<std::pair<int, int> > SubdomainDofs;
+  // whether they were recorded (a subdomain can have no Dofs of the system,
+  // e.g. a mesh partition outside of the regions of its formulation)
+  bool HasSubdomain;
 };
 
 int fcmp_Dof(const void *a, const void *b);

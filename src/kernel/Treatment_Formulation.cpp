@@ -874,6 +874,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   const bool subdomains = Run.Status == STATUS_PRE && Opt.MeshOverlap &&
                           Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
+  if(subdomains) Current.DofData->HasSubdomain = true;
   const bool subdomainMatrix =
     Run.Status == STATUS_CAL && LinAlg_AssemblesSubdomainMatrix();
 

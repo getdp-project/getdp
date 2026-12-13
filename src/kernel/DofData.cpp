@@ -190,6 +190,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->DofIndex = NULL;
 
   DofData_P->SolverDataFileName = Name_SolverDataFile;
+  DofData_P->HasSubdomain = false;
   DofData_P->Flag_RHS = 0;
   DofData_P->Flag_ListOfRHS = 0;
   DofData_P->CounterOfRHS = 0;
@@ -1053,6 +1054,7 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
       return false;
     }
     if(rank != Message::GetCommRank() || np != Message::GetCommSize()) continue;
+    DofData_P->HasSubdomain = true;
     DofData_P->SubdomainDofs.clear();
     for(int k = 0; k < n; k++)
       DofData_P->SubdomainDofs.push_back({pairs[2 * k], pairs[2 * k + 1]});
