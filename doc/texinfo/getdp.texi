@@ -1932,6 +1932,22 @@ evaluated in the material of the subdomain along its boundary). An
 @code{Integral} term on such a group (a transmission condition) is only
 assembled in the local matrices of the subdomains, never in the system.
 
+@item MovingBand2D
+A band of elements that GetDP meshes itself between two curves of a 2D mesh,
+for a part of the mesh that moves along the other (e.g. the rotor of a
+machine), with its own syntax:
+@code{MovingBand2D[@var{R1}, @var{R2}, @var{R3}, @var{n}]}. @var{R1} is a
+single region number, given to the triangles of the band (it is not a region
+of the mesh); @var{R2} is the curve on the fixed side of the band, and
+@var{R3} the curve on the moving side; @var{n} is the number of copies of
+the extent of the fixed side that make up the curve of the moving side (1 for
+a whole circle, more for a model of a sector of a machine, whose moving side
+is then made of several regions). The band is meshed with
+@code{InitMovingBand2D} and @code{MeshMovingBand2D} (@pxref{Resolution}),
+by triangles that connect the nodes of both curves that face each other,
+and its group can be used like a region group (e.g. in the domain of a
+formulation). See tutorial 16.
+
 @end ftable
 
 
@@ -5348,11 +5364,37 @@ list.
 
 Broadcast all runtime variables over MPI.
 
+@item ChangeOfCoordinates
+@code{[@var{group-id}, @var{expression}]}
+
+Move the nodes of the group @var{group-id} (of type @code{NodesOf}) to the
+positions given by @var{expression}, a vector evaluated at each node with its
+coordinates as the current ones (@code{X[]}, @code{Y[]}, @code{Z[]}, or
+@code{$X}, @code{$Y}, @code{$Z}), e.g. @code{Rotate[Vector[$X, $Y, $Z], 0, 0,
+$1]} for a rotation about the z axis. The topology of the mesh does not
+change: the elements follow their nodes. It is used to move a part of the
+mesh with a moving band (@code{MeshMovingBand2D}) or a sliding surface (a
+@code{Link} constraint between coincident curves, updated with
+@code{UpdateConstraint}). See tutorial 16.
+
+@item InitMovingBand2D
+@code{[@var{group-id}]}
+
+Initialize the moving band @var{group-id} (@pxref{Group}, @code{MovingBand2D}):
+the nodes of its two curves, in order.
+
+@item MeshMovingBand2D
+@code{[@var{group-id}]}
+
+Mesh the moving band @var{group-id} again, for the current positions of the
+nodes of its curves (e.g. after a @code{ChangeOfCoordinates} of the moving
+part): the triangles connect the nodes of both curves that face each other.
+The new elements change the sparsity pattern of the matrices, which are
+created again at the next generation.
+
 @c todo:
 
 @c @item Perturbation
-
-@c @item ChangeOfCoordinates
 
 @c @item SaveMesh
 

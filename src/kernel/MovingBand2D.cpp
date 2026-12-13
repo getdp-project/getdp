@@ -277,17 +277,25 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
   }
 
   // direction in which contour 2 is walked: an open contour has the same sense
-  // as contour 1 (see Different_Sense_MB2D), a closed one is walked towards the
-  // neighbour of the closest node that is the closest to the next node of
-  // contour 1
+  // as contour 1 (see Different_Sense_MB2D), a closed one the sense of contour 1
+  // at its first segment, from the tangents (whatever the ratio of their
+  // discretizations, which makes a comparison of distances wrong when contour
+  // 2 is much coarser)
   int d2 = 1;
   if(closed2 == 1) {
-    int itry2 = (imindist + 1) % (nth2 - 1);
-    int itry4 = (imindist - 1 + nth2 - 1) % (nth2 - 1);
-    double dist1 = SQU(x1[2] - x2[itry2]) + SQU(y1[2] - y2[itry2]);
-    double dist2 = SQU(x1[2] - x2[itry4]) + SQU(y1[2] - y2[itry4]);
-    d2 = (dist1 < dist2) ? 1 : -1;
+    int next = (imindist + 1) % (nth2 - 1);
+    int prev = (imindist - 1 + nth2 - 1) % (nth2 - 1);
+    double dot = (x1[1] - x1[0]) * (x2[next] - x2[prev]) +
+                 (y1[1] - y1[0]) * (y2[next] - y2[prev]);
+    d2 = (dot >= 0.) ? 1 : -1;
   }
+  // (the orientation of a triangle: a band folded over itself has triangles of
+  // both orientations)
+  auto orient = [](double xa, double ya, double xb, double yb, double xc,
+                   double yc) {
+    return ((xb - xa) * (yc - ya) - (xc - xa) * (yb - ya)) / 2.;
+  };
+  double signedArea = 0., absArea = 0.;
 
   int itry1, itry2, itry3, itry4;
   int n1 = 0;
@@ -310,7 +318,11 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
     itry1 = 1;
     itry3 = 2;
     itry2 = imindist;
-    itry4 = (closed2 == 1) ? ((imindist + d2) % (nth2 - 1)) : imindist + 1;
+    itry4 = (closed2 == 1) ? ((imindist + d2 + nth2 - 1) % (nth2 - 1)) :
+                             imindist + 1;
+    double o = orient(x1[0], y1[0], x1[1], y1[1], x2[imindist], y2[imindist]);
+    signedArea += o;
+    absArea += fabs(o);
     b1_p1[n1] = 0;
     b1_p2[n1] = 1;
     b1_p3[n1] = itry2;
@@ -318,13 +330,19 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
   }
 
   while(n1 + n2 < ntr1 + ntr2) {
-    if(itry3 < nth1 && itry4 < nth2)
+    // a contour can still give a triangle if it has a node left and its
+    // triangles are not all made (on a closed contour the nodes wrap around,
+    // so that only the count stops it: the other contour then makes the last
+    // triangles, whatever the Delaunay criterion would choose)
+    const bool can1 = (itry3 < nth1 && n1 < ntr1);
+    const bool can2 = (itry4 < nth2 && n2 < ntr2);
+    if(can1 && can2)
       test = Delauny_1234_MB(x1[itry1], y1[itry1], x2[itry2], y2[itry2],
                              x1[itry3], y1[itry3], x2[itry4], y2[itry4],
                              &area_tr1, &area_tr2);
     else {
-      if(itry3 >= nth1 && itry4 >= nth2) break;
-      test = (itry3 < nth1) ? 1 : 2;
+      if(!can1 && !can2) break;
+      test = can1 ? 1 : 2;
       // only one contour has nodes left: area of its triangle
       if(test == 1)
         area_tr1 = fabs((x1[itry3] - x1[itry1]) * (y2[itry2] - y1[itry1]) -
@@ -333,8 +351,11 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
         area_tr2 = fabs((x2[itry4] - x1[itry1]) * (y2[itry2] - y1[itry1]) -
                         (x2[itry2] - x1[itry1]) * (y2[itry4] - y1[itry1])) / 2.;
     }
-    if((test == 1 && n1 >= ntr1) || (test == 2 && n2 >= ntr2)) break;
-
+    double o = (test == 1) ?
+      orient(x1[itry1], y1[itry1], x1[itry3], y1[itry3], x2[itry2], y2[itry2]) :
+      orient(x1[itry1], y1[itry1], x2[itry4], y2[itry4], x2[itry2], y2[itry2]);
+    signedArea += o;
+    absArea += fabs(o);
     if ( test == 1 ){
       b1_p1[n1] = itry1;
       b1_p2[n1] = itry3;
@@ -365,6 +386,10 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
   if(n1 != ntr1 || n2 != ntr2) {
     Message::Error("Meshing of 2D Moving Band failed (%d != %d || %d != %d)",
                    n1, ntr1, n2, ntr2);
+  }
+  else if(fabs(signedArea) < (1. - 1e-6) * absArea) {
+    Message::Error("Meshing of 2D Moving Band failed (the band is folded: "
+                   "triangles of both orientations)");
   }
 }
 
