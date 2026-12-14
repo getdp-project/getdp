@@ -156,6 +156,12 @@ struct DofData {
   List_T *DofList;
   struct DofIndex *DofIndex; // hash index of DofTree or DofList, see Dof_Find
 
+  // the dummy Dofs, unknowns of the harmonics that their quantity does not
+  // have (FrequencySpectrum, see Dof_GetDummies): 1 for the real part of a
+  // frequency (or the complex unknown, in complex arithmetic), 2 for the
+  // imaginary part, the next unknown. Their couplings with the other
+  // unknowns are left out (see Dof_IsDummyCoupling) and their right-hand side
+  // is zero, so that they are zero (see the LinAlg_Add... functions)
   int *DummyDof;
 
   char *SolverDataFileName;
@@ -221,11 +227,20 @@ struct DofData {
   std::vector<gVector> ListOfRHS;
   int CounterOfRHS, TotalNumberOfRHS;
 
-  // the matrix of the moving band of GenerateMHMovingSeparate (created when
-  // Flag_MHMoving is 1)
+  // the matrix and the right-hand side (the terms of the Dirichlet values) of
+  // the moving band of GenerateMHMovingSeparate, created when Flag_MHMoving is
+  // 1, and added to the system by each generation (see Add_MHMoving)
   gMatrix A_MH_moving;
   gVector b_MH_moving;
   int Flag_MHMoving;
+  // whether the terms of the moving band were assembled in the system by
+  // GenerateMHMoving since its last generation (ReGenerate_System cannot
+  // generate them again)
+  int Flag_MHMovingInSystem;
+  // the group of the moving band of GenerateMHMovingSeparate, whose elements
+  // are not assembled as the others when the system is generated again (see
+  // ReGenerate_System)
+  struct Group *MHMovingGroup;
 
   std::vector<int> NonLocalEquations; // equ nums of non-local equations
   std::vector<int> PartitionSplit; // equ num starting each partition
@@ -245,6 +260,20 @@ struct DofData {
 };
 
 int fcmp_Dof(const void *a, const void *b);
+
+// Whether the entry (r, c) of a matrix is a coupling of a dummy Dof that is
+// left out: all its couplings except those of the unknown with itself, i.e.
+// the diagonal and, in real arithmetic, the couplings between its real and
+// imaginary parts (with only the diagonal, an unknown whose diagonal block is
+// imaginary, e.g. from a time derivative, would have an empty row)
+inline bool Dof_IsDummyCoupling(const int *DummyDof, int r, int c)
+{
+  if(!DummyDof[r] && !DummyDof[c]) return false;
+  if(r == c) return false;
+  if(DummyDof[r] == 1 && c == r + 1 && DummyDof[c] == 2) return false;
+  if(DummyDof[r] == 2 && c == r - 1 && DummyDof[c] == 1) return false;
+  return true;
+}
 
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
                      int SystemIndex, char *Name_SolverDataFile);

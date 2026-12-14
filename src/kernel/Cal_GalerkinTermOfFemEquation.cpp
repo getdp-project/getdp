@@ -705,6 +705,14 @@ namespace {
            Jacobian == JacobianSur3D || Jacobian == JacobianLin3D;
   }
 
+  // set while the elementary matrix of a term is computed by a quadrature (see
+  // GalerkinTerm::quadrature)
+  bool quadratureBusy = false;
+
+  // the elementary matrix of a term with MHCouplingFromTime, which couples the
+  // harmonics (see MH_AddBilinearTerm)
+  std::vector<double> EkMH;
+
   // A Galerkin term on an element: its elementary matrix, computed by a
   // numerical quadrature or analytically, and its assembly
   class GalerkinTerm {
@@ -884,7 +892,8 @@ namespace {
 
     // Quadrature
 
-    void quadrature()
+    // The quadrature of the element
+    struct Quadrature *getQuadrature()
     {
       auto &Term = EquationTerm_P->Case.LocalTerm.Term;
       // For Integration Auto: the degree of the test functions times the
@@ -936,12 +945,66 @@ namespace {
         Message::Error(
           "Unknown type of Element (%s) for Integration method (%s)",
           Get_StringForDefine(Element_Type, Element->Type), integrationName());
-        return;
       }
-      const int Nbr_IntPoints = Quadrature_P->NumberOfPoints;
+      return Quadrature_P;
+    }
+
+    // The integration point i_IntPoint of the quadrature: its coordinates and
+    // the geometry of the element there; returns its weight
+    double setIntegrationPoint(struct Quadrature *Quadrature_P, int i_IntPoint,
+                               bool ConstantJacobian)
+    {
+      double weight;
       void (*Get_IntPoint)(int, int, double *, double *, double *, double *) =
         (void (*)(int, int, double *, double *, double *,
                   double *))Quadrature_P->Function;
+      Current.QuadraturePointIndex = i_IntPoint;
+      Get_IntPoint(Quadrature_P->NumberOfPoints, i_IntPoint, &Current.u,
+                   &Current.v, &Current.w, &weight);
+      // (for the quantities interpolated at this point by the expressions
+      // of the term)
+      integrationPoint.Element = Element;
+      integrationPoint.Quadrature = Quadrature_P;
+      integrationPoint.index = i_IntPoint;
+      integrationPoint.u = Current.u;
+      integrationPoint.v = Current.v;
+      integrationPoint.w = Current.w;
+      integrationPoint.hasCoordinates = false;
+
+      // Geometry
+
+      if(ConstantJacobian && i_IntPoint) {
+        // (the derivatives of the geometrical functions are constant too)
+        for(int i = 0; i < Element->GeoElement->NbrNodes; i++)
+          BF_Node(Element, i + 1, Current.u, Current.v, Current.w,
+                  &(Element->n[i]));
+      }
+      else
+        Get_BFGeoElement(Element, Current.u, Current.v, Current.w);
+
+      Current.x = Current.y = Current.z = 0.;
+      for(int i = 0; i < Element->GeoElement->NbrNodes; i++) {
+        Current.x += Element->x[i] * Element->n[i];
+        Current.y += Element->y[i] * Element->n[i];
+        Current.z += Element->z[i] * Element->n[i];
+      }
+      Cal_SetReferencePointCoordinates(Current.x, Current.y, Current.z);
+
+      if(FI->Flag_ChangeCoord && !(ConstantJacobian && i_IntPoint)) {
+        Element->DetJac = Get_Jacobian(Element, &Element->Jac);
+        if(FI->Flag_InvJac)
+          Get_InverseMatrix(Type_Dimension, Element->Type, Element->DetJac,
+                            &Element->Jac, &Element->InvJac);
+      }
+      return weight;
+    }
+
+    void quadrature()
+    {
+      auto &Term = EquationTerm_P->Case.LocalTerm.Term;
+      struct Quadrature *Quadrature_P = getQuadrature();
+      if(!Quadrature_P) return;
+      const int Nbr_IntPoints = Quadrature_P->NumberOfPoints;
 
       // The values of the test functions (times the weights) and of the shape
       // functions at the integration points are stored in two tables, with
@@ -955,14 +1018,13 @@ namespace {
       // (the tables are kept from one element to the next, unless this is a
       // term computed while another one is: none in practice)
       static std::vector<double> StaticEqu, StaticDof;
-      static bool busy = false;
       std::vector<double> LocalEqu, LocalDof;
-      const bool nested = busy;
+      const bool nested = quadratureBusy;
       if(!nested) referenceValues.recycle();
       const IntegrationPoint outerPoint = integrationPoint;
       std::vector<double> &TableEqu = nested ? LocalEqu : StaticEqu;
       std::vector<double> &TableDof = nested ? LocalDof : StaticDof;
-      busy = true;
+      quadratureBusy = true;
       int NbrRowsMax = 65536 / (Nbr_Ek * NbrHar);
       if(NbrRowsMax < 4 * NbrComp) NbrRowsMax = 4 * NbrComp;
       if(NbrRowsMax > Nbr_IntPoints * NbrComp)
@@ -1015,45 +1077,8 @@ namespace {
         isJacobianConstant(Element->Type, Get_Jacobian);
 
       for(int i_IntPoint = 0; i_IntPoint < Nbr_IntPoints; i_IntPoint++) {
-        double weight;
-        Current.QuadraturePointIndex = i_IntPoint;
-        Get_IntPoint(Nbr_IntPoints, i_IntPoint, &Current.u, &Current.v,
-                     &Current.w, &weight);
-        // (for the quantities interpolated at this point by the expressions
-        // of the term)
-        integrationPoint.Element = Element;
-        integrationPoint.Quadrature = Quadrature_P;
-        integrationPoint.index = i_IntPoint;
-        integrationPoint.u = Current.u;
-        integrationPoint.v = Current.v;
-        integrationPoint.w = Current.w;
-        integrationPoint.hasCoordinates = false;
-
-        // Geometry
-
-        if(ConstantJacobian && i_IntPoint) {
-          // (the derivatives of the geometrical functions are constant too)
-          for(int i = 0; i < Element->GeoElement->NbrNodes; i++)
-            BF_Node(Element, i + 1, Current.u, Current.v, Current.w,
-                    &(Element->n[i]));
-        }
-        else
-          Get_BFGeoElement(Element, Current.u, Current.v, Current.w);
-
-        Current.x = Current.y = Current.z = 0.;
-        for(int i = 0; i < Element->GeoElement->NbrNodes; i++) {
-          Current.x += Element->x[i] * Element->n[i];
-          Current.y += Element->y[i] * Element->n[i];
-          Current.z += Element->z[i] * Element->n[i];
-        }
-        Cal_SetReferencePointCoordinates(Current.x, Current.y, Current.z);
-
-        if(FI->Flag_ChangeCoord && !(ConstantJacobian && i_IntPoint)) {
-          Element->DetJac = Get_Jacobian(Element, &Element->Jac);
-          if(FI->Flag_InvJac)
-            Get_InverseMatrix(Type_Dimension, Element->Type, Element->DetJac,
-                              &Element->Jac, &Element->InvJac);
-        }
+        const double weight =
+          setIntegrationPoint(Quadrature_P, i_IntPoint, ConstantJacobian);
 
         // Test functions
 
@@ -1120,7 +1145,43 @@ namespace {
       }
       flush();
       integrationPoint = outerPoint;
-      if(!nested) busy = false;
+      if(!nested) quadratureBusy = false;
+    }
+
+    // The quadrature of a term with MHCouplingFromTime, 'f[{q}, ...] * Dof{q},
+    // {q}': its shape functions are its test functions
+    void quadratureMH()
+    {
+      struct Quadrature *Quadrature_P = getQuadrature();
+      if(!Quadrature_P) return;
+      const int Nbr_IntPoints = Quadrature_P->NumberOfPoints;
+      // (see quadrature)
+      const bool nested = quadratureBusy;
+      if(!nested) referenceValues.recycle();
+      const IntegrationPoint outerPoint = integrationPoint;
+      quadratureBusy = true;
+      const double *RefEqu = referenceValues.get(
+        Element, Quadrature_P, Nbr_Equ, xFunctionBFEqu.data(),
+        QuantityStorageEqu_P);
+      const bool ConstantJacobian =
+        isJacobianConstant(Element->Type, Get_Jacobian);
+      for(int i_IntPoint = 0; i_IntPoint < Nbr_IntPoints; i_IntPoint++) {
+        const double weight =
+          setIntegrationPoint(Quadrature_P, i_IntPoint, ConstantJacobian);
+        Get_ReferenceValues(
+          RefEqu ? RefEqu + (std::size_t)i_IntPoint * Nbr_Equ * 3 : NULL,
+          Nbr_Equ, xFunctionBFEqu.data(), QuantityStorageEqu_P, Element,
+          Current.u, Current.v, Current.w, vBFuEqu.data());
+        testFunctions();
+        Current.Element = Element;
+        const double Factor =
+          FI->CoefJac *
+          ((FI->Flag_ChangeCoord) ? weight * fabs(Element->DetJac) : weight);
+        MH_AddBilinearTerm(Element, QuantityStorage_P0, FI, Nbr_Equ,
+                           vBFxEqu.data(), Factor, EkMH.data());
+      }
+      integrationPoint = outerPoint;
+      if(!nested) quadratureBusy = false;
     }
 
     // Analytic
@@ -1253,6 +1314,15 @@ namespace {
     // the elementary matrix
     void compute()
     {
+      if(FI->MHBilinear) {
+        EkMH.assign((std::size_t)Nbr_Equ * Nbr_Equ * NbrHar * NbrHar, 0.);
+        if(IntegrationCase_P->Type == ANALYTIC)
+          Message::Error(
+            "Analytical integration not implemented for MHCouplingFromTime");
+        else
+          quadratureMH();
+        return;
+      }
       memset(Ek.data(), 0,
              (std::size_t)Nbr_Ek * Nbr_Ek * NbrHar * sizeof(double));
 
@@ -1272,6 +1342,10 @@ namespace {
     // the assembly of the elementary matrix in the global matrix
     void assemble()
     {
+      if(FI->MHBilinear) {
+        MH_AssembleBilinearTerm(FI, Nbr_Equ, EkMH.data());
+        return;
+      }
       void (*Assemble)(struct Dof *, struct Dof *, double *) =
         FI->Function_AssembleTerm;
       auto equ = [&](int i) {
@@ -1328,8 +1402,8 @@ namespace {
           int num = equ(i)->Case.Unknown.NumDof - 1;
           if(assDiag_done.find(num) != assDiag_done.end()) continue;
           assDiag_done[num] = true;
-          EK(i, i)[0] = 1.;
-          for(int k = 1; k < NbrHar; k++) EK(i, i)[k] = 0.;
+          // (1, 0) at every frequency
+          for(int k = 0; k < NbrHar; k++) EK(i, i)[k] = (k % 2) ? 0. : 1.;
           Assemble(equ(i), dof(i), EK(i, i));
         }
       }
@@ -1351,17 +1425,6 @@ void Cal_GalerkinTermOfFemEquation(struct Element *Element,
       (FI->MHBilinear && FI->MHBilinear_JacNL)) &&
      !Cal_HasJacobianMatrix())
     return;
-
-  // treatment of MHBilinear-term in separate routine
-  if(FI->MHBilinear) {
-    // if only the RHS of the system is to be calculated
-    // (in case of adaptive relaxation of the Newton-Raphson scheme)
-    // the (expensive and redundant) calculation of this term can be skipped
-    if(!Run.OnlyRHS)
-      Cal_GalerkinTermOfFemEquation_MHBilinear(Element, EquationTerm_P,
-                                               QuantityStorage_P0);
-    return;
-  }
 
   // skip computation completely if term does not contribute to RHS. This is OK,
   // but the speed-up is not the best, due to the time-consuming--but

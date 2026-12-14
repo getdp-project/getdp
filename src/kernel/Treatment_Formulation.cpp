@@ -914,6 +914,9 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     if(Run.GenerateGroup &&
        !List_Search(Run.GenerateGroup->InitialList, &Element.Region, fcmp_int))
       continue;
+    if(Run.ExcludeGroup &&
+       List_Search(Run.ExcludeGroup->InitialList, &Element.Region, fcmp_int))
+      continue;
 
     Current.Region = Element.Region;
 

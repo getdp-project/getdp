@@ -8,6 +8,9 @@
 //
 
 #include <algorithm>
+#include <deque>
+#include <utility>
+#include <vector>
 #include <math.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -16,6 +19,8 @@
 #include "MallocUtils.h"
 #include "Message.h"
 #include "Cal_Quantity.h"
+#include "Cal_Value.h"
+#include "Cal_GalerkinTermOfFemEquation.h"
 
 #if defined(HAVE_KERNEL)
 #include "DofData.h"
@@ -27,42 +32,88 @@
 
 #if defined(HAVE_KERNEL)
 
+// The instants of the period and the time functions of the harmonics, kept
+// for each system, case, number of instants and pulsations (the pulsations of
+// a system change while its solutions are post-processed, see
+// Dof_SetPulsationsOfCurrentSolution)
 struct MH_InitData {
+  const struct DofData *DofData;
   int Case;
-  int NbrPoints, NbrPointsX; // number of samples per smallest and fundamental
-                             // period resp.
-  struct DofData *DofData;
-  // the pulsations of the system (which SetFrequency can change)
-  double Pulsation[NBR_MAX_HARMONIC / 2 + 1];
+  int NbrPoints, NbrPointsX; // number of instants per smallest and
+                             // fundamental period resp.
+  std::vector<double> Pulsation;
   double **H;
   double *t, *w;
 };
 
-static List_T *MH_InitData_L = NULL;
+static std::vector<MH_InitData> MH_InitData_L;
 
-int fcmp_MH_InitData(const void *a, const void *b)
+// The greatest common divisor of two pulsations, with the tolerance tol
+// (Euclid's algorithm; the rounding errors of the remainders are amplified by
+// the quotients, so that the result is the larger pulsation divided by the
+// nearest integer)
+static double MH_Gcd(double a, double b, double tol)
 {
-  int Result;
-  if((Result = ((struct MH_InitData *)a)->DofData -
-               ((struct MH_InitData *)b)->DofData) != 0)
-    return Result;
-  if((Result =
-        ((struct MH_InitData *)a)->Case - ((struct MH_InitData *)b)->Case) != 0)
-    return Result;
-  if(((struct MH_InitData *)a)->Case != 3)
-    Result = ((struct MH_InitData *)a)->NbrPoints -
-             ((struct MH_InitData *)b)->NbrPoints;
-  else
-    Result = ((struct MH_InitData *)a)->NbrPointsX -
-             ((struct MH_InitData *)b)->NbrPointsX;
-  if(Result) return Result;
-  for(int i = 0; i < NBR_MAX_HARMONIC / 2 + 1; i++) {
-    double pa = ((struct MH_InitData *)a)->Pulsation[i];
-    double pb = ((struct MH_InitData *)b)->Pulsation[i];
-    if(pa != pb) return (pa < pb) ? -1 : 1;
+  if(a < b) std::swap(a, b);
+  const double a0 = a;
+  while(b > tol) {
+    double r = fmod(a, b);
+    if(r > b - tol) r = 0.;
+    a = b;
+    b = r;
   }
-  return 0;
+  return a0 / floor(a0 / a + 0.5);
 }
+
+// The fundamental pulsation of the system, whose period is a period of all
+// the harmonics: the smallest nonzero pulsation if the others are multiples of
+// it (also if they are rounded, e.g. 16.67 and 50 Hz), their greatest common
+// divisor otherwise (e.g. 50 Hz for 100 and 150 Hz); any value if there are
+// none (the harmonics are then constant), 0 if there is no common period.
+static double MH_GetFundamentalPulsation(const double *Val_Pulsation,
+                                         int NbrPulsation, double *MaxPuls)
+{
+  double Min = 0., Max = 0.;
+  for(int i = 0; i < NbrPulsation; i++) {
+    const double p = fabs(Val_Pulsation[i]);
+    if(!p) continue;
+    Min = Min ? std::min(Min, p) : p;
+    Max = std::max(Max, p);
+  }
+  if(!Max) {
+    *MaxPuls = TWO_PI;
+    return TWO_PI;
+  }
+  *MaxPuls = Max;
+  // (multiples up to 2e-3 of the smallest one: the harmonic is then out of
+  // phase by 1e-2 at most at the end of the period; different pulsations
+  // must be different multiples)
+  bool multiples = true;
+  std::vector<std::pair<double, double> > multiple; // (pulsation, multiple)
+  for(int i = 0; i < NbrPulsation && multiples; i++) {
+    const double p = fabs(Val_Pulsation[i]);
+    if(!p) continue;
+    const double k = floor(p / Min + 0.5);
+    multiples = (fabs(p / Min - k) < 2e-3);
+    for(auto &m : multiple)
+      if(m.second == k && fabs(m.first - p) > 1e-12 * Max) multiples = false;
+    multiple.push_back(std::make_pair(p, k));
+  }
+  double Fund = Min;
+  if(!multiples) {
+    Fund = 0.;
+    for(int i = 0; i < NbrPulsation; i++) {
+      const double p = fabs(Val_Pulsation[i]);
+      if(p) Fund = Fund ? MH_Gcd(Fund, p, 1e-9 * Max) : p;
+    }
+    // (a whole number of periods of the highest frequency)
+    Fund = Max / floor(Max / Fund + 0.5);
+  }
+  // (beyond 1e5 periods of the highest frequency, the greatest common divisor
+  // is not reliable, and the instants are too many anyway)
+  return (Max / Fund > 1e5) ? 0. : Fund;
+}
+
 
 #endif
 
@@ -76,6 +127,24 @@ int NbrValues_Type(int Type)
   case TENSOR: return 9;
   default: Message::Error("Unknown type in NbrValues_Type"); return 0;
   }
+}
+
+// The value at the instant iTime of the period of the multi-harmonic value A:
+// the sum of its harmonics times their time functions H[iTime][iHar] (see
+// MH_Get_InitData). V can be A.
+static void MH_ValueAtInstant(double **H, int iTime, int NbrHar,
+                              const struct Value *A, struct Value *V)
+{
+  const int nVal = NbrValues_Type(A->Type);
+  double v[MAX_DIM];
+  for(int iVal = 0; iVal < nVal; iVal++) {
+    double s = 0.;
+    for(int iHar = 0; iHar < NbrHar; iHar++)
+      s += H[iTime][iHar] * A->Val[iHar * MAX_DIM + iVal];
+    v[iVal] = s;
+  }
+  V->Type = A->Type;
+  for(int iVal = 0; iVal < nVal; iVal++) V->Val[iVal] = v[iVal];
 }
 
 double Product_SCALARxSCALARxSCALAR(double *V1, double *V2, double *V3)
@@ -142,48 +211,48 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 #if !defined(HAVE_KERNEL)
   Message::Error("MH_Get_InitData requires Kernal");
 #else
-  int NbrHar, iPul, iTime, NbrPointsX;
-  double *Val_Pulsation, MaxPuls, MinPuls;
+  int NbrHar = Current.NbrHar, iPul, iTime, NbrPointsX = *NbrPointsX_P;
+  double *Val_Pulsation = Current.DofData->Val_Pulsation;
   double **H, *t, *w;
-  struct MH_InitData MH_InitData_S, *MH_InitData_P;
 
-  MH_InitData_S.Case = Case;
-  MH_InitData_S.DofData = Current.DofData;
-  MH_InitData_S.NbrPoints = NbrPoints;
-  MH_InitData_S.NbrPointsX = NbrPointsX = *NbrPointsX_P;
-  for(int i = 0; i < NBR_MAX_HARMONIC / 2 + 1; i++)
-    MH_InitData_S.Pulsation[i] =
-      (i < Current.NbrHar / 2) ? Current.DofData->Val_Pulsation[i] : 0.;
+  std::vector<double> Pulsation(Val_Pulsation, Val_Pulsation + NbrHar / 2);
+  for(auto &D : MH_InitData_L)
+    if(D.DofData == Current.DofData && D.Case == Case &&
+       ((Case != 3) ? (D.NbrPoints == NbrPoints) :
+                      (D.NbrPointsX == NbrPointsX)) &&
+       D.Pulsation == Pulsation) {
+      *H_P = D.H;
+      *t_P = D.t;
+      *w_P = D.w;
+      *NbrPointsX_P = D.NbrPointsX;
+      return;
+    }
 
-  if(MH_InitData_L == NULL)
-    MH_InitData_L = List_Create(1, 1, sizeof(struct MH_InitData));
-
-  if((MH_InitData_P = (struct MH_InitData *)List_PQuery(
-        MH_InitData_L, &MH_InitData_S, fcmp_MH_InitData))) {
-    *H_P = MH_InitData_P->H;
-    *t_P = MH_InitData_P->t;
-    *w_P = MH_InitData_P->w;
-    *NbrPointsX_P = MH_InitData_P->NbrPointsX;
+  // The fundamental pulsation and the largest one
+  double MaxPuls = 0.;
+  const double FundPuls =
+    MH_GetFundamentalPulsation(Val_Pulsation, NbrHar / 2, &MaxPuls);
+  if(!FundPuls) {
+    Message::Error("The frequencies of the system have no common period (of "
+                   "less than 1e5 periods of the highest one)");
+    *H_P = NULL;
+    *t_P = NULL;
+    *w_P = NULL;
+    *NbrPointsX_P = 0;
     return;
   }
-
-  NbrHar = Current.NbrHar;
-
-  Val_Pulsation = Current.DofData->Val_Pulsation;
-  MaxPuls = 0.;
-  MinPuls = 1.e99;
-
-  for(iPul = 0; iPul < NbrHar / 2; iPul++) {
-    if(Val_Pulsation[iPul]) {
-      MinPuls = std::min(Val_Pulsation[iPul], MinPuls);
-      MaxPuls = std::max(Val_Pulsation[iPul], MaxPuls);
-    }
+  if(MaxPuls / FundPuls > 1000.) {
+    static MessageOnce warned;
+    if(warned.first())
+      Message::Warning("The common period of the frequencies (%g s) has %g "
+                       "periods of the highest one: many instants",
+                       TWO_PI / FundPuls, MaxPuls / FundPuls);
   }
 
   if(Case != 3)
-    NbrPointsX = (int)((MaxPuls / MinPuls * (double)NbrPoints));
+    NbrPointsX = (int)lround(MaxPuls / FundPuls * (double)NbrPoints);
   else
-    NbrPoints = (int)((MinPuls / MaxPuls * (double)NbrPointsX));
+    NbrPoints = (int)lround(FundPuls / MaxPuls * (double)NbrPointsX);
 
   if(Case == 1)
     Message::Info(
@@ -191,21 +260,19 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
       NbrPoints, NbrPointsX);
   if(Case == 2)
     Message::Info(
-      "MH_Get_InitData (MHCouplingFromTime) => NbrHar = %d  NbrPoints = %d|%d", NbrHar,
-      NbrPoints, NbrPointsX);
+      "MH_Get_InitData (MHCouplingFromTime) => NbrHar = %d  NbrPoints = %d|%d",
+      NbrHar, NbrPoints, NbrPointsX);
   if(Case == 3)
     Message::Info(
       "MH_Get_InitData (HarmonicToTime) => NbrHar = %d  NbrPoints = %d|%d",
       NbrHar, NbrPoints, NbrPointsX);
 
+  // the instants of the fundamental period (both ends for HarmonicToTime)
   t = (double *)Malloc(sizeof(double) * NbrPointsX);
-
-  if(Case != 3)
-    for(iTime = 0; iTime < NbrPointsX; iTime++)
-      t[iTime] = (double)iTime / (double)NbrPointsX / (MinPuls / TWO_PI);
-  else
-    for(iTime = 0; iTime < NbrPointsX; iTime++)
-      t[iTime] = (double)iTime / ((double)NbrPointsX - 1.) / (MinPuls / TWO_PI);
+  for(iTime = 0; iTime < NbrPointsX; iTime++)
+    t[iTime] = (double)iTime /
+               ((Case != 3) ? (double)NbrPointsX : (double)NbrPointsX - 1.) /
+               (FundPuls / TWO_PI);
 
   w = (double *)Malloc(sizeof(double) * NbrHar);
   for(iPul = 0; iPul < NbrHar / 2; iPul++)
@@ -227,11 +294,12 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
     }
   }
 
-  *H_P = MH_InitData_S.H = H;
-  *t_P = MH_InitData_S.t = t;
-  *w_P = MH_InitData_S.w = w;
-  *NbrPointsX_P = MH_InitData_S.NbrPointsX = NbrPointsX;
-  List_Add(MH_InitData_L, &MH_InitData_S);
+  MH_InitData_L.push_back(
+    {Current.DofData, Case, NbrPoints, NbrPointsX, Pulsation, H, t, w});
+  *H_P = H;
+  *t_P = t;
+  *w_P = w;
+  *NbrPointsX_P = NbrPointsX;
 #endif
 }
 
@@ -240,22 +308,21 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
                  int NbrPointsX, double *TimeMH)
 {
+  // (init is 0 at the first call of a series, which gets the instants and
+  // the time functions H, kept for the next ones)
   static double **H, *t, *weight;
-  int iVal, nVal, iHar;
 
   if(Current.NbrHar == 1) return;
 
   if(!init) MH_Get_InitData(3, 0, &NbrPointsX, &H, &t, &weight);
+  if(!t) { // (no common period)
+    *TimeMH = 0.;
+    if(V != A) Cal_CopyValue(A, V);
+    return;
+  }
 
   *TimeMH = t[iTime];
-  V->Type = A->Type;
-  nVal = NbrValues_Type(A->Type);
-
-  for(iVal = 0; iVal < nVal; iVal++) {
-    V->Val[iVal] = 0;
-    for(iHar = 0; iHar < Current.NbrHar; iHar++)
-      V->Val[iVal] += H[iTime][iHar] * A->Val[iHar * MAX_DIM + iVal];
-  }
+  MH_ValueAtInstant(H, iTime, Current.NbrHar, A, V);
 }
 
 void F_MHToTime(struct Function *Fct, struct Value *A, struct Value *V)
@@ -321,16 +388,8 @@ void MHTransform(struct Element *Element,
   for(int iTime = 0; iTime < NbrPointsX; iTime++) {
     Current.Time = t[iTime];
     // evaluate MH_Inputs at iTime-th time point
-    for(int j = 0; j < N; j++) {
-      int nVal1 = NbrValues_Type(MH_Inputs[j].Type);
-      t_Values[j].Type = MH_Inputs[j].Type;
-      for(int iVal = 0; iVal < nVal1; iVal++) {
-        t_Values[j].Val[iVal] = 0.;
-        for(int iHar = 0; iHar < NbrHar; iHar++)
-          t_Values[j].Val[iVal] +=
-            H[iTime][iHar] * MH_Inputs[j].Val[iHar * MAX_DIM + iVal];
-      }
-    }
+    for(int j = 0; j < N; j++)
+      MH_ValueAtInstant(H, iTime, NbrHar, &MH_Inputs[j], &t_Values[j]);
 
     // evaluate the function, passing the N time-domain values as arguments
     Get_ValueOfExpression(Expression_P, QuantityStorage_P0, u, v, w,
@@ -373,6 +432,17 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 
   if(i_WQ == List_Nbr(WholeQuantity_L))
     return; // no MHBilinear stuff, let's get the hell out of here !
+
+  // (with complex unknowns, one per frequency, the term would couple them
+  // with their conjugates: it is not linear in them)
+  if(gSCALAR_SIZE == 2) {
+    Message::Error("MHCouplingFromTime requires GetDP in real arithmetic");
+    return;
+  }
+  if(Current.NbrHar == 1) {
+    Message::Error("MHCouplingFromTime can only be used in a harmonic system");
+    return;
+  }
 
   // check if Galerkin term produces symmetrical contribution to system matrix
   if(!FI->SymmetricalMatrix)
@@ -420,7 +490,10 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 }
 
 // The first harmonic coupled with the harmonic iHar, with the offset of the
-// frequencies of MHCouplingFromTime (0 without offset)
+// frequencies of MHCouplingFromTime (0 without offset): e.g. with 3
+// frequencies (NbrHar = 6) and an offset of one frequency (OffSet = 2), the
+// harmonics 4 and 5 of the highest frequency are coupled with those from 2 on,
+// and the others with all of them
 #define OFFSET                                                                 \
   ((iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2)
 
@@ -442,7 +515,9 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 // and sine at the instants of the period, and for each pair of harmonics the
 // pulsations and the coefficients of their cosine and sine integrals.
 struct MH_CouplingTable {
-  const struct DofData *DofData = nullptr;
+  // the instants of the period, whose table of MH_Get_InitData is that of a
+  // system with a set of pulsations
+  const double *t = nullptr;
   int NbrHar = 0, NbrPointsX = 0;
   std::vector<double> cosT, sinT; // [pulsation][instant]
   int NbrPuls = 0;
@@ -460,14 +535,13 @@ struct MH_CouplingTable {
 static const MH_CouplingTable &MH_GetCouplingTable(int NbrHar, int NbrPointsX,
                                                    const double *t)
 {
-  static std::vector<MH_CouplingTable> tables;
+  // (a deque: the tables returned are not moved when one is added)
+  static std::deque<MH_CouplingTable> tables;
   for(auto &T : tables)
-    if(T.DofData == Current.DofData && T.NbrHar == NbrHar &&
-       T.NbrPointsX == NbrPointsX)
-      return T;
+    if(T.t == t && T.NbrHar == NbrHar && T.NbrPointsX == NbrPointsX) return T;
   tables.emplace_back();
   MH_CouplingTable &T = tables.back();
-  T.DofData = Current.DofData;
+  T.t = t;
   T.NbrHar = NbrHar;
   T.NbrPointsX = NbrPointsX;
   const double *w = Current.DofData->Val_Pulsation;
@@ -509,303 +583,207 @@ static const MH_CouplingTable &MH_GetCouplingTable(int NbrHar, int NbrPointsX,
   return T;
 }
 
-void Cal_GalerkinTermOfFemEquation_MHBilinear(
-  struct Element *Element, struct EquationTerm *EquationTerm_P,
-  struct QuantityStorage *QuantityStorage_P0)
+// The integrals over the period of a function of time, given by its values D
+// at the instants of the table (D[iTime * MAX_DIM + iVal], nVal components),
+// times the time functions of each pair of harmonics iHar >= jHar >= OFFSET:
+// E_D[(iHar * NbrHar + jHar) * MAX_DIM + iVal], with the weight of the pair
+// (see MH_CouplingTable)
+static void MH_GetCouplingIntegrals(const MH_CouplingTable &T, int NbrHar,
+                                    int NbrPointsX, int OffSet, int nVal,
+                                    const double *D, double *E_D)
 {
-  struct FemLocalTermActive *FI;
-  struct QuantityStorage *QuantityStorage_P;
-  struct IntegrationCase *IntegrationCase_P;
-  struct Quadrature *Quadrature_P;
+  // the integrals with the cosine and the sine of the pulsations of the table
+  static std::vector<double> C, S;
+  C.resize((std::size_t)T.NbrPuls * MAX_DIM);
+  S.resize((std::size_t)T.NbrPuls * MAX_DIM);
+  for(int k = 0; k < T.NbrPuls; k++) {
+    const double *ct = &T.cosT[(std::size_t)k * NbrPointsX];
+    const double *st = &T.sinT[(std::size_t)k * NbrPointsX];
+    for(int iVal = 0; iVal < nVal; iVal++) {
+      double c = 0., s = 0.;
+      for(int iTime = 0; iTime < NbrPointsX; iTime++) {
+        const double d = D[(std::size_t)iTime * MAX_DIM + iVal];
+        c += ct[iTime] * d;
+        s += st[iTime] * d;
+      }
+      C[(std::size_t)k * MAX_DIM + iVal] = c;
+      S[(std::size_t)k * MAX_DIM + iVal] = s;
+    }
+  }
+  // and from them those with the time functions of each pair of harmonics
+  for(int iHar = 0; iHar < NbrHar; iHar++)
+    for(int jHar = OFFSET; jHar <= iHar; jHar++) {
+      const MH_CouplingTable::Pair &P =
+        T.pairs[(std::size_t)iHar * NbrHar + jHar];
+      double *e = &E_D[((std::size_t)iHar * NbrHar + jHar) * MAX_DIM];
+      for(int iVal = 0; iVal < nVal; iVal++)
+        e[iVal] = P.cd * C[(std::size_t)P.d * MAX_DIM + iVal] +
+                  P.sd * S[(std::size_t)P.d * MAX_DIM + iVal] +
+                  P.cs * C[(std::size_t)P.s * MAX_DIM + iVal] +
+                  P.ss * S[(std::size_t)P.s * MAX_DIM + iVal];
+    }
+}
 
-  int Nbr_Dof, NbrHar;
-  StackArray<double[MAX_DIM], NBR_BASISFUNCTIONS_ON_STACK> vBFuDof, vBFxDof;
-  StackArray<double[NBR_MAX_HARMONIC], NBR_BASISFUNCTIONS_ON_STACK> Val_Dof;
-  double Val[3 * NBR_MAX_HARMONIC]; // 3 components for each harmonic
+void MH_GetCouplingIntegrals(int NbrPointsX, const double *t, int OffSet,
+                             int nVal, const double *D, double *E_D)
+{
+  const int NbrHar = Current.NbrHar;
+  MH_GetCouplingIntegrals(MH_GetCouplingTable(NbrHar, NbrPointsX, t), NbrHar,
+                          NbrPointsX, OffSet, nVal, D, E_D);
+}
 
-  int i, j, k, Type_Dimension, Nbr_IntPoints, i_IntPoint;
-  int iTime, iDof, jDof, iHar, jHar, nVal1, nVal2 = 0, iVal1, iVal2, Type1;
-  double **H, *t, weightIntPoint;
-  int NbrPointsX, OffSet;
-  struct Expression *Expression_P;
+// The DC harmonic (the cosine of the zero pulsation, NbrHar if there is none)
+// and its sine, a dummy unknown (0 if there is no DC harmonic)
+static void MH_GetDcHarmonic(int NbrHar, int *DcHarmonic, int *ZeroHarmonic)
+{
+  *DcHarmonic = NbrHar;
+  *ZeroHarmonic = 0;
+  for(int iPul = 0; iPul < NbrHar / 2; iPul++)
+    if(!Current.DofData->Val_Pulsation[iPul]) {
+      *DcHarmonic = 2 * iPul;
+      *ZeroHarmonic = 2 * iPul + 1;
+      return;
+    }
+}
 
-  int iPul, ZeroHarmonic, DcHarmonic;
+// MHCouplingFromTime in a Galerkin term, 'f[{q}, ...] * Dof{q}, {q}' (see
+// Cal_InitGalerkinTermOfFemEquation_MHBilinear): its elementary matrix is
+// computed by GalerkinTerm (Cal_GalerkinTermOfFemEquation.cpp) like that of
+// the other terms, except that it couples the harmonics. It is
+// E_MH[((iDof * Nbr_Dof + jDof) * NbrHar + iHar) * NbrHar + jHar], for jHar <=
+// iHar (it is symmetric in the harmonics), the integral over the element of
+// the basis function iDof (the test function) times f times the basis function
+// jDof, f being integrated over the period with the time functions of the two
+// harmonics. It is also symmetric in the basis functions unless f is a
+// nonsymmetric tensor. f is evaluated in time, at the instants of the period, with the
+// field q of the current solution and the other arguments of f.
 
-  typedef void (*BF_Function)(struct Element *Element, int NumEntity, double u,
-                              double v, double w, double Value[]);
-  StackArray<BF_Function, NBR_BASISFUNCTIONS_ON_STACK> xFunctionBFDof;
-  double (*Get_Jacobian)(struct Element *, MATRIX3x3 *);
-  void (*Get_IntPoint)(int, int, double *, double *, double *, double *);
-  double (*Get_Product)(double *, double *, double *) = 0;
+// The contribution of an integration point, with the values x of the basis
+// functions (the test functions, which are the shape functions) and the weight
+// of the point
+void MH_AddBilinearTerm(struct Element *Element,
+                        struct QuantityStorage *QuantityStorage_P0,
+                        struct FemLocalTermActive *FI, int Nbr_Dof,
+                        double (*x)[MAX_DIM], double weight, double *E_MH)
+{
+  const int NbrHar = Current.NbrHar;
+  const int NbrPointsX = FI->MHBilinear_NbrPointsX;
+  const int OffSet = FI->MHBilinear_HarOffSet;
+  double **H = FI->MHBilinear_H;
+  const double *t = FI->MHBilinear_t;
+  struct QuantityStorage *QuantityStorage_P = FI->QuantityStorageDof_P;
 
-  FI = EquationTerm_P->Case.LocalTerm.Active;
-  QuantityStorage_P = FI->QuantityStorageDof_P;
-
-  // Get FunctionValue for test functions
-
-  if(!(Nbr_Dof = QuantityStorage_P->NbrElementaryBasisFunction)) { return; }
-
-  vBFuDof.resize(Nbr_Dof);
-  vBFxDof.resize(Nbr_Dof);
-  Val_Dof.resize(Nbr_Dof);
-  xFunctionBFDof.resize(Nbr_Dof);
-
-  NbrHar = Current.NbrHar;
-
-  // the elementary matrix of each pair of basis functions and of harmonics,
-  // E_MH[((iDof * Nbr_Dof + jDof) * NbrHar + iHar) * NbrHar + jHar] (jDof <=
-  // iDof and jHar <= iHar), and the integrals over the period of the function
-  // times the time functions of each pair of harmonics, E_D[(iHar * NbrHar +
-  // jHar) * MAX_DIM + iVal2]
-  static std::vector<double> E_MH, E_D, D, C, S;
-  E_MH.assign((std::size_t)Nbr_Dof * Nbr_Dof * NbrHar * NbrHar, 0.);
-  E_D.resize((std::size_t)NbrHar * NbrHar * MAX_DIM);
-  auto e_mh = [&](int iDof, int jDof, int iHar, int jHar) -> double & {
-    return E_MH[(((std::size_t)iDof * Nbr_Dof + jDof) * NbrHar + iHar) *
-                  NbrHar + jHar];
-  };
-
-  Get_FunctionValue(Nbr_Dof, (void (**)())xFunctionBFDof.data(),
-                    EquationTerm_P->Case.LocalTerm.Term.TypeOperatorDof,
-                    QuantityStorage_P, &FI->Type_FormDof);
-
-  for(j = 0; j < Nbr_Dof; j++)
-    for(k = 0; k < NbrHar; k += 2)
+  // the first argument of f: the field q of the Dof, at all the harmonics,
+  // from the values of the Dofs in the current solution (the expression
+  // written in its place is not evaluated)
+  const int Type1 = Get_ValueFromForm(FI->Type_FormDof);
+  const int nVal1 = NbrValues_Type(Type1);
+  const int N = List_Nbr(FI->MHBilinear_WholeQuantity_L);
+  std::vector<struct Value> MH_Values(std::max(N, 1));
+  struct Value &q = MH_Values[0];
+  Cal_ZeroValue(&q);
+  q.Type = Type1;
+  for(int j = 0; j < Nbr_Dof; j++)
+    for(int k = 0; k < NbrHar; k += 2) {
+      double re, im;
       Dof_GetComplexDofValue(QuantityStorage_P->FunctionSpace->DofData,
                              QuantityStorage_P->BasisFunction[j].Dof +
                                k / 2 * gCOMPLEX_INCREMENT,
-                             &Val_Dof[j][k], &Val_Dof[j][k + 1]);
+                             &re, &im);
+      for(int c = 0; c < nVal1; c++) {
+        q.Val[MAX_DIM * k + c] += x[j][c] * re;
+        q.Val[MAX_DIM * (k + 1) + c] += x[j][c] * im;
+      }
+    }
 
-  nVal1 = NbrValues_Type(Type1 = Get_ValueFromForm(FI->Type_FormDof));
-
-  // Get Jacobian Method
-
-  i = 0;
-  while((i < FI->NbrJacobianCase) &&
-        ((j = (FI->JacobianCase_P0 + i)->RegionIndex) >= 0) &&
-        !List_Search(
-          ((struct Group *)List_Pointer(Problem_S.Group, j))->InitialList,
-          &Element->Region, fcmp_int))
-    i++;
-
-  if(i == FI->NbrJacobianCase)
-    Message::Error("Undefined Jacobian in Region %d", Element->Region);
-
-  Element->JacobianCase = FI->JacobianCase_P0 + i;
-
-  Get_Jacobian =
-    (double (*)(struct Element *, MATRIX3x3 *))Get_JacobianFunction(
-      Element->JacobianCase->TypeJacobian, Element->Type, &Type_Dimension);
-
-  if(FI->Flag_ChangeCoord) Get_NodesCoordinatesOfElement(Element);
-
-  // integration in space
-
-  IntegrationCase_P =
-    Get_IntegrationCase(Element, FI->IntegrationCase_L, FI->CriterionIndex);
-
-  switch(IntegrationCase_P->Type) {
-  case ANALYTIC:
-    Message::Error("Analytical integration not implemented for MHCouplingFromTime");
+  // the other arguments
+  for(int j = 1; j < N; j++) {
+    List_T *WQ;
+    List_Read(FI->MHBilinear_WholeQuantity_L, j, &WQ);
+    Cal_WholeQuantity(Element, QuantityStorage_P0, WQ, Current.u, Current.v,
+                      Current.w, -1, 0, &MH_Values[j]);
   }
 
-  Quadrature_P = Get_QuadratureOfElement(
-    IntegrationCase_P, Element,
-    2 * Get_IntegrationDegree(
-          Element, FI->QuantityStorageEqu_P,
-          EquationTerm_P->Case.LocalTerm.Term.TypeOperatorEqu) +
-      Get_GeometricIntegrationDegree(Element));
-
-  if(!Quadrature_P)
-    Message::Error("Unknown type of Element (%s) for Integration method (%s)",
-                   Get_StringForDefine(Element_Type, Element->Type),
-                   ((struct IntegrationMethod *)List_Pointer(
-                      Problem_S.IntegrationMethod,
-                      EquationTerm_P->Case.LocalTerm.IntegrationMethodIndex))
-                     ->Name);
-
-  Nbr_IntPoints = Quadrature_P->NumberOfPoints;
-  Get_IntPoint = (void (*)(int, int, double *, double *, double *,
-                           double *))Quadrature_P->Function;
-
-  // integration in fundamental time period
-
-  NbrPointsX = FI->MHBilinear_NbrPointsX;
-  H = FI->MHBilinear_H;
-  t = FI->MHBilinear_t;
-  Expression_P = (struct Expression *)List_Pointer(Problem_S.Expression,
-                                                   FI->MHBilinear_Index);
-  OffSet = FI->MHBilinear_HarOffSet;
-  const MH_CouplingTable &T = MH_GetCouplingTable(NbrHar, NbrPointsX, t);
+  // f at the instants of the period (in the time domain, with the time of the
+  // system restored afterwards)
+  struct Expression *Expression_P = (struct Expression *)List_Pointer(
+    Problem_S.Expression, FI->MHBilinear_Index);
+  static std::vector<double> D, E_D;
   D.resize((std::size_t)NbrPointsX * MAX_DIM);
-  C.resize((std::size_t)T.NbrPuls * MAX_DIM);
-  S.resize((std::size_t)T.NbrPuls * MAX_DIM);
-
-  // special treatment of DC-term and associated dummy sinus-term
-  DcHarmonic = NbrHar;
-  ZeroHarmonic = 0;
-  for(iPul = 0; iPul < NbrHar / 2; iPul++)
-    if(!Current.DofData->Val_Pulsation[iPul]) {
-      DcHarmonic = 2 * iPul;
-      ZeroHarmonic = 2 * iPul + 1;
-      break;
-    }
-
-  // the function is evaluated at the instants of the period (the time of the
-  // system is restored afterwards)
+  E_D.resize((std::size_t)NbrHar * NbrHar * MAX_DIM);
+  std::vector<struct Value> t_Values(std::max(N, 1));
   const double saveTime = Current.Time;
-
-  // volume integration over element
-  for(i_IntPoint = 0; i_IntPoint < Nbr_IntPoints; i_IntPoint++) {
-    Get_IntPoint(Nbr_IntPoints, i_IntPoint, &Current.u, &Current.v, &Current.w,
-                 &weightIntPoint);
-
-    if(FI->Flag_ChangeCoord) {
-      Get_BFGeoElement(Element, Current.u, Current.v, Current.w);
-
-      Element->DetJac = Get_Jacobian(Element, &Element->Jac);
-      weightIntPoint *= fabs(Element->DetJac);
-
-      if(FI->Flag_InvJac)
-        Get_InverseMatrix(Type_Dimension, Element->Type, Element->DetJac,
-                          &Element->Jac, &Element->InvJac);
-    }
-
-    // Test and shape Functions (are the same)
-    for(i = 0; i < Nbr_Dof; i++) {
-      xFunctionBFDof[i](
-        Element, QuantityStorage_P->BasisFunction[i].NumEntityInElement + 1,
-        Current.u, Current.v, Current.w, vBFuDof[i]);
-      ((void (*)(struct Element *, double *,
-                 double *))FI->xChangeOfCoordinatesEqu)(Element, vBFuDof[i],
-                                                        vBFxDof[i]);
-    }
-
-    switch(Type1) {
-    case SCALAR:
-      for(k = 0; k < NbrHar; k++) {
-        Val[k] = 0.;
-        for(j = 0; j < Nbr_Dof; j++) Val[k] += vBFxDof[j][0] * Val_Dof[j][k];
-      }
-      break;
-    case VECTOR:
-      for(k = 0; k < NbrHar; k++) {
-        Val[3 * k] = Val[3 * k + 1] = Val[3 * k + 2] = 0.;
-        for(j = 0; j < Nbr_Dof; j++) {
-          Val[3 * k] += vBFxDof[j][0] * Val_Dof[j][k];
-          Val[3 * k + 1] += vBFxDof[j][1] * Val_Dof[j][k];
-          Val[3 * k + 2] += vBFxDof[j][2] * Val_Dof[j][k];
-        }
-      }
-      break;
-    }
-
-    // evaluate additional (multi-harmonic) arguments
-    int N = List_Nbr(FI->MHBilinear_WholeQuantity_L);
-
-    std::vector<struct Value> MH_Values(N);
-    for(int j = 1; j < N; j++) {
-      List_T *WQ;
-      List_Read(FI->MHBilinear_WholeQuantity_L, j, &WQ);
-      Cal_WholeQuantity(Element, QuantityStorage_P0, WQ, Current.u, Current.v,
-                        Current.w, -1, 0, &MH_Values[j]);
-    }
-
-    Current.NbrHar = 1; // evaluation in time domain
-
-    std::vector<struct Value> t_Values(N + 1); // in case N==0
-
-    // the function at the instants of the fundamental period
-    for(iTime = 0; iTime < NbrPointsX; iTime++) {
-      Current.Time = t[iTime];
-
-      t_Values[0].Type = Type1;
-      for(iVal1 = 0; iVal1 < nVal1; iVal1++) {
-        t_Values[0].Val[iVal1] = 0;
-        for(iHar = 0; iHar < NbrHar; iHar++)
-          t_Values[0].Val[iVal1] += H[iTime][iHar] * Val[iHar * nVal1 + iVal1];
-      }
-      for(int j = 1; j < N; j++) {
-        int nVal1 = NbrValues_Type(MH_Values[j].Type);
-        t_Values[j].Type = MH_Values[j].Type;
-        for(int iVal = 0; iVal < nVal1; iVal++) {
-          t_Values[j].Val[iVal] = 0.;
-          for(int iHar = 0; iHar < NbrHar; iHar++)
-            t_Values[j].Val[iVal] +=
-              H[iTime][iHar] * MH_Values[j].Val[iHar * MAX_DIM + iVal];
-        }
-      }
-
-      Get_ValueOfExpression(Expression_P, QuantityStorage_P0, Current.u,
-                            Current.v, Current.w, &t_Values[0], N);
-
-      if(!iTime && !i_IntPoint) {
-        nVal2 = NbrValues_Type(t_Values[0].Type);
-        Get_Product = (double (*)(double *, double *, double *))
-          Get_RealProductFunction_Type1xType2xType1(Type1, t_Values[0].Type);
-      }
-      for(iVal2 = 0; iVal2 < nVal2; iVal2++)
-        D[(std::size_t)iTime * MAX_DIM + iVal2] = t_Values[0].Val[iVal2];
-    }
-
-    // its integrals with the cosine and the sine of the pulsations of the
-    // table, and from them those with the time functions of each pair of
-    // harmonics (see MH_CouplingTable)
-    for(k = 0; k < T.NbrPuls; k++) {
-      const double *ct = &T.cosT[(std::size_t)k * NbrPointsX];
-      const double *st = &T.sinT[(std::size_t)k * NbrPointsX];
-      for(iVal2 = 0; iVal2 < nVal2; iVal2++) {
-        double c = 0., s = 0.;
-        for(iTime = 0; iTime < NbrPointsX; iTime++) {
-          const double d = D[(std::size_t)iTime * MAX_DIM + iVal2];
-          c += ct[iTime] * d;
-          s += st[iTime] * d;
-        }
-        C[(std::size_t)k * MAX_DIM + iVal2] = c;
-        S[(std::size_t)k * MAX_DIM + iVal2] = s;
-      }
-    }
-    for(iHar = 0; iHar < NbrHar; iHar++)
-      for(jHar = OFFSET; jHar <= iHar; jHar++) {
-        const MH_CouplingTable::Pair &P =
-          T.pairs[(std::size_t)iHar * NbrHar + jHar];
-        double *e = &E_D[((std::size_t)iHar * NbrHar + jHar) * MAX_DIM];
-        for(iVal2 = 0; iVal2 < nVal2; iVal2++)
-          e[iVal2] = P.cd * C[(std::size_t)P.d * MAX_DIM + iVal2] +
-                     P.sd * S[(std::size_t)P.d * MAX_DIM + iVal2] +
-                     P.cs * C[(std::size_t)P.s * MAX_DIM + iVal2] +
-                     P.ss * S[(std::size_t)P.s * MAX_DIM + iVal2];
-      }
-
-    for(iDof = 0; iDof < Nbr_Dof; iDof++)
-      for(jDof = 0; jDof <= iDof; jDof++)
-        for(iHar = 0; iHar < NbrHar; iHar++)
-          for(jHar = OFFSET; jHar <= iHar; jHar++)
-            e_mh(iDof, jDof, iHar, jHar) +=
-              weightIntPoint *
-              Get_Product(vBFxDof[iDof],
-                          &E_D[((std::size_t)iHar * NbrHar + jHar) * MAX_DIM],
-                          vBFxDof[jDof]);
-
-    Current.NbrHar = NbrHar;
-  } // for i_IntPoint ...
-
+  int Type2 = SCALAR;
+  Current.NbrHar = 1;
+  for(int iTime = 0; iTime < NbrPointsX; iTime++) {
+    Current.Time = t[iTime];
+    for(int j = 0; j < N; j++)
+      MH_ValueAtInstant(H, iTime, NbrHar, &MH_Values[j], &t_Values[j]);
+    Get_ValueOfExpression(Expression_P, QuantityStorage_P0, Current.u,
+                          Current.v, Current.w, &t_Values[0], N);
+    Type2 = t_Values[0].Type;
+    for(int iVal = 0; iVal < NbrValues_Type(Type2); iVal++)
+      D[(std::size_t)iTime * MAX_DIM + iVal] = t_Values[0].Val[iVal];
+  }
+  Current.NbrHar = NbrHar;
   Current.Time = saveTime;
+
+  // its integrals with the time functions of each pair of harmonics
+  MH_GetCouplingIntegrals(MH_GetCouplingTable(NbrHar, NbrPointsX, t), NbrHar,
+                          NbrPointsX, OffSet, NbrValues_Type(Type2), D.data(),
+                          E_D.data());
+
+  // times the basis functions (x[iDof] . f x[jDof])
+  double (*Get_Product)(double *, double *, double *) =
+    (double (*)(double *, double *, double *))
+      Get_RealProductFunction_Type1xType2xType1(Type1, Type2);
+  const bool symmetric = (Type2 != TENSOR);
+  auto e_mh = [&](int iDof, int jDof, int iHar, int jHar) -> double & {
+    return E_MH[(((std::size_t)iDof * Nbr_Dof + jDof) * NbrHar + iHar) *
+                  NbrHar +
+                jHar];
+  };
+  for(int iDof = 0; iDof < Nbr_Dof; iDof++)
+    for(int jDof = 0; jDof <= iDof; jDof++)
+      for(int iHar = 0; iHar < NbrHar; iHar++)
+        for(int jHar = OFFSET; jHar <= iHar; jHar++) {
+          double *f = &E_D[((std::size_t)iHar * NbrHar + jHar) * MAX_DIM];
+          const double e = weight * Get_Product(x[iDof], f, x[jDof]);
+          e_mh(iDof, jDof, iHar, jHar) += e;
+          if(jDof != iDof)
+            e_mh(jDof, iDof, iHar, jHar) +=
+              symmetric ? e : weight * Get_Product(x[jDof], f, x[iDof]);
+        }
+}
+
+// The assembly of the elementary matrix, on the unknowns of all the harmonics
+// of the basis functions at once (see Dof_AssembleElementaryMatrix), in the
+// Jacobian matrix (JacNL) or in the matrix of the system
+void MH_AssembleBilinearTerm(struct FemLocalTermActive *FI, int Nbr_Dof,
+                             double *E_MH)
+{
+  const int NbrHar = Current.NbrHar;
+  const int OffSet = FI->MHBilinear_HarOffSet;
+  struct QuantityStorage *QuantityStorage_P = FI->QuantityStorageDof_P;
+  auto e_mh = [&](int iDof, int jDof, int iHar, int jHar) -> double & {
+    return E_MH[(((std::size_t)iDof * Nbr_Dof + jDof) * NbrHar + iHar) *
+                  NbrHar +
+                jHar];
+  };
+  int iHar, DcHarmonic, ZeroHarmonic;
+  MH_GetDcHarmonic(NbrHar, &DcHarmonic, &ZeroHarmonic);
 
   // the dummy sine term of the DC harmonic gets the same diagonal block as its
   // cosine term (instead of dummy 1's on the diagonal)
   if(ZeroHarmonic) {
-    for(iDof = 0; iDof < Nbr_Dof; iDof++)
-      for(jDof = 0; jDof <= iDof; jDof++)
+    for(int iDof = 0; iDof < Nbr_Dof; iDof++)
+      for(int jDof = 0; jDof < Nbr_Dof; jDof++)
         e_mh(iDof, jDof, ZeroHarmonic, ZeroHarmonic) =
           e_mh(iDof, jDof, DcHarmonic, DcHarmonic);
   }
 
-  // The elementary matrix of the term, on the unknowns of all the harmonics
-  // of the basis functions, assembled at once (see Dof_AssembleElementaryMatrix)
-  // in the Jacobian matrix (or in the matrix of the system). The matrix is
-  // symmetric, except that the equations of the harmonics other than DC have
-  // twice the weight of the DC one.
+  // The matrix is symmetric in the harmonics, except that the equations of the
+  // harmonics other than DC have twice the weight of the DC one
   gMatrix *matrix;
   gVector *rhs = NULL;
   if(FI->MHBilinear_JacNL) { matrix = &Current.DofData->Jac; }
@@ -819,7 +797,7 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
   static std::vector<double> M;
   Dofs.resize(n);
   M.assign((std::size_t)n * n, 0.);
-  for(iDof = 0; iDof < Nbr_Dof; iDof++)
+  for(int iDof = 0; iDof < Nbr_Dof; iDof++)
     for(iHar = 0; iHar < NbrHar; iHar++)
       Dofs[iDof * NbrHar + iHar] =
         QuantityStorage_P->BasisFunction[iDof].Dof + iHar;
@@ -831,17 +809,18 @@ void Cal_GalerkinTermOfFemEquation_MHBilinear(
   auto weight = [&](int row, int col) {
     return (col == DcHarmonic && row != DcHarmonic) ? 2. : 1.;
   };
-  for(iDof = 0; iDof < Nbr_Dof; iDof++)
-    for(jDof = 0; jDof <= iDof; jDof++)
+  for(int iDof = 0; iDof < Nbr_Dof; iDof++)
+    for(int jDof = 0; jDof <= iDof; jDof++)
       for(iHar = 0; iHar < NbrHar; iHar++)
-        for(jHar = OFFSET; jHar <= iHar; jHar++) {
+        for(int jHar = OFFSET; jHar <= iHar; jHar++) {
           const double e = e_mh(iDof, jDof, iHar, jHar);
           m(iDof, iHar, jDof, jHar) += weight(iHar, jHar) * e;
           if(iHar != jHar) m(iDof, jHar, jDof, iHar) += weight(jHar, iHar) * e;
           if(iDof != jDof) {
-            m(jDof, iHar, iDof, jHar) += weight(iHar, jHar) * e;
+            const double et = e_mh(jDof, iDof, iHar, jHar);
+            m(jDof, iHar, iDof, jHar) += weight(iHar, jHar) * et;
             if(iHar != jHar)
-              m(jDof, jHar, iDof, iHar) += weight(jHar, iHar) * e;
+              m(jDof, jHar, iDof, iHar) += weight(jHar, iHar) * et;
           }
         }
   // (in real arithmetic: one unknown for each real and imaginary part, see

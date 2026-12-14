@@ -33,8 +33,10 @@ void F_Rand(F_ARG)
 
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -47,6 +49,7 @@ void F_CompElementNum(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = (Current.Element->Num == Current.ElementSource->Num);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_ElementNum(F_ARG)
@@ -56,12 +59,14 @@ void F_ElementNum(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Current.Element->Num;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_QuadraturePointIndex(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Current.QuadraturePointIndex;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Values shared by the terms of an element at the same quadrature point:
@@ -120,12 +125,14 @@ void F_GetCpuTime(F_ARG)
   GetResources(&s, &mem);
   V->Type = SCALAR;
   V->Val[0] = s;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetWallClockTime(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Message::GetWallClockTime();
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetMemory(F_ARG)
@@ -136,12 +143,14 @@ void F_GetMemory(F_ARG)
   double val = (double)mem / 1024. / 1024.;
   V->Type = SCALAR;
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetRank(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Message::GetCommRank();
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_SetNumberRunTime(F_ARG)
@@ -163,6 +172,7 @@ void F_SetNumberRunTime(F_ARG)
 
   Message::SetOnelabNumber(Fct->String, val);
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_SetNumberRunTimeWithChoices(F_ARG)
@@ -185,6 +195,7 @@ void F_SetNumberRunTimeWithChoices(F_ARG)
   std::vector<double> v(1, val);
   Message::AddOnelabNumberChoice(Fct->String, v);
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetNumberRunTime(F_ARG)
@@ -199,7 +210,10 @@ void F_GetNumberRunTime(F_ARG)
       "Missing ONELAB variable name: use GetNumberRunTime[]{\"name\"}");
     return;
   }
-  if(Message::UseOnelab()) V->Val[0] = Message::GetOnelabNumber(Fct->String);
+  if(Message::UseOnelab()) {
+    V->Val[0] = Message::GetOnelabNumber(Fct->String);
+    if(Current.NbrHar > 1 && V->Type == SCALAR) Cal_SetHarmonicValue(V);
+  }
 }
 
 void F_SetVariable(F_ARG)
@@ -304,6 +318,7 @@ void F_ValueFromMap(F_ARG)
   if(val.size() == 1) {
     V->Val[0] = val[0];
     V->Type = SCALAR;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
   else {
@@ -325,6 +340,7 @@ void F_ValueFromTable(F_ARG)
   if(val.size() == 1) {
     V->Val[0] = val[0];
     V->Type = SCALAR;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
 
@@ -345,6 +361,7 @@ void F_ValueFromTable(F_ARG)
   Message::Warning("Missing table data or default value in ValueFromTable");
   V->Val[0] = 0.;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_ValueFromFile(F_ARG)
@@ -1551,8 +1568,10 @@ void F_AssDiag(F_ARG)
 
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -1580,7 +1599,9 @@ void F_AtIndex(F_ARG)
   V->Val[0] = ret;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 }

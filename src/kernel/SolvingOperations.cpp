@@ -329,16 +329,26 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
                                          GeoData_P0, Resolution2_P,
                                          DofData2_P0);
       break;
-    case OPERATION_DOFSFREQUENCYSPECTRUM:
+    case OPERATION_DOFSFREQUENCYSPECTRUM: {
       // finds the Dofs of the harmonics that are not considered in a region
       // (e.g. when the rotor and the stator have different spectra)
-      Dof_GetDummies(Current.DefineSystem_P, Current.DofData);
-      Message::Info("DofsFrequencySpectrum... DummyDofs");
-      break;
+      struct DefineSystem *DefineSystem_P;
+      struct DofData *DofData_P;
+      Init_OperationOnSystem("DofsFrequencySpectrum", Resolution_P,
+                             Operation_P, DofData_P0, GeoData_P0,
+                             &DefineSystem_P, &DofData_P, Resolution2_P);
+      Dof_GetDummies(DefineSystem_P, DofData_P);
+    } break;
     case OPERATION_ADDMHMOVING:
-      // (could be merged with GenerateMHMovingSeparate)
-      Run.AddMHMoving = 1;
-      Message::Info("AddMHMoving: contribution of moving band precalculated");
+      // deprecated in 4.0.0 (to remove): each generation of the system adds
+      // its moving band (see Add_MHMoving)
+      {
+        static MessageOnce warned;
+        if(warned.first())
+          Message::Warning("AddMHMoving is deprecated: the moving band of "
+                           "GenerateMHMovingSeparate is added to its system "
+                           "by each generation");
+      }
       break;
     case OPERATION_SAVESOLUTIONEXTENDEDMH:
       Operation_SaveSolutionExtendedMH(Resolution_P, Operation_P, DofData_P0,

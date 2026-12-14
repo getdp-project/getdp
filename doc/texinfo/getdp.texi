@@ -827,7 +827,11 @@ real formulation that uses a complex field (e.g. the Joule losses of a
 harmonic eddy current problem in a thermal problem), the expression must
 thus be cast, e.g. @code{<a>[ SquNorm[Dt[@{a@}]] ]}: without it,
 @code{SquNorm[Dt[@{a@}]]} would be that of the real part of the phasor only
-(see @ref{Tutorial Multiphysics}).
+(see @ref{Tutorial Multiphysics}). In a multi-harmonic system, the harmonics
+of a quantity of another system are read by position, not by frequency: a
+real field is the real part of the first frequency (a static field is thus a
+DC component only if the first frequency is 0), and only the first harmonics
+of a quantity with more frequencies are read.
 
 A list of expressions is defined as:
 
@@ -4068,6 +4072,7 @@ Point (1 node).
 @tindex Jacobian
 @tindex Integration
 @tindex IndexOfSystem
+@tindex FrequencySpectrum
 @tindex Equation
 @tindex GlobalTerm
 @tindex GlobalEquation
@@ -4113,7 +4118,8 @@ Formulation @{
         < Symmetry @var{expression-cst}; >
         < [ @var{expression} ]; In @var{group-def};
           Jacobian @var{jacobian-id} | Auto; Integration @var{integration-id}; >
-        < IndexOfSystem @var{integer}; >  @} @dots{}
+        < IndexOfSystem @var{integer}; >
+        < FrequencySpectrum @var{expression-cst-list}; >  @} @dots{}
     @}
     Equation @{
      < @var{local-term-type}
@@ -4173,6 +4179,13 @@ The optional @code{Append < @var{expression-cst} >} (when the optional level
 quantities belong to the same function space, but to different systems of
 equations. The @var{integer} parameter then specifies the index in the list
 of an @code{OriginSystem} command (@pxref{Resolution}).
+@item
+@code{FrequencySpectrum} gives, in a multi-harmonic system, the frequencies
+that the quantity does not have (e.g. in a machine whose rotor and stator
+have different spectra): after @code{DofsFrequencySpectrum}
+(@pxref{Resolution}), its unknowns at these frequencies are left out of the
+system (they are only coupled with themselves, with a zero right-hand side,
+so that they are zero).
 @item
 The degrees of freedom of a local quantity are defined by the terms that use
 it, and its function space then belongs to the system of the formulation (when
@@ -4315,14 +4328,21 @@ In a multi-harmonic system (harmonic balance), the function
 @code{MHFromTime[f[@{d a@}]]@{n@}} makes the time signal of @code{@{d a@}}
 from its harmonics at @code{n} instants of the period of the highest
 frequency of the system, evaluates @code{f} there, and gives the harmonics of
-the result (its Fourier coefficients for the frequencies of the system). It
-is the reverse of @code{MHToTime}. It is used for the nonlinear terms of the
-residual, e.g. @code{[ MHFromTime[h[@{d a@}]]@{8@}, @{d a@} ]} for a
-nonlinear material law @code{h(b)}, and cannot contain a @code{Dof}. The
-function is evaluated with @code{$Time} the time of each instant. The cost of
-the term is proportional to @code{n}: it should be just large enough for the
-harmonics of the function above the highest frequency of the system to be
-negligible.
+the result (its Fourier coefficients for the frequencies of the system). The
+instants cover the common period of the frequencies: that of the smallest
+nonzero one if the others are multiples of it (up to rounding, e.g. 16.67 and
+50 Hz), that of their greatest common divisor otherwise (e.g. 50 Hz for 100
+and 150 Hz; the frequencies must then be exact). It is the reverse of
+@code{MHToTime}. It is used for the nonlinear terms of the residual, e.g.
+@code{[ MHFromTime[h[@{d a@}]]@{8@}, @{d a@} ]} for a nonlinear material law
+@code{h(b)}, and cannot contain a @code{Dof}. The function is evaluated with
+@code{$Time} the time of each instant. The arguments are multi-harmonic
+values: a constant argument has the same value at each frequency, and is thus
+not a constant in time; constants should be in the expression of the
+function. The cost of the term is proportional to @code{n}: it should be just
+large enough for the harmonics of the function above the highest frequency of
+the system to be negligible. For a polynomial function of degree @code{p},
+the harmonics are exact with @code{n} at least @code{p + 2}.
 
 @item MHCouplingFromTime
 @code{[@var{function-id}[@var{quantity-list}]]@{@var{expression-cst} <,@var{expression-cst}>@}}
@@ -4334,8 +4354,15 @@ harmonics is made of the Fourier coefficients of the function times the
 product of the two time functions, cosine or sine, of the harmonics. It is
 used for the Jacobian matrix of Newton's method, in a @code{JacNL} term,
 e.g. @code{JacNL[ MHCouplingFromTime[dhdb[@{d a@}]]@{8@} * Dof@{d a@}, @{d
-a@} ]} with @code{dhdb} the derivative of @code{h(b)}. With the optional
-second @var{expression-cst} @code{k} (0 by default), the couplings between
+a@} ]} with @code{dhdb} the derivative of @code{h(b)}, or without
+@code{JacNL} for a term of the matrix of the system (e.g. the secant
+@code{h(b)/b}). The term must be the function times the @code{Dof} of a
+quantity, with that quantity as test function: the first argument of the
+function is then always that quantity, whatever is written in its place, and
+the others are evaluated as with @code{MHFromTime}. In a @code{GlobalTerm},
+the function has one argument and the term must be a @code{JacNL} term. It
+requires GetDP in real arithmetic. With the optional second
+@var{expression-cst} @code{k} (0 by default), the couplings between
 the @code{k} highest frequencies and the lowest ones are left out (the
 highest frequency is not coupled with the @code{k} lowest, the second highest
 with the @code{k-1} lowest, and so on): the matrix is then sparser, but only
@@ -4478,7 +4505,9 @@ requires a version of GetDP built with multi-harmonic support
 frequencies than the system, which must be its first ones, is completed with
 zeros when it is read (@code{-restart -res}, @code{ReadSolution}): the
 solution of a computation with fewer harmonics can thus be the initial
-solution of one with more. A multi-harmonic solution read for a system
+solution of one with more. Conversely, only the frequencies of the system are
+read from a solution with more, whose first frequencies must be those of the
+system. A multi-harmonic solution read for a system
 without frequencies gives its value in time, at the time of the solution (0
 for a harmonic balance): a time stepping can thus start from the steady state
 of a harmonic balance. See tutorial 17.
@@ -4882,10 +4911,10 @@ is evaluated again at each time step.
 @item SetFrequency
 @code{[@var{system-id}, @var{expression}]}
 
-Change the frequency of system @var{system-id}. Each solution keeps the
-frequency at which it was computed: the post-processing of each step (e.g.@:
-of @code{Dt[]}) uses the frequency of its solution, also when the solutions
-are read from a @file{.res} file.
+Change the frequency of system @var{system-id}, which has a single frequency.
+Each solution keeps the frequency at which it was computed: the
+post-processing of each step (e.g.@: of @code{Dt[]}) uses the frequency of its
+solution, also when the solutions are read from a @file{.res} file.
 
 @item SystemCommand
 @code{[@var{expression-char}]}
@@ -5474,6 +5503,63 @@ nodes of its curves (e.g. after a @code{ChangeOfCoordinates} of the moving
 part): the triangles connect the nodes of both curves that face each other.
 The new elements change the sparsity pattern of the matrices, which are
 created again at the next generation.
+
+@item GenerateMHMoving
+@code{[@var{system-id}, @var{group-id}, @var{expression-cst}, @var{expression-cst}] @{ @var{resolution-op} @}}
+
+In a multi-harmonic system (in real arithmetic), add to the system the terms
+of its formulations on the elements of the moving band @var{group-id}
+(@code{MovingBand2D}), projected on the harmonics: with the period @var{T}
+and the number of steps @var{N} given by the two @var{expression-cst}, the
+operations @var{resolution-op} are performed at each step @var{i} (at the time
+@var{i}@code{*}@var{T}@code{/}@var{N}), e.g. to rotate the moving part
+(@code{ChangeOfCoordinates}) and to mesh the band again
+(@code{MeshMovingBand2D}), and the terms are then assembled with the coupling
+of each pair of harmonics at that time. Summed over the period, the terms,
+which depend on the position of the moving part, are averaged over the period
+times the time functions of the two harmonics: the projection is exact if
+@var{N} is more than twice the highest frequency (of the harmonics and of the
+rotation) times @var{T}. The operations are performed before the assembly of
+each step, the first one included: the moving part must thus be put one step
+back before @code{GenerateMHMoving}, and back in its position after it (see
+@file{tests/mh_moving_band.pro}). The terms are added to the system, which
+must have just been generated without the band (e.g.@: by
+@code{GenerateGroup[@var{system-id}, @var{domain-without-band}]}); after a
+@code{GenerateJac}, the Jacobian matrix and the residual get them too. Only the
+terms without time derivative, with a real coefficient, are valid in the band.
+The band cannot be generated again with the system (e.g.@: for the residual of
+@code{SolveJac_AdaptRelax}, of @code{SolveNL} or of a line search): use
+@code{GenerateMHMovingSeparate} then.
+
+@item GenerateMHMovingSeparate
+@code{[@var{system-id}, @var{group-id}, @var{expression-cst}, @var{expression-cst}] @{ @var{resolution-op} @}}
+
+The same as @code{GenerateMHMoving}, but the terms of the band are assembled in
+a matrix and a right-hand side of their own, which are added to the system by
+each of its generations (@code{Generate}, @code{GenerateGroup},
+@code{GenerateJac}, and the generations of @code{SolveJac_AdaptRelax}, of
+@code{SolveNL} and of the line search; the right-hand side only by
+@code{GenerateRHS}; not by the cumulative generations, nor by
+@code{GenerateSeparate}, @code{GenerateOnly} and @code{GenerateListOfRHS}).
+When the system is generated again by @code{SolveJac_AdaptRelax},
+@code{SolveNL}, the line search or @code{IterativeLoopN}, which is done on all
+the elements, those of the band are left out. It thus comes before the
+generation of the rest of the system (e.g.@:
+@code{GenerateGroup[@var{system-id}, @var{domain-without-band}]}), and it is
+done again when the band changes. The Dirichlet values in the band are those
+at the time of the operation.
+
+@item AddMHMoving
+@code{[@var{system-id}]}
+
+Deprecated: each generation of the system adds the band of
+@code{GenerateMHMovingSeparate}.
+
+@item DofsFrequencySpectrum
+@code{[@var{system-id}]}
+
+In a multi-harmonic system, leave out the harmonics that the quantities of
+its formulations do not have (@code{FrequencySpectrum}, @pxref{Formulation}).
 
 @c todo:
 
@@ -6116,9 +6202,13 @@ Smooth the solution at the nodes.
 @var{expression-cst}
 
 Convert a harmonic solution into a time-dependent one (with @var{expression-cst}
-steps, at as many instants of the period of the fundamental frequency): in
-the (default) mesh-based Gmsh format, one step per instant, whose time value
-is the instant.
+steps, at as many instants of the period of the fundamental frequency, the
+greatest common divisor of the frequencies, both ends of the period included):
+in the Gmsh formats, one step per instant, whose time value is the instant
+(with VTU, one array per instant); with @code{Table}, @code{SimpleTable},
+@code{TimeTable}, @code{ValueOnly} and @code{Gnuplot}, the values at the
+instants. The formats @code{GetDP}, @code{NodeTable}, @code{ElementTable},
+@code{RegionTable} and @code{UNV} write the harmonics instead.
 
 @item FourierTransform
 @itemx CosineTransform
@@ -6127,7 +6217,8 @@ Write, instead of the time history of a global quantity (@code{OnGlobal} or
 @code{OnRegion}), its Fourier series: the time steps are supposed to cover one
 period (the last one being one period after the first, its value is not used),
 and for each frequency @var{k}/@var{period} a line gives the frequency and, for
-each component of the value, its amplitude @var{A} and its phase @var{p}, the
+each region and each component of the value, its amplitude @var{A} and its
+phase @var{p}, the
 time history being the sum of @var{A} @code{Cos[2*Pi*}@var{k}@code{*$Time/}@var{period}@code{ + }@var{p}@code{]}
 (the first line being the mean value). With @code{FourierTransform} the
 amplitude is positive and the phase is in ]-@code{Pi}, @code{Pi}]; with

@@ -432,11 +432,6 @@ void F_dhdb_Vinch_K(F_ARG);
 void F_MHToTime(F_ARG);
 
 // the following should go somewhere else
-void Fi_MHTimeIntegration(int TypePsi, int NbrTimePoint,
-                          List_T *WholeQuantity_L, int FreqOffSet,
-                          struct Element *Element,
-                          struct QuantityStorage *QuantityStorage_P0, double u,
-                          double v, double w, struct Value *ValueOut);
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
                  int NbrTimePoint, double *TimeMH); // warning: int *init
 void MHTransform(struct Element *Element,

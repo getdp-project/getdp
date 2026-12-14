@@ -212,6 +212,8 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
 
   DofData_P->OnlyTheseMatrices = NULL;
   DofData_P->Flag_MHMoving = 0;
+  DofData_P->Flag_MHMovingInSystem = 0;
+  DofData_P->MHMovingGroup = NULL;
 
   DofData_P->Flag_PastSteps = 0;
   DofData_P->PastStepsUsed = 0;
@@ -254,7 +256,10 @@ void Dof_FreeDofData(struct DofData *DofData_P)
 
   List_Delete(DofData_P->OnlyTheseMatrices);
 
-  if(DofData_P->Flag_MHMoving) LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+  if(DofData_P->Flag_MHMoving) {
+    LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+    LinAlg_DestroyVector(&DofData_P->b_MH_moving);
+  }
 
   if(DofData_P->Flag_Init[0] == 1 || DofData_P->Flag_Init[0] == 2) {
     LinAlg_DestroyMatrix(&DofData_P->A);
@@ -1487,6 +1492,60 @@ static void Dof_ReadSolutionOfFirstHarmonics(struct DofData *DofData_P,
   LinAlg_DestroyVector(&xFile);
 }
 
+// A solution with more frequencies than the system, whose first frequencies
+// are those of the system, e.g. read as the initial solution of a computation
+// with fewer harmonics: only the entries of these frequencies are read (the
+// reverse of Dof_ReadSolutionOfFirstHarmonics). The unknowns of an entity are
+// consecutive, those of its harmonics (one per harmonic in real arithmetic,
+// one per frequency in complex arithmetic): n of them in the system, nFile in
+// the file.
+static std::vector<std::pair<int, int> > NumAndHarmonicOfDofs;
+
+static void GetNumAndHarmonicOfDofs(void *a, void *b)
+{
+  struct Dof *Dof_P = (struct Dof *)a;
+  if(Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT)
+    NumAndHarmonicOfDofs.push_back(
+      std::make_pair(Dof_P->Case.Unknown.NumDof - 1, Dof_P->Harmonic));
+}
+
+static void Dof_ReadFirstHarmonicsOfSolution(struct DofData *DofData_P,
+                                             int Format, int NbrHarFile,
+                                             gVector *x)
+{
+  const int c = (gSCALAR_SIZE == 2) ? 2 : 1; // harmonics per unknown
+  const int n = DofData_P->NbrHar / c, nFile = NbrHarFile / c;
+  int lo, hi;
+  LinAlg_GetLocalVectorRange(x, &lo, &hi);
+  NumAndHarmonicOfDofs.clear();
+  if(DofData_P->DofList)
+    List_Action(DofData_P->DofList, GetNumAndHarmonicOfDofs);
+  else if(DofData_P->DofTree)
+    Tree_Action(DofData_P->DofTree, GetNumAndHarmonicOfDofs);
+
+  // all the ranks read the whole solution of the file
+  gVector xFile;
+  LinAlg_CreateVector(&xFile, DofData_P, DofData_P->NbrDof / n * nFile,
+                      true); // sequential
+  Format ? LinAlg_ReadVector(File_RES, &xFile) :
+           LinAlg_ScanVector(File_RES, &xFile);
+  LinAlg_ZeroVector(x);
+  for(auto &d : NumAndHarmonicOfDofs) {
+    if(d.first < lo || d.first >= hi) continue;
+    if(d.first % n != d.second / c) {
+      Message::Error("The unknowns of the harmonics of an entity are not "
+                     "consecutive: the solution cannot be read");
+      break;
+    }
+    gScalar v;
+    LinAlg_GetScalarInVector(&v, &xFile, d.first / n * nFile + d.first % n);
+    LinAlg_SetScalarInVector(&v, x, d.first);
+  }
+  NumAndHarmonicOfDofs.clear();
+  LinAlg_AssembleVector(x);
+  LinAlg_DestroyVector(&xFile);
+}
+
 // A solution of a multi-harmonic system, with NbrPulsation frequencies, read
 // for a system without frequencies (e.g. the steady state of a harmonic
 // balance, as initial solution of a time stepping): the value in time of each
@@ -1564,6 +1623,8 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
   double Val_Time = 0., Version = 0.;
   struct DofData *DofData_P = NULL;
   struct Solution Solution_S;
+  // the pulsations of the solution being read
+  std::vector<double> FilePulsation;
   char String[256];
 
   while(1) {
@@ -1611,6 +1672,7 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
       // the attributes of the solution (format 1.2); before, the eigenvalue
       // of an eigenvector was its (complex) time
       Solution_S.NbrPulsation = 0;
+      FilePulsation.clear();
       Solution_S.HasEigenvalue = 0;
       Solution_S.EigenvalueReal = Val_Time;
       Solution_S.EigenvalueImag = Val_TimeImag;
@@ -1620,9 +1682,12 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         if(key == "Frequency") {
           int nf = 0;
           attributes >> nf;
+          // (all the frequencies of the file, which can have more than the
+          // solutions of this version of GetDP)
           for(int i = 0; i < nf; i++) {
             double f = 0.;
             attributes >> f;
+            FilePulsation.push_back(f * TWO_PI);
             if(i < NBR_MAX_HARMONIC / 2) Solution_S.Pulsation[i] = f * TWO_PI;
           }
           Solution_S.NbrPulsation = std::min(nf, NBR_MAX_HARMONIC / 2);
@@ -1659,12 +1724,12 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
         // a solution with fewer frequencies than the system, which must be
         // its first ones, is completed with zeros (see above)
-        int nf = Solution_S.NbrPulsation;
+        int nf = (int)FilePulsation.size();
         int nh = (DofData_P->Val_Pulsation && DofData_P->NbrHar > 1) ?
                    DofData_P->NbrHar / 2 : 0;
         if(nf && nh > nf) {
           for(int i = 0; i < nf; i++)
-            if(fabs(Solution_S.Pulsation[i] - DofData_P->Val_Pulsation[i]) >
+            if(fabs(FilePulsation[i] - DofData_P->Val_Pulsation[i]) >
                1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
               Message::Error("The frequencies of the solution (%d) are not "
                              "the first ones of the system (%d)", nf, nh);
@@ -1678,13 +1743,29 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
           for(int i = 0; i < nh; i++)
             Solution_S.Pulsation[i] = DofData_P->Val_Pulsation[i];
         }
+        // a solution with more frequencies than the system, whose first ones
+        // are those of the system: they are read (see above)
+        else if(nh && nf > nh) {
+          for(int i = 0; i < nh; i++)
+            if(fabs(FilePulsation[i] - DofData_P->Val_Pulsation[i]) >
+               1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
+              Message::Error("The first frequencies of the solution (%d) are "
+                             "not those of the system (%d)", nf, nh);
+              return;
+            }
+          Message::Info("Solution with %d frequencies: the first %d, those "
+                        "of the system, are read", nf, nh);
+          Dof_ReadFirstHarmonicsOfSolution(DofData_P, Format, 2 * nf,
+                                           &Solution_S.x);
+          Solution_S.NbrPulsation = nh;
+        }
         // a multi-harmonic solution read for a system without frequencies
         // gives its value in time, at the time of the solution (see above)
         else if(nf && !nh) {
           Message::Info("Solution with %d frequencies, at time %g", nf,
                         Val_Time);
           Dof_ReadMultiHarmonicSolutionInTime(DofData_P, Format, nf,
-                                              Solution_S.Pulsation, Val_Time,
+                                              FilePulsation.data(), Val_Time,
                                               &Solution_S.x);
           Solution_S.NbrPulsation = 0;
         }
@@ -2672,6 +2753,11 @@ bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n)
   return equ.count(n) > 0;
 }
 
+// Adds Val, the coefficient of the unknown Dof_P in the equation Equ_P, to the
+// matrix Mat, or to the right-hand side Vec if Dof_P is fixed. NbrHar only
+// tells whether Val is a real value (1) or a complex one (more than 1: Val[0]
+// + j Val[1], a 2x2 block of real values on the unknowns Equ_P, Equ_P + 1 and
+// Dof_P, Dof_P + 1 in real arithmetic, see LinAlg_AddComplexInMatrix).
 void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
                        double *Val, gMatrix *Mat, gVector *Vec, List_T *Vecs)
 {
@@ -3423,6 +3509,10 @@ void Dof_TransferDof(struct DofData *DofData_P1, struct DofData **DofData_P2)
 #endif
 }
 
+// The Dofs that stand for the unknown of the terms without Dof{} (source
+// terms), one per harmonic: fixed, with the value 1 for the real parts and 0
+// for the imaginary parts, so that the coefficient of the term goes to the
+// right-hand side.
 void Dof_InitDofForNoDof(struct Dof *DofForNoDof, int NbrHar)
 {
   int k;
@@ -3481,6 +3571,7 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
     return;
   }
 
+  Free(DofData_P->DummyDof);
   DummyDof = DofData_P->DummyDof =
     (int *)Malloc(DofData_P->NbrDof * sizeof(int));
   for(iDof = 0; iDof < DofData_P->NbrDof; iDof++) DummyDof[iDof] = 0;
@@ -3519,7 +3610,8 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
               if(Dof_P->Type == DOF_UNKNOWN && Dof_P->NumType == iNum) {
                 iit++;
                 if(Dof_P->Harmonic == iHar || Dof_P->Harmonic == iHar + 1) {
-                  DummyDof[Dof_P->Case.Unknown.NumDof - 1] = 1;
+                  DummyDof[Dof_P->Case.Unknown.NumDof - 1] =
+                    (Dof_P->Harmonic == iHar) ? 1 : 2;
                   ii++;
                 }
               }
@@ -3543,7 +3635,8 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
               if(Dof_P->Type == DOF_UNKNOWN && Dof_P->NumType == iNum) {
                 iit++;
                 if(Dof_P->Harmonic == iHar || Dof_P->Harmonic == iHar + 1) {
-                  DummyDof[Dof_P->Case.Unknown.NumDof - 1] = 1;
+                  DummyDof[Dof_P->Case.Unknown.NumDof - 1] =
+                    (Dof_P->Harmonic == iHar) ? 1 : 2;
                   ii++;
                 }
               }

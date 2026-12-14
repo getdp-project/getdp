@@ -26,6 +26,7 @@
 #include "Pos_Print.h"
 #include "Pos_Parallel.h"
 #include "F.h"
+#include "Cal_Value.h"
 #include "Message.h"
 
 #if defined(HAVE_MPI)
@@ -311,8 +312,9 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       struct Solution *Solution_P = Current.DofData->CurrentSolution;
       if(toTime) {
         Gmsh_Printf("1\n");
-        Gmsh_Printf("%.16g\n", (har < (int)View.HarmonicTimes.size()) ?
-                                  View.HarmonicTimes[har] :
+        const std::size_t i = (std::size_t)ts * numParts + har;
+        Gmsh_Printf("%.16g\n", (i < View.HarmonicTimes.size()) ?
+                                  View.HarmonicTimes[i] :
                                   0.);
       }
       else if(Solution_P && Solution_P->HasEigenvalue) {
@@ -404,8 +406,15 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
     }
   }
   else
-    for(int k = 0; k < HarmonicToTime; k++)
-      List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &Time);
+    // the instants of the period (as in a mesh-based view)
+    for(int k = 0; k < HarmonicToTime; k++) {
+      struct Value Zero, TmpValue;
+      Cal_ZeroValue(&Zero);
+      Zero.Type = SCALAR;
+      double TimeMH = Time;
+      F_MHToTime0(k, &Zero, &TmpValue, k, HarmonicToTime, &TimeMH);
+      List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &TimeMH);
+    }
 
   if(!View.Stream) return;
 
@@ -545,17 +554,18 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
   }
   else {
     for(int k = 0; k < HarmonicToTime; k++) {
-      List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &Time);
       for(int i = 0; i < NbrNodes; i++) {
         struct Value TmpValue;
-        double TimeMH;
+        double TimeMH = Time;
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
         for(int j = 0; j < NbComp; j++)
           list.push_back(Gmsh_Component(ValueType, TmpValue.Val, j));
         if(!i) {
-          if((int)View.HarmonicTimes.size() != HarmonicToTime)
-            View.HarmonicTimes.resize(HarmonicToTime);
-          View.HarmonicTimes[k] = TimeMH;
+          // the instants of the period
+          List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &TimeMH);
+          const std::size_t n = (std::size_t)TimeStep * HarmonicToTime + k;
+          if(View.HarmonicTimes.size() <= n) View.HarmonicTimes.resize(n + 1);
+          View.HarmonicTimes[n] = TimeMH;
         }
       }
     }

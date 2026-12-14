@@ -683,6 +683,14 @@ getdp_test(NAME generate_only GMSH "parallel.geo -2"
 getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
            GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
            REQUIRES "real arithmetic")
+# the other generations of a system with a moving band (GenerateRHS,
+# SolveJac_AdaptRelax, GenerateJac with GenerateMHMoving, cumulative, SolveNL),
+# and the Dirichlet values of the band (see mh_moving_band.pro)
+foreach(d 0 1)
+  getdp_test(NAME mh_moving_band_paths_${d} GMSH "mh_moving_band.geo -2"
+             GETDP "mh_moving_band.pro -msh mh_moving_band.msh -setnumber DirichletBand ${d} -solve Paths"
+             REQUIRES "real arithmetic")
+endforeach()
 
 # MHCouplingFromTime in a GlobalTerm: the Jacobian of a nonlinear circuit
 # element in a harmonic balance, with and without the DC frequency, which must
@@ -690,7 +698,41 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
 foreach(dc 0 1)
   getdp_test(NAME mh_global_${dc} GMSH "line_search.geo -1"
              GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton"
-             REQUIRES "Multi-Harmonic")
+             REQUIRES "Multi-Harmonic" "real arithmetic")
+endforeach()
+
+# values, functions and AssDiag at several frequencies: each is that of a real
+# constant, or the inverse of a tensor, at every frequency (see mh_values.pro;
+# not in parallel: AssDiag[] puts a one per rank on the nodes that the ranks
+# share)
+getdp_test(NAME mh_values GMSH "line_search.geo -1" NO_MPI
+           GETDP "mh_values.pro -msh line_search.msh -solve R"
+           REQUIRES "Multi-Harmonic")
+
+# harmonic balance with a vector field (the gradient of a scalar potential), a
+# tensor Jacobian and hierarchical functions on triangles (see legendre_mh.pro)
+if(HAVE_GMSH_HIERARCHICAL)
+  getdp_test(NAME legendre_mh GMSH "legendre.geo -2 -setnumber dim 2"
+             GETDP "legendre_mh.pro -msh legendre.msh -setnumber p 2 -solve R -pos P"
+             REQUIRES "Multi-Harmonic" "real arithmetic")
+endif()
+
+# outputs of a multi-harmonic solution (TimeTable, Gnuplot, FrequencyTable and
+# list-based views in time) and harmonics left out (DofsFrequencySpectrum, see
+# mh_outputs.pro)
+getdp_test(NAME mh_outputs GMSH "line_search.geo -1"
+           GETDP "mh_outputs.pro -msh line_search.msh -solve R"
+                 "mh_outputs.pro -msh line_search.msh -solve ReadOne"
+           REQUIRES "Multi-Harmonic")
+
+# harmonic balance with Galerkin terms: Newton, SolveJac_AdaptRelax with a
+# MHCouplingFromTime term in the matrix of the system, the DC frequency only,
+# and frequencies that are not multiples of the smallest one (see
+# mh_galerkin.pro)
+foreach(c 0 1 2 3)
+  getdp_test(NAME mh_galerkin_${c} GMSH "line_search.geo -1"
+             GETDP "mh_galerkin.pro -msh line_search.msh -setnumber CASE ${c} -solve R"
+             REQUIRES "Multi-Harmonic" "real arithmetic")
 endforeach()
 
 # ---------------------------------------------------------------------------

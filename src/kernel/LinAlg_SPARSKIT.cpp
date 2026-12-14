@@ -290,7 +290,7 @@ void LinAlg_DummyVector(gVector *V)
   if(DummyDof == NULL) return;
 
   for(i = 0; i < V->N; i++)
-    if(DummyDof[i] == 1) V->V[i] = 0;
+    if(DummyDof[i]) V->V[i] = 0;
 }
 
 void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
@@ -298,7 +298,7 @@ void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
   int *DummyDof;
 
   if((DummyDof = V->D->DummyDof))
-    if(DummyDof[i] == 1) return;
+    if(DummyDof[i]) return;
 
   V->V[i] += S->s;
 }
@@ -308,7 +308,7 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
   int *DummyDof;
 
   if((DummyDof = V->D->DummyDof))
-    if(DummyDof[i] == 1) return;
+    if(DummyDof[i]) return;
 
   V->V[i] += d;
 }
@@ -320,8 +320,8 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
   iok = jok = 1;
 
   if((DummyDof = V->D->DummyDof)) {
-    if(DummyDof[i] == 1) iok = 0;
-    if(DummyDof[j] == 1) jok = 0;
+    if(DummyDof[i]) iok = 0;
+    if(DummyDof[j]) jok = 0;
   }
 
   if(iok) V->V[i] += d1;
@@ -334,7 +334,7 @@ void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
   int *DummyDof;
 
   if((DummyDof = M->D->DummyDof))
-    if((DummyDof[i] == 1 || DummyDof[j] == 1) && (i != j)) return;
+    if(Dof_IsDummyCoupling(DummyDof, i, j)) return;
 
   add_matrix_double(&M->M, i + 1, j + 1, d);
 }
@@ -349,16 +349,17 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
   for(int k = 0; k < n; k++) LinAlg_AddDoubleInMatrix(re[k], M, i, cols[k]);
 }
 
+// (the couplings of the dummy Dofs are left out, see LinAlg_AddDoubleInMatrix)
 void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, int i, int j,
                                int k, int l)
 {
   if(d1) {
-    add_matrix_double(&M->M, i + 1, j + 1, d1);
-    add_matrix_double(&M->M, k + 1, l + 1, d1);
+    LinAlg_AddDoubleInMatrix(d1, M, i, j);
+    LinAlg_AddDoubleInMatrix(d1, M, k, l);
   }
   if(d2) {
-    add_matrix_double(&M->M, i + 1, l + 1, -d2);
-    add_matrix_double(&M->M, k + 1, j + 1, d2);
+    LinAlg_AddDoubleInMatrix(-d2, M, i, l);
+    LinAlg_AddDoubleInMatrix(d2, M, k, j);
   }
 }
 

@@ -219,11 +219,11 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
           fprintf(View.Stream, "%d %.16g ", TimeStep, TimeMH);
           View.Table.push_back(TimeStep);
           View.Table.push_back(TimeMH);
-          for(i = 0; i < NbrNodes; i++) {
-            fprintf(View.Stream, " %.16g %.16g %.16g ", x[i], y[i], z[i]);
-            View.Table.push_back(x[i]);
-            View.Table.push_back(y[i]);
-            View.Table.push_back(z[i]);
+          for(int n = 0; n < NbrNodes; n++) {
+            fprintf(View.Stream, " %.16g %.16g %.16g ", x[n], y[n], z[n]);
+            View.Table.push_back(x[n]);
+            View.Table.push_back(y[n]);
+            View.Table.push_back(z[n]);
           }
         }
         for(j = 0; j < Size; j++) {

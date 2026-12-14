@@ -91,6 +91,10 @@ int Cal_GetSeparateIndex(int TypeTimeDerivative)
 bool Cal_HasJacobianMatrix()
 {
   static MessageOnce warned;
+  // (when the system is generated again for its residual only, by
+  // SolveJacAdaptRelax, the Jacobian matrix does not change: the JacNL terms
+  // are skipped)
+  if(Run.OnlyRHS) return false;
   if(Current.DofData->Flag_Init[0] >= 2) return true;
   if(warned.first())
     Message::Info(3, "Discarded JacNL term: the Jacobian matrix is not "
@@ -362,6 +366,17 @@ static void Cal_AssemblePast(struct Dof *Equ, struct Dof *Dof, double w,
   Dof_AssembleInVec(Equ, Dof, 1, tmp, S, &S->x,
                     (Run.BlockPastSolutions == 2) ? &D->PastSteps : &D->b);
 }
+
+// The terms of the harmonic systems (Current.NbrHar > 1): Val holds the
+// coefficient of each harmonic (the real and imaginary parts of each
+// frequency, see struct Value), and the term couples the unknowns of the same
+// frequency only. In real arithmetic, the unknowns of the harmonic k of an
+// entity are Equ + k and Dof + k (a 2x2 block of real values for each
+// frequency, see Dof_AssembleInMat); in complex arithmetic, those of the
+// frequency k / 2 are Equ + k / 2 and Dof + k / 2. A time derivative is a
+// product by j w (DtDof) or by -w^2 (DtDtDof), w being the pulsation of the
+// frequency, which is consistent with the values in time, the sum of Re[X
+// exp(j w t)] (see MH_Get_InitData, HarmonicToTime).
 
 // No Time Derivative
 
@@ -769,28 +784,26 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
   // Run.MHMovingAssemblyType = 1 => in the system (A, b)
-  // Run.MHMovingAssemblyType = 2 => in the matrix of the moving band
-  //   (A_MH_moving)
+  // Run.MHMovingAssemblyType = 2 => in the matrix and the right-hand side of
+  //   the moving band (A_MH_moving, b_MH_moving)
+  // (in real arithmetic only: in complex arithmetic, the unknowns of a
+  // frequency would be assembled at once, see Cal_AssembleTerm_NoDt)
 
-  // FIXME: this cannot work in complex arithmetic: AssembleInMat will
-  // need to assemble both real and imaginary parts at once -- See
-  // Cal_AssembleTerm for an example
-
-  if(Run.MHMovingAssemblyType == 1) {
-    for(int k = 0; k < Current.NbrHar; k++)
-      for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * Run.MHMovingMatrix[k][l];
-        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &Current.DofData->A,
-                          &Current.DofData->b);
+  // (only the value of the term, Val[0], is used: the terms of the moving
+  // band are real, without time derivative; Equ + k and Dof + l are the
+  // unknowns of the harmonics k and l in real arithmetic)
+  struct DofData *D = Current.DofData;
+  // (after a GenerateJac, the Jacobian matrix A + JacNL gets them too)
+  const bool jac = (Run.MHMovingAssemblyType == 1 && D->Flag_Init[0] == 2);
+  for(int k = 0; k < Current.NbrHar; k++)
+    for(int l = 0; l < Current.NbrHar; l++) {
+      double tmp = Val[0] * Run.MHMovingMatrix[k][l];
+      if(Run.MHMovingAssemblyType == 1) {
+        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->A, &D->b);
+        if(jac) Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->Jac, NULL);
       }
-  }
-
-  if(Run.MHMovingAssemblyType == 2) {
-    for(int k = 0; k < Current.NbrHar; k++)
-      for(int l = 0; l < Current.NbrHar; l++) {
-        double tmp = Val[0] * Run.MHMovingMatrix[k][l];
-        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp,
-                          &Current.DofData->A_MH_moving, NULL);
-      }
-  }
+      else
+        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->A_MH_moving,
+                          &D->b_MH_moving);
+    }
 }

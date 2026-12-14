@@ -46,11 +46,14 @@ void F_TanhC2(F_ARG)
   // lim_x\to\inf  cosh(x) = +\inf
   // lim_x\to\inf  sinh(x) = 1
 
-  double denom = SQU(cosh(A->Val[0]) * cos(A->Val[MAX_DIM])) +
-                 SQU(sinh(A->Val[0]) * sin(A->Val[MAX_DIM]));
-
-  V->Val[0] = sinh(A->Val[0]) * cosh(A->Val[0]) / denom;
-  V->Val[MAX_DIM] = sin(A->Val[MAX_DIM]) * cos(A->Val[MAX_DIM]) / denom;
+  // (at each frequency; the imaginary part is only read in harmonic systems)
+  for(int k = 0; k < std::max(Current.NbrHar, 2); k += 2) {
+    const double re = A->Val[MAX_DIM * k];
+    const double im = (Current.NbrHar > 1) ? A->Val[MAX_DIM * (k + 1)] : 0.;
+    const double denom = SQU(cosh(re) * cos(im)) + SQU(sinh(re) * sin(im));
+    V->Val[MAX_DIM * k] = sinh(re) * cosh(re) / denom;
+    V->Val[MAX_DIM * (k + 1)] = sin(im) * cos(im) / denom;
+  }
   V->Type = SCALAR;
 }
 
@@ -441,35 +444,36 @@ void F_Complex(F_ARG)
     return;
   }
 
-  int k;
+  // the values given are those of the first harmonics, the others are zero
+  int k, n = std::min(Current.NbrHar, NbrPar ? NbrPar : NbrArg);
 
   if(NbrPar) {
-    for(k = 0; k < Current.NbrHar; k++) V->Val[MAX_DIM * k] = Fct->Para[k];
-    for(k = Current.NbrHar; k < NbrPar; k++) V->Val[MAX_DIM * k] = 0.;
+    for(k = 0; k < n; k++) V->Val[MAX_DIM * k] = Fct->Para[k];
+    for(k = n; k < std::max(Current.NbrHar, 2); k++) V->Val[MAX_DIM * k] = 0.;
     V->Type = SCALAR;
     return;
   }
 
   switch(A->Type) {
   case SCALAR:
-    for(k = 0; k < Current.NbrHar; k++) {
+    for(k = 0; k < n; k++) {
       if((A + k)->Type != A->Type)
         Message::Error("Mixed type of arguments in function 'Complex'");
       V->Val[MAX_DIM * k] = (A + k)->Val[0];
     }
-    for(k = Current.NbrHar; k < NbrArg; k++) { V->Val[MAX_DIM * k] = 0.; }
+    for(k = n; k < std::max(Current.NbrHar, 2); k++) { V->Val[MAX_DIM * k] = 0.; }
     break;
 
   case VECTOR:
   case TENSOR_DIAG:
-    for(k = 0; k < Current.NbrHar; k++) {
+    for(k = 0; k < n; k++) {
       if((A + k)->Type != A->Type)
         Message::Error("Mixed type of arguments in function 'Complex'");
       V->Val[MAX_DIM * k] = (A + k)->Val[0];
       V->Val[MAX_DIM * k + 1] = (A + k)->Val[1];
       V->Val[MAX_DIM * k + 2] = (A + k)->Val[2];
     }
-    for(k = Current.NbrHar; k < NbrArg; k++) {
+    for(k = n; k < std::max(Current.NbrHar, 2); k++) {
       V->Val[MAX_DIM * k] = 0.;
       V->Val[MAX_DIM * k + 1] = 0.;
       V->Val[MAX_DIM * k + 2] = 0.;
@@ -477,7 +481,7 @@ void F_Complex(F_ARG)
     break;
 
   case TENSOR_SYM:
-    for(k = 0; k < Current.NbrHar; k++) {
+    for(k = 0; k < n; k++) {
       if((A + k)->Type != A->Type)
         Message::Error("Mixed type of arguments in function 'Complex'");
       V->Val[MAX_DIM * k] = (A + k)->Val[0];
@@ -487,7 +491,7 @@ void F_Complex(F_ARG)
       V->Val[MAX_DIM * k + 4] = (A + k)->Val[4];
       V->Val[MAX_DIM * k + 5] = (A + k)->Val[5];
     }
-    for(k = Current.NbrHar; k < NbrArg; k++) {
+    for(k = n; k < std::max(Current.NbrHar, 2); k++) {
       V->Val[MAX_DIM * k] = 0.;
       V->Val[MAX_DIM * k + 1] = 0.;
       V->Val[MAX_DIM * k + 2] = 0.;
@@ -498,7 +502,7 @@ void F_Complex(F_ARG)
     break;
 
   case TENSOR:
-    for(k = 0; k < Current.NbrHar; k++) {
+    for(k = 0; k < n; k++) {
       if((A + k)->Type != A->Type)
         Message::Error("Mixed type of arguments in function 'Complex'");
       V->Val[MAX_DIM * k] = (A + k)->Val[0];
@@ -511,7 +515,7 @@ void F_Complex(F_ARG)
       V->Val[MAX_DIM * k + 7] = (A + k)->Val[7];
       V->Val[MAX_DIM * k + 8] = (A + k)->Val[8];
     }
-    for(k = Current.NbrHar; k < NbrArg; k++) {
+    for(k = n; k < std::max(Current.NbrHar, 2); k++) {
       V->Val[MAX_DIM * k] = 0.;
       V->Val[MAX_DIM * k + 1] = 0.;
       V->Val[MAX_DIM * k + 2] = 0.;
@@ -1206,36 +1210,27 @@ void F_Cart2Cyl(F_ARG)
 
 void F_UnitVectorX(F_ARG)
 {
-  int k;
-
-  for(k = 0; k < Current.NbrHar; k++) {
-    V->Val[MAX_DIM * k] = (k) ? 0. : 1.;
-    V->Val[MAX_DIM * k + 1] = 0.;
-    V->Val[MAX_DIM * k + 2] = 0.;
-  }
+  V->Val[0] = 1.;
+  V->Val[1] = 0.;
+  V->Val[2] = 0.;
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_UnitVectorY(F_ARG)
 {
-  int k;
-
-  for(k = 0; k < Current.NbrHar; k++) {
-    V->Val[MAX_DIM * k] = 0.;
-    V->Val[MAX_DIM * k + 1] = (k) ? 0. : 1.;
-    V->Val[MAX_DIM * k + 2] = 0.;
-  }
+  V->Val[0] = 0.;
+  V->Val[1] = 1.;
+  V->Val[2] = 0.;
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_UnitVectorZ(F_ARG)
 {
-  int k;
-
-  for(k = 0; k < Current.NbrHar; k++) {
-    V->Val[MAX_DIM * k] = 0.;
-    V->Val[MAX_DIM * k + 1] = 0.;
-    V->Val[MAX_DIM * k + 2] = (k) ? 0. : 1.;
-  }
+  V->Val[0] = 0.;
+  V->Val[1] = 0.;
+  V->Val[2] = 1.;
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }

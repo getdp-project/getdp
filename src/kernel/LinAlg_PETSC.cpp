@@ -1458,7 +1458,7 @@ void LinAlg_DummyVector(gVector *V)
   PetscScalar *v;
   _try(VecGetArray(V->V, &v));
   for(PetscInt i = lo; i < hi; i++)
-    if(V->D->DummyDof[i] == 1) v[i - lo] = 0.;
+    if(V->D->DummyDof[i]) v[i - lo] = 0.;
   _try(VecRestoreArray(V->V, &v));
   _markseq(V);
 }
@@ -1468,7 +1468,7 @@ void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
   if(!_addsRow(V, i)) return;
 
   if(V->D->DummyDof)
-    if(V->D->DummyDof[i] == 1) return;
+    if(V->D->DummyDof[i]) return;
 
   PetscInt ti = i;
   _addInVector(V->V, ti, S->s);
@@ -1479,7 +1479,7 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
   if(!_addsRow(V, i)) return;
 
   if(V->D->DummyDof)
-    if(V->D->DummyDof[i] == 1) return;
+    if(V->D->DummyDof[i]) return;
 
   PetscScalar tmp = d;
   PetscInt ti = i;
@@ -1492,9 +1492,9 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
   int iok = 1, jok = 1;
 
   if(V->D->DummyDof) {
-    if(V->D->DummyDof[i] == 1) iok = 0;
+    if(V->D->DummyDof[i]) iok = 0;
     // (j is -1 with complex scalars)
-    if(j >= 0 && V->D->DummyDof[j] == 1) jok = 0;
+    if(j >= 0 && V->D->DummyDof[j]) jok = 0;
   }
 
 #if defined(PETSC_USE_COMPLEX)
@@ -1521,7 +1521,7 @@ void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
   if(!_addsRow(M, i)) return;
 
   if(M->D->DummyDof)
-    if((M->D->DummyDof[i] == 1 || M->D->DummyDof[j] == 1) && (i != j)) return;
+    if(Dof_IsDummyCoupling(M->D->DummyDof, i, j)) return;
 
   _addInMatrix(M, i, j, d);
 }
@@ -1547,9 +1547,7 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
      (!M->D->NonLocalEquations.empty() && Dof_IsNonLocalEquation(M->D, i))) {
     // one entry at a time
     for(int k = 0; k < n; k++) {
-      if(DummyDof && (DummyDof[i] == 1 || DummyDof[cols[k]] == 1) &&
-         i != cols[k])
-        continue;
+      if(DummyDof && Dof_IsDummyCoupling(DummyDof, i, cols[k])) continue;
       _addInMatrix(M, i, cols[k], v[k]);
     }
     return;
@@ -1578,26 +1576,29 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
   A.rows.row(i).addSorted(n, c.data(), v.data());
 }
 
+// The complex value d1 + i d2 at (i, j): in real arithmetic, the 2x2 block of
+// the real and imaginary parts, on the rows i and k and the columns j and l.
+// The couplings of the dummy Dofs are left out (see LinAlg_AddDoubleInMatrix).
 void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, int i, int j,
                                int k, int l)
 {
-  PetscScalar tmp;
+  const int *DummyDof = M->D->DummyDof;
+  auto add = [&](int r, int c, PetscScalar v) {
+    if(DummyDof && Dof_IsDummyCoupling(DummyDof, r, c)) return;
+    _addInMatrix(M, r, c, v);
+  };
 #if defined(PETSC_USE_COMPLEX)
-  if(_addsRow(M, i)) {
-    tmp = d1 + PETSC_i * d2;
-    _addInMatrix(M, i, j, tmp);
-  }
+  if(_addsRow(M, i)) add(i, j, d1 + PETSC_i * d2);
 #else
   bool iok = _addsRow(M, i);
   bool kok = _addsRow(M, k);
   if(d1) {
-    tmp = d1;
-    if(iok) _addInMatrix(M, i, j, tmp);
-    if(kok) _addInMatrix(M, k, l, tmp);
+    if(iok) add(i, j, d1);
+    if(kok) add(k, l, d1);
   }
   if(d2) {
-    if(iok) _addInMatrix(M, i, l, -d2);
-    if(kok) _addInMatrix(M, k, j, d2);
+    if(iok) add(i, l, -d2);
+    if(kok) add(k, j, d2);
   }
 #endif
 }
@@ -1725,6 +1726,10 @@ static void _addMatrix(gMatrix *Y, PetscScalar a, gMatrix *X, bool aypx)
     _try(MatAYPX(C, a, X->M, s));
   else
     _try(MatAXPY(C, a, X->M, s));
+  // (the sum with a different pattern is a new matrix, without the options of
+  // Y: new nonzeros must still be allowed, e.g. for a cumulative generation)
+  if(s == DIFFERENT_NONZERO_PATTERN)
+    _try(MatSetOption(C, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
   if(C == Y->M) return;
   LinAlg_DestroyMatrix(Y);
   Y->M = C;

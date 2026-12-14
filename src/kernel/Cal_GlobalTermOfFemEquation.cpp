@@ -8,13 +8,11 @@
 #include "Cal_Quantity.h"
 #include "Cal_Value.h"
 #include "Cal_AssembleTerm.h"
+#include "Cal_GalerkinTermOfFemEquation.h"
 #include "Message.h"
 
 #define OFFSET                                                                 \
   ((iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2)
-
-void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
-                     double **t_P, double **w_P);
 
 void Cal_GlobalTermOfFemEquation(int Num_Region,
                                  struct EquationTerm *EquationTerm_P,
@@ -45,7 +43,6 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
   int NbrHar, iTime, iHar, jHar, OffSet = 0;
   double Val_Dof[NBR_MAX_HARMONIC];
 
-  double E_D[NBR_MAX_HARMONIC][NBR_MAX_HARMONIC];
   struct Dof *Dof;
   struct Value t_Value;
   gMatrix *Jac;
@@ -90,6 +87,16 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
   if(i_WQ < List_Nbr(WholeQuantity_L)) { // Multi-harmonic case
     if(Message::GetVerbosity() == 10)
       Message::Info("MHCouplingFromTime in Global term");
+    // (see Cal_InitGalerkinTermOfFemEquation_MHBilinear)
+    if(gSCALAR_SIZE == 2) {
+      Message::Error("MHCouplingFromTime requires GetDP in real arithmetic");
+      return;
+    }
+    if(Current.NbrHar == 1) {
+      Message::Error(
+        "MHCouplingFromTime can only be used in a harmonic system");
+      return;
+    }
     // (assembled in the Jacobian matrix)
     if(!Cal_HasJacobianMatrix()) return;
     if(QuantityStorageEqu_P != QuantityStorageDof_P) {
@@ -146,41 +153,29 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
                                k / 2 * gCOMPLEX_INCREMENT,
                              &Val_Dof[k], &Val_Dof[k + 1]);
 
-    // time integration over fundamental period
-    for(iHar = 0; iHar < NbrHar; iHar++)
-      for(jHar = OFFSET; jHar <= iHar; jHar++) E_D[iHar][jHar] = 0.;
-
-    Current.NbrHar = 1; // evaluation in time domain
-    // (at the instants of the period, as in a local term; the time of the
-    // system is restored afterwards)
+    // the function at the instants of the period (in the time domain, with
+    // the time of the system restored afterwards), and its integrals with the
+    // time functions of each pair of harmonics, with the weight of the pair
+    // (as in a local term, see MH_AddBilinearTerm)
+    static std::vector<double> D, E_D;
+    D.resize((std::size_t)NbrPointsX * MAX_DIM);
+    E_D.resize((std::size_t)NbrHar * NbrHar * MAX_DIM);
     const double saveTime = Current.Time;
-
+    Current.NbrHar = 1;
     for(iTime = 0; iTime < NbrPointsX; iTime++) {
       Current.Time = time[iTime];
       t_Value.Type = SCALAR;
       t_Value.Val[0] = 0;
       for(iHar = 0; iHar < NbrHar; iHar++)
         t_Value.Val[0] += H[iTime][iHar] * Val_Dof[iHar];
-
-      // To generalize: Function in MHBilinear has 1 argument (e.g.
-      // Resistance[{Iz}])
+      // (the function has one argument, e.g. Resistance[{Iz}])
       Get_ValueOfExpression(Expression_P, QuantityStorage_P0, Current.u,
                             Current.v, Current.w, &t_Value, 1);
-
-      // the function times the product of the time functions of the two
-      // harmonics, with the weight of the pair (2 / NbrPointsX, or 1 /
-      // NbrPointsX if one of them is the DC frequency)
-      for(iHar = 0; iHar < NbrHar; iHar++)
-        for(jHar = OFFSET; jHar <= iHar; jHar++)
-          E_D[iHar][jHar] +=
-            ((Current.DofData->Val_Pulsation[iHar / 2] &&
-              Current.DofData->Val_Pulsation[jHar / 2]) ? 2. : 1.) /
-            (double)NbrPointsX * H[iTime][iHar] * H[iTime][jHar] *
-            t_Value.Val[0];
+      D[(std::size_t)iTime * MAX_DIM] = t_Value.Val[0];
     }
-
     Current.NbrHar = NbrHar;
     Current.Time = saveTime;
+    MH_GetCouplingIntegrals(NbrPointsX, time, OffSet, 1, D.data(), E_D.data());
 
     Jac = &Current.DofData->Jac;
 
@@ -188,11 +183,13 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
 
     for(iHar = 0; iHar < NbrHar; iHar++)
       for(jHar = OFFSET; jHar <= iHar; jHar++) {
-        plus = plus0 = Factor * E_D[iHar][jHar];
-        if(jHar == DcHarmonic && iHar != DcHarmonic) {
-          plus0 *= 1.;
-          plus *= 2.;
-        }
+        plus = plus0 =
+          Factor * E_D[((std::size_t)iHar * NbrHar + jHar) * MAX_DIM];
+        // (the weight of the pairs with the DC harmonic is that of its
+        // equation: the equation of another harmonic gets twice the weight,
+        // see MH_AssembleBilinearTerm)
+        if(jHar == DcHarmonic && iHar != DcHarmonic) plus *= 2.;
+        if(iHar == DcHarmonic && jHar != DcHarmonic) plus0 *= 2.;
         Dof_AssembleInMat(Dof + iHar, Dof + jHar, 1, &plus, Jac, NULL);
         if(iHar != jHar)
           Dof_AssembleInMat(Dof + jHar, Dof + iHar, 1, &plus0, Jac, NULL);

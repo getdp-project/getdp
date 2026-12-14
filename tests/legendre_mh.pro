@@ -1,12 +1,12 @@
 // multi-harmonic nonlinear diffusion: div(nu(grad u) grad u) + sigma dt u = f,
-// with nu = 1 + |grad u|^2 and a source at the fundamental frequency, solved
+// with nu = 1 + |grad u|^2 and the same real source at each frequency, solved
 // for the harmonics 1 and 3 with hierarchical H1 functions of order p
 DefineConstant[ p = 2, Freq = 1 ];
 Group { Omega = Region[1]; Bnd = Region[2]; Dom = Region[{Omega, Bnd}]; }
 Function {
   h[] = (1 + SquNorm[$1]) * $1;
   dhdb[] = TensorDiag[1, 1, 1] * (1 + SquNorm[$1]) + 2 * SquDyadicProduct[$1];
-  src[] = 20 * Sin[Pi*X[]] * Sin[Pi*Y[]]; // a real value: the first harmonic
+  src[] = 20 * Sin[Pi*X[]] * Sin[Pi*Y[]]; // a real value: at each frequency
   sigma = 1;
 }
 Constraint {

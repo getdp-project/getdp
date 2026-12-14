@@ -287,9 +287,6 @@ static double LineSearch_Before(struct DefineSystem *DefineSystem_P,
     LinAlg_AddVectorProdVectorDouble(x, &s.dx, s.factor, x);
     // the system and its Jacobian at the new iterate (see Operation_Generate)
     ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0, 1);
-    if(Run.AddMHMoving)
-      LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
-                             &DofData_P->A);
     LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
     LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
     LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
@@ -442,10 +439,6 @@ static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
 
   // (the Jacobian matrix does not change)
   ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0);
-  // the contribution of the moving band, precalculated
-  if(Run.AddMHMoving)
-    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
-                           &DofData_P->A);
   LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
   LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
 
@@ -504,8 +497,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
   LinAlg_CreateVector(&x_Save, DofData_P, DofData_P->NbrDof);
   LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &x_Save);
 
-  // (the MHBilinear terms do not contribute to the right-hand side and to
-  // the residual: they are not assembled)
+  // (the JacNL terms, which only go in the Jacobian matrix, are skipped)
   Run.OnlyRHS = 1;
 
   double Error_Prev = 1e99, Frelax = 1., Frelax_Opt = 1., Frelax_Prev = 0.;

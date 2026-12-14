@@ -303,7 +303,11 @@ static void Zero_System(struct DofData *DofData_P, int Flag_Jac,
     }
   }
   else {
-    if(!DofData_P->Flag_RHS) ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
+    if(!DofData_P->Flag_RHS) {
+      ZeroMatrix(&DofData_P->A, DofData_P->NbrDof);
+      // (with the terms of the moving band that GenerateMHMoving added)
+      DofData_P->Flag_MHMovingInSystem = 0;
+    }
     LinAlg_ZeroVector(&DofData_P->b);
     if(DofData_P->Flag_ListOfRHS) {
       for(int i = 0; i < DofData_P->TotalNumberOfRHS; i++) {
@@ -750,7 +754,8 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
   // matrix is generated (with GenerateOnly, from the local matrices of the
   // blocks, see LinAlg_StartSubdomainMatrix)
-  const bool whole = !Flag_Separate && !Flag_Cumulative && !Run.AddMHMoving &&
+  const bool whole = !Flag_Separate && !Flag_Cumulative &&
+                     !DofData_P->Flag_MHMoving &&
                      !Run.GenerateGroup && !DofData_P->Flag_RHS &&
                      !DofData_P->Flag_ListOfRHS;
   LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
@@ -772,15 +777,40 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
   Free_UnusedSolutions(DofData_P);
 }
 
+// The moving band of GenerateMHMovingSeparate of a multi-harmonic system,
+// added to the system (A, b) that was just generated (to b only if A was kept)
+static void Add_MHMoving(struct DofData *DofData_P, bool matrix)
+{
+  if(!DofData_P->Flag_MHMoving) return;
+  if(matrix)
+    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
+                           &DofData_P->A);
+  LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b_MH_moving,
+                         &DofData_P->b);
+}
+
 // Generates the system (A, b) of DofData_P again, for the current solution,
 // and the Jacobian matrix with Flag_Jac (e.g. for the residual of a nonlinear
-// iteration)
+// iteration), on all the elements. In a multi-harmonic system with a moving
+// band, the elements of the band are left out: their terms are those of
+// GenerateMHMovingSeparate, which are added (those that GenerateMHMoving added
+// to the system cannot be generated again).
 void ReGenerate_System(struct DefineSystem *DefineSystem_P,
                        struct DofData *DofData_P, struct DofData *DofData_P0,
                        int Flag_Jac)
 {
   // (see Generate_System)
   LinAlg_UpdateGhosts();
+
+  if(DofData_P->Flag_MHMovingInSystem) {
+    Message::Error("The moving band of GenerateMHMoving cannot be generated "
+                   "again with the system (e.g. for its residual): use "
+                   "GenerateMHMovingSeparate");
+    return;
+  }
+  struct Group *Save_ExcludeGroup = Run.ExcludeGroup;
+  if(DofData_P->Flag_MHMoving && !DofData_P->Flag_Only)
+    Run.ExcludeGroup = DofData_P->MHMovingGroup;
 
   // with GenerateOnly, block 0 is rebuilt and the other blocks are kept
   if(DofData_P->Flag_Only) Set_RebuiltBlocks(DofData_P, NULL);
@@ -793,7 +823,8 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
     Assemble_PastSteps(DefineSystem_P, DofData_P, DofData_P0, 0, 0);
 
   // (see Generate_System)
-  LinAlg_StartSubdomainMatrix(DofData_P, &DofData_P->A,
+  const bool whole = !Run.ExcludeGroup;
+  LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
                               Flag_Jac ? &DofData_P->Jac : NULL,
                               Has_TransmissionTerms(DefineSystem_P));
   {
@@ -801,11 +832,16 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
     Assemble_System(DefineSystem_P, DofData_P0);
   }
   LinAlg_EndSubdomainMatrix();
+  Run.ExcludeGroup = Save_ExcludeGroup;
   Add_PastSteps(DofData_P, past);
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
-  if(DofData_P->Flag_Only) Add_OnlyMatrices(DofData_P);
+  // (as GenerateOnly, which does not add the moving band)
+  if(DofData_P->Flag_Only)
+    Add_OnlyMatrices(DofData_P);
+  else
+    Add_MHMoving(DofData_P, true);
   int n;
   LinAlg_GetVectorSize(&DofData_P->b, &n);
   if(!n) Message::Info("ReGenerated system is of dimension zero");
@@ -984,10 +1020,8 @@ void Operation_Generate(struct Resolution *Resolution_P,
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0,
                   cumulative);
 
-  if(Run.AddMHMoving) {
-    LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
-                           &DofData_P->A);
-  }
+  // (once: not by the cumulative generations, which add to the system)
+  if(!cumulative) Add_MHMoving(DofData_P, !DofData_P->Flag_RHS);
 
   if(Flag_Jac) Generate_FullJacobianAndResidual(DofData_P);
 

@@ -56,8 +56,15 @@ bool Cal_GetReferencePointCoordinates(struct Element *Element, double u,
 // In F_MultiHar
 void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
   struct EquationTerm *EquationTerm_P);
-void Cal_GalerkinTermOfFemEquation_MHBilinear(
-  struct Element *Element, struct EquationTerm *EquationTerm_P,
-  struct QuantityStorage *QuantityStorage_P0);
+void MH_AddBilinearTerm(struct Element *Element,
+                        struct QuantityStorage *QuantityStorage_P0,
+                        struct FemLocalTermActive *FI, int Nbr_Dof,
+                        double (*x)[MAX_DIM], double weight, double *E_MH);
+void MH_AssembleBilinearTerm(struct FemLocalTermActive *FI, int Nbr_Dof,
+                             double *E_MH);
+void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
+                     double **t_P, double **w_P);
+void MH_GetCouplingIntegrals(int NbrPointsX, const double *t, int OffSet,
+                             int nVal, const double *D, double *E_D);
 
 #endif

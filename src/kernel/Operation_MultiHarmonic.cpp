@@ -51,7 +51,14 @@ static void Free_MHMovingMatrix()
 
 // The coupling of the harmonics k and l at the current time: the product of
 // their cosines (or minus sines, for the imaginary parts), times the weight of
-// the time step (doubled for the harmonics that are not the DC component)
+// the time step (doubled for the harmonics that are not the DC component).
+// Summed over the steps of the period, the terms of the band times these
+// couplings are the average over the period of the terms, which depend on the
+// position of the band, times the time functions of the two harmonics: the
+// projection of the band on the harmonics, exact if the number of steps is
+// more than twice the highest frequency of the product (that of the harmonics
+// and of the rotation) times the period. The imaginary part of the DC
+// component, a dummy unknown, is kept with a unit coupling at each step.
 static void Set_MHMovingMatrix(double *Val_Pulsation, int NbrStep)
 {
   auto f = [&](int k) {
@@ -93,6 +100,19 @@ static void Set_MHMovingTime(int iTime, int NbrStep, double Period,
                   Current.DTime);
 }
 
+// The system of the operation, current again after the operations of a step
+// (e.g. to move the mesh), which can treat another system
+static void Set_CurrentSystem(struct DefineSystem *DefineSystem_P,
+                              struct DofData *DofData_P,
+                              struct GeoData *GeoData_P0)
+{
+  Current.DefineSystem_P = DefineSystem_P;
+  Current.DofData = DofData_P;
+  Current.NbrHar = DofData_P->NbrHar;
+  Current.GeoData = GeoData_P0 + DofData_P->GeoDataIndex;
+  Init_DofDataInFunctionSpace(1, DofData_P);
+}
+
 // The terms of the moving band are assembled in the system (A, b)
 void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
                                 struct Operation *Operation_P,
@@ -123,41 +143,59 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
       "GenerateMHMoving can only be used for harmonic problems");
     return;
   }
+  // (the terms are added to the system, which is not zeroed)
+  if(DofData_P->Flag_Init[0] < 1) {
+    Message::Error("GenerateMHMoving adds the moving band to the system: it "
+                   "must follow its Generate");
+    return;
+  }
 
   Run.GenerateGroup =
     (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
   Alloc_MHMovingMatrix();
 
   const double Save_Time = Current.Time, Save_DTime = Current.DTime;
+  const double Save_TimeStep = Current.TimeStep;
 
   Run.MHMovingAssemblyType = 1; // in the system (A, b)
   for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
     Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMoving");
     Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
                         NULL, NULL);
+    Set_CurrentSystem(DefineSystem_P, DofData_P, GeoData_P0);
     Set_MHMovingMatrix(Val_Pulsation, Op.NbrStep);
     Treatment_FormulationsOfSystem(DefineSystem_P);
   }
 
   Current.Time = Save_Time;
   Current.DTime = Save_DTime;
+  Current.TimeStep = Save_TimeStep;
 
   Free_MHMovingMatrix();
   Run.GenerateGroup = NULL;
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
-  // (the Jacobian matrix only exists after a GenerateJac)
-  if(DofData_P->Flag_Init[0] == 2) LinAlg_AssembleMatrix(&DofData_P->Jac);
+  // after a GenerateJac, the Jacobian matrix got the terms too (see
+  // Cal_AssembleTerm_MHMoving), and the residual b - A x is that of the whole
+  // system
+  if(DofData_P->Flag_Init[0] == 2) {
+    LinAlg_AssembleMatrix(&DofData_P->Jac);
+    LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
+                            &DofData_P->res);
+    LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
+    LinAlg_DummyVector(&DofData_P->res);
+  }
+  DofData_P->Flag_MHMovingInSystem = 1;
 
   Run.MHMovingAssemblyType = 0;
 }
 
-// The terms of the moving band are assembled in a matrix of their own
-// (A_MH_moving, of the size of the system, with its numbering and its
-// distribution among the ranks, the couplings of the dummy Dofs being left
-// out as in A), which is added to the system at each generation
-// (AddMHMoving)
+// The terms of the moving band are assembled in a matrix and a right-hand side
+// of their own (A_MH_moving and b_MH_moving, of the size of the system, with
+// its numbering and its distribution among the ranks, the couplings of the
+// dummy Dofs being left out as in A), which are added to the system by each of
+// its generations (Add_MHMoving)
 void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
                                         struct Operation *Operation_P,
                                         struct DofData *DofData_P0,
@@ -188,42 +226,50 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
     return;
   }
 
-  if(DofData_P->Flag_MHMoving) LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+  if(DofData_P->Flag_MHMoving) {
+    LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+    LinAlg_DestroyVector(&DofData_P->b_MH_moving);
+  }
   LinAlg_CreateMatrix(&DofData_P->A_MH_moving, DofData_P, DofData_P->NbrDof,
                       DofData_P->NbrDof);
+  LinAlg_CreateVector(&DofData_P->b_MH_moving, DofData_P, DofData_P->NbrDof);
   LinAlg_ZeroMatrix(&DofData_P->A_MH_moving);
+  LinAlg_ZeroVector(&DofData_P->b_MH_moving);
   DofData_P->Flag_MHMoving = 1;
+  DofData_P->MHMovingGroup =
+    (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
+  // (the Dirichlet values of the right-hand side are those of the current
+  // solution, at the time of the operation)
+  Init_CurrentSolution(DofData_P);
 
   Run.GenerateGroup =
     (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
   Alloc_MHMovingMatrix();
 
   const double Save_Time = Current.Time, Save_DTime = Current.DTime;
+  const double Save_TimeStep = Current.TimeStep;
 
-  Run.MHMovingAssemblyType = 2; // in A_MH_moving
+  Run.MHMovingAssemblyType = 2; // in A_MH_moving and b_MH_moving
   for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
     Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMovingSeparate");
     Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
                         NULL, NULL);
+    Set_CurrentSystem(DefineSystem_P, DofData_P, GeoData_P0);
     Set_MHMovingMatrix(Val_Pulsation, Op.NbrStep);
     Treatment_FormulationsOfSystem(DefineSystem_P);
   }
 
   LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
+  LinAlg_AssembleVector(&DofData_P->b_MH_moving);
 
   Free_MHMovingMatrix();
   Run.GenerateGroup = NULL;
 
   Current.Time = Save_Time;
   Current.DTime = Save_DTime;
-  // (the steps were those of the integration over a period)
-  Current.TimeStep = 0;
+  Current.TimeStep = Save_TimeStep;
 
   Run.MHMovingAssemblyType = 0;
-  Run.AddMHMoving = 1;
-  Message::Info("GenerateMHMovingSeparate, contrib. precalculated & "
-                "assembled: AddMHMoving = %d",
-                Run.AddMHMoving);
 }
 
 void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,

@@ -9,6 +9,7 @@
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include "Cal_Value.h"
 
 // Interpolation
 
@@ -41,17 +42,15 @@ void F_InterpolationLinear(F_ARG)
     yp = y[up] + (xp - x[up]) * a;
   }
 
-  // Using interpolation function also in multi-harmonic case
-  // Input is scalar, output is also scalar, rest of Val is set to zero...
-  // Not very elegant, but was already done like that for NbrHar=2...
-  // Should we add here a warning?
-  // Message::Warning("Function 'Interpolation' interpolates only real values,
-  // i.e. result is a real scalar");
+  // in the harmonic cases, a real scalar, the same at every frequency (like a
+  // real constant)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -88,8 +87,10 @@ void F_dInterpolationLinear(F_ARG)
   V->Val[0] = dyp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -131,8 +132,10 @@ void F_dInterpolationLinear2(F_ARG)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -178,8 +181,10 @@ void F_InterpolationAkima(F_ARG)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -222,8 +227,10 @@ void F_dInterpolationAkima(F_ARG)
   V->Val[0] = dyp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -554,6 +561,7 @@ void F_InterpolationBilinear(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = zp;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationBilinear(F_ARG)
@@ -600,6 +608,7 @@ void F_dInterpolationBilinear(F_ARG)
   V->Val[0] = dzp_dx;
   V->Val[1] = dzp_dy;
   V->Val[2] = 0.;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_InterpolationTrilinear(F_ARG)
@@ -654,6 +663,7 @@ void F_InterpolationTrilinear(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = vp;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationTrilinear(F_ARG)
@@ -710,6 +720,7 @@ void F_dInterpolationTrilinear(F_ARG)
   V->Val[0] = dvp_dx;
   V->Val[1] = dvp_dy;
   V->Val[2] = dvp_dz;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void Fi_InitListMatrix(F_ARG)
@@ -915,6 +926,7 @@ void F_ValueFromIndex(F_ARG)
     if(IntDouble_P) {
       V->Val[0] = IntDouble_P->Double;
       V->Type = SCALAR;
+      if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
       return;
     }
   }
@@ -923,6 +935,7 @@ void F_ValueFromIndex(F_ARG)
                    Current.NumEntity);
   V->Val[0] = 0.;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_VectorFromIndex(F_ARG)
@@ -942,6 +955,7 @@ void F_VectorFromIndex(F_ARG)
       V->Val[1] = IntVector_P->Double[1];
       V->Val[2] = IntVector_P->Double[2];
       V->Type = VECTOR;
+      if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
       return;
     }
   }
@@ -951,6 +965,7 @@ void F_VectorFromIndex(F_ARG)
   V->Val[1] = 0.;
   V->Val[2] = 0.;
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void Fi_InitValueFromIndex(F_ARG)

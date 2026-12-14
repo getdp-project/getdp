@@ -532,7 +532,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
             if((Format == FORMAT_FREQUENCY_TABLE ||
                 Format == FORMAT_FREQUENCY_REGION_VALUE) &&
                !(k % 2) && iRegion == 0) {
-              Freq = Current.DofData->Val_Pulsation[0] / TWO_PI;
+              Freq = Current.DofData->Val_Pulsation[k / 2] / TWO_PI;
               fprintf(View.Stream, " %.16g", Freq);
               if(Comma) fprintf(View.Stream, "%s", Comma);
             }
@@ -612,12 +612,12 @@ void Pos_FourierSeries(int NbrTimeStep, int NbrRegion, double *Times,
 
 // Writes the Fourier series of a time history (see Pos_FourierSeries): for
 // each frequency k / Period, k = 0, ..., Nb_Freq_Select (all of them if 0),
-// a line with the frequency, then for each component of the value its
-// amplitude A_k and its phase phi_k, the value being the sum over k of A_k
-// Cos[2 Pi k t / Period + phi_k]. With Transform == 1 (FourierTransform) the
-// amplitude is positive and the phase is in ]-Pi, Pi]; with Transform == 2
-// (CosineTransform) the phase is in [-Pi/2, Pi/2], and the amplitude has the
-// sign of the cosine part.
+// a line with the frequency, then for each region and each component of the
+// value its amplitude A_k and its phase phi_k, the value being the sum over k
+// of A_k Cos[2 Pi k t / Period + phi_k]. With Transform == 1
+// (FourierTransform) the amplitude is positive and the phase is in ]-Pi, Pi];
+// with Transform == 2 (CosineTransform) the phase is in [-Pi/2, Pi/2], and the
+// amplitude has the sign of the cosine part.
 static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
                                    double *Times, struct Value *Values,
                                    int Size, int Transform, int Nb_Freq_Select)
@@ -627,26 +627,32 @@ static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
 
   const int Nhalf = (NbrTimeStep - 1) / 2;
   const int NbrFreq = (Nb_Freq_Select > 0 ? Nb_Freq_Select : Nhalf - 1) + 1;
-  std::vector<double> Frequencies(NbrFreq), a(NbrFreq * Size),
-    b(NbrFreq * Size);
-  Pos_FourierSeries(NbrTimeStep, NbrRegion, Times, Values, Size, NbrFreq,
-                    Frequencies.data(), a.data(), b.data());
+  // (the values of the region r at the time step t are Values[t * NbrRegion
+  // + r])
+  std::vector<double> Frequencies(NbrFreq), a(NbrRegion * NbrFreq * Size),
+    b(NbrRegion * NbrFreq * Size);
+  for(int r = 0; r < NbrRegion; r++)
+    Pos_FourierSeries(NbrTimeStep, NbrRegion, Times, Values + r, Size, NbrFreq,
+                      Frequencies.data(), a.data() + r * NbrFreq * Size,
+                      b.data() + r * NbrFreq * Size);
 
   for(int k = 0; k < NbrFreq; k++) {
     fprintf(View.Stream, "%.16g", Frequencies[k]);
-    for(int j = 0; j < Size; j++) {
-      const double ak = a[k * Size + j], bk = b[k * Size + j];
-      double amplitude = sqrt(ak * ak + bk * bk), phase = atan2(bk, ak);
-      if(k == 0) { // the mean value
-        amplitude = ak;
-        phase = 0.;
+    for(int r = 0; r < NbrRegion; r++)
+      for(int j = 0; j < Size; j++) {
+        const double ak = a[(r * NbrFreq + k) * Size + j],
+                     bk = b[(r * NbrFreq + k) * Size + j];
+        double amplitude = sqrt(ak * ak + bk * bk), phase = atan2(bk, ak);
+        if(k == 0) { // the mean value
+          amplitude = ak;
+          phase = 0.;
+        }
+        else if(Transform == 2) {
+          if(ak < 0) amplitude = -amplitude;
+          phase = (ak == 0) ? (bk > 0 ? 1 : -1) * TWO_PI / 4 : atan(bk / ak);
+        }
+        fprintf(View.Stream, " %.16g %.16g", amplitude, phase);
       }
-      else if(Transform == 2) {
-        if(ak < 0) amplitude = -amplitude;
-        phase = (ak == 0) ? (bk > 0 ? 1 : -1) * TWO_PI / 4 : atan(bk / ak);
-      }
-      fprintf(View.Stream, " %.16g %.16g", amplitude, phase);
-    }
     fprintf(View.Stream, "\n");
   }
 }

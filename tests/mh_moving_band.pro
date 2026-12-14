@@ -19,12 +19,34 @@
 
    A_1 must be the same as A_0 and A_3 the same as A_2 (the comparison stops
    getdp with an error otherwise), and the rotation must change the solution
-   (the rotor has a salient air bar). */
+   (the rotor has a salient air bar).
+
+   getdp mh_moving_band.pro -msh mh_moving_band.msh -solve Paths
+
+   checks the other generations of a system with a moving band, in the
+   systems A_i, i > 0, which must have the solution of A_0, with the band of
+   GenerateMHMovingSeparate:
+
+   - A_1: GenerateRHS after Generate (it added the band to A again);
+   - A_2: SolveJac_AdaptRelax, which generates the system again for its
+          residual (it added the band to the band assembled as the rest of
+          the domain);
+   - A_3: GenerateJac then GenerateMHMoving (the Jacobian matrix and the
+          residual left out the band);
+   - A_4: a cumulative generation (PETSc error: new nonzero);
+   - A_5: SolveNL, whose residual is also that of the system generated again
+          (it left out the band).
+
+   With -setnumber DirichletBand 1, the potential on the stator side of the
+   band has a nonzero Dirichlet value: A_6 (GenerateMHMovingSeparate, rotor at
+   rest) must then be the same as A_7 (Generate, without moving band); the
+   values of the band were left out. */
 
 DefineConstant[
   f = 50, // frequency
   NbrStep = 16, // number of positions of the rotor over a period
-  speed = 1 // number of revolutions of the rotor per period
+  speed = 1, // number of revolutions of the rotor per period
+  DirichletBand = 0 // a Dirichlet value on the stator side of the band
 ];
 
 T = 1 / f;
@@ -56,7 +78,14 @@ Function {
 }
 
 Constraint {
-  { Name Dirichlet; Case { { Region Outer; Value 0; } } }
+  { Name Dirichlet;
+    Case {
+      { Region Outer; Value 0; }
+      If(DirichletBand)
+        { Region StatorBndMB; Value 0.5 * X[]; }
+      EndIf
+    }
+  }
 }
 
 Jacobian {
@@ -155,8 +184,82 @@ Resolution {
   }
 }
 
+// the generation of a system with the moving band of GenerateMHMovingSeparate
+// (the rotor is at the position 0 before and after)
+Macro GenerateBand
+  ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[-dtheta~{2}]];
+  MeshMovingBand2D[MB];
+  GenerateMHMovingSeparate[A~{i}, MB, T, NbrStep] {
+    ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[dtheta~{2}]];
+    MeshMovingBand2D[MB];
+  }
+  ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[-dtheta~{2} * (NbrStep - 1)]];
+  MeshMovingBand2D[MB];
+Return
+
+Resolution {
+  { Name Paths;
+    System {
+      For i In {0:7}
+        { Name A~{i}; NameOfFormulation MagDyn; Frequency f; }
+      EndFor
+    }
+    Operation {
+      InitMovingBand2D[MB];
+      MeshMovingBand2D[MB];
+      For i In {0:5}
+        If(i != 3)
+          Call GenerateBand;
+        EndIf
+      EndFor
+      GenerateGroup[A_0, Domain_noMB]; Solve[A_0];
+      GenerateGroup[A_1, Domain_noMB]; Solve[A_1];
+      GenerateRHSGroup[A_1, Domain_noMB]; Solve[A_1];
+      GenerateJacGroup[A_2, Domain_noMB]; SolveJac_AdaptRelax[A_2, {1, 0.5}, 0];
+      // (GenerateMHMoving adds the band to the system just generated)
+      ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[-dtheta~{2}]];
+      MeshMovingBand2D[MB];
+      GenerateJacGroup[A_3, Domain_noMB];
+      GenerateMHMoving[A_3, MB, T, NbrStep] {
+        ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[dtheta~{2}]];
+        MeshMovingBand2D[MB];
+      }
+      ChangeOfCoordinates[NodesOf[Rotor], RotatePZ[-dtheta~{2} * (NbrStep - 1)]];
+      MeshMovingBand2D[MB];
+      SolveJac[A_3];
+      GenerateGroup[A_4, Region[{Domain_noMB, -Coils}]];
+      GenerateGroupCumulative[A_4, Coils]; Solve[A_4];
+      GenerateGroup[A_5, Domain_noMB]; SolveNL[A_5];
+      For i In {0:5}
+        PostOperation[Values~{i}];
+      EndFor
+      Print[{$w_0, $w_1, $w_2, $w_3, $w_4, $w_5},
+            Format "Energies: %.12g %.12g %.12g %.12g %.12g %.12g"];
+      For i In {1:5}
+        Test[Norm[$w~{i} - $w_0] > 1e-8 * Norm[$w_0] ||
+             Norm[$phi~{i} - $phi_0] > 1e-8 * Norm[$phi_0]] {
+          Error[Sprintf("The generation of A_%g differs from that of A_0", i)];
+        }
+      EndFor
+      If(DirichletBand)
+        // the rotor at rest
+        GenerateMHMovingSeparate[A_6, MB, T, NbrStep] { }
+        GenerateGroup[A_6, Domain_noMB]; Solve[A_6];
+        Generate[A_7]; Solve[A_7];
+        PostOperation[Values~{6}];
+        PostOperation[Values~{7}];
+        Print[{$w_6, $w_7}, Format "Energies at rest: %.12g %.12g"];
+        Test[Norm[$w_6 - $w_7] > 1e-8 * Norm[$w_7] ||
+             Norm[$phi_6 - $phi_7] > 1e-8 * Norm[$phi_7]] {
+          Error["GenerateMHMovingSeparate differs from Generate (Dirichlet)"];
+        }
+      EndIf
+    }
+  }
+}
+
 PostProcessing {
-  For i In {0:3}
+  For i In {0:7}
     { Name MagDyn~{i}; NameOfFormulation MagDyn; NameOfSystem A~{i};
       Quantity {
         { Name a; Value { Term { [ CompZ[{a}] ]; In Domain; Jacobian Vol; } } }
@@ -172,7 +275,7 @@ PostProcessing {
 }
 
 PostOperation {
-  For i In {0:3}
+  For i In {0:7}
     { Name Values~{i}; NameOfPostProcessing MagDyn~{i};
       Operation {
         Print[ w[Domain_noMB], OnGlobal, Format Table, StoreInVariable $w~{i},

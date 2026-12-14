@@ -1615,6 +1615,10 @@ void Cal_PowerValue(struct Value *V1, struct Value *V2, struct Value *R)
   }
 }
 
+// The comparison and logical operators give a real scalar (0 or 1), the same
+// at every frequency, like a real constant: R can be V1, whose other harmonics
+// must not remain in the result.
+
 // R <- V1 < V2
 
 void Cal_LessValue(struct Value *V1, struct Value *V2, struct Value *R)
@@ -1622,6 +1626,7 @@ void Cal_LessValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] < V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Comparison of non scalar quantities: %s < %s",
@@ -1637,6 +1642,7 @@ void Cal_LessOrEqualValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] <= V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Comparison of non scalar quantities: %s <= %s",
@@ -1652,6 +1658,7 @@ void Cal_GreaterValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] > V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Comparison of non scalar quantities: %s > %s",
@@ -1668,6 +1675,7 @@ void Cal_GreaterOrEqualValue(struct Value *V1, struct Value *V2,
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] >= V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Comparison of non scalar quantities: %s >= %s",
@@ -1676,140 +1684,58 @@ void Cal_GreaterOrEqualValue(struct Value *V1, struct Value *V2,
   }
 }
 
+// Whether V1 and V2, of the same type, have the same components at all the
+// harmonics (-1 if their types cannot be compared)
+static int Cal_SameValues(struct Value *V1, struct Value *V2)
+{
+  int n = 0;
+  if(V1->Type == V2->Type) {
+    switch(V1->Type) {
+    case SCALAR: n = 1; break;
+    case VECTOR:
+    case TENSOR_DIAG: n = 3; break;
+    case TENSOR_SYM: n = 6; break;
+    case TENSOR: n = 9; break;
+    }
+  }
+  if(!n) return -1;
+  for(int k = 0; k < Current.NbrHar; k++)
+    for(int c = 0; c < n; c++)
+      if(V1->Val[MAX_DIM * k + c] != V2->Val[MAX_DIM * k + c]) return 0;
+  return 1;
+}
+
 // R <- V1 == V2
 
 void Cal_EqualValue(struct Value *V1, struct Value *V2, struct Value *R)
 {
-  int k;
-
-  if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
-    R->Val[0] = (V1->Val[0] == V2->Val[0]);
-    for(k = 1; k < Current.NbrHar; k++) {
-      if(!R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] == V2->Val[MAX_DIM * k]);
-    }
-    R->Type = SCALAR;
-  }
-  else if(((V1->Type == VECTOR) && (V2->Type == VECTOR)) ||
-          ((V1->Type == TENSOR_DIAG) && (V2->Type == TENSOR_DIAG))) {
-    R->Val[0] = (V1->Val[0] == V2->Val[0] && V1->Val[1] == V2->Val[1] &&
-                 V1->Val[2] == V2->Val[2]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(!R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] == V2->Val[MAX_DIM * k] &&
-                   V1->Val[MAX_DIM * k + 1] == V2->Val[MAX_DIM * k + 1] &&
-                   V1->Val[MAX_DIM * k + 2] == V2->Val[MAX_DIM * k + 2]);
-    }
-    R->Type = SCALAR;
-  }
-  else if((V1->Type == TENSOR_SYM) && (V2->Type == TENSOR_SYM)) {
-    R->Val[0] = (V1->Val[0] == V2->Val[0] && V1->Val[1] == V2->Val[1] &&
-                 V1->Val[2] == V2->Val[2] && V1->Val[3] == V2->Val[3] &&
-                 V1->Val[4] == V2->Val[4] && V1->Val[5] == V2->Val[5]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(!R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] == V2->Val[MAX_DIM * k] &&
-                   V1->Val[MAX_DIM * k + 1] == V2->Val[MAX_DIM * k + 1] &&
-                   V1->Val[MAX_DIM * k + 2] == V2->Val[MAX_DIM * k + 2] &&
-                   V1->Val[MAX_DIM * k + 3] == V2->Val[MAX_DIM * k + 3] &&
-                   V1->Val[MAX_DIM * k + 4] == V2->Val[MAX_DIM * k + 4] &&
-                   V1->Val[MAX_DIM * k + 5] == V2->Val[MAX_DIM * k + 5]);
-    }
-    R->Type = SCALAR;
-  }
-  else if((V1->Type == TENSOR) && (V2->Type == TENSOR)) {
-    R->Val[0] = (V1->Val[0] == V2->Val[0] && V1->Val[1] == V2->Val[1] &&
-                 V1->Val[2] == V2->Val[2] && V1->Val[3] == V2->Val[3] &&
-                 V1->Val[4] == V2->Val[4] && V1->Val[5] == V2->Val[5] &&
-                 V1->Val[6] == V2->Val[6] && V1->Val[7] == V2->Val[7] &&
-                 V1->Val[8] == V2->Val[8]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(!R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] == V2->Val[MAX_DIM * k] &&
-                   V1->Val[MAX_DIM * k + 1] == V2->Val[MAX_DIM * k + 1] &&
-                   V1->Val[MAX_DIM * k + 2] == V2->Val[MAX_DIM * k + 2] &&
-                   V1->Val[MAX_DIM * k + 3] == V2->Val[MAX_DIM * k + 3] &&
-                   V1->Val[MAX_DIM * k + 4] == V2->Val[MAX_DIM * k + 4] &&
-                   V1->Val[MAX_DIM * k + 5] == V2->Val[MAX_DIM * k + 5] &&
-                   V1->Val[MAX_DIM * k + 6] == V2->Val[MAX_DIM * k + 6] &&
-                   V1->Val[MAX_DIM * k + 7] == V2->Val[MAX_DIM * k + 7] &&
-                   V1->Val[MAX_DIM * k + 8] == V2->Val[MAX_DIM * k + 8]);
-    }
-    R->Type = SCALAR;
-  }
-  else {
+  // (R can be V1: the result is set once the values are compared)
+  const int same = Cal_SameValues(V1, V2);
+  if(same < 0) {
     Message::Error("Comparison of different quantities: %s == %s",
                    Get_StringForDefine(Field_Type, V1->Type),
                    Get_StringForDefine(Field_Type, V2->Type));
+    return;
   }
+  R->Val[0] = same;
+  R->Type = SCALAR;
+  Cal_SetHarmonicValue(R);
 }
 
 // R <- V1 != V2
 
 void Cal_NotEqualValue(struct Value *V1, struct Value *V2, struct Value *R)
 {
-  int k;
-
-  if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
-    R->Val[0] = (V1->Val[0] != V2->Val[0]);
-    for(k = 1; k < Current.NbrHar; k++) {
-      if(R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] != V2->Val[MAX_DIM * k]);
-    }
-    R->Type = SCALAR;
-  }
-  else if(((V1->Type == VECTOR) && (V2->Type == VECTOR)) ||
-          ((V1->Type == TENSOR_DIAG) && (V2->Type == TENSOR_DIAG))) {
-    R->Val[0] = (V1->Val[0] != V2->Val[0] || V1->Val[1] != V2->Val[1] ||
-                 V1->Val[2] != V2->Val[2]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] != V2->Val[MAX_DIM * k] ||
-                   V1->Val[MAX_DIM * k + 1] != V2->Val[MAX_DIM * k + 1] ||
-                   V1->Val[MAX_DIM * k + 2] != V2->Val[MAX_DIM * k + 2]);
-    }
-    R->Type = SCALAR;
-  }
-  else if((V1->Type == TENSOR_SYM) && (V2->Type == TENSOR_SYM)) {
-    R->Val[0] = (V1->Val[0] != V2->Val[0] || V1->Val[1] != V2->Val[1] ||
-                 V1->Val[2] != V2->Val[2] || V1->Val[3] != V2->Val[3] ||
-                 V1->Val[4] != V2->Val[4] || V1->Val[5] != V2->Val[5]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] != V2->Val[MAX_DIM * k] ||
-                   V1->Val[MAX_DIM * k + 1] != V2->Val[MAX_DIM * k + 1] ||
-                   V1->Val[MAX_DIM * k + 2] != V2->Val[MAX_DIM * k + 2] ||
-                   V1->Val[MAX_DIM * k + 3] != V2->Val[MAX_DIM * k + 3] ||
-                   V1->Val[MAX_DIM * k + 4] != V2->Val[MAX_DIM * k + 4] ||
-                   V1->Val[MAX_DIM * k + 5] != V2->Val[MAX_DIM * k + 5]);
-    }
-    R->Type = SCALAR;
-  }
-  else if((V1->Type == TENSOR) && (V2->Type == TENSOR)) {
-    R->Val[0] = (V1->Val[0] != V2->Val[0] || V1->Val[1] != V2->Val[1] ||
-                 V1->Val[2] != V2->Val[2] || V1->Val[3] != V2->Val[3] ||
-                 V1->Val[4] != V2->Val[4] || V1->Val[5] != V2->Val[5] ||
-                 V1->Val[6] != V2->Val[6] || V1->Val[7] != V2->Val[7] ||
-                 V1->Val[8] != V2->Val[8]);
-    for(k = 0; k < Current.NbrHar; k++) {
-      if(R->Val[0]) break;
-      R->Val[0] = (V1->Val[MAX_DIM * k] != V2->Val[MAX_DIM * k] ||
-                   V1->Val[MAX_DIM * k + 1] != V2->Val[MAX_DIM * k + 1] ||
-                   V1->Val[MAX_DIM * k + 2] != V2->Val[MAX_DIM * k + 2] ||
-                   V1->Val[MAX_DIM * k + 3] != V2->Val[MAX_DIM * k + 3] ||
-                   V1->Val[MAX_DIM * k + 4] != V2->Val[MAX_DIM * k + 4] ||
-                   V1->Val[MAX_DIM * k + 5] != V2->Val[MAX_DIM * k + 5] ||
-                   V1->Val[MAX_DIM * k + 6] != V2->Val[MAX_DIM * k + 6] ||
-                   V1->Val[MAX_DIM * k + 7] != V2->Val[MAX_DIM * k + 7] ||
-                   V1->Val[MAX_DIM * k + 8] != V2->Val[MAX_DIM * k + 8]);
-    }
-    R->Type = SCALAR;
-  }
-  else {
+  const int same = Cal_SameValues(V1, V2);
+  if(same < 0) {
     Message::Error("Comparison of different quantities: %s != %s",
                    Get_StringForDefine(Field_Type, V1->Type),
                    Get_StringForDefine(Field_Type, V2->Type));
+    return;
   }
+  R->Val[0] = !same;
+  R->Type = SCALAR;
+  Cal_SetHarmonicValue(R);
 }
 
 // R <- V1 ~= V2
@@ -1819,6 +1745,7 @@ void Cal_ApproxEqualValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (fabs(V1->Val[0] - V2->Val[0]) < 1.e-10);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Comparison of non scalar quantities: %s ~= %s",
@@ -1834,6 +1761,7 @@ void Cal_AndValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] && V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("And of non scalar quantities: %s && %s",
@@ -1849,6 +1777,7 @@ void Cal_OrValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     R->Val[0] = (V1->Val[0] || V2->Val[0]);
     R->Type = SCALAR;
+    Cal_SetHarmonicValue(R);
   }
   else {
     Message::Error("Or of non scalar quantities: %s || %s",
@@ -1908,7 +1837,10 @@ void Cal_NegValue(struct Value *R)
 
 void Cal_NotValue(struct Value *R)
 {
-  if(R->Type == SCALAR) { R->Val[0] = !R->Val[0]; }
+  if(R->Type == SCALAR) {
+    R->Val[0] = !R->Val[0];
+    Cal_SetHarmonicValue(R);
+  }
   else {
     Message::Error("Negation of non scalar quantity: ! %s",
                    Get_StringForDefine(Field_Type, R->Type));
@@ -2603,7 +2535,7 @@ void Cal_InvertValue(struct Value *V1, struct Value *R)
   case TENSOR_SYM:
     Cal_DetValue(V1, &Det);
 
-    if(!Det.Val[0]) {
+    if(!Det.Val[0] && (Current.NbrHar == 1 || !Det.Val[MAX_DIM])) {
       Message::Error("Null determinant in 'Cal_InvertValue'");
       return;
     }
@@ -2638,7 +2570,7 @@ void Cal_InvertValue(struct Value *V1, struct Value *R)
                      a2);                                                      \
   b1[0] = a1[0] - a2[0];                                                       \
   b1[MAX_DIM] = a1[MAX_DIM] - a2[MAX_DIM];                                     \
-  Cal_ComplexDivision(b1, &Det.Val[MAX_DIM * k], &A.Val[e])
+  Cal_ComplexDivision(b1, &Det.Val[MAX_DIM * k], &A.Val[MAX_DIM * k + e])
 
 #define ASSIGN1(i)                                                             \
   R->Val[MAX_DIM * k + i] = A.Val[MAX_DIM * k + i];                            \
@@ -2677,7 +2609,7 @@ void Cal_InvertValue(struct Value *V1, struct Value *R)
   case TENSOR:
     Cal_DetValue(V1, &Det);
 
-    if(!Det.Val[0]) {
+    if(!Det.Val[0] && (Current.NbrHar == 1 || !Det.Val[MAX_DIM])) {
       Message::Error("Null determinant in 'Cal_InvertValue'");
       return;
     }
@@ -2712,7 +2644,7 @@ void Cal_InvertValue(struct Value *V1, struct Value *R)
                      a2);                                                      \
   b1[0] = a1[0] - a2[0];                                                       \
   b1[MAX_DIM] = a1[MAX_DIM] - a2[MAX_DIM];                                     \
-  Cal_ComplexDivision(b1, &Det.Val[MAX_DIM * k], &A.Val[e])
+  Cal_ComplexDivision(b1, &Det.Val[MAX_DIM * k], &A.Val[MAX_DIM * k + e])
 
 #define ASSIGN1(i)                                                             \
   R->Val[MAX_DIM * k + i] = A.Val[MAX_DIM * k + i];                            \

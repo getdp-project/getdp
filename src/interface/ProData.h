@@ -71,6 +71,16 @@
 // cases) #define NBR_MAX_HARMONIC  202 #define MAX_STACK_SIZE0     2 #define
 // MAX_STACK_SIZE    202
 
+// A value: its components (1 for a scalar, 3 for a vector, ... 9 for a
+// tensor) for each harmonic of the current system (Current.NbrHar), the
+// component c of the harmonic h being Val[MAX_DIM * h + c]. A real system has
+// one harmonic; a harmonic system has the real (h = 2 m) and imaginary (h = 2 m
+// + 1) parts of each frequency m (pulsation Current.DofData->Val_Pulsation[m]),
+// the value in time being the sum over m of Re[(Val_2m + j Val_2m+1) exp(j w_m
+// t)]. A real constant is the same at each frequency (see
+// Cal_SetHarmonicValue), and the operators act on each frequency (products of
+// phasors): the functions of the time signals of multi-harmonic values are
+// computed with MHFromTime and MHCouplingFromTime (see F_MultiHar.cpp).
 struct Value {
   int Type;
   double Val[NBR_MAX_HARMONIC * MAX_DIM];
@@ -1981,11 +1991,16 @@ struct RunState {
   // the group to which the current Generate is restricted (the elements of
   // the other regions are skipped by the assembly), or NULL
   struct Group *GenerateGroup = NULL;
+  // a group whose elements are skipped by the assembly, or NULL: the moving
+  // band of a multi-harmonic system that is generated again (see
+  // ReGenerate_System)
+  struct Group *ExcludeGroup = NULL;
   // whether Update has made the copies of the matrix and of the right-hand
   // side that it updates (reset by GenerateSeparate)
   int UpdateInitialized = 0;
-  // set while SolveJacAdaptRelax generates the system again for its
-  // right-hand side only: the MHBilinear terms are then skipped
+  // set while SolveJacAdaptRelax generates the system again for its residual
+  // only: the JacNL terms, which only go in the Jacobian matrix, which does not
+  // change, are then skipped
   int OnlyRHS = 0;
   // the past time step whose terms the assembly is adding to the right-hand
   // side of the theta or Newmark scheme (see Assemble_PastSteps): 1 for the
@@ -2034,9 +2049,6 @@ struct RunState {
   // the matrix that couples the harmonics for the current position of the
   // moving band
   double **MHMovingMatrix = NULL;
-  // whether the matrix of the moving band (A_MH_moving) is added to the
-  // system by Generate and by SolveJacAdaptRelax
-  int AddMHMoving = 0;
 };
 
 extern struct RunState Run;

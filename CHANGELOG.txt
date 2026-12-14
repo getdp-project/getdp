@@ -10,19 +10,24 @@ air, PRESB for complex systems), reuse of preconditioners, domain decomposition
 preconditioners on overlapping partitions (PCASM, PCHPDDM, ORAS); inexact Newton
 with line search, PETSc SNES in SolveNL; time stepping of second order also for
 nonlinear problems and circuits (theta, Newmark), new TimeLoopMidpoint and
-TimeLoopBDF; faster multi-harmonic analysis, which can start a time stepping;
-field maps on high-order elements, mesh-based in MSH 4.2 by default; VTU output
-for ParaView (NodeVTU, new ElementVTU); output files relative to the main file
-(MainDirectory); quantities without Dof{} terms get their degrees of freedom;
+TimeLoopBDF; faster multi-harmonic analysis, on the common period of the
+frequencies (e.g. 100 and 150 Hz), which can start a time stepping and read
+solutions with fewer or more frequencies; field maps on high-order elements,
+mesh-based in MSH 4.2 by default; VTU output for ParaView (NodeVTU, new
+ElementVTU); FourierTransform of each region; output files relative to the
+main file
+(MainDirectory); quantities without Dof{} terms get their degrees of
+freedom;
 new ReadTable, SingleProcess, ValueFromMap, ...; SurfaceArea and GetVolume of
 curved elements and of lists of regions; SLEPc is the default eigensolver; .res
 format 1.2 (frequencies and eigenvalues stored apart from the time); renamed
 IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
 and MHCouplingFromTime (the older names are reported); deprecated
 SaveSolutionExtendedMH and SaveSolutionMHtoTime (solutions are completed or
-evaluated in time when read); removed deprecated features (combined quantities
-in Print, old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17,
-CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
+evaluated in time when read) and AddMHMoving (each generation of a system adds
+its moving band); removed deprecated features (combined quantities in Print,
+old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17, CMake 3.10
+and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
