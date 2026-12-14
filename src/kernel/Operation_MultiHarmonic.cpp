@@ -237,6 +237,12 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P = Current.DofData;
 
+  // deprecated in 4.0.0 (to remove): a solution with fewer frequencies than the
+  // system is completed with zeros when it is read (Dof_ReadFileRES)
+  Message::Warning("SaveSolutionExtendedMH is deprecated: a solution with fewer "
+                   "frequencies than the system is completed with zeros when "
+                   "it is read");
+
   if(Current.NbrHar == 1) {
     Message::Warning(
       "ExtendSolutionMH can only be used with multi-harmonics");
@@ -281,6 +287,13 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
   char FileName_exMH[256];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P = Current.DofData;
+
+  // deprecated in 4.0.0 (to remove): a multi-harmonic solution read for a
+  // system without frequencies gives its value at the time of the solution
+  // (Dof_ReadFileRES), and HarmonicToTime gives it in time in post-processing
+  Message::Warning("SaveSolutionMHtoTime is deprecated: a multi-harmonic "
+                   "solution read for a system without frequencies gives its "
+                   "value in time; use HarmonicToTime in post-processing");
 
   if(Current.NbrHar == 1) {
     Message::Warning(

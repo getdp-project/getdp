@@ -18,10 +18,11 @@ new ReadTable, SingleProcess, ValueFromMap, ...; SurfaceArea and GetVolume of
 curved elements and of lists of regions; SLEPc is the default eigensolver; .res
 format 1.2 (frequencies and eigenvalues stored apart from the time); renamed
 IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
-and MHCouplingFromTime (the older names are reported); removed deprecated
-features (combined quantities in Print, old mesh adaptation, OpenMP and Zitsol);
-GetDP now requires C++17, CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug
-fixes.
+and MHCouplingFromTime (the older names are reported); deprecated
+SaveSolutionExtendedMH and SaveSolutionMHtoTime (solutions are completed or
+evaluated in time when read); removed deprecated features (combined quantities
+in Print, old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17,
+CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
