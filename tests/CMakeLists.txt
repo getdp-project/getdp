@@ -684,6 +684,14 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
            GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
            REQUIRES "real arithmetic")
 
+# MHCouplingFromTime in a GlobalTerm: the Jacobian of a nonlinear circuit
+# element in a harmonic balance, with and without the DC frequency, which must
+# give Newton's method its quadratic convergence (see mh_global.pro)
+foreach(dc 0 1)
+  getdp_test(NAME mh_global_${dc} GMSH "line_search.geo -1"
+             GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton")
+endforeach()
+
 # ---------------------------------------------------------------------------
 # 4. Post-processing
 # ---------------------------------------------------------------------------

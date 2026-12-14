@@ -11,10 +11,10 @@
 #include "Message.h"
 
 #define OFFSET                                                                 \
-  (iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2
+  ((iHar < NbrHar - OffSet) ? 0 : iHar - NbrHar + OffSet + 2 - iHar % 2)
 
 void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
-                     double ****HH_P, double **t_P, double **w_P);
+                     double **t_P, double **w_P);
 
 void Cal_GlobalTermOfFemEquation(int Num_Region,
                                  struct EquationTerm *EquationTerm_P,
@@ -38,7 +38,7 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
   int i_WQ;
   struct Expression *Expression_P;
   int NbrPointsX;
-  double **H, ***HH, *time, *weight, Factor = 1., plus, plus0;
+  double **H, *time, *weight, Factor = 1., plus, plus0;
 
   double one = 1.0;
   int j = 0, iPul, ZeroHarmonic, DcHarmonic;
@@ -126,7 +126,7 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
       Problem_S.Expression, (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.Index);
 
     MH_Get_InitData(2, (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.NbrPoints,
-                    &NbrPointsX, &H, &HH, &time, &weight);
+                    &NbrPointsX, &H, &time, &weight);
 
     NbrHar = Current.NbrHar;
 
@@ -151,8 +151,12 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
       for(jHar = OFFSET; jHar <= iHar; jHar++) E_D[iHar][jHar] = 0.;
 
     Current.NbrHar = 1; // evaluation in time domain
+    // (at the instants of the period, as in a local term; the time of the
+    // system is restored afterwards)
+    const double saveTime = Current.Time;
 
     for(iTime = 0; iTime < NbrPointsX; iTime++) {
+      Current.Time = time[iTime];
       t_Value.Type = SCALAR;
       t_Value.Val[0] = 0;
       for(iHar = 0; iHar < NbrHar; iHar++)
@@ -163,12 +167,20 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
       Get_ValueOfExpression(Expression_P, QuantityStorage_P0, Current.u,
                             Current.v, Current.w, &t_Value, 1);
 
+      // the function times the product of the time functions of the two
+      // harmonics, with the weight of the pair (2 / NbrPointsX, or 1 /
+      // NbrPointsX if one of them is the DC frequency)
       for(iHar = 0; iHar < NbrHar; iHar++)
         for(jHar = OFFSET; jHar <= iHar; jHar++)
-          E_D[iHar][jHar] += HH[iTime][iHar][jHar] * t_Value.Val[0];
-    } // for i_IntPoint...
+          E_D[iHar][jHar] +=
+            ((Current.DofData->Val_Pulsation[iHar / 2] &&
+              Current.DofData->Val_Pulsation[jHar / 2]) ? 2. : 1.) /
+            (double)NbrPointsX * H[iTime][iHar] * H[iTime][jHar] *
+            t_Value.Val[0];
+    }
 
     Current.NbrHar = NbrHar;
+    Current.Time = saveTime;
 
     Jac = &Current.DofData->Jac;
 

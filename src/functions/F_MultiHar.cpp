@@ -34,7 +34,7 @@ struct MH_InitData {
   struct DofData *DofData;
   // the pulsations of the system (which SetFrequency can change)
   double Pulsation[NBR_MAX_HARMONIC / 2 + 1];
-  double **H, ***HH;
+  double **H;
   double *t, *w;
 };
 
@@ -137,14 +137,14 @@ void *Get_RealProductFunction_Type1xType2xType1(int Type1, int Type2)
 // Case = 3 : HarmonicToTime  NbrPointsX given, NbrPoints derived
 
 void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
-                     double ****HH_P, double **t_P, double **w_P)
+                     double **t_P, double **w_P)
 {
 #if !defined(HAVE_KERNEL)
   Message::Error("MH_Get_InitData requires Kernal");
 #else
   int NbrHar, iPul, iTime, NbrPointsX;
   double *Val_Pulsation, MaxPuls, MinPuls;
-  double **H, ***HH = 0, *t, *w;
+  double **H, *t, *w;
   struct MH_InitData MH_InitData_S, *MH_InitData_P;
 
   MH_InitData_S.Case = Case;
@@ -161,7 +161,6 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
   if((MH_InitData_P = (struct MH_InitData *)List_PQuery(
         MH_InitData_L, &MH_InitData_S, fcmp_MH_InitData))) {
     *H_P = MH_InitData_P->H;
-    *HH_P = MH_InitData_P->HH;
     *t_P = MH_InitData_P->t;
     *w_P = MH_InitData_P->w;
     *NbrPointsX_P = MH_InitData_P->NbrPointsX;
@@ -228,15 +227,9 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
     }
   }
 
-  // (HH, the products of the time functions of the harmonics at the instants
-  // of the period, is no longer built: MHCouplingFromTime combines the sines
-  // and cosines of the sums and differences of the pulsations instead, see
-  // MH_CouplingTable)
-
   *H_P = MH_InitData_S.H = H;
   *t_P = MH_InitData_S.t = t;
   *w_P = MH_InitData_S.w = w;
-  *HH_P = MH_InitData_S.HH = HH;
   *NbrPointsX_P = MH_InitData_S.NbrPointsX = NbrPointsX;
   List_Add(MH_InitData_L, &MH_InitData_S);
 #endif
@@ -247,12 +240,12 @@ void MH_Get_InitData(int Case, int NbrPoints, int *NbrPointsX_P, double ***H_P,
 void F_MHToTime0(int init, struct Value *A, struct Value *V, int iTime,
                  int NbrPointsX, double *TimeMH)
 {
-  static double **H, ***HH, *t, *weight;
+  static double **H, *t, *weight;
   int iVal, nVal, iHar;
 
   if(Current.NbrHar == 1) return;
 
-  if(!init) MH_Get_InitData(3, 0, &NbrPointsX, &H, &HH, &t, &weight);
+  if(!init) MH_Get_InitData(3, 0, &NbrPointsX, &H, &t, &weight);
 
   *TimeMH = t[iTime];
   V->Type = A->Type;
@@ -308,9 +301,9 @@ void MHTransform(struct Element *Element,
                  struct Expression *Expression_P, int NbrPoints,
                  struct Value &MH_Output)
 {
-  double **H, ***HH, *t, *weight;
+  double **H, *t, *weight;
   int NbrPointsX;
-  MH_Get_InitData(1, NbrPoints, &NbrPointsX, &H, &HH, &t, &weight);
+  MH_Get_InitData(1, NbrPoints, &NbrPointsX, &H, &t, &weight);
 
   int NbrHar = Current.NbrHar; // save NbrHar
   Current.NbrHar = 1; // evaluation in time domain!
@@ -423,7 +416,7 @@ void Cal_InitGalerkinTermOfFemEquation_MHBilinear(
 
   MH_Get_InitData(2, (WholeQuantity_P0 + i_WQ)->Case.MHBilinear.NbrPoints,
                   &FI->MHBilinear_NbrPointsX, &FI->MHBilinear_H,
-                  &FI->MHBilinear_HH, &FI->MHBilinear_t, &FI->MHBilinear_w);
+                  &FI->MHBilinear_t, &FI->MHBilinear_w);
 }
 
 // The first harmonic coupled with the harmonic iHar, with the offset of the

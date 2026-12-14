@@ -808,7 +808,7 @@ struct FemLocalTermActive {
   int MHBilinear, MHBilinear_Index, MHBilinear_NbrPointsX, MHBilinear_HarOffSet;
   int MHBilinear_JacNL;
   List_T *MHBilinear_WholeQuantity_L;
-  double **MHBilinear_H, ***MHBilinear_HH, *MHBilinear_t, *MHBilinear_w;
+  double **MHBilinear_H, *MHBilinear_t, *MHBilinear_w;
 };
 
 struct FemGlobalTermActive {
