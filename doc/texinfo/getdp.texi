@@ -5435,7 +5435,12 @@ Broadcast fields (Gmsh post-processing views) over MPI: each process sends
 the views that it has to the other processes, all of them or those whose tags
 are in the list. In the operations of an @code{IterativeLinearSolver}, the
 fields of the solver are broadcast instead, except those whose tags are in the
-list.
+list. If the neighbours of the fields are given to the solver, the fields are
+only exchanged with the neighbours, and the fields in the list are neither
+sent nor received: a rank can then call @code{MPI_BroadcastFields} alone
+(e.g. under @code{MPI_SetCommSelf}, in the sweeps of a sweeping
+preconditioner), each field that it sends being received by the next call of
+the neighbour that does not skip it.
 
 @item MPI_BroadcastVariables
 @code{[]}
