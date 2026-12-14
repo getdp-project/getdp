@@ -7017,7 +7017,13 @@ e.g. with a boundary term; the system matrix is not changed): this gives the
 GenEO coarse space, built from local generalized eigenproblems, for symmetric
 positive (semi-)definite problems, e.g. @code{-ksp_type gmres -pc_type hpddm
 -pc_hpddm_levels_1_sub_pc_type lu -pc_hpddm_levels_1_eps_nev 20
--pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. The eigensolver then uses
+-pc_hpddm_coarse_pc_type lu -getdp_mesh_overlap}. Too many eigenvectors for
+the size of the subdomains can make the coarse operator singular (e.g.@: 300
+per subdomain of about 1,200 unknowns, on a Helmholtz problem): the
+preconditioned residual then converges, but to a wrong solution, which
+@code{-ksp_monitor_true_residual} shows; take fewer eigenvectors, or a
+pseudo-inverse for the coarse problem (@code{-pc_hpddm_coarse_pc_type
+svd}). The eigensolver uses
 the factorization of the subdomains (unless
 @code{-pc_hpddm_levels_1_st_share_sub_ksp false} is given), except with
 transmission conditions or a block with the role @code{"Neumann"}, whose
