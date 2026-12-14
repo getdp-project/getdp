@@ -569,6 +569,64 @@ def mpi_environment():
     return env
 
 
+def getdp_info(getdp):
+    """The output of "getdp -info", or None if it does not complete.
+
+    The output goes to a file rather than a pipe, and is cached next to
+    the executable (for as long as the executable is unchanged), so that
+    the tests of a run call "getdp -info" only once: on Windows, under
+    Cygwin, it was seen to hang once in a while, for several tests in a
+    row, which then took the whole test timeout.
+    """
+    exe = getdp if os.path.isfile(getdp) else shutil.which(getdp)
+    cache, key = None, None
+    if exe:
+        st = os.stat(exe)
+        key = '{} {}'.format(st.st_size, st.st_mtime_ns)
+        cache = os.path.join(os.path.dirname(os.path.abspath(exe)),
+                             '.getdp-info.txt')
+        try:
+            with open(cache) as f:
+                if f.readline().rstrip('\n') == key:
+                    return f.read()
+        except OSError:
+            pass
+    fd, path = tempfile.mkstemp(prefix='getdp-info-', suffix='.txt',
+                                dir=os.path.dirname(cache) if cache else None)
+    os.close(fd)
+    try:
+        info = None
+        for attempt in range(3):
+            with open(path, 'w') as f:
+                try:
+                    subprocess.run([getdp, '-info'], check=False,
+                                   stdin=subprocess.DEVNULL, stdout=f,
+                                   stderr=subprocess.STDOUT, timeout=60)
+                except subprocess.TimeoutExpired:
+                    print('[requires] getdp -info timed out (attempt {})'
+                          .format(attempt + 1), flush=True)
+                    continue
+                except OSError as exc:
+                    print('[requires] ERROR running getdp -info: {}'.format(
+                        exc), flush=True)
+                    break
+            with open(path) as f:
+                info = f.read()
+            break
+        if info is not None and cache:
+            # (written whole and renamed, since tests run concurrently)
+            with open(path, 'w') as f:
+                f.write(key + '\n' + info)
+            try:
+                os.replace(path, cache)
+            except OSError:
+                pass  # (e.g. the cache open in another test, on Windows)
+        return info
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+
+
 def run_step(label, executable, args, workdir, env=None):
     """Run one external command (gmsh or getdp). Returns its exit code.
 
@@ -725,23 +783,7 @@ def main(argv=None):
     print('=== {} ==='.format(label), flush=True)
 
     if args.requires:
-        # (with a timeout, tried again: it was seen to hang once in a while
-        # on Windows, under Cygwin, which then took the whole test timeout)
-        info = None
-        for attempt in range(3):
-            try:
-                proc = subprocess.run([args.getdp, '-info'], check=False,
-                                      stdin=subprocess.DEVNULL,
-                                      capture_output=True, text=True,
-                                      timeout=60)
-                info = proc.stdout + proc.stderr
-                break
-            except subprocess.TimeoutExpired:
-                print('[requires] getdp -info timed out (attempt {})'.format(
-                    attempt + 1), flush=True)
-            except OSError as exc:
-                sys.stderr.write('ERROR running getdp -info: {}\n'.format(exc))
-                return 2
+        info = getdp_info(args.getdp)
         if info is None:
             sys.stderr.write('ERROR: getdp -info did not complete\n')
             return 2
