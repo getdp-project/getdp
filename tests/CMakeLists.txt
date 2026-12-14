@@ -731,7 +731,7 @@ getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
 
 # second-order edge elements on the pyramids of first- and second-order
 # meshes, which must give a linear field exactly (#227, see pyramids.pro)
-foreach(o 1)
+foreach(o 1 2)
   getdp_test(NAME pyramids_${o} GMSH "pyramids.geo -3 -order ${o}"
              GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
 endforeach()

@@ -489,16 +489,21 @@ static int Pyr_TriangleFunction(struct Element *Element, int NumEntity,
     else j = n[m];
   }
 
+  // the vertex functions of the first-order pyramid, also on the higher-order
+  // pyramids (where BF_Node gives the Lagrange functions of their nodes)
+  static struct Element Pyr;
+  Pyr.Type = PYRAMID;
+
   double Ni, Nj, dNi[3], dNj[3], dNk[3];
-  BF_Node(Element, i, u, v, w, &Ni);
-  BF_Node(Element, j, u, v, w, &Nj);
-  BF_GradNode(Element, k, u, v, w, dNk);
+  BF_Node(&Pyr, i, u, v, w, &Ni);
+  BF_Node(&Pyr, j, u, v, w, &Nj);
+  BF_GradNode(&Pyr, k, u, v, w, dNk);
   if(!Curl) {
     for(m = 0; m < 3; m++) s[m] = Ni * Nj * dNk[m];
     return 1;
   }
-  BF_GradNode(Element, i, u, v, w, dNi);
-  BF_GradNode(Element, j, u, v, w, dNj);
+  BF_GradNode(&Pyr, i, u, v, w, dNi);
+  BF_GradNode(&Pyr, j, u, v, w, dNj);
   double dP[3];
   for(m = 0; m < 3; m++) dP[m] = Nj * dNi[m] + Ni * dNj[m];
   s[0] = dP[1] * dNk[2] - dP[2] * dNk[1];
