@@ -954,8 +954,76 @@ static int Hex_VolumeFunction(int Index, double u, double v, double w,
   return 1;
 }
 
-static void BF_Edge_3V_Hex(struct Element *Element, int Index, double u,
-                           double v, double w, int Curl, double s[])
+// The interior functions of the pyramid.
+//
+// Without them, the curls of the second order space of the pyramid (those of
+// its edge and facet functions) contain the constants, but only three of the
+// eight linear fields without divergence: the flux density would be of first
+// order in the pyramids.  Which linear fields are missing depends on the two
+// functions that are selected on each triangle by the global node numbers; the
+// six functions below give them all for every numbering.
+//
+// With a = u/(1-w), b = v/(1-w) the coordinates of the shrunk section (see
+// Pyr_BaseFrame), and the extensions of the base functions (see
+// Pyr_BaseExtension)
+//
+//     E1 = (1-b^2) (e_u + a e_w),   E2 = (1-a^2) (e_v + b e_w),
+//
+// which have no tangential trace on the triangles, they are
+//
+//     _a = w E1,  _b = w (1-w) E1,  _c = w E2,  _d = w (1-w) E2,
+//     _e = B e_w,  _f = (1-w)^2 B e_w,   B = (1-a^2) (1-b^2).
+//
+// w vanishes on the base, where e_w is normal, and B on the triangles: the
+// tangential trace is zero on the whole boundary.  The set is mapped onto
+// itself by the symmetries of the base.  No combination of the six is a
+// gradient, whereas the span of those of the hexahedron contains one: a gauge
+// that leaves _f out must do it in the hexahedra only.
+//
+// Writes the value if Curl is 0, the curl if it is 1.  Returns 0 if the index
+// does not exist.
+static int Pyr_VolumeFunction(int Index, double u, double v, double w,
+                              int Curl, double s[])
+{
+  if(Index < 1 || Index > 6) return 0;
+  s[0] = s[1] = s[2] = 0.;
+  if(w >= 1.) return 1; // the apex: see Pyr_BaseExtension
+  const double t = 1. - w, a = u / t, b = v / t;
+  const double P = 1. - b * b, Q = 1. - a * a;
+
+  if(Index >= 5) {
+    const double q = (Index == 5) ? 1. : t * t;
+    if(!Curl)
+      s[2] = q * P * Q;
+    else { // curl(phi e_w) = (d_v phi, -d_u phi, 0)
+      s[0] = -2. * q * b * Q / t;
+      s[1] = 2. * q * a * P / t;
+    }
+    return 1;
+  }
+
+  const double q = (Index % 2) ? w : w * t, dq = (Index % 2) ? 1. : 1. - 2. * w;
+  if(!Curl) {
+    s[0] = (Index <= 2) ? q * P : 0.;
+    s[1] = (Index <= 2) ? 0. : q * Q;
+    s[2] = (Index <= 2) ? q * a * P : q * b * Q;
+  }
+  // curl(q E) = q curl E + dq e_w x E
+  else if(Index <= 2) {
+    s[0] = -2. * q * a * b / t;
+    s[1] = -q * (1. + b * b) / t + dq * P;
+    s[2] = 2. * q * b / t;
+  }
+  else {
+    s[0] = q * (1. + a * a) / t - dq * Q;
+    s[1] = 2. * q * a * b / t;
+    s[2] = -2. * q * a / t;
+  }
+  return 1;
+}
+
+static void BF_Edge_3V_HexPyr(struct Element *Element, int Index, double u,
+                              double v, double w, int Curl, double s[])
 {
   switch(Element->Type) {
   case HEXAHEDRON:
@@ -965,10 +1033,16 @@ static void BF_Edge_3V_Hex(struct Element *Element, int Index, double u,
   case HEXAHEDRON_4:
     if(Hex_VolumeFunction(Index, u, v, w, Curl, s)) return;
     break;
+  case PYRAMID:
+  case PYRAMID_2:
+  case PYRAMID_2_13N:
+  case PYRAMID_3:
+    if(Pyr_VolumeFunction(Index, u, v, w, Curl, s)) return;
+    break;
   default: break;
   }
   s[0] = s[1] = s[2] = 0.;
-  Message::Error("BF_%sEdge_3V_%c is only available on HEXAHEDRON",
+  Message::Error("BF_%sEdge_3V_%c is only available on HEXAHEDRON and PYRAMID",
                  Curl ? "Curl" : "", 'a' + Index - 1);
 }
 
@@ -976,12 +1050,12 @@ static void BF_Edge_3V_Hex(struct Element *Element, int Index, double u,
   void BF_Edge_3V_##X(struct Element *Element, int NumEntity, double u,         \
                       double v, double w, double s[])                           \
   {                                                                            \
-    BF_Edge_3V_Hex(Element, I, u, v, w, 0, s);                                  \
+    BF_Edge_3V_HexPyr(Element, I, u, v, w, 0, s);                               \
   }                                                                            \
   void BF_CurlEdge_3V_##X(struct Element *Element, int NumEntity, double u,     \
                           double v, double w, double s[])                       \
   {                                                                            \
-    BF_Edge_3V_Hex(Element, I, u, v, w, 1, s);                                  \
+    BF_Edge_3V_HexPyr(Element, I, u, v, w, 1, s);                               \
   }
 
 BF_EDGE_3V(a, 1)

@@ -276,11 +276,7 @@ static double Get_MeasureOfElement(struct Element &Element, int dim)
   if(Geo_GetDimOfElement(Element.Type) != dim) return -1.;
   bool simplex;
   const int order = Get_GeometricOrder(Element.Type, &simplex);
-  int degree = dim * order + 2 * (order - 1);
-  // (the rule of GetDP on the pyramids is of degree 3 only)
-  if(Element.Type == PYRAMID || Element.Type == PYRAMID_2 ||
-     Element.Type == PYRAMID_2_13N || Element.Type == PYRAMID_3)
-    degree = std::min(degree, 3);
+  const int degree = dim * order + 2 * (order - 1);
   struct Quadrature *Quadrature_P =
     Get_AutomaticQuadrature(Element.Type, degree);
   if(!Quadrature_P) return -1.;

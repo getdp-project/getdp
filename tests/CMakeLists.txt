@@ -729,6 +729,13 @@ getdp_test(NAME measure_0 GMSH "measure.geo -2 -part 3"
 getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
            GETDP "measure.pro -msh measure.msh -setnumber Shape 1 -solve Check")
 
+# second-order edge elements on the pyramids of first- and second-order
+# meshes, which must give a linear field exactly (#227, see pyramids.pro)
+foreach(o 1)
+  getdp_test(NAME pyramids_${o} GMSH "pyramids.geo -3 -order ${o}"
+             GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
+endforeach()
+
 # solutions added and removed between two solves (#226): CreateSolution once
 # or twice, RemoveLastSolution of the only solution, and both in a time loop
 # (see create_solution.pro)

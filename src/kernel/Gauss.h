@@ -54,6 +54,9 @@ void GaussLegendre_Prism(GAUSS_ARGS);
 
 // 8 points: degree 3
 void Gauss_Pyramid(GAUSS_ARGS);
+// n^3 points (the product rule of the cube, collapsed): degree 2n - 3 for
+// n >= 2, also for the rational basis functions of the pyramid
+void GaussLegendre_Pyramid(GAUSS_ARGS);
 
 // The rule with the fewest points that is exact for the polynomials of the
 // given degree on the elements of the given type (see Gauss_Auto.cpp); NULL

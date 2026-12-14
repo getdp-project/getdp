@@ -5,14 +5,18 @@
 
 // Automatic choice of a quadrature rule: the rule with the fewest points that
 // integrates exactly the polynomials of a given degree on an element (the
-// total degree on the simplices and on the pyramid, the degree in each
-// variable on the quadrangle and the hexahedron, and both on the prism: the
-// total degree in the plane of the triangles and the degree along the axis).
+// total degree on the simplices, the degree in each variable on the
+// quadrangle and the hexahedron, both on the prism: the total degree in the
+// plane of the triangles and the degree along the axis, and the degree in each
+// of the collapsed coordinates a = u/(1-w), b = v/(1-w) and t = 1-w on the
+// pyramid, also with powers of 1/t down to 1/t^2).
 //
 // The rules are those of Gmsh when GetDP is built with Gmsh (symmetric rules
-// for the simplices, the prisms and the pyramids, of any degree, with many
-// fewer points than the product rules), and the rules of GetDP otherwise (see
-// Gauss.h for their degrees).
+// for the simplices and the prisms, of any degree, with many fewer points than
+// the product rules), and the rules of GetDP otherwise (see Gauss.h for their
+// degrees). On the pyramids, the product rule of GetDP in the collapsed
+// coordinates is always used: the basis functions are rational functions of
+// (u, v, w), which the rules for polynomials only integrate approximately.
 
 #include <map>
 #include <utility>
@@ -70,6 +74,14 @@ namespace {
 
   typedef void (*Rule)(int, int, double *, double *, double *, double *);
 
+  // the product rule of the pyramid for the degree
+  int getPyramidRule(int degree, Rule *rule)
+  {
+    *rule = GaussLegendre_Pyramid;
+    const int m = degree / 2 + 2;
+    return m * m * m;
+  }
+
 #if defined(HAVE_GMSH)
 
   // The rules of Gmsh, by shape and number of points (a quadrature of GetDP
@@ -108,6 +120,7 @@ namespace {
   // the rule of Gmsh for the degree; returns its number of points
   int getRule(int shape, int degree, Rule *rule)
   {
+    if(shape == PYR) return getPyramidRule(degree, rule);
     *rule = gmshRule[shape];
     if(shape == PNT) return 1;
     int n = 0;
@@ -136,10 +149,6 @@ namespace {
     case PRI:
       n = getNGQPriPts(degree);
       p = getGQPriPts(degree);
-      break;
-    case PYR:
-      n = getNGQPyrPts(degree);
-      p = getGQPyrPts(degree);
       break;
     }
     if(n <= 0 || !p) return 0;
@@ -221,9 +230,7 @@ namespace {
       m = (degree + 3) / 2;
       return m * m * m;
     }
-    case PYR:
-      *rule = Gauss_Pyramid;
-      return (degree <= 3) ? 8 : 0;
+    case PYR: return getPyramidRule(degree, rule);
     }
     return 0;
   }
