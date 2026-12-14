@@ -689,7 +689,8 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
 # give Newton's method its quadratic convergence (see mh_global.pro)
 foreach(dc 0 1)
   getdp_test(NAME mh_global_${dc} GMSH "line_search.geo -1"
-             GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton")
+             GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton"
+             REQUIRES "Multi-Harmonic")
 endforeach()
 
 # ---------------------------------------------------------------------------
