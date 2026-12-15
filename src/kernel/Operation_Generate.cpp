@@ -799,7 +799,9 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
                        struct DofData *DofData_P, struct DofData *DofData_P0,
                        int Flag_Jac)
 {
-  // (see Generate_System)
+  // (see Generate_System) the function spaces are linked to this system again:
+  // another system with the same function spaces may have been generated since
+  Init_DofDataInFunctionSpace(1, DofData_P);
   LinAlg_UpdateGhosts();
 
   if(DofData_P->Flag_MHMovingInSystem) {

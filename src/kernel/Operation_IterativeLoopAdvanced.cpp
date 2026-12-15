@@ -39,8 +39,10 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     xCurrent_P = &DofData_P->CurrentSolution->x;
 
     // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector
+    // Current.DofData, so it must point to the system owning the vector (which
+    // is generated again with its own number of harmonics)
     Current.DofData = DofData_P;
+    Current.NbrHar = DofData_P->NbrHar;
     LinAlg_CreateVector(&xError, DofData_P, DofData_P->NbrDof);
 
     switch(ILsystem.NormOf) {

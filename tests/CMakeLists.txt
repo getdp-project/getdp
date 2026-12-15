@@ -896,6 +896,23 @@ if(HAVE_PETSC)
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
 
+# the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
+# (RecalcResidual) when another system of the same formulation is generated
+# after the solved one (#230, see residual_shared_space.pro); the same with
+# SolveNL
+getdp_test(NAME residual_shared_space GMSH "residual_shared_space.geo -1"
+           GETDP "residual_shared_space.pro -solve AdaptRelax"
+                 "residual_shared_space.pro -solve LoopN")
+if(HAVE_PETSC)
+  getdp_test(NAME residual_shared_space_snes GMSH "residual_shared_space.geo -1"
+             GETDP "residual_shared_space.pro -solve SNES")
+endif()
+
+# the residual recomputed by IterativeLoopAdvanced for a complex system when
+# the last operation of the loop is on a real system (see loop_complex_real.pro)
+getdp_test(NAME loop_complex_real GMSH "residual_shared_space.geo -1"
+           GETDP "loop_complex_real.pro -msh residual_shared_space.msh -solve Check")
+
 # AddVector when some of its vectors are the same (see add_vector.pro)
 if(HAVE_PETSC)
   getdp_test(NAME add_vector GMSH "parallel.geo -2"
