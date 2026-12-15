@@ -1135,6 +1135,7 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
       if(DofData_P->Solutions == NULL)
         DofData_P->Solutions = List_Create(1, 1, sizeof(struct Solution));
       struct Solution Solution_S;
+      Solution_S.TimeStep = 0;
       Solution_S.Time = 0.;
       Solution_S.SolutionExist = 0;
       Solution_S.TimeFunctionValues = NULL;

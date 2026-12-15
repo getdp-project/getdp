@@ -792,6 +792,24 @@ endforeach()
 getdp_test(NAME post_regions GMSH "post_regions.geo -2"
            GETDP "post_regions.pro -msh post_regions.msh -solve Check")
 
+# the solution of another system in a post-processing, when the systems do not
+# have the same solutions (#228): one not solved at a time step, one without
+# initial solution, in the time loop (LastTimeStepOnly) and after it (see
+# post_other_system_steps.pro)
+getdp_test(NAME post_other_system_steps GMSH "post_other_system_steps.geo -1"
+           GETDP "post_other_system_steps.pro -solve Run -pos CheckW CheckX")
+
+# TimeValue and TimeInterval when only some time steps are saved, and a time
+# that is a sum of many time steps (#229, see post_time_value.pro)
+getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
+           GETDP "post_time_value.pro -solve Run"
+                 "post_time_value.pro -solve Check -restart")
+
+# StoreInVariable and StoreInRegister with Format RegionValue, with and
+# without a file (#234), checked by all the ranks (see store_region_value.pro)
+getdp_test(NAME store_region_value GMSH "store_region_value.geo -1"
+           GETDP "store_region_value.pro -msh store_region_value.msh -solve Check")
+
 # Fourier transforms of a time history: the FourierTransform operation (into a
 # complex system), and the FourierTransform and CosineTransform options of
 # Print, checked against the exact transform of the imposed field (see
@@ -817,6 +835,11 @@ if(HAVE_GMSH)
   # mesh_based_field.pro)
   getdp_test(NAME mesh_based_field GMSH "${cube} 3"
              GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
+
+  # Field[] on several fields (#233): the average of their values, as
+  # ScalarField (see field_several_views.pro)
+  getdp_test(NAME field_several_views GMSH "field_several_views.geo -1"
+             GETDP "field_several_views.pro -msh field_several_views.msh -solve Check")
 endif()
 
 # ---------------------------------------------------------------------------

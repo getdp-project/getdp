@@ -2584,13 +2584,15 @@ Evaluate the last one of the fields (``views'') loaded with
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
 Idem, but evaluate all the fields corresponding to the tags in the list,
-and sum all the values. A field having no value at the given position
-does not produce an error: its contribution to the sum is simply zero.
+and return the average of the values. A field having no value at the given
+position produces an error.
 
 @item ScalarField
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
-Idem, but consider only real-valued scalar fields. A second optional
+Idem, but consider only real-valued scalar fields. A field having no value
+at the given position does not produce an error: it is left out of the
+average, and the result is zero if no field has a value. A second optional
 argument is the value of the time step. A third optional argument is a
 boolean flag to indicate that the interpolation should be performed (if
 possible) in the same element as the current element.
@@ -5768,6 +5770,11 @@ possibly with a support @code{@var{post-quantity-id}[@var{group-def}]}): see
 If @code{NameOfSystem @var{system-id}} is not given, the system is
 automatically selected as the one to which the first quantity listed in
 the @code{Quantity} field of @var{formulation-id} is associated.
+@item
+The quantities of the other systems are evaluated with their solution at the
+same time step as the solution of @var{system-id} that is post-processed, or,
+if they have none at that time step (e.g. a system that is not solved at each
+time step), with their last solution before it.
 @end enumerate
 
 @cindex Post-processing, types
@@ -6242,12 +6249,19 @@ dimension during an adaptation (h- or p-refinement).
 @item TimeStep
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
 
-Output results for the specified time steps only.
+Output results for the specified time steps only. The time steps are numbered
+from 0 in the order of the solutions of the system: if only some time steps were
+saved in the @file{.res} file, @code{0} is the first one saved.
 
 @item TimeValue
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
 
-Output results for the specified time value(s) only.
+Output results for the specified time value(s) only, up to rounding errors.
+
+@item TimeInterval
+@code{@{ @var{expression-cst}, @var{expression-cst} @}}
+
+Output results for the time values in the given interval (bounds included) only.
 
 @item TimeImagValue
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}

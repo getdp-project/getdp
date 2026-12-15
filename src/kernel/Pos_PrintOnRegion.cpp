@@ -236,9 +236,11 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
         Message::ProgressMeter(i + 1, Nbr_Region, "Post-processing (OnRegion)");
     }
 
-    if(View.Stream && (PSO_P->Format == FORMAT_REGION_VALUE ||
-                       PSO_P->Format == FORMAT_FREQUENCY_REGION_VALUE)) {
-      fprintf(View.Stream, "%s", Print_Value_ToString(&ValueSummed).c_str());
+    if(PSO_P->Format == FORMAT_REGION_VALUE ||
+       PSO_P->Format == FORMAT_FREQUENCY_REGION_VALUE) {
+      // (there is no stream with File "", when the value is only stored)
+      if(View.Stream)
+        fprintf(View.Stream, "%s", Print_Value_ToString(&ValueSummed).c_str());
       if(PSO_P->StoreInRegister >= 0)
         Cal_StoreInRegister(&ValueSummed, PSO_P->StoreInRegister);
       if(PSO_P->StoreInVariable)

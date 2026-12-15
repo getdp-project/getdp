@@ -127,10 +127,18 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   List_Delete(QuantityStorage_L);
 }
 
+// The rounding errors of a time that is a sum of time steps
+static double Pos_TimeTolerance(double time)
+{
+  return 1.e-15 + 1.e-10 * fabs(time);
+}
+
+// Selects the solutions to print: TimeStep_L is the list of their positions in
+// the list of solutions of the system (from 0), which are not their time steps
+// if some steps are not stored. Returns their number.
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
 {
   int iTime, NbTimeStep;
-  double TOL = 1.e-15;
 
   // last time step only
   if(PostSubOperation_P->LastTimeStepOnly ||
@@ -149,27 +157,28 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
     for(int i = 0; i < List_Nbr(Current.DofData->Solutions); i++) {
       Solution *s =
         (struct Solution *)List_Pointer(Current.DofData->Solutions, i);
-      int step = s->TimeStep;
       double time = Pos_StepValue(s), timeImag = Pos_StepValue(s, true);
       if(PostSubOperation_P->TimeInterval_Flag) {
-        if((time >= PostSubOperation_P->TimeInterval[0] - TOL) &&
-           (time <= PostSubOperation_P->TimeInterval[1] + TOL)) {
-          List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+        double t0 = PostSubOperation_P->TimeInterval[0];
+        double t1 = PostSubOperation_P->TimeInterval[1];
+        if(time >= t0 - Pos_TimeTolerance(t0) &&
+           time <= t1 + Pos_TimeTolerance(t1)) {
+          List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
         }
       }
       else {
         for(int j = 0; j < List_Nbr(PostSubOperation_P->TimeValue_L); j++) {
           double t;
           List_Read(PostSubOperation_P->TimeValue_L, j, &t);
-          if(fabs(t - time) < TOL) {
-            List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+          if(fabs(t - time) < Pos_TimeTolerance(t)) {
+            List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
           }
         }
         for(int j = 0; j < List_Nbr(PostSubOperation_P->TimeImagValue_L); j++) {
           double t;
           List_Read(PostSubOperation_P->TimeImagValue_L, j, &t);
-          if(fabs(t - timeImag) < TOL)
-            List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+          if(fabs(t - timeImag) < Pos_TimeTolerance(t))
+            List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
         }
       }
     }
@@ -193,6 +202,33 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
 static int Pos_TimeStepIndex = -1;
 int Pos_GetTimeStepIndex() { return Pos_TimeStepIndex; }
 
+// The position, in the solutions of a system, of the solution to use with that
+// of the post-processed system at the position given: the same position if both
+// solutions have the same time step (or the last one if there are less
+// solutions, e.g. for a static system); otherwise (a system that is not solved
+// at each time step, or that has no initial solution) the solution of the same
+// time step, or the last one before it
+static int Pos_SolutionOfSystem(struct DofData *DofData_P, int position)
+{
+  const int n = List_Nbr(DofData_P->Solutions);
+  const int same = std::min(n - 1, position);
+  if(same < 0 || DofData_P == Current.DofData || position < 0 ||
+     position >= List_Nbr(Current.DofData->Solutions))
+    return same;
+  auto solution = [](struct DofData *D, int i) {
+    return (struct Solution *)List_Pointer(D->Solutions, i);
+  };
+  const int step = solution(Current.DofData, position)->TimeStep;
+  // (the solutions are in increasing time steps: walk from the same position)
+  int i = same;
+  while(i > 0 && solution(DofData_P, i)->TimeStep > step) i--;
+  while(i + 1 < n && solution(DofData_P, i + 1)->TimeStep <= step) i++;
+  if(solution(DofData_P, i)->TimeStep > step ||
+     !solution(DofData_P, i)->SolutionExist)
+    return same;
+  return i;
+}
+
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 {
   int TimeStepIndex, k, Num_Solution;
@@ -202,9 +238,8 @@ void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 
   // (each system gets the pulsations of its solution)
   for(k = 0; k < Current.NbrSystem; k++)
-    if((Num_Solution =
-          std::min(List_Nbr((Current.DofData_P0 + k)->Solutions) - 1,
-                   TimeStepIndex)) >= 0) {
+    if((Num_Solution = Pos_SolutionOfSystem(Current.DofData_P0 + k,
+                                            TimeStepIndex)) >= 0) {
       (Current.DofData_P0 + k)->CurrentSolution =
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions,
                                         Num_Solution);

@@ -50,7 +50,7 @@ void F_Field(F_ARG)
 
   double N = 0.;
 
-  // add the values from all specified views
+  // average the values from all specified views
   for(unsigned int i = 0; i < iview.size(); i++) {
     PView *v = PView::getViewByTag(iview[i]);
     if(!v) {
@@ -94,7 +94,7 @@ void F_Field(F_ARG)
   if(N > 1.) {
     Message::Debug("Averaging data %g times on vertex (%g,%g,%g)", N, x, y, z);
     for(int k = 0; k < Current.NbrHar; k++)
-      for(int j = 0; j < 9; j++) V->Val[MAX_DIM * k + j] = 0.;
+      for(int j = 0; j < 9; j++) V->Val[MAX_DIM * k + j] /= N;
   }
 }
 
@@ -164,7 +164,7 @@ static void F_X_Field(F_ARG, int type, bool complex, bool grad = false)
 
   double N = 0.;
 
-  // add the values from all specified views
+  // average the values from all specified views
   for(unsigned int i = 0; i < iview.size(); i++) {
     PView *v = PView::getViewByTag(iview[i]);
     if(!v) {
