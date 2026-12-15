@@ -614,6 +614,11 @@ getdp_test(NAME prism_node_2f GMSH "prism_node_2f.geo -3"
 getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
            GETDP "node_xyz_2e.pro -solve Check")
 
+# a Link of coefficient -1 that links the node on the axis of an anti-periodic
+# sector with itself makes it zero (#239, see self_link.pro)
+getdp_test(NAME self_link GMSH "self_link.geo -2"
+           GETDP "self_link.pro -solve Check")
+
 # Trace on a group whose elements are moved by ChangeOfCoordinates (#231): the
 # elements are searched at their new positions (see trace_moved_mesh.pro; in
 # parallel, all the ranks define all the Dofs for this non-conforming Trace)

@@ -41,6 +41,27 @@ static void Set_CenterOfEntityInElement(const int *nodes, bool edge)
   Current.z = z / n;
 }
 
+// The constraint (Link or LinkCplx) of an entity or a region linked with
+// itself, e.g. a node or an edge on the axis of a sector: its coefficient is
+// equal to itself times that of the link (in Value, with the sign of the
+// orientation for an edge), so that it is not constrained if the latter is 1,
+// and zero otherwise (e.g. with the coefficient -1 of an anti-periodic sector)
+static void
+Treatment_LinkWithItself(struct QuantityStorageBasisFunction *BF_P)
+{
+  const double TOL = 1e-8;
+  const double Im = (BF_P->Constraint == CST_LINKCPLX) ? BF_P->Value[1] : 0.;
+
+  if(fabs(BF_P->Value[0] - 1.) < TOL && fabs(Im) < TOL) {
+    BF_P->Constraint = NONE;
+    return;
+  }
+  BF_P->Constraint = ASSIGN;
+  for(int k = 0; k < std::max(Current.NbrHar, 2); k++)
+    BF_P->Value[k] = BF_P->Value2[k] = 0.;
+  BF_P->TimeFunctionIndex = -1;
+}
+
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
@@ -145,8 +166,7 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
       // (FIXME: to be validated for global quantities)
       Get_LinkForConstraint(Constraint_P, Entity, &BF_P->CodeEntity_Link,
                             BF_P->BasisFunction->Orient, BF_P->Value);
-      // an entity linked with itself is not constrained
-      if(Entity == BF_P->CodeEntity_Link) BF_P->Constraint = NONE;
+      if(Entity == BF_P->CodeEntity_Link) Treatment_LinkWithItself(BF_P);
     }
     else {
       Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
@@ -324,8 +344,8 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
       Get_LinkForConstraint(Constraint_P, BF_P->CodeEntity,
                             &BF_P->CodeEntity_Link,
                             BF_P->BasisFunction->Orient, BF_P->Value);
-      // a region linked with itself is not constrained
-      if(BF_P->CodeEntity == BF_P->CodeEntity_Link) BF_P->Constraint = NONE;
+      if(BF_P->CodeEntity == BF_P->CodeEntity_Link)
+        Treatment_LinkWithItself(BF_P);
     }
     else {
       Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);

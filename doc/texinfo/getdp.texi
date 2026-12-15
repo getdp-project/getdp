@@ -3239,6 +3239,10 @@ and @code{Right} must be identical. (The optional @code{FunctionRef}
 function transforms the reference region, useful e.g. to avoid
 generating overlapping meshes for rotational links.)
 
+An entity that is linked with itself (e.g. a node or an edge on the axis of a
+rotational link) is not constrained if the coefficient is 1, and is set to zero
+otherwise (e.g. with the coefficient -1 of an anti-periodic link).
+
 @item LinkCplx
 To define complex-valued links between degrees of freedom. The syntax is the
 same as for constraints of type @code{Link}, but @code{Coefficient} can be
