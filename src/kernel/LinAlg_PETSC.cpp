@@ -2448,11 +2448,13 @@ static bool _solveDirect(gMatrix *A, gVector *B, gVector *X)
 // A PETSc error in a solve that means that the solver failed on this matrix,
 // not that it was misused: an error of an external library (e.g. LAPACK, whose
 // SVD does not converge on a block with Inf values after a Newton iteration
-// that blew up, or hypre), a floating point exception, a zero pivot
+// that blew up, or hypre), a floating point exception, a zero pivot, or an
+// iterative solver that did not converge with -ksp_error_if_not_converged
 static bool _isSolverFailure(PetscErrorCode n)
 {
   return n == PETSC_ERR_LIB || n == PETSC_ERR_FP ||
-         n == PETSC_ERR_MAT_LU_ZRPVT || n == PETSC_ERR_MAT_CH_ZRPVT;
+         n == PETSC_ERR_MAT_LU_ZRPVT || n == PETSC_ERR_MAT_CH_ZRPVT ||
+         n == PETSC_ERR_NOT_CONVERGED;
 }
 
 // The error handler of KSPSolve: the failures of the solver (_isSolverFailure)

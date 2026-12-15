@@ -1476,7 +1476,8 @@ Current residual in a Krylov subspace solver.
 Total number of iterations of Krylov subspace solver.
 @item $KSPConvergedReason
 Convergence status of Krylov subspace solver (negative values indicate
-divergence; see PETSc @code{KSPConvergedReason}).
+divergence, or the failure of a direct solver; see PETSc
+@code{KSPConvergedReason} and @code{Solve}).
 @item $KSPSystemSize
 System size of Krylov subspace solver.
 @end table
@@ -4556,6 +4557,15 @@ Generate the system of equations @var{system-id}.
 @code{[@var{system-id}]}
 
 Solve the system of equations @var{system-id}.
+
+A linear solver that fails (e.g. a direct solver on a singular matrix) or does
+not converge only gives a warning, and @code{$KSPConvergedReason} is then
+negative: the nonlinear and adaptive loops can try again (e.g. a
+@code{TimeLoopAdaptive} rejects the time step). To stop the run instead, give
+the PETSc option @code{-ksp_error_if_not_converged} (an error, with a nonzero
+exit code, except in a @code{TimeLoopAdaptive}, where the time step is still
+rejected), or test the solves that must not fail in the resolution, e.g.
+@code{Solve[A]; Test[$KSPConvergedReason < 0] @{ Error["Solve failed"]; @}}.
 
 @item SolveAgain
 @code{[@var{system-id}]}

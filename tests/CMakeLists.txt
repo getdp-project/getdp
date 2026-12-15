@@ -988,6 +988,14 @@ endif()
 getdp_test(NAME loop_complex_real GMSH "residual_shared_space.geo -1"
            GETDP "loop_complex_real.pro -msh residual_shared_space.msh -solve Check")
 
+# a linear solve that fails (a direct solver on a singular matrix) or does not
+# converge (an iterative solver) is not an error: a warning, a negative
+# $KSPConvergedReason, and the resolution goes on (see solver_failure.pro)
+if(HAVE_PETSC)
+  getdp_test(NAME solver_failure GMSH "solver_failure.geo -1"
+             GETDP "solver_failure.pro -solve Check")
+endif()
+
 # AddVector when some of its vectors are the same (see add_vector.pro)
 if(HAVE_PETSC)
   getdp_test(NAME add_vector GMSH "parallel.geo -2"
