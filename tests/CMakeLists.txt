@@ -970,6 +970,11 @@ if(HAVE_PETSC)
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
 
+# the coordinates of the integration points in the Integrals of local
+# quantities of a PostProcessing (post_integral_xyz.pro)
+getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"
+           GETDP "post_integral_xyz.pro -msh post_integral_xyz.msh -solve R")
+
 # a post-processing without NameOfSystem takes the system generated last when
 # several systems share its function space (post_shared_space.pro)
 getdp_test(NAME post_shared_space GMSH "line_search.geo -1"

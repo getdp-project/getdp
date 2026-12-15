@@ -233,19 +233,18 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
       else {
         Message::Warning("Zero determinant in 'Cal_PostQuantity'");
       }
-      // (the coordinates of the point, also for the functions X[], XYZ[], ...)
+      // the coordinates of the point, for the functions X[], XYZ[]... and
+      // those that read Current.x, y and z (e.g. FoilWindingPolynomialBF), as
+      // in the assembly of the Galerkin terms
       double xi = 0., yi = 0., zi = 0.;
       for(i = 0; i < Element->GeoElement->NbrNodes; i++) {
         xi += Element->x[i] * Element->n[i];
         yi += Element->y[i] * Element->n[i];
         zi += Element->z[i] * Element->n[i];
       }
-      Current.x = Current.y = Current.z = 0.;
-      if(Type_Quantity == INTEGRALQUANTITY) {
-        Current.x = xi;
-        Current.y = yi;
-        Current.z = zi;
-      }
+      Current.x = xi;
+      Current.y = yi;
+      Current.z = zi;
 
       // the integration points are the same for all the elements of a type:
       // the values of the functions in the reference element are computed
