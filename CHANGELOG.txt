@@ -28,7 +28,8 @@ in Print, old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17,
 CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); flux 1 for BF_Facet on quadrangles
 (changes values and .res coefficients); BF_Node_2F on prisms; self-Links with
 coefficient != 1 give 0; other systems post-processed at the same time step;
-Init values applied at each InitSolution; many bug fixes.
+Init values applied at each InitSolution; the ChangeOfCoordinates option of Print
+starts from the coordinates of the mesh at each time step; many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

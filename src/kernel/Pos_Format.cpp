@@ -261,8 +261,13 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   // to force expression evaluator to use Current.{x,y,z}
   Current.Element = nullptr;
 
+  // (the points of the element are used again at the next time step, to evaluate
+  // the quantity and to change their coordinates: they are restored at the end)
+  std::vector<double> xyz;
+
   if(PSO_P->ChangeOfCoordinates[0] >= 0) {
     for(i = 0; i < PE->NbrNodes; i++) {
+      xyz.insert(xyz.end(), {PE->x[i], PE->y[i], PE->z[i]});
       Current.x = PE->x[i];
       Current.y = PE->y[i];
       Current.z = PE->z[i];
@@ -365,6 +370,12 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
     break;
   case FORMAT_LOOP_ERROR: StorePostOpResult(NbrHarmonics, PE); break;
   default: Message::Error("Unknown format in Format_PostElement");
+  }
+
+  for(i = 0; i < (int)xyz.size() / 3; i++) {
+    PE->x[i] = xyz[3 * i];
+    PE->y[i] = xyz[3 * i + 1];
+    PE->z[i] = xyz[3 * i + 2];
   }
 
   if(PE->NbrNodes == 1 &&

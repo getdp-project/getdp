@@ -6432,7 +6432,10 @@ Change the coordinates of the results according to the three expressions
 given in argument. The three @var{expression}s represent the three new
 cartesian coordinates @var{x}, @var{y} and @var{z}, and can be functions of
 the current values of the cartesian coordinates @code{$X}, @code{$Y} and
-@code{$Z}.
+@code{$Z}. The mesh is not modified (contrary to the
+@code{ChangeOfCoordinates} operation of a @code{Resolution}): the change is
+applied to the original coordinates at each time step, and can depend on the
+step, e.g. through @code{$Time}.
 
 @item ChangeOfValues
 @code{@{ @var{expression-list} @}}

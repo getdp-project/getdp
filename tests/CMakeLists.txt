@@ -980,6 +980,12 @@ endif()
 getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"
            GETDP "post_integral_xyz.pro -msh post_integral_xyz.msh -solve R")
 
+# the points moved by the ChangeOfCoordinates option of Print, from the
+# coordinates of the mesh at each time step (#242, see
+# change_of_coordinates.pro)
+getdp_test(NAME change_of_coordinates GMSH "post_integral_xyz.geo -2"
+           GETDP "change_of_coordinates.pro -msh post_integral_xyz.msh -solve R")
+
 # a post-processing without NameOfSystem takes the system generated last when
 # several systems share its function space (post_shared_space.pro)
 getdp_test(NAME post_shared_space GMSH "line_search.geo -1"
