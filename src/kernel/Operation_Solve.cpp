@@ -288,6 +288,7 @@ static double LineSearch_Before(struct DefineSystem *DefineSystem_P,
     // the system and its Jacobian at the new iterate (see Operation_Generate)
     ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0, 1);
     LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+    DofData_P->Flag_JacWithA = 1;
     LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
     LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
     LinAlg_DummyVector(&DofData_P->res);

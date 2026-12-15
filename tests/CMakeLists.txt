@@ -971,6 +971,12 @@ if(HAVE_PETSC)
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
 
+# Newton's method with the system generated region by region
+# (GenerateJacGroupCumulative): the same iterations as with the whole system
+# (cumulative_jacobian.pro)
+getdp_test(NAME cumulative_jacobian GMSH "cumulative_jacobian.geo -1"
+           GETDP "cumulative_jacobian.pro -msh cumulative_jacobian.msh -solve Newton")
+
 # the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
 # (RecalcResidual) when another system of the same formulation is generated
 # after the solved one (#230, see residual_shared_space.pro); the same with

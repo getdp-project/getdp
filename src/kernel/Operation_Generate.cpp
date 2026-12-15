@@ -739,6 +739,9 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
 
   Init_CurrentSolution(DofData_P, Flag_Separate);
 
+  // (Jac no longer holds A + JacNL once A changes, see Operation_Generate)
+  if(!Flag_Separate && !DofData_P->Flag_RHS) DofData_P->Flag_JacWithA = 0;
+
   // the solution may have been changed by arithmetic vector operations since
   // the start of the current operation (e.g. the trial solutions of a line
   // search, the stages of a Runge-Kutta scheme, or the solution of a new time
@@ -803,6 +806,7 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // another system with the same function spaces may have been generated since
   Init_DofDataInFunctionSpace(1, DofData_P);
   LinAlg_UpdateGhosts();
+  DofData_P->Flag_JacWithA = 0;
 
   if(DofData_P->Flag_MHMovingInSystem) {
     Message::Error("The moving band of GenerateMHMoving cannot be generated "
@@ -906,6 +910,7 @@ void Generate_FullJacobian(gVector *x, gMatrix *Jac)
   // SNES computes the Jacobian at the point of its last evaluation of the
   // residual, where the system was generated
   LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+  DofData_P->Flag_JacWithA = 1;
 
   *Jac = DofData_P->Jac;
   LinAlg_AssembleMatrix(Jac);
@@ -975,6 +980,7 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
 static void Generate_FullJacobianAndResidual(struct DofData *DofData_P)
 {
   LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+  DofData_P->Flag_JacWithA = 1;
   LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
                           &DofData_P->res);
   LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
@@ -1017,6 +1023,19 @@ void Operation_Generate(struct Resolution *Resolution_P,
   if(Operation_P->Case.Generate.GroupIndex >= 0) {
     Run.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
+  }
+
+  // a cumulative generation adds its JacNL terms to the Jacobian, and its
+  // matrix to A, which is added to the Jacobian afterwards: the A that the
+  // last generation with the Jacobian added to it is taken out first (else
+  // it would count twice); a Jacobian that does not hold the current A (the
+  // system was generated without it since) is started again
+  if(cumulative && Flag_Jac) {
+    if(DofData_P->Flag_JacWithA)
+      LinAlg_AddMatrixProdMatrixDouble(&DofData_P->Jac, &DofData_P->A, -1.,
+                                       &DofData_P->Jac);
+    else
+      ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
   }
 
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0,
