@@ -1,7 +1,7 @@
-4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial;
-faster parsing, assembly and post-processing, with less memory; improved MPI
-support (meshes partitioned when read, each process only handles its partition,
-.pre, .res and field maps written in parallel); hierarchical function spaces of
+4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial; faster
+parsing, assembly and post-processing, with less memory; improved MPI support
+(meshes partitioned when read, each process only handles its partition, .pre,
+.res and field maps written in parallel); hierarchical function spaces of
 arbitrary order (BF_*Legendre, with tree gauges), 2nd order edge elements on all
 element types, automatic entities, Jacobians and integration rules (Auto, exact
 for the rational functions of pyramids); automatic iterative solvers
@@ -14,20 +14,21 @@ TimeLoopBDF; faster multi-harmonic analysis, on the common period of the
 frequencies (e.g. 100 and 150 Hz), which can start a time stepping and read
 solutions with fewer or more frequencies; field maps on high-order elements,
 mesh-based in MSH 4.2 by default; VTU output for ParaView (NodeVTU, new
-ElementVTU); FourierTransform of each region; output files relative to the
-main file
-(MainDirectory); quantities without Dof{} terms get their degrees of
-freedom;
-new ReadTable, SingleProcess, ValueFromMap, ...; SurfaceArea and GetVolume of
-curved elements and of lists of regions; SLEPc is the default eigensolver; .res
-format 1.2 (frequencies and eigenvalues stored apart from the time); renamed
-IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
-and MHCouplingFromTime (the older names are reported); deprecated
-SaveSolutionExtendedMH and SaveSolutionMHtoTime (solutions are completed or
-evaluated in time when read) and AddMHMoving (each generation of a system adds
-its moving band); removed deprecated features (combined quantities in Print,
-old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17, CMake 3.10
-and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
+ElementVTU); FourierTransform of each region; output files relative to the main
+file (MainDirectory); quantities without Dof{} terms get their degrees of
+freedom; new ReadTable, SingleProcess, ValueFromMap, ...; SurfaceArea and
+GetVolume of curved elements and of lists of regions; SLEPc is the default
+eigensolver; .res format 1.2 (frequencies and eigenvalues stored apart from the
+time); renamed IterativeLoopAdvanced, SetSolverOptions, WithConstant
+(AlignedWith), MHFromTime and MHCouplingFromTime (the older names are reported);
+deprecated SaveSolutionExtendedMH and SaveSolutionMHtoTime (solutions are
+completed or evaluated in time when read) and AddMHMoving (each generation of a
+system adds its moving band); removed deprecated features (combined quantities
+in Print, old mesh adaptation, OpenMP and Zitsol); GetDP now requires C++17,
+CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); flux 1 for BF_Facet on quadrangles
+(changes values and .res coefficients); BF_Node_2F on prisms; self-Links with
+coefficient != 1 give 0; other systems post-processed at the same time step;
+Init values applied at each InitSolution; many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
