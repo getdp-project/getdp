@@ -977,6 +977,14 @@ endif()
 getdp_test(NAME cumulative_jacobian GMSH "cumulative_jacobian.geo -1"
            GETDP "cumulative_jacobian.pro -msh cumulative_jacobian.msh -solve Newton")
 
+# the residual of RecalcResidual and of the line search for a system generated
+# on overlapping groups: generated again on the same groups
+# (regenerate_groups.pro)
+getdp_test(NAME regenerate_groups GMSH "cumulative_jacobian.geo -1"
+           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -solve Newton")
+getdp_test(NAME regenerate_groups_line_search GMSH "cumulative_jacobian.geo -1"
+           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -setnumber UseLineSearch 1 -solve Newton")
+
 # the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
 # (RecalcResidual) when another system of the same formulation is generated
 # after the solved one (#230, see residual_shared_space.pro); the same with
