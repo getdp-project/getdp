@@ -579,7 +579,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_Node_2E", (CAST)BF_Node_2E, (CAST)BF_GradNode_2E, (CAST)BF_Zero, 2.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_Node_2F", (CAST)BF_Node_2F, (CAST)BF_GradNode_2F, (CAST)BF_Zero, 2.,
-   QUA | HEX | PYR, 0}, // |PRI
+   QUA | HEX | PRI | PYR, 0}, // quadrangular facets only
   {"BF_Node_2V", (CAST)BF_Node_2V, (CAST)BF_GradNode_2V, (CAST)BF_Zero, 2., HEX,
    0},
   {"BF_Node_3E", (CAST)BF_Node_3E, (CAST)BF_GradNode_3E, (CAST)BF_Zero, 3., ALL,
@@ -599,7 +599,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GradNode_2E", (CAST)BF_GradNode_2E, (CAST)BF_Zero, (CAST)BF_Node_2E, 1.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_GradNode_2F", (CAST)BF_GradNode_2F, (CAST)BF_Zero, (CAST)BF_Node_2F, 1.,
-   QUA | HEX | PYR, 0}, // |PRI
+   QUA | HEX | PRI | PYR, 0}, // quadrangular facets only
   {"BF_GradNode_2V", (CAST)BF_GradNode_2V, (CAST)BF_Zero, (CAST)BF_Node_2V, 1.,
    HEX, 0},
   {"BF_GradNode_3E", (CAST)BF_GradNode_3E, (CAST)BF_Zero, (CAST)BF_Node_3E, 2.,
@@ -771,7 +771,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_PerpendicularEdge_2E", (CAST)BF_PerpendicularEdge_2E,
    (CAST)BF_CurlPerpendicularEdge_2E, (CAST)BF_Zero, 2., ALL, 0},
   {"BF_PerpendicularEdge_2F", (CAST)BF_PerpendicularEdge_2F,
-   (CAST)BF_CurlPerpendicularEdge_2F, (CAST)BF_Zero, 2., QUA | HEX | PRI, 0},
+   (CAST)BF_CurlPerpendicularEdge_2F, (CAST)BF_Zero, 2., QUA | HEX, 0},
   {"BF_PerpendicularEdge_2V", (CAST)BF_PerpendicularEdge_2V,
    (CAST)BF_CurlPerpendicularEdge_2V, (CAST)BF_Zero, 2., QUA | HEX, 0},
   {"BF_PerpendicularEdge_3E", (CAST)BF_PerpendicularEdge_3E,
@@ -789,7 +789,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_CurlPerpendicularEdge_2E", (CAST)BF_CurlPerpendicularEdge_2E,
    (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_2E, 1., ALL, 0},
   {"BF_CurlPerpendicularEdge_2F", (CAST)BF_CurlPerpendicularEdge_2F,
-   (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_2F, 1., QUA | HEX | PRI, 0},
+   (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_2F, 1., QUA | HEX, 0},
   {"BF_CurlPerpendicularEdge_2V", (CAST)BF_CurlPerpendicularEdge_2V,
    (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_2V, 1., QUA | HEX, 0},
   {"BF_CurlPerpendicularEdge_3E", (CAST)BF_CurlPerpendicularEdge_3E,
@@ -807,8 +807,8 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GroupOfPerpendicularEdges_2E", (CAST)BF_GroupOfPerpendicularEdges_2E,
    (CAST)BF_CurlGroupOfPerpendicularEdges_2E, (CAST)BF_Zero, 2., ALL, 0},
   {"BF_GroupOfPerpendicularEdges_2F", (CAST)BF_GroupOfPerpendicularEdges_2F,
-   (CAST)BF_CurlGroupOfPerpendicularEdges_2F, (CAST)BF_Zero, 2.,
-   QUA | HEX | PRI, 0},
+   (CAST)BF_CurlGroupOfPerpendicularEdges_2F, (CAST)BF_Zero, 2., QUA | HEX,
+   0},
   {"BF_GroupOfPerpendicularEdges_2V", (CAST)BF_GroupOfPerpendicularEdges_2V,
    (CAST)BF_CurlGroupOfPerpendicularEdges_2V, (CAST)BF_Zero, 2., QUA | HEX, 0},
   {"BF_GroupOfPerpendicularEdges_3E", (CAST)BF_GroupOfPerpendicularEdges_3E,
@@ -829,7 +829,7 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_GroupOfPerpendicularEdges_2E, 1., ALL, 0},
   {"BF_CurlGroupOfPerpendicularEdges_2F",
    (CAST)BF_CurlGroupOfPerpendicularEdges_2F, (CAST)BF_Zero,
-   (CAST)BF_GroupOfPerpendicularEdges_2F, 1., QUA | HEX | PRI, 0},
+   (CAST)BF_GroupOfPerpendicularEdges_2F, 1., QUA | HEX, 0},
   {"BF_CurlGroupOfPerpendicularEdges_2V",
    (CAST)BF_CurlGroupOfPerpendicularEdges_2V, (CAST)BF_Zero,
    (CAST)BF_GroupOfPerpendicularEdges_2V, 1., QUA | HEX, 0},
@@ -924,11 +924,11 @@ const struct StringX3Function3Nbr BF_Function[] = {
    0},
 
   {"BF_NodeX_2E", (CAST)BF_NodeX_2E, (CAST)BF_NodeX_D1_2E, (CAST)BF_NodeX_D2_2E,
-   2., LIN | TRI | TET | HEX, 0},
+   2., LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_NodeY_2E", (CAST)BF_NodeY_2E, (CAST)BF_NodeY_D1_2E, (CAST)BF_NodeY_D2_2E,
-   2., LIN | TRI | TET | HEX, 0},
+   2., LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_NodeZ_2E", (CAST)BF_NodeZ_2E, (CAST)BF_NodeZ_D1_2E, (CAST)BF_NodeZ_D2_2E,
-   2., LIN | TRI | TET | HEX, 0},
+   2., LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
 
   {"BF_NodeX_2F", (CAST)BF_NodeX_2F, (CAST)BF_NodeX_D1_2F, (CAST)BF_NodeX_D2_2F,
    2., QUA | HEX, 0}, // |PRI

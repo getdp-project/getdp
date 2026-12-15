@@ -598,6 +598,22 @@ getdp_test(NAME strands_from_resolution GMSH "strands.geo -2"
            GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut \
                   -pos Cut")
 
+# the flux of a facet function through its facet is 1, also on the
+# quadrangular facets of hexahedra and prisms, next to pyramids (#232, see
+# facet_flux.pro)
+getdp_test(NAME facet_flux GMSH "facet_flux.geo -3"
+           GETDP "facet_flux.pro -solve Check")
+
+# BF_Node_2F and BF_GradNode_2F on prisms: second-order nodal functions on
+# hexahedra and prisms contain P2 x P2 (#237, see prism_node_2f.pro)
+getdp_test(NAME prism_node_2f GMSH "prism_node_2f.geo -3"
+           GETDP "prism_node_2f.pro -solve Check")
+
+# BF_NodeX_2E, BF_NodeY_2E and BF_NodeZ_2E on the same elements as BF_Node_2E,
+# quadrangles included (see node_xyz_2e.pro)
+getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
+           GETDP "node_xyz_2e.pro -solve Check")
+
 # Trace on a group whose elements are moved by ChangeOfCoordinates (#231): the
 # elements are searched at their new positions (see trace_moved_mesh.pro; in
 # parallel, all the ranks define all the Dofs for this non-conforming Trace)
@@ -656,6 +672,11 @@ if(HAVE_GMSH_HIERARCHICAL)
     getdp_test(NAME legendre_whitney_${s} GMSH "${cube} ${s}"
                GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
   endforeach()
+
+  # BF_HdivLegendre of order 0 is BF_Facet, of flux 1 through the quadrangular
+  # facets (#232, see facet_flux.pro)
+  getdp_test(NAME facet_flux_legendre GMSH "facet_flux.geo -3"
+             GETDP "facet_flux.pro -setnumber legendre 1 -solve Check")
 
   # the gradients and the other functions of BF_HcurlLegendre
   # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge;

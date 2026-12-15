@@ -446,12 +446,13 @@ namespace {
         store(_space, derivative, p.bubble[index], s);
       // the Whitney functions of Gmsh (the first function of an edge in
       // H(curl), and of a quadrangular facet in H(div)) have a circulation
-      // along their edge, or a flux through their facet, of 2: they are scaled
-      // to be those of GetDP (BF_Edge, BF_Facet), of circulation or flux 1, to
-      // which the values of the constraints are given
-      if(position == 0 && ((_space == HCURL && type == 1) ||
-                           (_space == HDIV && type == 2 && !_triangle(entity))))
+      // along their edge of 2, or a flux through their facet of 4: they are
+      // scaled to be those of GetDP (BF_Edge, BF_Facet), of circulation or flux
+      // 1, to which the values of the constraints are given
+      if(position == 0 && _space == HCURL && type == 1)
         for(int i = 0; i < nc; i++) s[i] *= 0.5;
+      if(position == 0 && _space == HDIV && type == 2 && !_triangle(entity))
+        for(int i = 0; i < nc; i++) s[i] *= 0.25;
     }
 
     int order(int type, int numNodes, int position, bool &kernel)
