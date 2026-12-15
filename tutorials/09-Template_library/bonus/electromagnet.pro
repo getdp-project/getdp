@@ -56,7 +56,7 @@ Function {
   sigma[ CoilRight ] = sigma;
 
   If(AnalysisType > 0)
-    time_fct[] = F_Sin_wt_p[]{2 * Pi * f, 0};
+    time_fct[] = Sin_wt_p[]{2 * Pi * f, 0};
     SkinDepth = DefineNumber[ 1e3 * Sqrt[2 / (2 * Pi * f * mur * mu0 * sigma)],
       Name "Parameters/Skin depth [mm]", ReadOnly];
   Else

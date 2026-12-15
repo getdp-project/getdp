@@ -5,13 +5,20 @@
 
 #include <string.h>
 #include <math.h>
+#include <algorithm>
+#include <set>
+#include "GetDPConfig.h"
 #include "ProData.h"
 #include "DofData.h"
 #include "GeoData.h"
 #include "Get_DofOfElement.h"
+#include "Get_FunctionValue.h"
+#include "BF.h"
 #include "Cal_Quantity.h"
 #include "Pos_Print.h"
+#include "Pos_Parallel.h"
 #include "Pos_Format.h"
+#include "Pos_Formulation.h"
 #include "ListUtils.h"
 #include "Message.h"
 #include "OS.h"
@@ -23,6 +30,9 @@
 #include <gmsh/PViewData.h>
 #endif
 #include "MallocUtils.h"
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
 #include "SolvingAnalyse.h"
 #if defined(HAVE_GSL)
 #include <gsl/gsl_errno.h>
@@ -31,21 +41,9 @@
 
 #define TWO_PI 6.2831853071795865
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-extern int Flag_BIN, Flag_GMSH_VERSION;
-extern char *Name_Path;
-
-FILE *PostStream = stdout;
-char PostFileName[256];
-
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F e m F o r m u l a t i o n                                     */
-/* ------------------------------------------------------------------------ */
-
 void Pos_FemFormulation(struct Formulation *Formulation_P,
-                        struct PostQuantity *NCPQ_P, struct PostQuantity *CPQ_P,
-                        int Order, struct PostSubOperation *PostSubOperation_P)
+                        struct PostQuantity *PQ_P,
+                        struct PostSubOperation *PostSubOperation_P)
 {
   struct Element Element;
   struct DefineQuantity *DefineQuantity_P0;
@@ -67,7 +65,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
     if(QuantityStorage.DefineQuantity->Type == INTEGRALQUANTITY &&
        QuantityStorage.DefineQuantity->IntegralQuantity.DefineQuantityIndexDof <
          0) {
-      QuantityStorage.TypeQuantity = VECTOR; /* on ne sait pas... */
+      QuantityStorage.TypeQuantity = VECTOR; // (unknown at this point)
     }
     else {
       QuantityStorage.TypeQuantity =
@@ -77,7 +75,7 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
           ->Type;
     }
 
-    QuantityStorage.NumLastElementForFunctionSpace = 0;
+    QuantityStorage.BasisFunctionsFor = 0;
     List_Add(QuantityStorage_L, &QuantityStorage);
   }
 
@@ -88,30 +86,29 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   case POP_PRINT:
     switch(PostSubOperation_P->SubType) {
     case PRINT_ONREGION:
-      Pos_PrintOnRegion(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
-                        QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnRegion(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                        PostSubOperation_P);
       break;
     case PRINT_ONELEMENTSOF:
     case PRINT_ONGRID:
-      Pos_PrintOnElementsOf(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
-                            QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnElementsOf(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                            PostSubOperation_P);
       break;
-    case PRINT_ONSECTION_1D:
     case PRINT_ONSECTION_2D:
-      Pos_PrintOnSection(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
-                         QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnSection(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                         PostSubOperation_P);
       break;
     case PRINT_ONGRID_0D:
     case PRINT_ONGRID_1D:
     case PRINT_ONGRID_2D:
     case PRINT_ONGRID_3D:
     case PRINT_ONGRID_PARAM:
-      Pos_PrintOnGrid(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
-                      QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintOnGrid(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                      PostSubOperation_P);
       break;
     case PRINT_WITHARGUMENT:
-      Pos_PrintWithArgument(NCPQ_P, CPQ_P, Order, DefineQuantity_P0,
-                            QuantityStorage_P0, PostSubOperation_P);
+      Pos_PrintWithArgument(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                            PostSubOperation_P);
       break;
     default: Message::Error("Unknown Operation type for Print"); break;
     }
@@ -124,17 +121,24 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   default: Message::Error("Unknown PostSubOperation type"); break;
   }
 
+  for(i = 0; i < List_Nbr(QuantityStorage_L); i++)
+    QuantityStorage_Free(
+      (struct QuantityStorage *)List_Pointer(QuantityStorage_L, i));
   List_Delete(QuantityStorage_L);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ I n i t T i m e S t e p s                                       */
-/* ------------------------------------------------------------------------ */
+// The rounding errors of a time that is a sum of time steps
+static double Pos_TimeTolerance(double time)
+{
+  return 1.e-15 + 1.e-10 * fabs(time);
+}
 
+// Selects the solutions to print: TimeStep_L is the list of their positions in
+// the list of solutions of the system (from 0), which are not their time steps
+// if some steps are not stored. Returns their number.
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
 {
   int iTime, NbTimeStep;
-  double TOL = 1.e-15;
 
   // last time step only
   if(PostSubOperation_P->LastTimeStepOnly ||
@@ -153,27 +157,28 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
     for(int i = 0; i < List_Nbr(Current.DofData->Solutions); i++) {
       Solution *s =
         (struct Solution *)List_Pointer(Current.DofData->Solutions, i);
-      int step = s->TimeStep;
-      double time = s->Time, timeImag = s->TimeImag;
+      double time = Pos_StepValue(s), timeImag = Pos_StepValue(s, true);
       if(PostSubOperation_P->TimeInterval_Flag) {
-        if((time >= PostSubOperation_P->TimeInterval[0] - TOL) &&
-           (time <= PostSubOperation_P->TimeInterval[1] + TOL)) {
-          List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+        double t0 = PostSubOperation_P->TimeInterval[0];
+        double t1 = PostSubOperation_P->TimeInterval[1];
+        if(time >= t0 - Pos_TimeTolerance(t0) &&
+           time <= t1 + Pos_TimeTolerance(t1)) {
+          List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
         }
       }
       else {
         for(int j = 0; j < List_Nbr(PostSubOperation_P->TimeValue_L); j++) {
           double t;
           List_Read(PostSubOperation_P->TimeValue_L, j, &t);
-          if(fabs(t - time) < TOL) {
-            List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+          if(fabs(t - time) < Pos_TimeTolerance(t)) {
+            List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
           }
         }
         for(int j = 0; j < List_Nbr(PostSubOperation_P->TimeImagValue_L); j++) {
           double t;
           List_Read(PostSubOperation_P->TimeImagValue_L, j, &t);
-          if(fabs(t - timeImag) < TOL)
-            List_Insert(PostSubOperation_P->TimeStep_L, &step, fcmp_int);
+          if(fabs(t - timeImag) < Pos_TimeTolerance(t))
+            List_Insert(PostSubOperation_P->TimeStep_L, &i, fcmp_int);
         }
       }
     }
@@ -194,44 +199,86 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
   return NbTimeStep;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ I n i t A l l S o l u t i o n s                                 */
-/* ------------------------------------------------------------------------ */
+static int Pos_TimeStepIndex = -1;
+int Pos_GetTimeStepIndex() { return Pos_TimeStepIndex; }
+
+// The position, in the solutions of a system, of the solution to use with that
+// of the post-processed system at the position given: the same position if both
+// solutions have the same time step (or the last one if there are less
+// solutions, e.g. for a static system); otherwise (a system that is not solved
+// at each time step, or that has no initial solution) the solution of the same
+// time step, or the last one before it
+static int Pos_SolutionOfSystem(struct DofData *DofData_P, int position)
+{
+  const int n = List_Nbr(DofData_P->Solutions);
+  const int same = std::min(n - 1, position);
+  if(same < 0 || DofData_P == Current.DofData || position < 0 ||
+     position >= List_Nbr(Current.DofData->Solutions))
+    return same;
+  auto solution = [](struct DofData *D, int i) {
+    return (struct Solution *)List_Pointer(D->Solutions, i);
+  };
+  const int step = solution(Current.DofData, position)->TimeStep;
+  // (the solutions are in increasing time steps: walk from the same position)
+  int i = same;
+  while(i > 0 && solution(DofData_P, i)->TimeStep > step) i--;
+  while(i + 1 < n && solution(DofData_P, i + 1)->TimeStep <= step) i++;
+  if(solution(DofData_P, i)->TimeStep > step ||
+     !solution(DofData_P, i)->SolutionExist)
+    return same;
+  return i;
+}
 
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep)
 {
   int TimeStepIndex, k, Num_Solution;
+  Pos_TimeStepIndex = Index_TimeStep;
 
   List_Read(TimeStep_L, Index_TimeStep, &TimeStepIndex);
 
+  // (each system gets the pulsations of its solution)
   for(k = 0; k < Current.NbrSystem; k++)
-    if((Num_Solution =
-          std::min(List_Nbr((Current.DofData_P0 + k)->Solutions) - 1,
-                   TimeStepIndex)) >= 0)
+    if((Num_Solution = Pos_SolutionOfSystem(Current.DofData_P0 + k,
+                                            TimeStepIndex)) >= 0) {
       (Current.DofData_P0 + k)->CurrentSolution =
         (struct Solution *)List_Pointer((Current.DofData_P0 + k)->Solutions,
                                         Num_Solution);
+      Dof_SetPulsationsOfCurrentSolution(Current.DofData_P0 + k);
+    }
 
+  Solution *Solution_P = NULL;
   if(TimeStepIndex >= 0 &&
      TimeStepIndex < List_Nbr(Current.DofData->Solutions)) {
-    Solution *Solution_P = ((struct Solution *)List_Pointer(
-      Current.DofData->Solutions, TimeStepIndex));
+    Solution_P = ((struct Solution *)List_Pointer(Current.DofData->Solutions,
+                                                  TimeStepIndex));
     Current.TimeStep = Solution_P->TimeStep;
-    Current.Time = Solution_P->Time;
-    Current.TimeImag = Solution_P->TimeImag;
   }
   else { // Warning: this can be wrong
     Current.TimeStep = TimeStepIndex;
-    if(Current.DofData->CurrentSolution) {
-      Current.Time = Current.DofData->CurrentSolution->Time;
-      Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-    }
+    Solution_P = Current.DofData->CurrentSolution;
+  }
+  if(Solution_P) {
+    Current.Time = Solution_P->Time;
+    Current.EigenvalueReal = Solution_P->EigenvalueReal;
+    Current.EigenvalueImag = Solution_P->EigenvalueImag;
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ R e s a m p l e T i m e                                         */
-/* ------------------------------------------------------------------------ */
+// The value of a solution (by default, of the current step) in the outputs
+// (the first column of the tables, the time of the steps of the views, the
+// selection of the steps by TimeValue): its eigenvalue for an eigenvector, its
+// time otherwise. The imaginary part (EigenvalueLegend, TimeImagValue) is that
+// of the eigenvalue (0 for a solution that is not an eigenvector, except in a
+// .res file of format 1.1, where it is the imaginary part of the time)
+double Pos_StepValue(struct Solution *Solution_P, bool Imag)
+{
+  const bool step = !Solution_P;
+  if(step)
+    Solution_P = Current.DofData ? Current.DofData->CurrentSolution : NULL;
+  if(Imag) return Solution_P ? Solution_P->EigenvalueImag : 0.;
+  if(Solution_P && Solution_P->HasEigenvalue) return Solution_P->EigenvalueReal;
+  return (step || !Solution_P) ? Current.Time : Solution_P->Time;
+}
 
 #if !defined(HAVE_GSL)
 
@@ -290,9 +337,8 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     // Create new Solutions list
     Solution_S.TimeStep = i;
     Solution_S.Time = ResampleTimeStart + i * ResampleTimeStep;
-    Solution_S.TimeImag = 0.0;
     Solution_S.SolutionExist = 1;
-    LinAlg_CreateVector(&Solution_S.x, &Current.DofData->Solver, xLength,
+    LinAlg_CreateVector(&Solution_S.x, Current.DofData, xLength,
                         true); // sequential!
     List_Add(NewSolutions_L, &Solution_S);
   }
@@ -357,8 +403,16 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     NewSolutions_L, List_Nbr(NewSolutions_L) - 1);
   for(int j = 0; j < NewNbrOfSolutions; j++) {
     Solution_P = (struct Solution *)List_Pointer(Current.DofData->Solutions, j);
+    // gathering appropriate DofData and Time values for each solution,
+    // before calling Get_TimeFunctionValues which requires
+    // these quantities to be set correctly, see e.g. SolvingAnalyse.cpp
+    Current.DofData->CurrentSolution = Solution_P;
+    Current.Time = Solution_P->Time;
     Solution_P->TimeFunctionValues = Get_TimeFunctionValues(Current.DofData);
   }
+  Current.DofData->CurrentSolution = (struct Solution *)List_Pointer(
+    NewSolutions_L, List_Nbr(NewSolutions_L) - 1);
+  Current.Time = Current.DofData->CurrentSolution->Time;
 
   Free(OriginalTime_P);
   Free(OriginalValueR_P);
@@ -366,38 +420,146 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 }
 #endif
 
-/* ------------------------------------------------------------------------ */
-/*  P o s _ F o r m u l a t i o n                                           */
-/* ------------------------------------------------------------------------ */
+// Pos_Formulation
 
-void Pos_Formulation(struct Formulation *Formulation_P,
-                     struct PostProcessing *PostProcessing_P,
-                     struct PostSubOperation *PostSubOperation_P)
+// The order of the elements on which a Print with Order exports its field
+// (ExportOrder): the one that is given or, with Auto, the highest order of the
+// basis functions of the quantities of the Print and of the elements of its
+// region. The field is then evaluated at the nodes of the Lagrange elements of
+// that order, which are written as the mesh of the view or, with
+// InterpolationScheme, given on the elements of the mesh with the shape
+// functions of these Lagrange elements: this is only possible in a mesh-based
+// Gmsh view of a quantity not integrated over a support. The other Prints on
+// the elements of a region divide the elements instead (Depth), so that there
+// are as many intervals along an edge.
+static void Pos_SetExportOrder(struct Formulation *Formulation_P,
+                               struct PostProcessing *PostProcessing_P,
+                               struct PostSubOperation *PSO_P)
 {
-  struct PostQuantity *NCPQ_P = NULL, *CPQ_P = NULL;
-  double Pulsation;
-  int i, Order = 0;
-
-  if(PostSubOperation_P->Type == POP_MERGE) {
-    Message::SendMergeFileRequest(PostSubOperation_P->FileOut);
+  PSO_P->ExportOrder = 0;
+  // (an interpolation scheme without an order is of the order of the field)
+  int order = PSO_P->RequestedExportOrder;
+  if(!order && PSO_P->InterpolationScheme) order = -1;
+  if(!order || PSO_P->Type != POP_PRINT ||
+     PSO_P->SubType != PRINT_ONELEMENTSOF || PSO_P->Depth != 1 ||
+     Formulation_P->Type != FEMEQUATION)
     return;
+  if(order < 0) {
+    // the types of the elements of the region, and their highest order
+    struct Group *Group_P = (struct Group *)List_Pointer(
+      Problem_S.Group, PSO_P->Case.OnRegion.RegionIndex);
+    std::set<int> types;
+    for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+      struct Geo_Element *GE = Geo_GetGeoElement(i);
+      if(Group_P->Type == ELEMENTLIST ||
+         List_Search(Group_P->InitialList, &GE->Region, fcmp_int))
+        types.insert(GE->Type);
+    }
+    order = 1;
+    for(int type : types) {
+      bool simplex;
+      order = std::max(order, Get_GeometricOrder(type, &simplex));
+    }
+    // the highest order of the basis functions of the quantities on these
+    // elements
+    if(PSO_P->PostQuantityIndex >= 0) {
+      struct PostQuantity *PQ = (struct PostQuantity *)List_Pointer(
+        PostProcessing_P->PostQuantity, PSO_P->PostQuantityIndex);
+      for(int i = 0; i < List_Nbr(PQ->PostQuantityTerm); i++) {
+        struct PostQuantityTerm *T =
+          (struct PostQuantityTerm *)List_Pointer(PQ->PostQuantityTerm, i);
+        for(int j = 0; j < T->NbrQuantityIndex; j++) {
+          struct DefineQuantity *DQ = (struct DefineQuantity *)List_Pointer(
+            Formulation_P->DefineQuantity, T->QuantityIndexTable[j]);
+          if(DQ->Type != LOCALQUANTITY || DQ->FunctionSpaceIndex < 0) continue;
+          struct FunctionSpace *FS = (struct FunctionSpace *)List_Pointer(
+            Problem_S.FunctionSpace, DQ->FunctionSpaceIndex);
+          for(int l = 0; l < List_Nbr(FS->BasisFunction); l++) {
+            struct BasisFunction *BF =
+              (struct BasisFunction *)List_Pointer(FS->BasisFunction, l);
+            for(int type : types) {
+              if(!(BF->ElementType & type)) continue;
+              // (the order of a Legendre function depends on the element)
+              double o = BF_GetLegendreOrder(BF, type);
+              if(o < 0.) {
+                if(BF->Legendre) continue;
+                o = BF->Order;
+              }
+              // (the orders of the incomplete polynomials are half integers)
+              order = std::max(order, (int)ceil(o - 1.e-6));
+            }
+          }
+        }
+      }
+    }
+#if defined(HAVE_MPI)
+    // (a view written by all the ranks: each one has the elements of its
+    // partition)
+    if(Pos_GetPrintMode(Formulation_P, PSO_P) == POS_MODE_ALL_RANKS_WRITE)
+      MPI_Allreduce(MPI_IN_PLACE, &order, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
+    order = std::min(order, 9);
+  }
+#if defined(HAVE_GMSH)
+  if(PSO_P->Format == FORMAT_GMSH && Format_GmshMeshBased(PSO_P) &&
+     PSO_P->StoreInMeshBasedField < 0 &&
+     (!PSO_P->NoMesh || PSO_P->InterpolationScheme) && !PSO_P->Smoothing &&
+     !PSO_P->Sort && PSO_P->PostQuantityIndex >= 0 &&
+     PSO_P->PostQuantitySupport < 0 && !Pos_StoresMinMax(PSO_P)) {
+    PSO_P->ExportOrder = order;
+    return;
+  }
+#endif
+  // (2^(Depth - 1) intervals along an edge)
+  for(int n = 1; n < order; n *= 2) PSO_P->Depth++;
+  Message::Info("Print with Order %d done with Depth %d (the Lagrange "
+                "elements and the interpolation schemes are only available in "
+                "mesh-based Gmsh views)",
+                order, PSO_P->Depth);
+}
+
+// The post-operations on files (MergeFile, DeleteFile, CreateDir): returns
+// whether the sub-operation is one of them. In parallel all the ranks do them,
+// and wait for each other before going on: a rank late to delete a file would
+// delete what the first rank has written in it since
+static bool Pos_FileOperation(struct PostSubOperation *PostSubOperation_P)
+{
+  if(PostSubOperation_P->Type == POP_MERGE) {
+    Message::SendMergeFileRequest(
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()));
+    return true;
   }
 
   if(PostSubOperation_P->Type == POP_DELETEFILE) {
-    Message::Info("DeleteFile[%s]", PostSubOperation_P->FileOut);
-    RemoveFile(PostSubOperation_P->FileOut);
-    return;
+    std::string name =
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
+    Message::Info("DeleteFile[%s]", name.c_str());
+    RemoveFile(name);
+    Message::Barrier();
+    return true;
   }
 
   if(PostSubOperation_P->Type == POP_CREATEDIR) {
-    Message::Info("CreateDir[%s]", PostSubOperation_P->FileOut);
-    CreateDirs(PostSubOperation_P->FileOut);
-    return;
+    std::string name =
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str());
+    Message::Info("CreateDir[%s]", name.c_str());
+    CreateDirs(name);
+    Message::Barrier();
+    return true;
   }
 
+  return false;
+}
+
+// The file of a Print (FileOut, with the expression, the time step or the
+// string appended to its name): View.Stream, or NULL for a rank that does not
+// write it
+static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
+{
   if(PostSubOperation_P->FileOut) {
-    strcpy(PostFileName,
-           Fix_RelativePath(PostSubOperation_P->FileOut, Name_Path).c_str());
+    strcpy(
+      View.FileName,
+      Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()).c_str());
 
     if(PostSubOperation_P->AppendExpressionToFileName >= 0) {
       struct Value Value;
@@ -410,7 +572,7 @@ void Pos_Formulation(struct Formulation *Formulation_P,
                 Value.Val[0]);
       else
         sprintf(AddExt, "%.16g", Value.Val[0]);
-      strcat(PostFileName, AddExt);
+      strcat(View.FileName, AddExt);
     }
 
     if(PostSubOperation_P->AppendTimeStepToFileName) {
@@ -419,187 +581,284 @@ void Pos_Formulation(struct Formulation *Formulation_P,
               (PostSubOperation_P->OverrideTimeStepValue >= 0) ?
                 PostSubOperation_P->OverrideTimeStepValue :
                 (int)Current.TimeStep);
-      strcat(PostFileName, AddExt);
+      strcat(View.FileName, AddExt);
     }
 
     if(PostSubOperation_P->AppendStringToFileName) {
-      strcat(PostFileName, PostSubOperation_P->AppendStringToFileName);
+      strcat(View.FileName, PostSubOperation_P->AppendStringToFileName);
     }
 
-    if(!strlen(PostFileName) ||
-       (Message::GetIsCommWorld() && Message::GetCommRank())) {
-      // in parallel mode (SetCommWorld), only rank 0 prints output
-      PostStream = NULL;
+    if(!strlen(View.FileName) ||
+       (Message::GetIsCommWorld() && Message::GetCommRank() &&
+        (!PostSubOperation_P->SingleProcess || Dof_UseLocalDofs())) ||
+       View.GatherPhase == POS_EVALUATE) {
+      // in parallel (SetCommWorld) only the first rank writes to the file,
+      // unless the sub-operation is done by a single rank (SingleProcess); a
+      // view computed by all the ranks is written by Format_PostFooter (see
+      // Format_CanGmshParallel), and a Print evaluated now and written later
+      // opens its file then
+      View.Stream = NULL;
     }
-    else if(!PostSubOperation_P->CatFile) {
-      if((PostStream = FOpen(PostFileName, Flag_BIN ? "wb" : "w")))
-        Message::Direct(4, "          > '%s'", PostFileName);
+    else if(!PostSubOperation_P->CatFile ||
+            PostSubOperation_P->Format == FORMAT_NODE_VTU ||
+            PostSubOperation_P->Format == FORMAT_NODE_VTU_COMPONENT ||
+            PostSubOperation_P->Format == FORMAT_ELEMENT_VTU) {
+      // (a VTU file holds a single grid: it is not appended to)
+      if(PostSubOperation_P->CatFile)
+        Message::Warning("A VTU file cannot be appended to: '%s' is "
+                         "overwritten", View.FileName);
+      if((View.Stream = FOpen(View.FileName, Opt.Binary ? "wb" : "w")))
+        Message::Direct(4, "          > '%s'", View.FileName);
       else {
-        Message::Error("Unable to open file '%s'", PostFileName);
-        PostStream = stdout;
+        Message::Error("Unable to open file '%s'", View.FileName);
+        View.Stream = stdout;
       }
     }
     else {
-      if((PostStream = FOpen(
-            PostFileName,
-            Flag_BIN ?
+      if((View.Stream = FOpen(
+            View.FileName,
+            Opt.Binary ?
               (PostSubOperation_P->Format == FORMAT_NXUNV ? "r+b" : "ab") :
               "a")))
-        Message::Direct(4, "          >> '%s'", PostFileName);
+        Message::Direct(4, "          >> '%s'", View.FileName);
       else {
-        Message::Error("Unable to open file '%s'", PostFileName);
-        PostStream = stdout;
+        Message::Error("Unable to open file '%s'", View.FileName);
+        View.Stream = stdout;
       }
     }
   }
   else {
-    PostStream = stdout;
+    View.Stream = stdout;
   }
+}
 
-  // force Gmsh version 1 for anything else than OnElementsOf, or if we store in
-  // memory (which requires old-style list ordering)
-  int oldVersion = Flag_GMSH_VERSION;
-  if(PostSubOperation_P->Type != POP_PRINT ||
-     PostSubOperation_P->SubType != PRINT_ONELEMENTSOF ||
-     PostSubOperation_P->Depth != 1 || PostSubOperation_P->StoreInField >= 0)
-    Flag_GMSH_VERSION = 1;
-
+// The options of a Print that are not compatible
+static void Pos_CheckOptions(struct PostSubOperation *PostSubOperation_P,
+                             int mode)
+{
   if(PostSubOperation_P->StoreInField >= 0 &&
      PostSubOperation_P->Format != FORMAT_GMSH)
     Message::Warning("StoreInField only available with Gmsh output format");
 
   if(PostSubOperation_P->StoreInMeshBasedField >= 0) {
-    Flag_GMSH_VERSION = 2;
     if(PostSubOperation_P->SubType != PRINT_ONELEMENTSOF ||
        PostSubOperation_P->Depth != 1)
       Message::Error(
         "StoreInMeshBasedField not compatible with selected options");
   }
 
-  if(PostStream && PostSubOperation_P->CatFile == 2)
-    fprintf(PostStream, "\n\n");
-  /*  two blanks lines for -index in gnuplot  */
+  if(Dof_UseLocalDofs() && PostSubOperation_P->Type == POP_PRINT &&
+     PostSubOperation_P->SubType != PRINT_ONREGION &&
+     mode != POS_MODE_BY_PARTITION && View.StoreFields &&
+     (PostSubOperation_P->StoreInField >= 0 ||
+      PostSubOperation_P->StoreInMeshBasedField >= 0 ||
+      (PostSubOperation_P->SubType != PRINT_ONGRID_0D &&
+       (PostSubOperation_P->StoreInRegister >= 0 ||
+        PostSubOperation_P->StoreInVariable))))
+    Message::Error(
+      "Rank-local Dofs (use -all-dofs) do not handle stored Print other than "
+      "OnRegion or OnPoint yet");
+}
 
-  Format_PostFormat(PostSubOperation_P);
-
-  if(PostSubOperation_P->PostQuantityIndex[0] >= 0) {
-    if(PostSubOperation_P->PostQuantitySupport[0] < 0) { /* Noncumulative */
-      NCPQ_P = (struct PostQuantity *)List_Pointer(
-        PostProcessing_P->PostQuantity,
-        PostSubOperation_P->PostQuantityIndex[0]);
-      CPQ_P = (PostSubOperation_P->PostQuantityIndex[1] >= 0) ?
-                (struct PostQuantity *)List_Pointer(
-                  PostProcessing_P->PostQuantity,
-                  PostSubOperation_P->PostQuantityIndex[1]) :
-                NULL;
-      Order = 1;
-    }
-    else {
-      CPQ_P = (struct PostQuantity *)List_Pointer(
-        PostProcessing_P->PostQuantity,
-        PostSubOperation_P->PostQuantityIndex[0]);
-      NCPQ_P = (PostSubOperation_P->PostQuantityIndex[1] >= 0) ?
-                 (struct PostQuantity *)List_Pointer(
-                   PostProcessing_P->PostQuantity,
-                   PostSubOperation_P->PostQuantityIndex[1]) :
-                 NULL;
-      Order = 0;
-    }
-  }
-
+// The frequencies given to a Print (Frequency): they replace those of the
+// system
+static void Pos_SetFrequencies(struct PostSubOperation *PostSubOperation_P)
+{
   if(List_Nbr(PostSubOperation_P->Frequency_L)) {
     if(List_Nbr(PostSubOperation_P->Frequency_L) >
        List_Nbr(Current.DofData->Pulsation))
       Message::Error("Too many frequencies specified in PostOperation");
     else {
-      for(i = 0; i < List_Nbr(PostSubOperation_P->Frequency_L); i++) {
-        Pulsation =
+      for(int i = 0; i < List_Nbr(PostSubOperation_P->Frequency_L); i++) {
+        double Pulsation =
           *((double *)List_Pointer(PostSubOperation_P->Frequency_L, i)) *
           TWO_PI;
         List_Write(Current.DofData->Pulsation, i, &Pulsation);
       }
     }
   }
+}
 
-  switch(Formulation_P->Type) {
-  case FEMEQUATION:
-    Pos_FemFormulation(Formulation_P, NCPQ_P, CPQ_P, Order, PostSubOperation_P);
-    break;
+// The evaluation of a Print (with the Dofs of all the ranks on the first one
+// if it is done by the first rank alone)
+static void Pos_Evaluate(struct Formulation *Formulation_P,
+                         struct PostQuantity *PQ_P,
+                         struct PostSubOperation *PostSubOperation_P,
+                         bool rootOnly)
+{
+  Run.PostOnRootOnly = rootOnly;
 
-  case GLOBALEQUATION: break;
+  {
+    // the messages of the evaluation are only reached by rank 0
+    MessageLocalCpu localCpu(rootOnly);
 
-  default:
-    Message::Error("Unknown Type for Formulation (%s)", Formulation_P->Name);
-    break;
+    if(rootOnly && Message::GetCommRank()) {
+      // nothing to evaluate
+    }
+    else switch(Formulation_P->Type) {
+    case FEMEQUATION:
+      Pos_FemFormulation(Formulation_P, PQ_P, PostSubOperation_P);
+      break;
+
+    case GLOBALEQUATION: break;
+
+    default:
+      Message::Error("Unknown Type for Formulation (%s)", Formulation_P->Name);
+      break;
+    }
   }
+}
 
-  Flag_GMSH_VERSION = oldVersion;
+// NewCoordinates: a new mesh, written in NewCoordinatesFile, with the
+// coordinates of its nodes given by the vector view of the Print
+static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
+{
+  if(PostSubOperation_P->NewCoordinates) {
+#if defined(HAVE_GMSH)
 
-  if(PostStream && PostSubOperation_P->FileOut) {
-    fclose(PostStream);
+    GmshMergeFile(std::string(View.FileName));
+    int iview = PView::list.size() - 1;
+    PViewData *data = PView::list[iview]->getData();
+
+    GModel *m = new GModel();
+    m->readMSH(std::string(Current.GeoData->Name));
+
+    std::vector<GEntity *> entities;
+    m->getEntities(entities);
+    std::map<MVertex *, std::vector<double>, MVertexPtrLessThan> newcoords;
+    for(unsigned int i = 0; i < entities.size(); i++) {
+      for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
+        MVertex *v = entities[i]->mesh_vertices[j];
+        std::vector<double> xyz(3);
+        if(!data->searchVector(v->x(), v->y(), v->z(), &xyz[0]))
+          Message::Error(
+            "Did not find new coordinate Vector at point (%g,%g,%g) "
+            "from file %s",
+            v->x(), v->y(), v->z(), View.FileName);
+        newcoords[v] = xyz;
+      }
+    }
+
+    for(std::map<MVertex *, std::vector<double>, MVertexPtrLessThan>::iterator
+          it = newcoords.begin();
+        it != newcoords.end(); it++) {
+      it->first->x() = it->second[0];
+      it->first->y() = it->second[1];
+      it->first->z() = it->second[2];
+    }
+
+    char NewCoordsFileName[256];
+    strcpy(
+      NewCoordsFileName,
+      Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Opt.Path.c_str())
+        .c_str());
+    m->writeMSH(NewCoordsFileName);
+    Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
+    delete m;
+    delete PView::list[iview];
+    PView::list.pop_back();
+
+#else
+    Message::Error(
+      "You need to compile GetDP with Gmsh support to use 'NewCoordinates'");
+#endif
+  }
+}
+
+// The end of the file of a Print: it is closed, merged in Gmsh and given to
+// ONELAB as an output file
+static void Pos_CloseFile(struct PostSubOperation *PostSubOperation_P)
+{
+  if(View.Stream && PostSubOperation_P->FileOut) {
+    fclose(View.Stream);
 
     if(PostSubOperation_P->SendToServer == NULL ||
        strcmp(PostSubOperation_P->SendToServer, "No")) {
       if(PostSubOperation_P->Format == FORMAT_GMSH_PARSED ||
          PostSubOperation_P->Format == FORMAT_GMSH) {
         // send merge request
-        Message::SendMergeFileRequest(PostFileName);
+        Message::SendMergeFileRequest(View.FileName);
       }
       // Add link to file
       Message::AddOnelabStringChoice(Message::GetOnelabClientName() +
                                        "/{Output files",
-                                     "file", PostFileName, true, true);
+                                     "file", View.FileName, true, true);
     }
 
-    /* NewCoordinates print option: write a new mesh */
-    if(PostSubOperation_P->NewCoordinates) {
-#if defined(HAVE_GMSH)
-
-      GmshMergeFile(std::string(PostFileName));
-      int iview = PView::list.size() - 1;
-      PViewData *data = PView::list[iview]->getData();
-
-      GModel *m = new GModel();
-      m->readMSH(std::string(Current.GeoData->Name));
-
-      std::vector<GEntity *> entities;
-      m->getEntities(entities);
-      std::map<MVertex *, std::vector<double>, MVertexPtrLessThan> newcoords;
-      for(unsigned int i = 0; i < entities.size(); i++) {
-        for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
-          MVertex *v = entities[i]->mesh_vertices[j];
-          std::vector<double> xyz(3);
-          if(!data->searchVector(v->x(), v->y(), v->z(), &xyz[0]))
-            Message::Error(
-              "Did not find new coordinate Vector at point (%g,%g,%g) "
-              "from file %s",
-              v->x(), v->y(), v->z(), PostFileName);
-          newcoords[v] = xyz;
-        }
-      }
-
-      for(std::map<MVertex *, std::vector<double>, MVertexPtrLessThan>::iterator
-            it = newcoords.begin();
-          it != newcoords.end(); it++) {
-        it->first->x() = it->second[0];
-        it->first->y() = it->second[1];
-        it->first->z() = it->second[2];
-      }
-
-      char NewCoordsFileName[256];
-      strcpy(NewCoordsFileName,
-             Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Name_Path)
-               .c_str());
-      m->writeMSH(NewCoordsFileName);
-      Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
-      delete m;
-      delete PView::list[iview];
-      PView::list.pop_back();
-
-#else
-      Message::Error(
-        "You need to compile GetDP with Gmsh support to use 'NewCoordinates'");
-#endif
-    }
+    // NewCoordinates: a new mesh, with the coordinates of the view
+    if(PostSubOperation_P->NewCoordinates)
+      Pos_WriteNewCoordinates(PostSubOperation_P);
   }
+}
+
+static void Pos_FormulationPrint(struct Formulation *Formulation_P,
+                                 struct PostProcessing *PostProcessing_P,
+                                 struct PostSubOperation *PostSubOperation_P);
+
+void Pos_Formulation(struct Formulation *Formulation_P,
+                     struct PostProcessing *PostProcessing_P,
+                     struct PostSubOperation *PostSubOperation_P)
+{
+  if(Pos_FileOperation(PostSubOperation_P)) return;
+
+  // a real solution has no frequency, hence no instants: HarmonicToTime is
+  // ignored, and the values are printed as they are
+  const int harmonicToTime = PostSubOperation_P->HarmonicToTime;
+  if(harmonicToTime > 1 && Current.NbrHar == 1) {
+    Message::Warning("HarmonicToTime ignored: the solution is real");
+    PostSubOperation_P->HarmonicToTime = 1;
+  }
+  Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
+  PostSubOperation_P->HarmonicToTime = harmonicToTime;
+}
+
+static void Pos_FormulationPrint(struct Formulation *Formulation_P,
+                                 struct PostProcessing *PostProcessing_P,
+                                 struct PostSubOperation *PostSubOperation_P)
+{
+  // a field stored by each rank for its partition, with a file: the field is
+  // stored first (without the file), then the file is written as a gathered
+  // Print (without storing the field), as without MPI
+  const int mode = Pos_GetPrintMode(Formulation_P, PostSubOperation_P);
+  if(mode == POS_MODE_BY_PARTITION && PostSubOperation_P->FileOut) {
+    struct PostSubOperation field = *PostSubOperation_P;
+    field.FileOut = NULL;
+    Pos_FormulationPrint(Formulation_P, PostProcessing_P, &field);
+    View.StoreFields = false;
+    Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
+    View.StoreFields = true;
+    return;
+  }
+
+  Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
+
+  View.PrintMode = mode;
+  const bool rootOnly = (mode == POS_MODE_FIRST_RANK);
+  if(rootOnly && !Run.AllDofsOnFirstRank) {
+    Message::Error("This Print needs all the Dofs on the first rank (use "
+                   "-all-dofs)");
+    return;
+  }
+
+  Pos_OpenFile(PostSubOperation_P);
+  Pos_CheckOptions(PostSubOperation_P, mode);
+
+  if(View.Stream && PostSubOperation_P->CatFile == 2)
+    fprintf(View.Stream, "\n\n");
+  // two blanks lines for -index in gnuplot
+
+  Format_PostFormat(PostSubOperation_P);
+
+  // the quantity of the Print (integrated over a support, if
+  // PostQuantitySupport is given)
+  struct PostQuantity *PQ_P = NULL;
+  if(PostSubOperation_P->PostQuantityIndex >= 0)
+    PQ_P = (struct PostQuantity *)List_Pointer(
+      PostProcessing_P->PostQuantity, PostSubOperation_P->PostQuantityIndex);
+
+  Pos_SetFrequencies(PostSubOperation_P);
+
+  Pos_Evaluate(Formulation_P, PQ_P, PostSubOperation_P, rootOnly);
+
+  Pos_CloseFile(PostSubOperation_P);
 }

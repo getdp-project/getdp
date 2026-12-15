@@ -286,7 +286,7 @@ PostProcessing {
   { Name Magnetostatics_a; NameOfFormulation Magnetostatics_a;
     Quantity {
       { Name az; Value {
-          Local { [ CompZ[{a}] ]; In Vol_Mag; Jacobian JacVol_Mag; }
+          Term { [ CompZ[{a}] ]; In Vol_Mag; Jacobian JacVol_Mag; }
         }
       }
       { Name b; Value {

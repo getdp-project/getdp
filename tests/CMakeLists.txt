@@ -1,0 +1,1615 @@
+# GetDP - Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege
+#
+# See the LICENSE.txt file for license information. Please report all
+# issues on https://gitlab.onelab.info/getdp/getdp/issues.
+
+# The tests of GetDP, run with ctest in the build directory (see README.md).
+#
+# A test runs gmsh and then getdp in a copy of a directory of the sources (see
+# run_test.py), and passes if they succeed and if a summary of the results
+# matches the reference of the test (ref/<name>.json); most .pro files of this
+# directory also check their results themselves (Error[...]). In a build with
+# MPI each test is also run on several ranks (test <name>_mpi), and the
+# results of the parallel runs are compared with those of the run without MPI.
+#
+#   1. Tutorials
+#   2. Function spaces and constraints
+#   3. Assembly
+#   4. Post-processing
+#   5. Solvers
+#   6. Parallel computing
+#   7. Domain decomposition
+
+find_package(Python3 COMPONENTS Interpreter)
+find_program(GMSH gmsh)
+if(NOT Python3_FOUND OR NOT GMSH)
+  message(STATUS "Tests disabled (they need Python 3 and gmsh)")
+  return()
+endif()
+
+set(TEST_MPI_RANKS "2,3" CACHE STRING
+    "Numbers of MPI ranks of the parallel tests (empty for none)")
+if(HAVE_MPI AND MPIEXEC_EXECUTABLE AND TEST_MPI_RANKS)
+  set(TEST_MPI TRUE)
+endif()
+
+set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
+    --gmsh ${GMSH} --getdp $<TARGET_FILE:getdp>)
+
+# getdp_test(NAME <name>
+#            [DIR <dir>]              directory of the files, relative to the
+#                                     sources (default: tests)
+#            [GMSH "<options>" ...]   the gmsh command(s), run one after the
+#                                     other
+#            [GETDP "<options>" ...]  the getdp command(s), the same
+#            [BINARY]                 the run without MPI writes binary files
+#            [MPI_ONLY]               only the parallel test
+#            [NO_MPI]                 no parallel test
+#            [RANKS "<n>,<m>"]        the numbers of ranks of the parallel test
+#                                     (default: TEST_MPI_RANKS)
+#            [IGNORE <file> ...]      result files that are not compared
+#            [TOLERANCE <value>]      the largest relative difference with the
+#                                     reference (default: 1e-6)
+#            [LOOSE_TOLERANCE <value>]
+#                                     the same on other meshes than those of
+#                                     the reference (default: none, the
+#                                     differences are only printed)
+#            [EXTRA_FILES <path> ...] files outside DIR that the test needs
+#            [REQUIRES "<text>" ...]  what "getdp -info" must print for the
+#                                     test to run, e.g. "real arithmetic" (the
+#                                     test is otherwise reported as skipped)
+#
+# adds the test <name> (unless MPI_ONLY) and, in a build with MPI, the test
+# <name>_mpi (unless NO_MPI). The parallel runs write text files, which are
+# compared with those of the run without MPI. The text files of the run without
+# MPI are compared with the reference ref/<name>.json, by the test <name>, and
+# by <name>_mpi if there is no test <name> or if it writes binary files.
+function(getdp_test)
+  cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
+                        "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE"
+                        "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES" ${ARGN})
+  if(NOT T_DIR)
+    set(T_DIR tests)
+  endif()
+  set(args --workdir ${CMAKE_SOURCE_DIR}/${T_DIR})
+  foreach(c ${T_GMSH})
+    list(APPEND args --gmsh-options "${c}")
+  endforeach()
+  foreach(f ${T_EXTRA_FILES})
+    list(APPEND args --extra-files ${f})
+  endforeach()
+  foreach(r ${T_REQUIRES})
+    list(APPEND args --requires "${r}")
+  endforeach()
+  foreach(c ${T_GETDP})
+    list(APPEND args --getdp-options "${c}")
+  endforeach()
+  foreach(f ${T_IGNORE})
+    list(APPEND args --ignore ${f})
+  endforeach()
+  set(reference --reference ${CMAKE_CURRENT_SOURCE_DIR}/ref/${T_NAME}.json)
+  if(T_TOLERANCE)
+    list(APPEND reference --reference-tolerance ${T_TOLERANCE})
+  endif()
+  if(T_LOOSE_TOLERANCE)
+    list(APPEND reference --loose-tolerance ${T_LOOSE_TOLERANCE})
+  endif()
+  if(NOT T_MPI_ONLY)
+    set(binary "")
+    if(T_BINARY)
+      set(binary --binary)
+    endif()
+    add_test(NAME ${T_NAME}
+             COMMAND ${RUN_TEST} --name ${T_NAME} ${args} ${binary}
+                     ${reference})
+    set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+  if(TEST_MPI AND NOT T_NO_MPI)
+    set(ranks "${TEST_MPI_RANKS}")
+    if(T_RANKS)
+      set(ranks "${T_RANKS}")
+    endif()
+    if(NOT T_MPI_ONLY AND NOT T_BINARY)
+      set(reference "")
+    endif()
+    add_test(NAME ${T_NAME}_mpi
+             COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${reference}
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}")
+    string(REPLACE "," ";" n "${ranks}")
+    list(SORT n COMPARE NATURAL ORDER DESCENDING)
+    list(GET n 0 n)
+    set_tests_properties(${T_NAME}_mpi PROPERTIES PROCESSORS ${n}
+                         SKIP_RETURN_CODE 77)
+  endif()
+endfunction()
+
+# what the tests need from PETSc: hypre, and the HPDDM library of SLEPc (in
+# the directory of the SLEPc library)
+if(PETSC_VARIABLES MATCHES "HYPRE_LIB = [^\n\r]*-lHYPRE")
+  set(TEST_HYPRE TRUE)
+endif()
+if(HAVE_SLEPC AND PETSC_VARIABLES MATCHES "HPDDM_INCLUDE")
+  get_filename_component(slepc_lib_dir "${SLEPC_LIB}" DIRECTORY)
+  file(GLOB hpddm_lib "${slepc_lib_dir}/libhpddm_petsc.*")
+  if(hpddm_lib)
+    set(TEST_HPDDM TRUE)
+  endif()
+endif()
+
+# Most tests of the features use one of two small meshes: the unit square of
+# parallel.geo (parallel.msh), or the unit cube of legendre.geo with a given
+# shape of elements (legendre.msh; shape 0: tetrahedra, 3: tetrahedra and
+# prisms, 4: hexahedra and prisms)
+set(cube "legendre.geo -3 -setnumber dim 3 -setnumber shape")
+
+# ---------------------------------------------------------------------------
+# 1. Tutorials: the first resolution and post-operation of each one (#1), with
+# some of their parameters; the heavier ones on a coarser mesh than the
+# tutorial's (MESH), as their parallel tests compare all their fields
+# ---------------------------------------------------------------------------
+
+# tutorial_test(<name> <directory in tutorials> <file> "<parameters>"
+#               [MESH "<options of gmsh only>"] [options of getdp_test])
+function(tutorial_test name dir file opts)
+  cmake_parse_arguments(T "" "MESH" "" ${ARGN})
+  getdp_test(NAME tutorial_${name} DIR tutorials/${dir} BINARY
+             GMSH "${file}.geo -3 ${opts} ${T_MESH} -bin"
+             GETDP "${file}.pro -solve \#1 -pos \#1 ${opts}"
+             ${T_UNPARSED_ARGUMENTS})
+endfunction()
+
+tutorial_test(01a 01-Electrostatics microstrip "")
+
+tutorial_test(02a 02-Thermal radiator "")
+tutorial_test(02b 02-Thermal radiator "-setnumber dim 3 -setnumber N 2")
+tutorial_test(02c 02-Thermal radiator "-setnumber AnalysisType 1"
+              MESH "-setnumber s 2")
+
+tutorial_test(03a 03-Magnetostatics electromagnet "")
+tutorial_test(03b 03-Magnetostatics electromagnet "-setnumber SymmetryType 1")
+tutorial_test(03c 03-Magnetostatics electromagnet "-setnumber NonlinearCore 1")
+tutorial_test(03d 03-Magnetostatics electromagnet
+              "-setnumber NonlinearCore 1 -setnumber Current 100")
+tutorial_test(03e 03-Magnetostatics electromagnet
+              "-setnumber NonlinearCore 1 -setnumber NewtonRaphson 0")
+
+tutorial_test(04a 04-Magneto-quasistatics electromagnet "")
+tutorial_test(04b 04-Magneto-quasistatics electromagnet
+              "-setnumber AnalysisType 0" MESH "-setnumber s 3")
+tutorial_test(04c 04-Magneto-quasistatics electromagnet
+              "-setnumber Axisymmetric 1")
+
+tutorial_test(05a 05-Full_wave full_wave "")
+tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3"
+              MESH "-setnumber res 1")
+# (on 4 ranks some ranks have Dofs of the port, constrained by a
+# pre-resolution, without having an element of the port in their partition)
+tutorial_test(05b_4ranks 05-Full_wave full_wave
+              "-setnumber dim 3 -setnumber res 0.5" MPI_ONLY RANKS 4)
+
+tutorial_test(06a 06-Global_quantities microstrip "")
+tutorial_test(06b 06-Global_quantities microstrip "-setnumber TypeBC 1")
+tutorial_test(06c 06-Global_quantities microstrip
+              "-setnumber DisplayGlobalBasisFunctions 1")
+
+tutorial_test(07a 07-Multiphysics busbar "" MESH "-clscale 2")
+tutorial_test(07b 07-Multiphysics busbar "-setnumber NonLinear 0"
+              MESH "-clscale 2")
+
+tutorial_test(08a 08-Circuit_coupling circuit "")
+# (in 3D the two electrodes of the second conductor are not grounded: their
+# voltages in U.txt are only known up to a constant, their difference is)
+tutorial_test(08b 08-Circuit_coupling circuit "-setnumber dim 3"
+              MESH "-setnumber s 3" IGNORE U.txt)
+tutorial_test(08c 08-Circuit_coupling circuit "-setnumber AnalysisType 0"
+              MESH "-setnumber s 2")
+
+tutorial_test(09a 09-Template_library transfo "" MESH "-setnumber s 2")
+tutorial_test(09b 09-Template_library transfo "-setnumber LoadType 1"
+              MESH "-setnumber s 2")
+tutorial_test(09c 09-Template_library transfo "-setnumber LoadType 2"
+              MESH "-setnumber s 2")
+
+tutorial_test(10a 10-Gauging transfo "" MESH "-setnumber s 6")
+tutorial_test(10b 10-Gauging transfo "-setnumber GaugeType 1"
+              MESH "-setnumber s 6")
+
+if(HAVE_GMSH_HIERARCHICAL)
+  tutorial_test(11a 11-High_order high_order "")
+  tutorial_test(11b 11-High_order high_order "-setnumber def 1 -setnumber p 3")
+  tutorial_test(11c 11-High_order high_order
+                "-setnumber dim 3 -setnumber shape 1 -setnumber def 2"
+                MESH "-setnumber res 2")
+  tutorial_test(11d 11-High_order/bonus ball "-setnumber order 2")
+  tutorial_test(11e 11-High_order/bonus ball
+                "-setnumber dim 3 -setnumber order 2 -setnumber form 1 \
+                 -setnumber p 3")
+  tutorial_test(11f 11-High_order/bonus2 gauge "")
+  tutorial_test(11g 11-High_order/bonus2 gauge
+                "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
+                MESH "-setnumber res 0.5")
+  # (an order whose functions for all the shapes of elements do not fit in
+  # the table of Legendre functions: only those borne by the elements of the
+  # mesh take a place; the component of the field that should be zero is
+  # rounding noise at this order, hence the tolerance)
+  tutorial_test(11h 11-High_order high_order "-setnumber p 14"
+                MESH "-setnumber res 3" IGNORE error.txt NO_MPI TOLERANCE 1e-2)
+  # -getdp_solver auto on the high order functions of 11d (BF_H1Legendre of
+  # order 2): BoomerAMG on the nodal functions and SOR on the others (16-19
+  # iterations), with the results of the direct solver (the reference of 11d)
+  if(TEST_HYPRE)
+    getdp_test(NAME tutorial_11i DIR tutorials/11-High_order/bonus BINARY
+               GMSH "ball.geo -3 -setnumber order 2 -bin"
+               GETDP "ball.pro -solve \#1 -pos \#1 -setnumber order 2 \
+                      -getdp_solver auto -ksp_rtol 1e-12 -ksp_max_it 200 \
+                      -ksp_error_if_not_converged")
+  endif()
+endif()
+
+tutorial_test(12a 12-Cohomology induction "" MESH "-setnumber s 2")
+tutorial_test(12b 12-Cohomology induction "-setnumber FormulationType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12c 12-Cohomology induction "-setnumber CutType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12d 12-Cohomology induction "-setnumber CoilType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12e 12-Cohomology induction
+              "-setnumber CoilType 1 -setnumber FormulationType 1 \
+               -setnumber SourceType 1"
+              MESH "-setnumber s 2")
+tutorial_test(12f 12-Cohomology induction "-setnumber CutFunction 1"
+              MESH "-setnumber s 2")
+tutorial_test(12g 12-Cohomology induction
+              "-setnumber CutFunction 1 -setnumber FormulationType 1"
+              MESH "-setnumber s 2")
+# PRESB (-getdp_solver auto for a complex system in real arithmetic, with
+# hypre): the h-phi formulation of 12a, whose edge and nodal unknowns get AMS
+# and BoomerAMG in the solves of B, and its cuts a direct solver; the results
+# must be those of the direct solver (the reference of 12a: 83-87 iterations on
+# 1, 2 and 3 ranks)
+if(TEST_HYPRE)
+  getdp_test(NAME tutorial_12h DIR tutorials/12-Cohomology BINARY
+             GMSH "induction.geo -3 -setnumber s 2 -bin"
+             GETDP "induction.pro -solve \#1 -pos \#1 -getdp_solver auto \
+                    -ksp_rtol 1e-12 -ksp_max_it 200 -ksp_error_if_not_converged")
+endif()
+
+# (the nonlinear solvers of tutorial 14, which all give the same solution: the
+# three convergence tests; adaptive relaxation and the line search at a current
+# for which the plain iteration diverges; continuation at this current, and
+# with an extrapolated initial guess; and, with PETSc, the inexact Newton
+# method with an iterative linear solver and the Jacobian-free Newton method
+# of SNES, without the JacNL term, alone and in the time loop; then the bonus,
+# the power law of a superconductor in the h-phi formulation with the line
+# search, in TimeLoopAdaptive, which rejects time steps and starts each
+# iteration from the previous solution, and with fixed time steps)
+tutorial_test(14a 14-Nonlinear_solvers electromagnet "")
+tutorial_test(14b 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 1")
+tutorial_test(14c 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 2")
+tutorial_test(14d 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 3 -setnumber Current 500")
+tutorial_test(14e 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 4 -setnumber Current 500")
+tutorial_test(14f 14-Nonlinear_solvers electromagnet
+              "-setnumber Current 500 -setnumber NbSteps 5")
+tutorial_test(14g 14-Nonlinear_solvers electromagnet
+              "-setnumber NonlinearSolver 4 -setnumber NbSteps 20 \
+               -setnumber ExtrapolationOrder 2")
+tutorial_test(14k 14-Nonlinear_solvers/bonus bulk "")
+tutorial_test(14l 14-Nonlinear_solvers/bonus bulk
+              "-setnumber TimeStepping 0 -setnumber NbSteps 10 -setnumber n 50")
+
+if(HAVE_PETSC)
+  tutorial_test(14h 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 5")
+  tutorial_test(14i 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 6")
+  tutorial_test(14j 14-Nonlinear_solvers electromagnet
+                "-setnumber NonlinearSolver 6 -setnumber NbSteps 5")
+endif()
+
+# Tutorial 15 runs its three post-operations (forces, nodal forces and
+# deformation), with linear steel, with the saturable steel at a current that
+# saturates it, and with the armature rotated
+function(forces_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/15-Forces BINARY
+             GMSH "actuator.geo -2 ${opts} -bin"
+             GETDP "actuator.pro -solve Analysis \
+                    -pos Forces NodalForces Deformation ${opts}")
+endfunction()
+forces_test(15a "")
+forces_test(15b "-setnumber NonlinearSteel 1 -setnumber NI 20000")
+forces_test(15c "-setnumber Angle 2")
+
+# Tutorial 13 solves its heat conduction problem with the direct solver, on a
+# coarser mesh than the tutorial's: in the steady state, with a constant time
+# step (the matrix is generated once, then GenerateRHS and SolveAgain), and with
+# growing time steps; then with -getdp_solver auto (hypre's BoomerAMG: 15-16
+# iterations on 1 to 3 ranks in the steady state), also with the reuse of the
+# preconditioner from one time step to the next
+function(solvers_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers BINARY
+             GMSH "plate.geo -3 -setnumber s 2 -bin"
+             GETDP "plate.pro -solve Analysis -pos Results ${opts}" ${ARGN})
+endfunction()
+set(constant_dt "-setnumber Analysis 1 -setnumber tMax 50")
+set(growing_dt "-setnumber Analysis 2 -setnumber tMax 1000")
+solvers_test(13a "")
+solvers_test(13b "${constant_dt}")
+solvers_test(13c "${growing_dt}")
+if(TEST_HYPRE)
+  solvers_test(13d "-setnumber LinearSolver 2 -setnumber MaxIt 25 \
+                    -ksp_error_if_not_converged")
+  solvers_test(13e "-setnumber LinearSolver 2 ${growing_dt}")
+endif()
+# and its domain decomposition solvers, on the 6 partitions of the mesh with
+# their overlap: PCASM (17-19 iterations on 2 and 3 ranks in the steady state),
+# and PCHPDDM with a constant per subdomain (13-14) and with GenEO (5); then
+# with a constant time step, whose solves after the first one keep the
+# preconditioner (SolveAgain: the levels of PCHPDDM are not set up again), and
+# GenEO with growing time steps
+function(solvers_dd_test name solver max_it opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers MPI_ONLY
+             GMSH "plate.geo -3 -setnumber s 2 -part 6 -overlap 1 -save_all \
+                   -o plate_overlap.msh"
+             GETDP "plate.pro -msh plate_overlap.msh -getdp_mesh_overlap \
+                    -solve Analysis -pos Results -setnumber LinearSolver \
+                    ${solver} -setnumber MaxIt ${max_it} ${opts}")
+endfunction()
+set(converged "-ksp_error_if_not_converged")
+solvers_dd_test(13f 3 30 "${converged}")
+if(TEST_HPDDM)
+  solvers_dd_test(13g 4 20 "${converged}")
+  solvers_dd_test(13h 5 10 "${converged}")
+  solvers_dd_test(13i 4 20 "${constant_dt} ${converged}")
+  solvers_dd_test(13j 5 1000 "${growing_dt}")
+endif()
+
+# The bonus of tutorial 13 solves its magnetostatic (with a tree gauge) and eddy
+# current problems with the direct solver, then with -getdp_solver auto: AMS
+# without gauge (the matrix without mass term is found, and the right-hand side
+# made compatible: 21-23 iterations on 1 to 3 ranks), and PRESB (30-32), also
+# without conductivity in the air (30-32: AMS is given the nodes of the air)
+function(solvers_bonus_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers/bonus BINARY
+             GMSH "plate.geo -3 -setnumber s 2 -bin"
+             GETDP "plate.pro -solve Analysis -pos Results ${opts}")
+endfunction()
+solvers_bonus_test(13k "-setnumber LinearSolver 0")
+solvers_bonus_test(13l "-setnumber LinearSolver 0 -setnumber Problem 1")
+if(TEST_HYPRE)
+  set(auto "-setnumber LinearSolver 2 -ksp_error_if_not_converged")
+  solvers_bonus_test(13m "${auto} -setnumber MaxIt 30")
+  solvers_bonus_test(13n "${auto} -setnumber Problem 1 -setnumber MaxIt 40")
+  solvers_bonus_test(13o "${auto} -setnumber Problem 1 -setnumber sigmaAir 0 \
+                          -setnumber MaxIt 40")
+endif()
+
+# Tutorial 16 turns the rotor of its machine by 30 degrees with the moving band
+# (by steps of 1 degree: the band is meshed at positions where the Delaunay
+# criterion picks a contour that is already complete, e.g. 7 and 28 degrees),
+# by 6 degrees with the sliding surface, and computes the position of 5 degrees
+# with full remeshing
+function(movement_test name opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/16-Movement BINARY
+             GMSH "machine.geo -2 ${opts} -bin"
+             GETDP "machine.pro -solve Analysis ${opts}" ${ARGN})
+endfunction()
+movement_test(16a "-setnumber Method 0 -setnumber AngleMax 30")
+movement_test(16b "-setnumber Method 1 -setnumber AngleMax 6")
+movement_test(16c "-setnumber Method 2 -setnumber Angle 5")
+# the moving band of tutorial 16 with a moving side much coarser than its fixed
+# side, which must not fold at any position (see moving_band_coarse.pro)
+getdp_test(NAME moving_band_coarse
+           GMSH "moving_band_coarse.geo -2 -setnumber Method 0"
+           GETDP "moving_band_coarse.pro -msh moving_band_coarse.msh \
+                  -solve Analysis -setnumber Method 0 -setnumber AngleMax 30 \
+                  -setnumber AngleStep 1.5 -setnumber ShowField 0"
+           EXTRA_FILES ../tutorials/16-Movement/machine.geo
+                       ../tutorials/16-Movement/machine.pro
+                       ../tutorials/16-Movement/machine_common.pro
+           IGNORE b.pos az.pos)
+
+# (the harmonic balance of tutorial 17, which needs a multi-harmonic build: with
+# 3 harmonics, and with 2 harmonics from the solution with 1 harmonic, as in the
+# README, which is completed with zeros when it is read; then the time
+# stepping, over 2 periods of 50 steps on a coarser mesh...)
+tutorial_test(17a 17-Multiharmonic inductor "" REQUIRES "Multi-Harmonic")
+getdp_test(NAME tutorial_17b DIR tutorials/17-Multiharmonic BINARY
+           GMSH "inductor.geo -2 -bin"
+           GETDP "inductor.pro -solve \#1 -setnumber NbHarmonics 1"
+                 "inductor.pro -solve \#1 -pos \#1 -setnumber NbHarmonics 2 \
+                  -restart -res inductor.res"
+           REQUIRES "Multi-Harmonic")
+tutorial_test(17c 17-Multiharmonic inductor
+              "-setnumber Analysis 0 -setnumber NbPeriods 2 \
+               -setnumber NbStepsPerPeriod 50" MESH "-setnumber s 2"
+              REQUIRES "Multi-Harmonic")
+# (and the time stepping from the steady state of the harmonic balance, which
+# is converted to time when it is read: one period of 50 steps)
+getdp_test(NAME tutorial_17d DIR tutorials/17-Multiharmonic BINARY
+           GMSH "inductor.geo -2 -setnumber s 2 -bin"
+           GETDP "inductor.pro -solve \#1 -setnumber NbHarmonics 3"
+                 "inductor.pro -solve \#1 -pos \#1 -setnumber Analysis 0 \
+                  -setnumber NbPeriods 1 -setnumber NbStepsPerPeriod 50 \
+                  -setnumber Ramp 0 -restart -res inductor.res"
+           REQUIRES "Multi-Harmonic")
+
+# The photonics tutorials (tutorials/photonics), which need complex arithmetic,
+# the Legendre basis functions and, for the eigenvalue problems, SLEPc: the
+# resolution and post-operation of their README, on coarser meshes or with
+# fewer modes than the tutorial's for those that take more than a few seconds.
+# Not compared: the energy balances (balance*.txt), which are rounding errors
+# around zero, and the eigenvectors, which are only defined up to a factor (the
+# eigenvalues and the quantities that do not depend on the factor are)
+
+# photonics_test(<name> <directory in tutorials/photonics> <file>
+#                "<resolution and post-operation>" "<parameters>"
+#                [options of getdp_test])
+function(photonics_test name dir file run opts)
+  getdp_test(NAME photonics_${name} DIR tutorials/photonics/${dir} BINARY
+             GMSH "${file}.geo -3 ${opts} -bin"
+             GETDP "${file}.pro ${run} ${opts}"
+             REQUIRES "complex arithmetic" ${ARGN})
+endfunction()
+
+if(HAVE_GMSH_HIERARCHICAL)
+  set(wav "-solve Wav -pos")
+  photonics_test(p01 P01-plane_wave_scattering_slab_ABC_1D
+                 plane_wave_scattering_slab_ABC_1D "${wav} Map_and_Energy" "")
+  photonics_test(p03 P03-plane_wave_scattering_ABC_2D
+                 plane_wave_scattering_ABC_2D "${wav} Map_and_Cross_sections" ""
+                 IGNORE balance.txt)
+  photonics_test(p05 P05-plane_wave_scattering_PML_2D
+                 plane_wave_scattering_PML_2D "${wav} Map_and_Cross_sections" ""
+                 IGNORE balance.txt)
+  photonics_test(p07 P07-green_function_scattering_2D
+                 green_function_scattering_2D "${wav} Map_and_LDOS" ""
+                 IGNORE balance.txt)
+  photonics_test(p09 P09-plane_wave_scattering_substrate_2D
+                 plane_wave_scattering_substrate_2D
+                 "${wav} Map_and_Cross_sections" "" IGNORE balance.txt)
+  photonics_test(p10 P10-diffraction_grating_2D diffraction_grating_2D
+                 "${wav} Map_and_Efficiencies" "")
+  # (no absorption: A.txt is a rounding error)
+  photonics_test(p12 P12-plane_wave_biperiodic_3D plane_wave_biperiodic_3D
+                 "${wav} Map_and_Energy" "" IGNORE A.txt)
+  photonics_test(p14 P14-diffraction_crossed_grating_3D
+                 diffraction_crossed_grating_3D "${wav} Map_and_Efficiencies"
+                 "-setnumber nb_elem_wl 4 -setnumber nb_elem_cube 2")
+  photonics_test(p15 P15-diffraction_conical_grating_2p5D
+                 diffraction_conical_grating_2p5D
+                 "${wav} Map_and_Efficiencies" "")
+  # (the 3D scatterers, with thinner PMLs)
+  set(coarse "-setnumber nb_elem_wl 3 -setnumber h_pml_wl 0.5")
+  set(balance_ps balance_p.txt balance_s.txt)
+  photonics_test(p17 P17-plane_wave_scattering_3D plane_wave_scattering_3D
+                 "-solve Wav_polarizations" "${coarse} -setnumber nb_elem_sph 2"
+                 IGNORE ${balance_ps})
+  # (P19 also writes the times of its solutions)
+  photonics_test(p19 P19-tmatrix_scattering_3D tmatrix_scattering_3D
+                 "-solve Wav_T_matrix" "${coarse} -setnumber nb_elem_scat 2"
+                 IGNORE time_first.txt time_again.txt)
+  photonics_test(p20 P20-green_function_scattering_3D
+                 green_function_scattering_3D "-solve Wav_dipoles"
+                 "${coarse} -setnumber nb_elem_sph 2"
+                 IGNORE balance_x.txt balance_y.txt balance_z.txt)
+  photonics_test(p21 P21-plane_wave_scattering_substrate_3D
+                 plane_wave_scattering_substrate_3D "-solve Wav_polarizations"
+                 "${coarse} -setnumber nb_elem_cube 2" IGNORE ${balance_ps})
+  # (the views of the azimuthal modes have the same name and time step, in
+  # the same file: their values cannot be told apart in the comparisons)
+  photonics_test(p22 P22-plane_wave_scattering_axisymmetric_2p5D
+                 plane_wave_scattering_axisymmetric_2p5D
+                 "-solve Wav_azimuthal_modes" ""
+                 IGNORE E_tot_modes.pos ${balance_ps})
+  photonics_test(p23 P23-diffraction_grating_2D_modal_ports
+                 diffraction_grating_2D_modal_ports
+                 "${wav} Map_and_Efficiencies" "")
+  photonics_test(p24 P24-plane_wave_current_sheet_2D_3D
+                 plane_wave_current_sheet_2D_3D "${wav} Map_and_Errors" "")
+  photonics_test(p24b P24-plane_wave_current_sheet_2D_3D
+                 plane_wave_current_sheet_2D_3D "${wav} Map_and_Errors"
+                 "-setnumber dim 3 -setnumber nb_elem_wl 3 -setnumber n_max 8")
+
+  if(HAVE_SLEPC)
+    # (the eigenvalue problems: linear (SLEPc EPS) in P02, P04 with PMLs, P06,
+    # P08, P11, P13, P16 and P18; quadratic (PEP) in P04 with the Robin
+    # condition; rational (NEP) in P25, which is also solved as a polynomial
+    # problem of degree 4)
+    set(eig "-solve Wav_Eig -pos Modes_and_Eigenvalues -slepc")
+    set(eig_beta "-solve Wav_Eig_beta -pos Modes_and_Eigenvalues -slepc")
+    photonics_test(p02 P02-modes_photonic_crystal_1D modes_photonic_crystal_1D
+                   "${eig}" "" IGNORE modes.pos)
+    photonics_test(p04 P04-qnm_slab_ABC_PML_1D qnm_slab_ABC_PML_1D "${eig}" ""
+                   IGNORE modes.pos)
+    # (with the Robin condition, one of the eigenvalues is almost real: its
+    # quality factor, the ratio of its real and imaginary parts, is not
+    # compared)
+    photonics_test(p04b P04-qnm_slab_ABC_PML_1D qnm_slab_ABC_PML_1D "${eig}"
+                   "-setnumber truncation 0 -setnumber Neig 6"
+                   IGNORE modes.pos quality.txt)
+    # (with a smaller tolerance of the eigensolver, as the imaginary parts of
+    # the eigenvalues, zero, are compared)
+    photonics_test(p06 P06-modes_photonic_crystal_2D modes_photonic_crystal_2D
+                   "${eig}" "-setnumber eig_tol 1e-12" IGNORE modes.pos)
+    photonics_test(p08 P08-qnm_PML_2D qnm_PML_2D "${eig}"
+                   "-setnumber Neig 10 -setnumber symmetry 2" IGNORE modes.pos)
+    photonics_test(p11 P11-modes_PEC_cavity_3D modes_PEC_cavity_3D
+                   "-solve Wav_Eig -pos Mode_and_Errors -slepc" "" IGNORE E.pos)
+    photonics_test(p13 P13-modes_photonic_crystal_3D
+                   modes_photonic_crystal_cubic_3D "${eig}" ""
+                   IGNORE modes_cubic.pos)
+    photonics_test(p16 P16-guided_modes_waveguide_2p5D
+                   guided_modes_waveguide_2p5D "${eig_beta}"
+                   "-setnumber Neig 3 -setnumber FE_order 2" IGNORE E_modes.pos)
+    photonics_test(p18 P18-guided_modes_twisted_waveguide_2p5D
+                   guided_modes_twisted_waveguide_2p5D "${eig_beta}"
+                   "-setnumber nb_elem_wl 2 -setnumber Neig 3 \
+                    -setnumber FE_order 2" IGNORE E_modes.pos)
+    photonics_test(p25 P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
+                   "${eig}" "" IGNORE modes.pos)
+    # (NLEIGS crashes inside SLEPc on Windows, in a write to an address cut to
+    # 32 bits, with the PETSc, SLEPc and OpenBLAS of the official builds: an
+    # expected failure there until this is understood, reported as a failure
+    # if it runs again)
+    if(GETDP_OS MATCHES "^Windows")
+      set_tests_properties(photonics_p25 PROPERTIES WILL_FAIL TRUE)
+    endif()
+    photonics_test(p25b P25-qnm_dispersive_grating_2D qnm_dispersive_grating_2D
+                   "${eig}" "-setnumber formulation 4" IGNORE modes.pos)
+  endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# 2. Function spaces and constraints
+# ---------------------------------------------------------------------------
+
+# the global basis functions of the cuts that Gmsh computes (Cohomology), in
+# the T-Omega and A-v formulations (the latter with a tree gauge), with the
+# current or the voltage of the coil imposed, on the global quantities or on
+# the coefficients of the basis functions (see cohomology.pro)
+set(voltage "" _voltage)
+set(coef "" _coef)
+foreach(r TOmega Av)
+  foreach(v 0 1)
+    foreach(c 0 1)
+      list(GET voltage ${v} v_name)
+      list(GET coef ${c} c_name)
+      getdp_test(NAME cohomology_${r}${v_name}${c_name} GMSH "cohomology.geo -3"
+                 GETDP "cohomology.pro -setnumber voltage ${v} \
+                        -setnumber coef ${c} -solve ${r} -pos ${r}")
+    endforeach()
+  endforeach()
+endforeach()
+
+# global basis functions computed by pre-resolutions (BF_Global), with the
+# cuts of stranded conductors whose currents are fixed, and the update of the
+# fixed current of a cut in a time loop (see strands.pro)
+getdp_test(NAME strands GMSH "strands.geo -2"
+           GETDP "strands.pro -solve Strands -pos Strands")
+getdp_test(NAME strands_cut GMSH "strands.geo -2"
+           GETDP "strands.pro -solve Cut")
+# the same cut, with its current given by a pre-resolution
+# (AssignFromResolution, see strands_from_resolution.pro)
+getdp_test(NAME strands_from_resolution GMSH "strands.geo -2"
+           GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut \
+                  -pos Cut")
+
+# the flux of a facet function through its facet is 1, also on the
+# quadrangular facets of hexahedra and prisms, next to pyramids (#232, see
+# facet_flux.pro)
+getdp_test(NAME facet_flux GMSH "facet_flux.geo -3"
+           GETDP "facet_flux.pro -solve Check")
+
+# BF_Node_2F and BF_GradNode_2F on prisms: second-order nodal functions on
+# hexahedra and prisms contain P2 x P2 (#237, see prism_node_2f.pro)
+getdp_test(NAME prism_node_2f GMSH "prism_node_2f.geo -3"
+           GETDP "prism_node_2f.pro -solve Check")
+
+# BF_NodeX_2E, BF_NodeY_2E and BF_NodeZ_2E on the same elements as BF_Node_2E,
+# quadrangles included (see node_xyz_2e.pro)
+getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
+           GETDP "node_xyz_2e.pro -solve Check")
+
+# a Link of coefficient -1 that links the node on the axis of an anti-periodic
+# sector with itself makes it zero (#239, see self_link.pro)
+getdp_test(NAME self_link GMSH "self_link.geo -2"
+           GETDP "self_link.pro -solve Check")
+
+# Trace on a group whose elements are moved by ChangeOfCoordinates (#231): the
+# elements are searched at their new positions (see trace_moved_mesh.pro; in
+# parallel, all the ranks define all the Dofs for this non-conforming Trace)
+getdp_test(NAME trace_moved_mesh GMSH "trace_moved_mesh.geo -1"
+           GETDP "trace_moved_mesh.pro -msh trace_moved_mesh.msh -solve Run")
+
+# DeformMesh with a reference mesh in another file: the elements are searched
+# at their new positions (see deform_mesh.pro)
+getdp_test(NAME deform_mesh GMSH "deform_mesh.geo -2"
+           "deform_mesh.geo -2 -o deform_mesh_ref.msh"
+           GETDP "deform_mesh.pro -msh deform_mesh.msh -solve Check")
+
+if(HAVE_GMSH_HIERARCHICAL)
+  # the Legendre basis functions of Gmsh, in H1, H(curl), H(div) and L2, on
+  # meshes with several shapes of elements, with and without periodicity (see
+  # legendre_*.pro)
+  function(legendre_test name space opts)
+    getdp_test(NAME legendre_${name} GMSH "legendre.geo -3 ${opts}"
+               GETDP "legendre_${space}.pro -msh legendre.msh ${opts} \
+                      -solve R -pos P")
+  endfunction()
+  legendre_test(h1 h1
+                "-setnumber dim 3 -setnumber shape 3 -setnumber per 1 \
+                 -setnumber p 3")
+  legendre_test(h1_2d h1
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 \
+                 -setnumber p 4")
+  # (the functions (0, 0, u) of H(curl) of order p:
+  # BF_PerpendicularHcurlLegendre)
+  legendre_test(h1_perp h1
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 2 \
+                 -setnumber p 3 -setnumber perp 1")
+  legendre_test(hcurl hcurl
+                "-setnumber dim 3 -setnumber shape 4 -setnumber per 1 \
+                 -setnumber p 2")
+  legendre_test(hcurl_2d hcurl
+                "-setnumber dim 2 -setnumber shape 3 -setnumber per 1 \
+                 -setnumber p 2")
+  legendre_test(hdiv hdiv "-setnumber dim 3 -setnumber shape 2 -setnumber p 1")
+  legendre_test(l2 l2 "-setnumber dim 2 -setnumber shape 3 -setnumber p 2")
+
+  # a global quantity (BF_GroupOfNodes on two electrodes) with BF_H1Legendre on
+  # the other entities (Entity Auto[All, Not Electrodes], see
+  # legendre_global.pro)
+  foreach(d 2 3)
+    getdp_test(NAME legendre_global_${d}d
+               GMSH "legendre.geo -3 -setnumber dim ${d} -setnumber shape 3 \
+                     -setnumber per 1"
+               GETDP "legendre_global.pro -msh legendre.msh -setnumber dim ${d} \
+                      -setnumber p 3 -solve R -pos P")
+  endforeach()
+
+  # BF_HcurlLegendre of order 0 is BF_Edge, with a tree gauge and a non-zero
+  # value on the boundary (see legendre_whitney.pro)
+  foreach(s 3 4)
+    getdp_test(NAME legendre_whitney_${s} GMSH "${cube} ${s}"
+               GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
+  endforeach()
+
+  # BF_HdivLegendre of order 0 is BF_Facet, of flux 1 through the quadrangular
+  # facets (#232, see facet_flux.pro)
+  getdp_test(NAME facet_flux_legendre GMSH "facet_flux.geo -3"
+             GETDP "facet_flux.pro -setnumber legendre 1 -solve Check")
+
+  # the gradients and the other functions of BF_HcurlLegendre
+  # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge;
+  # on tetrahedra also as individual functions (see legendre_gauge.pro)
+  getdp_test(NAME legendre_gauge_0 GMSH "${cube} 0"
+             GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 3 \
+                    -setnumber tets 1 -solve Check")
+  foreach(s 3 4)
+    getdp_test(NAME legendre_gauge_${s} GMSH "${cube} ${s}"
+               GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 \
+                      -solve Check")
+  endforeach()
+endif()
+
+# ---------------------------------------------------------------------------
+# 3. Assembly
+# ---------------------------------------------------------------------------
+
+# automatic Jacobian and integration: the default of the terms, 'Jacobian
+# Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
+getdp_test(NAME auto GMSH "parallel.geo -2"
+           GETDP "auto.pro -msh parallel.msh -solve Check -pos Check")
+
+# an assembly limited to a group before the assembly of the whole system (see
+# search.pro)
+getdp_test(NAME grouped_assembly GMSH "search.geo -3"
+           GETDP "search.pro -pre Grouped" "search.pro -cal")
+
+# GenerateOnly: a term in a matrix of its own (MatrixIndex), which has the
+# same Dofs as another term of the element (see generate_only.pro)
+getdp_test(NAME generate_only GMSH "parallel.geo -2"
+           GETDP "generate_only.pro -msh parallel.msh -solve Check -pos Check")
+
+# the moving band of a multi-harmonic problem (GenerateMHMoving and
+# GenerateMHMovingSeparate), which only works in real arithmetic (see
+# mh_moving_band.pro)
+getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
+           GETDP "mh_moving_band.pro -msh mh_moving_band.msh -solve Check"
+           REQUIRES "real arithmetic")
+# the other generations of a system with a moving band (GenerateRHS,
+# SolveJac_AdaptRelax, GenerateJac with GenerateMHMoving, cumulative, SolveNL),
+# and the Dirichlet values of the band (see mh_moving_band.pro)
+foreach(d 0 1)
+  getdp_test(NAME mh_moving_band_paths_${d} GMSH "mh_moving_band.geo -2"
+             GETDP "mh_moving_band.pro -msh mh_moving_band.msh -setnumber DirichletBand ${d} -solve Paths"
+             REQUIRES "real arithmetic")
+endforeach()
+
+# MHCouplingFromTime in a GlobalTerm: the Jacobian of a nonlinear circuit
+# element in a harmonic balance, with and without the DC frequency, which must
+# give Newton's method its quadratic convergence (see mh_global.pro)
+foreach(dc 0 1)
+  getdp_test(NAME mh_global_${dc} GMSH "line_search.geo -1"
+             GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton"
+             REQUIRES "Multi-Harmonic" "real arithmetic")
+endforeach()
+
+# values, functions and AssDiag at several frequencies: each is that of a real
+# constant, or the inverse of a tensor, at every frequency (see mh_values.pro;
+# not in parallel: AssDiag[] puts a one per rank on the nodes that the ranks
+# share)
+getdp_test(NAME mh_values GMSH "line_search.geo -1" NO_MPI
+           GETDP "mh_values.pro -msh line_search.msh -solve R"
+           REQUIRES "Multi-Harmonic")
+
+# harmonic balance with a vector field (the gradient of a scalar potential), a
+# tensor Jacobian and hierarchical functions on triangles (see legendre_mh.pro)
+if(HAVE_GMSH_HIERARCHICAL)
+  getdp_test(NAME legendre_mh GMSH "legendre.geo -2 -setnumber dim 2"
+             GETDP "legendre_mh.pro -msh legendre.msh -setnumber p 2 -solve R -pos P"
+             REQUIRES "Multi-Harmonic" "real arithmetic")
+endif()
+
+# outputs of a multi-harmonic solution (TimeTable, Gnuplot, FrequencyTable and
+# list-based views in time) and harmonics left out (DofsFrequencySpectrum, see
+# mh_outputs.pro)
+getdp_test(NAME mh_outputs GMSH "line_search.geo -1"
+           GETDP "mh_outputs.pro -msh line_search.msh -solve R"
+                 "mh_outputs.pro -msh line_search.msh -solve ReadOne"
+           REQUIRES "Multi-Harmonic")
+
+# harmonic balance with Galerkin terms: Newton, SolveJac_AdaptRelax with a
+# MHCouplingFromTime term in the matrix of the system, the DC frequency only,
+# and frequencies that are not multiples of the smallest one (see
+# mh_galerkin.pro)
+foreach(c 0 1 2 3)
+  getdp_test(NAME mh_galerkin_${c} GMSH "line_search.geo -1"
+             GETDP "mh_galerkin.pro -msh line_search.msh -setnumber CASE ${c} -solve R"
+             REQUIRES "Multi-Harmonic" "real arithmetic")
+endforeach()
+
+# ---------------------------------------------------------------------------
+# 4. Post-processing
+# ---------------------------------------------------------------------------
+
+# OnSection on meshes of order 1 and 2, of all the elements and of the
+# surfaces only (Dimension 2), see on_section.pro
+foreach(o 1 2)
+  getdp_test(NAME on_section_${o} GMSH "parallel.geo -2 -order ${o}"
+             GETDP "on_section.pro -msh parallel.msh -solve Poisson -pos Cut")
+endforeach()
+
+# the VTU formats (NodeVTU, NodeVTUComponent, ElementVTU), with Depth, a
+# complex system and HarmonicToTime, and on prisms (see vtu.pro)
+getdp_test(NAME vtu_0 GMSH "vtu.geo -2"
+           GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
+getdp_test(NAME vtu_1 GMSH "vtu.geo -2"
+           GETDP "vtu.pro -msh vtu.msh -setnumber Complex 1 -solve R -pos Map")
+getdp_test(NAME vtu_2 GMSH "vtu.geo -3 -setnumber Shape 1"
+           GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
+
+# HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
+# the instants of each view span a period of its own frequency; and with a real
+# solution, ignored (see harmonic_to_time.pro)
+getdp_test(NAME harmonic_to_time GMSH "harmonic_to_time.geo -2"
+           GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve R")
+getdp_test(NAME harmonic_to_time_real GMSH "harmonic_to_time.geo -2"
+           GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve Real")
+
+# SurfaceArea[] and GetVolume[] (#224, #225): the measure of curved
+# second-order elements, of the current region or of a list of regions (see
+# measure.pro); the meshes are partitioned, so that with MPI each rank only
+# reads its part and the measures are summed over the ranks
+getdp_test(NAME measure_0 GMSH "measure.geo -2 -part 3"
+           GETDP "measure.pro -msh measure.msh -solve Check")
+getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
+           GETDP "measure.pro -msh measure.msh -setnumber Shape 1 -solve Check")
+
+# powers and Legendre polynomials across a foil winding, used as basis
+# functions (see foil_winding.pro)
+getdp_test(NAME foil_winding GMSH "foil_winding.geo -2"
+           GETDP "foil_winding.pro -msh foil_winding.msh -solve Check")
+
+# second-order edge elements on the pyramids of first- and second-order
+# meshes, which must give a linear field exactly (#227, see pyramids.pro)
+foreach(o 1 2)
+  getdp_test(NAME pyramids_${o} GMSH "pyramids.geo -3 -order ${o}"
+             GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
+endforeach()
+
+# solutions added and removed between two solves (#226): CreateSolution once
+# or twice, RemoveLastSolution of the only solution, and both in a time loop
+# (see create_solution.pro)
+foreach(v 0 1 2 3)
+  getdp_test(NAME create_solution_${v} GMSH "create_solution.geo -1"
+             GETDP "create_solution.pro -msh create_solution.msh -solve Check -setnumber Variant ${v}")
+endforeach()
+
+# the values per region of a post-processing (Print OnRegion and OnGlobal),
+# with Integral and Term values, in any order (see post_regions.pro)
+getdp_test(NAME post_regions GMSH "post_regions.geo -2"
+           GETDP "post_regions.pro -msh post_regions.msh -solve Check")
+
+# the solution of another system in a post-processing, when the systems do not
+# have the same solutions (#228): one not solved at a time step, one without
+# initial solution, in the time loop (LastTimeStepOnly) and after it (see
+# post_other_system_steps.pro)
+getdp_test(NAME post_other_system_steps GMSH "post_other_system_steps.geo -1"
+           GETDP "post_other_system_steps.pro -solve Run -pos CheckW CheckX")
+
+# TimeValue and TimeInterval when only some time steps are saved, and a time
+# that is a sum of many time steps (#229, see post_time_value.pro)
+getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
+           GETDP "post_time_value.pro -solve Run"
+                 "post_time_value.pro -solve Check -restart")
+
+# the solutions read with -restart for a constraint with a time function: in a
+# PostOperation and in the time loop without InitSolution
+# (see restart_time_function.pro)
+getdp_test(NAME restart_time_function GMSH "restart_time_function.geo -1"
+           GETDP "restart_time_function.pro -solve Run"
+                 "restart_time_function.pro -solve Check -restart"
+                 "restart_time_function.pro -solve Continue -restart")
+
+# InitSolution called again with Init constraints (#238): a transient computed
+# twice, Init values updated by UpdateConstraint, InitSolution then
+# InitSolution1 (see init_solution_again.pro)
+getdp_test(NAME init_solution_again GMSH "init_solution_again.geo -1"
+           GETDP "init_solution_again.pro -solve Again"
+                 "init_solution_again.pro -solve Updated"
+                 "init_solution_again.pro -setnumber Two 1 -solve Both")
+
+# StoreInVariable and StoreInRegister with Format RegionValue, with and
+# without a file (#234), checked by all the ranks (see store_region_value.pro)
+getdp_test(NAME store_region_value GMSH "store_region_value.geo -1"
+           GETDP "store_region_value.pro -msh store_region_value.msh -solve Check")
+
+# a UTF-8 byte order mark at the start of the .pro file and of a file that it
+# includes, which is skipped (#236, see utf8_bom.pro); as an editor can remove
+# the marks without notice, the test fails if they are not there
+set(utf8_bom_marks TRUE)
+foreach(f utf8_bom.pro utf8_bom_include.pro)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f})
+  file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${f} start LIMIT 3 HEX)
+  if(NOT start STREQUAL "efbbbf")
+    message(WARNING "tests/${f} must start with a UTF-8 byte order mark")
+    set(utf8_bom_marks FALSE)
+  endif()
+endforeach()
+if(utf8_bom_marks)
+  getdp_test(NAME utf8_bom GMSH "utf8_bom.geo -1"
+             GETDP "utf8_bom.pro -msh utf8_bom.msh -solve Check")
+else()
+  add_test(NAME utf8_bom COMMAND ${CMAKE_COMMAND} -E echo
+           "utf8_bom.pro or utf8_bom_include.pro lost its byte order mark")
+  set_tests_properties(utf8_bom PROPERTIES WILL_FAIL TRUE)
+endif()
+
+# Fourier transforms of a time history: the FourierTransform operation (into a
+# complex system), and the FourierTransform and CosineTransform options of
+# Print, checked against the exact transform of the imposed field (see
+# fourier_transform.pro); the phases of the vanishing harmonics of the Prints
+# are rounding noise, which is not compared in parallel
+getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
+           GETDP "fourier_transform.pro -msh parallel.msh -solve FT -pos FT"
+                 "fourier_transform.pro -setnumber CheckPrint 1"
+           IGNORE ft_mean.txt ct_mean.txt)
+
+if(HAVE_GMSH)
+  # Print with Order: a field exported on Lagrange elements of a given order
+  # (in a mesh made on the fly) and read back by Gmsh; Depth on the same
+  # elements, and the field given on the elements of the mesh with an
+  # interpolation scheme (see print_order.pro)
+  foreach(s 3 4)
+    getdp_test(NAME print_order_${s} GMSH "${cube} ${s}"
+               GETDP "print_order.pro -msh legendre.msh -solve Check")
+  endforeach()
+
+  # StoreInMeshBasedField: a field stored in a mesh-based Gmsh view and read
+  # back, by each rank on the elements of its mesh partition in parallel (see
+  # mesh_based_field.pro)
+  getdp_test(NAME mesh_based_field GMSH "${cube} 3"
+             GETDP "mesh_based_field.pro -msh legendre.msh -solve Check")
+
+  # Field[] on several fields (#233): the average of their values, as
+  # ScalarField (see field_several_views.pro)
+  getdp_test(NAME field_several_views GMSH "field_several_views.geo -1"
+             GETDP "field_several_views.pro -msh field_several_views.msh -solve Check")
+endif()
+
+# ---------------------------------------------------------------------------
+# 5. Solvers
+# ---------------------------------------------------------------------------
+
+# EigenSolve: the first modes of the Laplacian on the unit square, checked in
+# the run and from the .res file, where each eigenvector stores its eigenvalue
+# apart from its time (see eigen_solve.pro); with the default eigensolver
+# (SLEPc if available) and with Arpack (-arpack, or by default without SLEPc),
+# which does not run with MPI (it needs all the values on each rank)
+function(eigen_test name opts)
+  getdp_test(NAME ${name} GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Eigen ${opts}"
+                   "eigen_solve.pro -msh parallel.msh -solve FromRes" ${ARGN})
+endfunction()
+if(HAVE_SLEPC)
+  eigen_test(eigen_solve "")
+elseif(HAVE_ARPACK)
+  eigen_test(eigen_solve "" NO_MPI)
+endif()
+if(HAVE_SLEPC AND HAVE_ARPACK)
+  eigen_test(eigen_solve_arpack "-arpack" NO_MPI)
+endif()
+
+# EigenSolve of a polynomial eigenvalue problem of degree 4 without the terms
+# of order 1 and 3 (SLEPc PEP, with empty matrices), whose eigenvalues are
+# checked against those known from the eigenvalues of the linear problem (see
+# eigen_solve_polynomial.pro). Its quadratic and rational problems (resolutions
+# Quadratic and RationalFunction) are not run: the photonics tutorials P04 and
+# P25 solve such problems (see above)
+if(HAVE_SLEPC)
+  getdp_test(NAME eigen_solve_quartic GMSH "parallel.geo -2"
+             GETDP "eigen_solve_polynomial.pro -msh parallel.msh -solve Quartic"
+             REQUIRES "complex arithmetic")
+endif()
+
+# the line search of IterativeLoopAdvanced (LineSearch): Newton's method on
+# atan(u) = 0 from u = 2 diverges without it and converges with it (see
+# line_search.pro)
+getdp_test(NAME line_search GMSH "line_search.geo -1"
+           GETDP "line_search.pro -solve Newton")
+# ... and the loop stops when no factor decreases the residual
+# (line_search_fail.pro)
+getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
+           GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
+# ... which $NonlinearConverged reports as not converged, as IterativeLoop and
+# SolveNL on the same problem (without MPI: they print nothing, the Test of
+# the .pro file is the check)
+getdp_test(NAME line_search_fail_classic GMSH "line_search.geo -1" NO_MPI
+           GETDP "line_search_fail.pro -msh line_search.msh -solve Classic")
+if(HAVE_PETSC)
+  getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
+             GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
+endif()
+
+# the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
+# (RecalcResidual) when another system of the same formulation is generated
+# after the solved one (#230, see residual_shared_space.pro); the same with
+# SolveNL
+getdp_test(NAME residual_shared_space GMSH "residual_shared_space.geo -1"
+           GETDP "residual_shared_space.pro -solve AdaptRelax"
+                 "residual_shared_space.pro -solve LoopN")
+if(HAVE_PETSC)
+  getdp_test(NAME residual_shared_space_snes GMSH "residual_shared_space.geo -1"
+             GETDP "residual_shared_space.pro -solve SNES")
+endif()
+
+# the residual recomputed by IterativeLoopAdvanced for a complex system when
+# the last operation of the loop is on a real system (see loop_complex_real.pro)
+getdp_test(NAME loop_complex_real GMSH "residual_shared_space.geo -1"
+           GETDP "loop_complex_real.pro -msh residual_shared_space.msh -solve Check")
+
+# a linear solve that fails (a direct solver on a singular matrix) or does not
+# converge (an iterative solver) is not an error: a warning, a negative
+# $KSPConvergedReason, and the resolution goes on (see solver_failure.pro)
+if(HAVE_PETSC)
+  getdp_test(NAME solver_failure GMSH "solver_failure.geo -1"
+             GETDP "solver_failure.pro -solve Check")
+endif()
+
+# AddVector when some of its vectors are the same (see add_vector.pro)
+if(HAVE_PETSC)
+  getdp_test(NAME add_vector GMSH "parallel.geo -2"
+             GETDP "add_vector.pro -msh parallel.msh -solve Combine")
+endif()
+
+# an Assign constraint depending on the coordinates on edges, with and without
+# nodes constrained too: the value is evaluated at the midpoints of the edges
+# (see assign_edges.pro)
+foreach(n 0 1)
+  getdp_test(NAME assign_edges_${n} GMSH "assign_edges.geo -2"
+             GETDP "assign_edges.pro -msh assign_edges.msh -setnumber \
+                    WithNodes ${n} -solve Fix -pos Check")
+endforeach()
+
+# the electrostatic problem of tutorial 1 with a Cholesky factorization by
+# MUMPS of a matrix declared symmetric positive definite (-getdp_mat_spd: no
+# pivoting): the results of tutorial_01a
+if(HAVE_PETSC)
+  getdp_test(NAME tutorial_01spd DIR tutorials/01-Electrostatics BINARY
+             GMSH "microstrip.geo -3 -bin"
+             GETDP "microstrip.pro -solve \#1 -pos \#1 -pc_type cholesky \
+                    -pc_factor_mat_solver_type mumps -getdp_mat_spd"
+             REQUIRES "MUMPS")
+endif()
+
+# a quantity without terms: only the Dofs fixed by its constraints, also with
+# UpdateConstraint and with rank-local Dofs (see no_terms.pro)
+foreach(c 0 1 2 3 4)
+  getdp_test(NAME no_terms_${c} GMSH "no_terms.geo -2"
+             GETDP "no_terms.pro -msh no_terms.msh -setnumber Variant ${c} \
+                    -setnumber WithUpdate 1 -solve R -pos P")
+endforeach()
+
+# relative paths in a model included from another directory: the files that it
+# writes are relative to the main file, and those it reads to its own directory,
+# with the main file run from its parent directory (see relative_paths/main.pro)
+getdp_test(NAME relative_paths GMSH "parallel.geo -2"
+           GETDP "relative_paths/main.pro -msh parallel.msh -solve Poisson \
+                  -pos Map"
+           EXTRA_FILES relative_paths/main.pro relative_paths/inc/model.pro
+                       relative_paths/inc/table.tab)
+
+# a static (real) field read in a harmonic (complex) formulation, without and
+# with the cast <a_dc>[...]: the same results (see dc_bias.pro)
+foreach(c 0 1)
+  getdp_test(NAME dc_bias_${c} GMSH "dc_bias.geo -2"
+             GETDP "dc_bias.pro -msh dc_bias.msh -solve DC_AC -pos Check_DC \
+                    Check_AC -setnumber Cast ${c}")
+endforeach()
+
+# The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
+# TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,
+# TimeLoopBDF) on nonlinear and linear ordinary
+# differential equations and on a circuit, with the different ways of
+# generating and solving the systems (Newton and Picard iterations, built-in or
+# written by hand, SolveNL, GenerateOnly, GenerateCumulative, GenerateGroup,
+# GenerateSeparate and Update, GenerateRHS), and of controlling the time steps
+# (rejected time steps computed again with the same or with smaller time steps,
+# with or without RemoveLastSolution, variable time steps, two time loops, a
+# restart): each run checks its error, of second order (but where it is not
+# expected), and that the solutions of the same time steps are the same; and a
+# circuit with algebraic rows written in several ways, and constraints with a
+# time function after a restart (see time_schemes.pro). Each test runs several
+# cases, whose solutions are appended to u.txt.
+function(time_schemes_test name)
+  set(cmds)
+  foreach(c ${ARGN})
+    list(APPEND cmds "time_schemes.pro -msh time_schemes.msh ${c}")
+  endforeach()
+  getdp_test(NAME time_schemes_${name} GMSH "time_schemes.geo -1"
+             GETDP ${cmds})
+endfunction()
+time_schemes_test(theta
+  "-solve Ode"
+  "-solve Ode -setnumber Problem 1"
+  "-solve Ode -setnumber Problem 2"
+  "-solve Ode -setnumber Problem 3"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 12")
+time_schemes_test(theta_algorithms
+  "-solve Ode -setnumber Algorithm 1"
+  "-solve Ode -setnumber Algorithm 2"
+  "-solve Ode -setnumber Algorithm 3"
+  "-solve Ode -setnumber Algorithm 4"
+  "-solve Ode -setnumber Algorithm 5"
+  "-solve Ode -setnumber Algorithm 7"
+  "-solve Ode -setnumber Algorithm 8"
+  "-solve Ode -setnumber Algorithm 9"
+  "-solve Ode -setnumber Algorithm 10")
+time_schemes_test(theta_dt
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Problem 3 -setnumber Algorithm 2")
+time_schemes_test(theta_steps
+  "-solve Ode -setnumber Steps 1"
+  "-solve Ode -setnumber Steps 2"
+  "-solve Ode -setnumber Steps 3"
+  "-solve Ode -setnumber Steps 4"
+  "-solve Ode -setnumber Steps 5"
+  "-solve Ode -setnumber Steps 6"
+  "-solve Ode -setnumber Steps 7"
+  "-solve Ode -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res")
+time_schemes_test(theta_rejections
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 3"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 4"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Problem 2 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Algorithm 7 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 8 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 9 -setnumber Steps 3"
+  "-solve Ode -setnumber Algorithm 1 -setnumber Steps 2"
+  "-solve Ode -setnumber Algorithm 3 -setnumber Steps 1"
+  "-solve Ode -setnumber Problem 1 -setnumber Algorithm 11 -setnumber Steps 2")
+time_schemes_test(midpoint
+  "-solve Ode -setnumber Scheme 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 3 -setnumber Algorithm 2")
+time_schemes_test(midpoint_algorithms
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 5"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 10")
+time_schemes_test(midpoint_steps
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 3"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 5"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 1 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 7 -setnumber Steps 2")
+time_schemes_test(newmark
+  "-solve Ode -setnumber Scheme 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 2 -setnumber Problem 2 -setnumber Algorithm 2")
+time_schemes_test(newmark_algorithms
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 10")
+time_schemes_test(newmark_steps
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 2 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res")
+time_schemes_test(adaptive
+  "-solve Ode -setnumber Scheme 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 3")
+time_schemes_test(adaptive_algorithms
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 3 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 3 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber AdaptiveFixed 1"
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 2 -setnumber AdaptiveFixed 1")
+time_schemes_test(euler
+  "-solve Ode -setnumber Scheme 4"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 4 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Problem 1 -setnumber Algorithm 11"
+  "-solve Ode -setnumber Scheme 4 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 4 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 5 -setnumber Problem 1")
+time_schemes_test(bdf
+  "-solve Ode -setnumber Scheme 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber BDFOrder 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber BDFOrder 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 1 -setnumber Algorithm 12"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 7")
+time_schemes_test(bdf_algorithms
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 4"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 5"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 7"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 8"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 9"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 10")
+time_schemes_test(bdf_steps
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 3"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 4"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 7"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Ode -setnumber Scheme 6 -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 7 -setnumber Steps 2"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 9 -setnumber Steps 3")
+time_schemes_test(circuit_theta
+  "-solve Circuit"
+  "-solve Circuit -setnumber Source 1"
+  "-solve Circuit -setnumber Rule 1"
+  "-solve Circuit -setnumber Algorithm 1"
+  "-solve Circuit -setnumber Algorithm 2"
+  "-solve Circuit -setnumber Steps 1"
+  "-solve Circuit -setnumber Steps 2"
+  "-solve Circuit -setnumber Steps 3"
+  "-solve Circuit -setnumber Steps 4"
+  "-solve Circuit -setnumber Steps 8 -setnumber Stage 1"
+  "-solve Circuit -setnumber Steps 8 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Circuit -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Algorithm 7 -setnumber Steps 2")
+time_schemes_test(circuit
+  "-solve Circuit -setnumber Scheme 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Steps 2"
+  "-solve Circuit -setnumber Scheme 3"
+  "-solve Circuit -setnumber Scheme 4"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 1 -setnumber Rule 1 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 3 -setnumber Method 2 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 6"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Source 1"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Algorithm 7"
+  "-solve Circuit -setnumber Scheme 6 -setnumber Steps 2")
+time_schemes_test(staggered
+  "-solve Staggered"
+  "-solve Staggered -setnumber Scheme 1")
+time_schemes_test(rl
+  "-solve RL"
+  "-solve RL -setnumber RLVariant 1"
+  "-solve RL -setnumber RLVariant 2"
+  "-solve RL -setnumber RLVariant 3"
+  "-solve RL -setnumber Scheme 6"
+  "-solve RL -setnumber Scheme 6 -setnumber RLVariant 1"
+  "-solve RL -setnumber Scheme 6 -setnumber RLVariant 3"
+  "-solve Dirichlet"
+  "-solve Dirichlet -setnumber Scheme 6"
+  "-solve RL -setnumber Scheme 6 -setnumber Stage 1"
+  "-solve RL -setnumber Scheme 6 -setnumber Stage 2 -restart -res time_schemes.res"
+  "-solve Dirichlet -setnumber Scheme 6 -setnumber Stage 1"
+  "-solve Dirichlet -setnumber Scheme 6 -setnumber Stage 2 -restart -res time_schemes.res")
+if(HAVE_PETSC)
+  time_schemes_test(snes
+    "-solve Ode -setnumber Algorithm 6"
+    "-solve Ode -setnumber Problem 2 -setnumber Algorithm 6"
+    "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 6"
+    "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 6"
+  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 6")
+endif()
+
+if(HAVE_PETSC)
+  # SolveNL (PETSc SNES) gives the solution of Solve on a linear problem, and
+  # of Newton and of fixed point iterations (where the JacNL term is
+  # discarded) on a nonlinear one (see solve_nl.pro)
+  foreach(r Linear NonLinear Picard)
+    getdp_test(NAME solve_nl_${r} GMSH "parallel.geo -2"
+               GETDP "solve_nl.pro -msh parallel.msh -solve ${r} -pos ${r}")
+  endforeach()
+  # ... and without the JacNL term, with a Jacobian matrix applied by finite
+  # differences of the residual (-snes_mf_operator: the matrix of the system
+  # is the preconditioner), or assembled by them with a coloring
+  # (-snes_fd_color)
+  foreach(o mf_operator fd_color)
+    getdp_test(NAME solve_nl_${o} GMSH "parallel.geo -2"
+               GETDP "solve_nl.pro -msh parallel.msh -solve NonLinear -pos NonLinear -setnumber NoJacNL 1 -snes_${o}")
+  endforeach()
+
+  # the fields of the PETSc preconditioner fieldsplit, which are the unknowns
+  # of each basis function and global quantity, with the voltage or the charge
+  # of the global equation imposed (see fieldsplit.pro)
+  getdp_test(NAME fieldsplit GMSH "parallel.geo -2"
+             GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge 0 \
+                    -solve FieldSplit -pos FieldSplit")
+  getdp_test(NAME fieldsplit_charge GMSH "parallel.geo -2"
+             GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge 1 \
+                    -solve FieldSplit -pos FieldSplit")
+endif()
+
+# a tree gauge with periodic (c = 1) and anti-periodic (c = -1) Link
+# constraints, built on the nodes identified with their copies (see
+# tree_periodic.pro; in parallel the first rank builds it on the whole mesh)
+foreach(c 1 -1)
+  getdp_test(NAME tree_periodic_${c}
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                   -setnumber lc 0.2"
+             GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                    -setnumber c ${c} -solve R -pos P")
+endforeach()
+
+if(TEST_HYPRE)
+  # the AMS preconditioner of hypre for edge elements, on the scaling
+  # benchmark (see parallel_scaling below)
+  set(ams "-ksp_type cg -pc_type hypre -pc_hypre_type ams -ksp_rtol 1e-10")
+  getdp_test(NAME parallel_ams MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
+             GETDP "scaling.pro -setnumber Space 1 -solve Solve ${ams}")
+  # AMS with periodic Link constraints along x and y (corners linked twice):
+  # the discrete gradient merges the periodic copies of the nodes, otherwise CG
+  # needs hundreds of iterations instead of about 20 (see ams_periodic.pro)
+  getdp_test(NAME ams_periodic
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 \
+                   -setnumber lc 0.1"
+             GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
+                    -solve R -pos P ${ams} -ksp_max_it 60 \
+                    -ksp_error_if_not_converged -getdp_ams_check")
+  # the ungauged problem of tree_periodic.pro solved with AMS and brought back
+  # to the gauge of the tree (-getdp_ams_tree_group), with the factors of the
+  # periodic links: the same u2 as the gauged problem (test tree_periodic_*)
+  foreach(c 1 -1)
+    getdp_test(NAME ams_tree_periodic_${c}
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                     -setnumber lc 0.2"
+               GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                      -setnumber c ${c} -setnumber gauge 0 -setnumber eps 1e-9 \
+                      -solve R -pos P ${ams} -ksp_rtol 1e-12 \
+                      -getdp_ams_tree_group Tree")
+  endforeach()
+  # eddy currents without gauge and without conductivity in the air, with
+  # -getdp_solver auto (see ams_air.pro): AMS is given the nodes of the air and
+  # the coil, and the right-hand side is cleaned on their gradients and on that
+  # of the floating block; a voltage imposed on the bar (0: AMS in a fieldsplit
+  # with v, 11-12 iterations; 1: PRESB, 19-20; the right-hand side has no part
+  # to remove), the current density of the coil (2: plain AMS, 12-13; 3: PRESB,
+  # 18), on 1 to 3 ranks; then the current density of the coil with: 4, 5: a
+  # small conductivity in the air, at a low frequency or with a large time step
+  # (nothing given to AMS: 16 and 13 iterations; on 1 rank only, as the results,
+  # which depend on the large gradients in the air that the source drives,
+  # differ by up to 1e-2 with the number of ranks); 6: PRESB in a fieldsplit
+  # with another unknown (18); 7: a static solve before the time steps, whose
+  # preconditioner must not be kept (-getdp_reuse_preconditioner); 8: the
+  # cleaning asked for with -getdp_ams_clean_rhs; and a solve with SetCommSelf
+  # on the first rank only, under mpirun (ams_air_self.pro)
+  function(ams_air_test name opts)
+    getdp_test(NAME ams_air_${name} GMSH "ams_air.geo -3" ${ARGN}
+               GETDP "ams_air.pro -msh ams_air.msh ${opts} -getdp_solver auto \
+                      -ksp_rtol 1e-10 -ksp_max_it 40 \
+                      -ksp_error_if_not_converged")
+  endfunction()
+  ams_air_test(0 "-setnumber Source 0 -solve Transient -pos Map")
+  ams_air_test(1 "-setnumber Source 0 -solve Harmonic -pos Map")
+  ams_air_test(2 "-setnumber Source 1 -solve Transient -pos Map")
+  ams_air_test(3 "-setnumber Source 1 -solve Harmonic -pos Map")
+  ams_air_test(4 "-setnumber Source 1 -setnumber SigmaAir 0.01 \
+                  -setnumber Freq 0.16 -solve Harmonic -pos Map" NO_MPI)
+  ams_air_test(5 "-setnumber Source 1 -setnumber SigmaAir 1e-5 \
+                  -solve Transient -pos Map" NO_MPI)
+  ams_air_test(6 "-setnumber Source 1 -setnumber Rest 1 -solve Harmonic \
+                  -pos Map")
+  ams_air_test(7 "-setnumber Source 1 -solve StaticTransient -pos Map \
+                  -getdp_reuse_preconditioner 2")
+  ams_air_test(8 "-setnumber Source 1 -solve Harmonic -pos Map \
+                  -getdp_ams_clean_rhs")
+  getdp_test(NAME ams_air_self MPI_ONLY GMSH "ams_air.geo -3"
+             GETDP "ams_air_self.pro -msh ams_air.msh -setnumber Source 1 \
+                    -solve Self -getdp_solver auto")
+  # the same in BF_HcurlLegendreNoGrad of order 2 with -getdp_solver auto: AMS
+  # on the Whitney functions, with the discrete gradient of the periodic
+  # nodes, and SOR on the others (32 iterations, 65-68 on 2 and 3 ranks: on
+  # this coarse mesh the links tie much of each rank to the others; with lc
+  # 0.05, plain AMS takes 19-21 iterations on 1 to 8 ranks)
+  if(HAVE_GMSH_HIERARCHICAL)
+    getdp_test(NAME ams_periodic_legendre
+               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 2 \
+                     -setnumber lc 0.1"
+               GETDP "ams_periodic.pro -msh legendre.msh -setnumber per 2 \
+                      -setnumber p 2 -solve R -pos P -getdp_solver auto \
+                      -ksp_rtol 1e-10 -ksp_max_it 120 \
+                      -ksp_error_if_not_converged -getdp_ams_check")
+  endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# 6. Parallel computing
+# ---------------------------------------------------------------------------
+
+# the exchange of run-time variables and of fields between the ranks
+# (BroadcastVariables, GatherVariables, ScatterVariables, BroadcastFields),
+# checked in the run (see broadcast.pro)
+getdp_test(NAME broadcast GMSH "parallel.geo -2"
+           GETDP "broadcast.pro -msh parallel.msh -solve Broadcast")
+
+# The other tests are only run on several ranks (MPI_ONLY)
+
+# what is done differently on several ranks (see parallel.pro):
+# parallel_test(<name> "<options of getdp>")
+function(parallel_test name opts)
+  getdp_test(NAME parallel_${name} MPI_ONLY GMSH "parallel.geo -2"
+             GETDP "parallel.pro ${opts}")
+endfunction()
+parallel_test(points "-solve Laplace -pos Points")
+parallel_test(elements "-solve Laplace -pos Elements")
+# Prints on the elements in other formats than mesh-based views, gathered on
+# the first rank
+parallel_test(formats "-solve Steps -pos Formats")
+# operations done by a single process each (SingleProcess)
+parallel_test(single_process "-solve Laplace -pos Single")
+# fields stored by each process for its part of the mesh (StoreInField), used
+# in the assembly of a second problem and in Prints
+parallel_test(fields "-solve Fields -pos Fields")
+parallel_test(transfer "-solve Transfer")
+parallel_test(periodic "-solve Periodic -pos Periodic")
+parallel_test(regions "-solve Laplace -pos Regions")
+# all the Dofs on all the ranks
+parallel_test(points_all_dofs "-solve Laplace -pos Points -all-dofs")
+parallel_test(elements_all_dofs "-solve Laplace -pos Elements -all-dofs")
+
+# a pre-processing done by another run of getdp
+getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"
+                 "parallel.pro -pos Elements")
+# a mesh partitioned by Gmsh
+getdp_test(NAME parallel_partitioned MPI_ONLY GMSH "parallel_partitioned.geo -"
+           GETDP "parallel.pro -msh parallel_partitioned.msh -solve Laplace \
+                  -pos Elements")
+# each rank reads the mesh file of its partition
+getdp_test(NAME parallel_part_files MPI_ONLY GMSH "parallel_part_files.geo -"
+           GETDP "scaling.pro -msh parallel_part_files.msh \
+                  -setnumber Space 1 -solve Solve")
+# the same with a tree (the gauge of tutorial 10), which the ranks build
+# together, the same as in serial, and which each rank reads from the .pre file
+# in a later run
+getdp_test(NAME parallel_part_files_tree MPI_ONLY DIR tutorials/10-Gauging
+           GMSH "transfo.geo -3 -setnumber s 6 -bin"
+                "transfo.msh -part 3 -part_split -part_ghosts \
+                 -setnumber Mesh.PartitionSplitLocalBrep 1 -bin -save"
+           GETDP "transfo.pro -solve \#1" "transfo.pro -pos \#1")
+
+# terms on surface elements with the trace of the unknown of the volume, on a
+# mesh that GetDP partitions itself: a rank needs the Dofs of the volume
+# elements next to its surface elements, whatever their partition
+getdp_test(NAME parallel_trace MPI_ONLY GMSH "parallel_trace.geo -3"
+           GETDP "parallel_trace.pro -solve Surfaces -pos Surfaces")
+# the search of the element of a point close to surfaces (see search.pro)
+getdp_test(NAME parallel_search MPI_ONLY GMSH "search.geo -3"
+           GETDP "search.pro -solve Laplace -pos Points")
+
+# what makes all the ranks define all the Dofs: a quantity evaluated at given
+# coordinates, an integral quantity, a moving band, and a mesh that moves
+# along a sliding surface
+getdp_test(NAME parallel_coordinates MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel_all_dofs.pro -msh parallel.msh -solve Laplace \
+                  -pos Mirror")
+getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
+           GETDP "integral_quantity.pro -solve MagSta_phi -pos phi")
+getdp_test(NAME moving_band MPI_ONLY DIR tests/moving_band GMSH "pmsm.geo -2"
+           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 \
+                  -setnumber thetaMax_deg 6 -solve Analysis")
+# the same with the nonlinear BH law: the Newton iterations of a time step
+# after the moving band is meshed again, i.e. with a new nonzero pattern
+getdp_test(NAME moving_band_nl DIR tests/moving_band GMSH "pmsm.geo -2"
+           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 -setnumber Flag_NL 1 \
+                  -setnumber thetaMax_deg 4 -solve Analysis")
+getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
+           GMSH "mrvl.geo -2"
+           GETDP "mrvl.pro -setstring R_ QuasiStatic -setnumber NumStep 6 \
+                  -solve QuasiStatic -pos \#1")
+
+# the scaling benchmark, with the default direct solver (see
+# utils/misc/scaling.py)
+getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
+           GETDP "scaling.pro -solve Solve")
+
+# ---------------------------------------------------------------------------
+# 7. Domain decomposition (only run on several ranks): the subdomains of the
+# preconditioners are the mesh partitions with their overlap (gmsh -overlap,
+# getdp -getdp_mesh_overlap). The 6 partitions of the meshes are merged for 2
+# and 3 ranks, and the tests fail above a number of GMRES iterations.
+# ---------------------------------------------------------------------------
+
+# the meshes (not named like the files of the partitions of another mesh,
+# e.g. parallel_2.msh) and the problems solved on them
+set(overlap "-part 6 -overlap 1 -save_all")
+set(square_msh "parallel.geo -2 ${overlap} -o parallel_overlap.msh")
+set(cube_msh "scaling.geo -3 -setnumber N 6 ${overlap} -o scaling_overlap.msh")
+set(helmholtz_msh "helmholtz_oras.geo -2 ${overlap} -o helmholtz_oras.msh")
+set(maxwell_msh "maxwell_oras.geo -3 -setnumber lc 0.1 ${overlap} \
+                 -o maxwell_oras.msh")
+set(laplace "parallel.pro -msh parallel_overlap.msh")
+set(edges "scaling.pro -msh scaling_overlap.msh -setnumber Space 1")
+set(helmholtz "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz \
+               -pos Helmholtz")
+set(maxwell "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell \
+             -pos Maxwell")
+
+# the solvers: restricted additive Schwarz (PCASM) and PCHPDDM, which adds a
+# coarse space (GenEO), and the largest number of iterations ("${max_it} <n>")
+set(gmres "-ksp_type gmres -ksp_rtol 1e-12 -getdp_mesh_overlap")
+set(asm "-pc_type asm -sub_pc_type lu ${gmres}")
+set(hpddm "-pc_type hpddm -hpddm_dir ${slepc_lib_dir}")
+string(APPEND hpddm " -pc_hpddm_levels_1_sub_pc_type lu")
+string(APPEND hpddm " -pc_hpddm_levels_1_eps_nev 10")
+string(APPEND hpddm " -pc_hpddm_coarse_pc_type lu ${gmres}")
+set(non_hermitian "-pc_hpddm_levels_1_eps_gen_non_hermitian")
+set(max_it "-ksp_error_if_not_converged -ksp_max_it")
+
+# PCASM with Dirichlet conditions, with periodic Link constraints (the
+# subdomains follow the links), with all the Dofs on all the ranks, and with
+# edge elements in 3D, where the mesh overlap needs far fewer iterations than
+# the algebraic one (13-14 instead of 63-79)
+getdp_test(NAME parallel_overlap MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Laplace -pos Points ${asm}")
+getdp_test(NAME parallel_overlap_periodic MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Periodic -pos Periodic ${asm}")
+getdp_test(NAME parallel_overlap_all_dofs MPI_ONLY GMSH "${square_msh}"
+           GETDP "${laplace} -solve Periodic -pos Periodic -all-dofs ${asm}")
+getdp_test(NAME parallel_overlap_edges MPI_ONLY GMSH "${cube_msh}"
+           GETDP "${edges} -solve Solve ${asm} ${max_it} 30")
+# the subdomains saved in the .pre file and read by a later run
+getdp_test(NAME parallel_overlap_separate MPI_ONLY GMSH "${cube_msh}"
+           GETDP "${edges} -pre Solve ${asm}"
+                 "${edges} -cal ${asm} ${max_it} 30")
+
+# the optimized restricted additive Schwarz method (ORAS) for the Helmholtz
+# equation in two materials: the transmission conditions are terms of the
+# formulation on the boundaries of the subdomains (OverlapBoundary), with the
+# wave number of the material of the subdomain along them; 30-32 iterations on
+# 2 and 3 ranks instead of more than 400 without them
+getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
+           GETDP "${helmholtz} ${asm} ${max_it} 60")
+# with a second-order transmission condition, in the tangential derivatives on
+# the boundaries of the subdomains (31-32 iterations)
+getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
+           GETDP "${helmholtz} -setnumber TransmissionOrder 2 ${asm} \
+                  ${max_it} 60")
+# the same for the time-harmonic Maxwell equations with edge elements in 3D, the
+# transmission condition being on the tangential trace of the electric field,
+# on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2
+# and 3 ranks instead of 99-333)
+getdp_test(NAME maxwell_oras MPI_ONLY GMSH "${maxwell_msh}"
+           GETDP "${maxwell} ${asm} ${max_it} 50")
+
+if(TEST_HPDDM)
+  # PCHPDDM with the GenEO coarse space from the local Neumann matrices
+  # assembled with the system, on the periodic problem (16 and 20 iterations
+  # on 2 and 3 ranks, instead of 26 and 46 with PCASM; in serial, PCHPDDM is a
+  # direct solver)
+  getdp_test(NAME parallel_overlap_geneo MPI_ONLY GMSH "${square_msh}"
+             GETDP "${laplace} -solve Periodic \
+                    -pos Periodic ${hpddm} ${max_it} 24")
+  # and with the ORAS local matrices on its first level (the coarse space,
+  # from the Neumann matrices, hardly helps here: 32-36 iterations, instead of
+  # 326 with the restricted ones, i.e. without transmission conditions)
+  getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} ${hpddm} ${non_hermitian} ${max_it} 60")
+  # the GenEO eigenproblems with operators of their own, from terms of the
+  # formulation kept apart from the system (MatrixIndex, SetSolverMatrix):
+  # H-GenEO, the positive operator -Delta + k^2 on the right-hand side, with
+  # the eigenvalues of smallest real part (31-34 iterations on 2 and 3
+  # ranks), and Delta-GenEO, the Laplacian on both sides, which is singular
+  # on the subdomains away from the absorbing boundary, hence the shift of
+  # the eigensolver (42-56 iterations)
+  getdp_test(NAME helmholtz_oras_hgeneo MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} -setnumber GenEO 1 ${hpddm} ${non_hermitian} \
+                    -pc_hpddm_levels_1_eps_target -1 \
+                    -pc_hpddm_levels_1_eps_target_real ${max_it} 45")
+  getdp_test(NAME helmholtz_oras_deltageneo MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} -setnumber GenEO 2 ${hpddm} ${non_hermitian} \
+                    -pc_hpddm_levels_1_eps_target -0.01 ${max_it} 70")
+  # GenerateOnly: the local matrices of the blocks of the system are kept with
+  # the blocks (the solutions with Generate and GenerateOnly must agree, in
+  # the same 8 and 11 iterations)
+  getdp_test(NAME generate_only_overlap MPI_ONLY GMSH "${square_msh}"
+             GETDP "generate_only.pro -msh parallel_overlap.msh -solve Check \
+                    -pos Check ${hpddm} ${max_it} 16")
+endif()

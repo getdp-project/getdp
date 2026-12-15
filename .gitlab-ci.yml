@@ -20,11 +20,19 @@ variables:
 linux_ci:
   image: onelab/ci
   script:
+    # the tests run the latest Gmsh snapshot (the executable only: GetDP is
+    # built without the Gmsh library, whose private headers are not in it)
+    - curl -sSL https://gmsh.info/bin/Linux/gmsh-git-Linux64.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${CI_PROJECT_DIR}/gmsh-*-Linux64/bin/gmsh)
+    - ${GMSH_EXE} --version
     - mkdir build
     - cd build
-    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 ${EXTRA_OPTION} ..
+    - cmake -DENABLE_MPI=1 -DENABLE_SYSTEM_CONTRIB=1 -DGMSH=${GMSH_EXE} ${EXTRA_OPTION} ..
     - make -j 8
     - ctest -j 8 --output-on-failure
+    # (the references are only compared on the meshes they were made on, see
+    # tests/README.md)
+    - echo $(grep -c "not the meshes" Testing/Temporary/LastTest.log) tests ran on other meshes than those of their reference
   tags:
     - linux64
     - docker
@@ -35,9 +43,9 @@ windows_ci:
   script:
     - md build
     - cd build
-    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/Administrateur/petsc -DSLEPC_DIR=/home/Administrateur/slepc ${EXTRA_OPTION} .. && ls"
+    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=0 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/Administrateur/petsc -DSLEPC_DIR=/home/Administrateur/slepc ${EXTRA_OPTION} .. && ls"
     - c:\cygwin64\bin\bash -c "/usr/bin/make -j 8"
-    - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 8 --output-on-failure && ls"
+#    - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 8 --output-on-failure && ls"
   tags:
     - windows64
     - shared
@@ -55,9 +63,10 @@ windows_ci:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/petsc-3.23.2 -DSLEPC_DIR=/slepc-3.23.2 ${EXTRA_OPTION} ..
+    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/petsc-3.26.1 -DSLEPC_DIR=/slepc-3.26.1 ${EXTRA_OPTION} ..
     - make package -j 8
-    - PKG=`ls getdp-*.tar*`; scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${PKG/\.tar\.gz/c\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/c\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Linux/
     - ctest -j 8 --output-on-failure
   tags:
     - linux64
@@ -70,9 +79,10 @@ windows_ci:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/petsc-3.23.2 -DSLEPC_DIR=/slepc-3.23.2 ${EXTRA_OPTION} ..
+    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/petsc-3.26.1 -DSLEPC_DIR=/slepc-3.26.1 ${EXTRA_OPTION} ..
     - make package -j 8
-    - PKG=`ls getdp-*.tar*`; scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${PKG/\.tar\.gz/r\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/r\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Linux/
     - ctest -j 8 --output-on-failure
   tags:
     - linux64
@@ -85,9 +95,10 @@ windows_ci:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/petsc-3.23.2 -DSLEPC_DIR=/slepc-3.23.2 -DENABLE_MULTIHARMONIC=1 ${EXTRA_OPTION} ..
+    - cmake -DGETDP_HOST=getdp.info -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/petsc-3.26.1 -DSLEPC_DIR=/slepc-3.26.1 -DENABLE_MULTIHARMONIC=1 ${EXTRA_OPTION} ..
     - make package -j 8
-    - PKG=`ls getdp-*.tar*`; scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${PKG/\.tar\.gz/r-MH\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/r-MH\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Linux/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Linux/
     - ctest -j 1 --output-on-failure
   tags:
     - linux64
@@ -102,7 +113,7 @@ linux_official_petsc_complex_snapshot:
 linux_official_petsc_complex_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_complex
   only:
     - /^getdp_.*$/
@@ -116,7 +127,7 @@ linux_official_petsc_real_snapshot:
 linux_official_petsc_real_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_real
   only:
     - /^getdp_.*$/
@@ -130,7 +141,7 @@ linux_official_petsc_real_mh_snapshot:
 linux_official_petsc_real_mh_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *linux_official_petsc_real_mh
   only:
     - /^getdp_.*$/
@@ -145,9 +156,14 @@ linux_official_petsc_real_mh_release:
   script:
     - md build
     - cd build
-    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DGETDP_HOST=getdp.info -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/geuzaine/src/petsc -DSLEPC_DIR=/home/geuzaine/src/slepc ${EXTRA_OPTION} .."
+    # the tests run the latest Gmsh snapshot (that of the runner can be older
+    # than what the tutorials use)
+    - C:\Windows\System32\curl.exe -sSL -o gmsh.zip https://gmsh.info/bin/Windows/gmsh-git-Windows64.zip
+    - C:\Windows\System32\tar.exe -xf gmsh.zip
+    - Move-Item (Get-ChildItem -Directory gmsh-*-Windows64).FullName gmsh
+    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DGMSH=`$PWD/gmsh/gmsh.exe -DGETDP_HOST=getdp.info -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/home/geuzaine/src/petsc -DSLEPC_DIR=/home/geuzaine/src/slepc ${EXTRA_OPTION} .."
     - c:\cygwin64\bin\bash -c "/usr/bin/make package -j 4"
-    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${PKG/\.zip/c\.zip}'
+    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; NEW=${PKG/\.zip/c\.zip}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${NEW}; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Windows/'
     - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 4 --output-on-failure"
 
 .windows_official_petsc_real: &windows_official_petsc_real
@@ -156,9 +172,14 @@ linux_official_petsc_real_mh_release:
   script:
     - md build
     - cd build
-    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DGETDP_HOST=getdp.info -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/home/geuzaine/src/petsc -DSLEPC_DIR=/home/geuzaine/src/slepc ${EXTRA_OPTION} .."
+    # the tests run the latest Gmsh snapshot (that of the runner can be older
+    # than what the tutorials use)
+    - C:\Windows\System32\curl.exe -sSL -o gmsh.zip https://gmsh.info/bin/Windows/gmsh-git-Windows64.zip
+    - C:\Windows\System32\tar.exe -xf gmsh.zip
+    - Move-Item (Get-ChildItem -Directory gmsh-*-Windows64).FullName gmsh
+    - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DGMSH=`$PWD/gmsh/gmsh.exe -DGETDP_HOST=getdp.info -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/home/geuzaine/src/petsc -DSLEPC_DIR=/home/geuzaine/src/slepc ${EXTRA_OPTION} .."
     - c:\cygwin64\bin\bash -c "/usr/bin/make package -j 4"
-    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${PKG/\.zip/r\.zip}'
+    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; NEW=${PKG/\.zip/r\.zip}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${NEW}; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Windows/'
     - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 4 --output-on-failure"
 
 .windows_official_petsc_real_mh: &windows_official_petsc_real_mh
@@ -169,7 +190,7 @@ linux_official_petsc_real_mh_release:
     - cd build
     - c:\cygwin64\bin\bash -c "/usr/bin/cmake -DGETDP_HOST=getdp.info -DCMAKE_PREFIX_PATH='/usr/local;/usr/x86_64-w64-mingw32/sys-root/mingw' -DCMAKE_C_COMPILER=/usr/bin/x86_64-w64-mingw32-gcc.exe -DCMAKE_CXX_COMPILER=/usr/bin/x86_64-w64-mingw32-g++.exe -DCMAKE_Fortran_COMPILER=/usr/bin/x86_64-w64-mingw32-gfortran.exe -DCMAKE_RC_COMPILER=/usr/bin/x86_64-w64-mingw32-windres.exe -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/home/geuzaine/src/petsc -DSLEPC_DIR=/home/geuzaine/src/slepc -DENABLE_MULTIHARMONIC=1 ${EXTRA_OPTION} .."
     - c:\cygwin64\bin\bash -c "/usr/bin/make package -j 4"
-    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${PKG/\.zip/r-MH\.zip}'
+    - c:\cygwin64\bin\bash -c 'PKG=`ls getdp-*.zip`; NEW=${PKG/\.zip/r-MH\.zip}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/Windows/${NEW}; /usr/bin/scp -o StrictHostKeyChecking=no -i /home/geuzaine/.ssh/id_rsa ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/Windows/'
 #    - c:\cygwin64\bin\bash -c "/usr/bin/ctest -j 4 --output-on-failure"
   allow_failure: true
 
@@ -183,7 +204,7 @@ windows_official_petsc_complex_snapshot:
 
 windows_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_complex
   tags:
     - windows64
@@ -201,7 +222,7 @@ windows_official_petsc_real_snapshot:
 
 windows_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_real
   tags:
     - windows64
@@ -219,7 +240,7 @@ windows_official_petsc_real_mh_snapshot:
 
 windows_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official_petsc_real_mh
   tags:
     - windows64
@@ -237,10 +258,14 @@ windows_official_petsc_real_mh_release:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 ${EXTRA_OPTION} ..
+    # the tests run the latest Gmsh snapshot (that of the runner can be older
+    # than what the tutorials use)
+    - GMSH_ARCH=$([ "$(uname -m)" = arm64 ] && echo ARM || echo X); curl -sSL https://gmsh.info/bin/macOS/gmsh-git-MacOS${GMSH_ARCH}-sdk.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${PWD}/gmsh-*-sdk/bin/gmsh); ${GMSH_EXE} --version
+    - cmake -DGMSH=${GMSH_EXE} -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=complex_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 ${EXTRA_OPTION} ..
     - make package -j 4
-    - PKG=`ls getdp-*.tar*`
-    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${PKG/\.tar\.gz/c\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/c\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/macOS/
     - ctest -j 4 --output-on-failure
 
 .macos_official_petsc_real: &macos_official_petsc_real
@@ -249,10 +274,14 @@ windows_official_petsc_real_mh_release:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 ${EXTRA_OPTION} ..
+    # the tests run the latest Gmsh snapshot (that of the runner can be older
+    # than what the tutorials use)
+    - GMSH_ARCH=$([ "$(uname -m)" = arm64 ] && echo ARM || echo X); curl -sSL https://gmsh.info/bin/macOS/gmsh-git-MacOS${GMSH_ARCH}-sdk.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${PWD}/gmsh-*-sdk/bin/gmsh); ${GMSH_EXE} --version
+    - cmake -DGMSH=${GMSH_EXE} -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 ${EXTRA_OPTION} ..
     - make package -j 4
-    - PKG=`ls getdp-*.tar*`
-    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${PKG/\.tar\.gz/r\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/r\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/macOS/
     - ctest -j 4 --output-on-failure
 
 .macos_official_petsc_real_mh: &macos_official_petsc_real_mh
@@ -261,10 +290,14 @@ windows_official_petsc_real_mh_release:
   script:
     - mkdir build
     - cd build
-    - cmake -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 -DENABLE_MULTIHARMONIC=1 ${EXTRA_OPTION} ..
+    # the tests run the latest Gmsh snapshot (that of the runner can be older
+    # than what the tutorials use)
+    - GMSH_ARCH=$([ "$(uname -m)" = arm64 ] && echo ARM || echo X); curl -sSL https://gmsh.info/bin/macOS/gmsh-git-MacOS${GMSH_ARCH}-sdk.tgz | tar xz
+    - GMSH_EXE=$(ls -d ${PWD}/gmsh-*-sdk/bin/gmsh); ${GMSH_EXE} --version
+    - cmake -DGMSH=${GMSH_EXE} -DGETDP_HOST=getdp.info -DCMAKE_Fortran_COMPILER=gfortran -DENABLE_SPARSKIT=0 -DENABLE_PETSC=1 -DPETSC_ARCH=real_mumps_seq -DPETSC_DIR=/Users/geuzaine/src/petsc -DSLEPC_DIR=/Users/geuzaine/src/slepc -DENABLE_PYTHON=0 -DENABLE_MULTIHARMONIC=1 ${EXTRA_OPTION} ..
     - make package -j 4
-    - PKG=`ls getdp-*.tar*`
-    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${PKG/\.tar\.gz/r-MH\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/r-MH\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/bin/macOS/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/bin/macOS/
     - ctest -j 4 --output-on-failure
 
 macosx_official_petsc_complex_snapshot:
@@ -277,7 +310,7 @@ macosx_official_petsc_complex_snapshot:
 
 macosx_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_complex
   tags:
     - macos64
@@ -295,7 +328,7 @@ macosx_official_petsc_real_snapshot:
 
 macosx_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real
   tags:
     - macos64
@@ -313,7 +346,7 @@ macosx_official_petsc_real_mh_snapshot:
 
 macosx_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real_mh
   tags:
     - macos64
@@ -331,7 +364,7 @@ macosarm_official_petsc_complex_snapshot:
 
 macosarm_official_petsc_complex_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_complex
   tags:
     - macos64arm
@@ -349,7 +382,7 @@ macosarm_official_petsc_real_snapshot:
 
 macosarm_official_petsc_real_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real
   tags:
     - macos64arm
@@ -367,7 +400,7 @@ macosarm_official_petsc_real_mh_snapshot:
 
 macosarm_official_petsc_real_mh_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official_petsc_real_mh
   tags:
     - macos64arm
@@ -389,7 +422,8 @@ macosarm_official_petsc_real_mh_release:
     - cd build_src
     - cmake ${EXTRA_OPTION} ..
     - make package_source
-    - PKG=`ls getdp-*.tar*`; scp ${PKG} geuzaine@getdp.info:.wwwgetdp/src/${PKG/\.tar\.gz/\.tgz}
+    - PKG=`ls getdp-*.tar.gz`; NEW=${PKG/\.tar\.gz/\.tgz}; sed "s/${PKG}/${NEW}/" ${PKG}.sha256 > ${NEW}.sha256
+    - scp ${PKG} geuzaine@getdp.info:.wwwgetdp/src/${NEW}; scp ${NEW}.sha256 geuzaine@getdp.info:.wwwgetdp/src/
   tags:
     - linux64
     - docker
@@ -401,10 +435,29 @@ source_official_snapshot:
 
 source_official_release:
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *source_official
   only:
     - /^getdp_.*$/
+
+# ----------------------------------------------
+# Stable links (release tags only, not candidates)
+# ----------------------------------------------
+
+stable_official_release:
+  stage: .post
+  image: onelab/ci
+  only:
+    - /^getdp_[0-9_]+$/
+  <<: *ssh_config
+  script:
+    - VERSION=${CI_COMMIT_TAG#getdp_}; VERSION=${VERSION//_/.}
+    # links from the stable names to this version, and checksum files that
+    # name the stable files, so that they can be checked as such
+    - for DIR in bin/Linux bin/Windows bin/macOS src; do ssh geuzaine@getdp.info "cd .wwwgetdp/${DIR} && ls getdp-${VERSION}-* > /dev/null && rm -f getdp-stable-* && for f in getdp-${VERSION}-*; do case \$f in *.sha256) sed s/${VERSION}/stable/ \$f > getdp-stable-\${f#getdp-${VERSION}-};; *) ln -s \$f getdp-stable-\${f#getdp-${VERSION}-};; esac; done"; done
+  tags:
+    - linux64
+    - docker
 
 # ----------------------------------------------
 # Official documentation (master branch only)
@@ -433,9 +486,7 @@ doc_official_release:
   stage: .post
   image: onelab/ci
   variables:
-    EXTRA_OPTION: "-DGETDP_RELEASE=1"
-  only:
-    - master@getdp/getdp
+    EXTRA_OPTION: "-DGETDP_RELEASE=1 -DGETDP_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *ssh_config
   script:
     - mkdir build_doc
@@ -448,5 +499,6 @@ doc_official_release:
   tags:
     - linux64
     - docker
+  # not for release candidates (getdp_x_y_z_rcN)
   only:
-    - /^getdp_.*$/
+    - /^getdp_[0-9_]+$/

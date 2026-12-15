@@ -7,14 +7,23 @@
 #include <set>
 #include <map>
 #include <list>
+#include <vector>
+#include <algorithm>
+#include <unordered_map>
+#include <unordered_set>
 #include "ProData.h"
 #include "ProDefine.h"
 #include "ExtendedGroup.h"
 #include "GeoData.h"
 #include "Get_Geometry.h"
 #include "Message.h"
+#include "DofData.h"
+#include "GetDPConfig.h"
+#include "Get_ConstraintOfElement.h"
 
-extern struct Problem Problem_S;
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
 
 int fcmp_int2(const void *a, const void *b)
 {
@@ -33,9 +42,60 @@ int fcmp_absint2(const void *a, const void *b)
   return abs(((struct TwoInt *)a)->Int2) - abs(((struct TwoInt *)b)->Int2);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C h e c k _ I s E n t i t y I n E x t e n d e d G r o u p               */
-/* ------------------------------------------------------------------------ */
+// Membership test in the sorted lists of integers of groups (List_Search with
+// fcmp_int), done for every Dof of every element when treating constraints:
+// large lists get a bitmap, cached until the list changes or groups are
+// (re)generated
+struct EntityBitmap {
+  const void *array = nullptr;
+  int n = 0, min = 0;
+  bool use = false; // false if the entity range is too sparse for a bitmap
+  std::vector<bool> bits;
+};
+static std::unordered_map<const List_T *, EntityBitmap> EntityBitmaps;
+
+// the bitmap of the last list tested: the same list is usually tested many
+// times in a row
+static const List_T *LastEntityList = nullptr;
+static EntityBitmap *LastEntityBitmap = nullptr;
+
+static void ClearEntityBitmaps()
+{
+  EntityBitmaps.clear();
+  LastEntityBitmap = nullptr;
+}
+
+static bool IsIntInList(List_T *List, int Entity)
+{
+  int n = List_Nbr(List);
+  if(n < 64) return List_Search(List, &Entity, fcmp_int);
+  // (without marking the list as unsorted: List_Search would sort it again)
+  int *a = (int *)List_Pointer_NoChange(List, 0);
+  if(List != LastEntityList || !LastEntityBitmap) {
+    LastEntityList = List;
+    LastEntityBitmap = &EntityBitmaps[List];
+  }
+  EntityBitmap &b = *LastEntityBitmap;
+  if(b.array != (const void *)a || b.n != n) {
+    b.array = a;
+    b.n = n;
+    int min = a[0], max = a[0];
+    for(int i = 1; i < n; i++) {
+      min = std::min(min, a[i]);
+      max = std::max(max, a[i]);
+    }
+    b.min = min;
+    b.use = ((double)max - (double)min < 64. * n + 1e6);
+    b.bits.clear();
+    if(b.use) {
+      b.bits.assign((size_t)(max - min) + 1, false);
+      for(int i = 0; i < n; i++) b.bits[a[i] - min] = true;
+    }
+  }
+  if(!b.use) return List_Search(List, &Entity, fcmp_int);
+  return Entity >= b.min && (size_t)(Entity - b.min) < b.bits.size() &&
+         b.bits[Entity - b.min];
+}
 
 int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
 {
@@ -49,17 +109,17 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
       Generate_ExtendedGroup(Group_P);
     return (
       (!Group_P->InitialList ||
-       (List_Search(Group_P->ExtendedList, &Entity, fcmp_int))) &&
+       (IsIntInList(Group_P->ExtendedList, Entity))) &&
       (!Group_P->InitialSuppList ||
        ((Group_P->SuppListType == SUPPLIST_CONNECTEDTO) ||
         // anything remaining in ExtendedSuppList is checked as an exclusion
-        !List_Search(Group_P->ExtendedSuppList, &Entity, fcmp_int))));
+        !IsIntInList(Group_P->ExtendedSuppList, Entity))));
 
   case ELEMENTSOF:
   case EDGESOFTREEIN:
   case FACETSOFTREEIN:
     if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-    return (List_Search(Group_P->ExtendedList, &Entity, fcmp_int));
+    return (IsIntInList(Group_P->ExtendedList, Entity));
 
   case GROUPSOFNODESOF:
   case GROUPSOFEDGESOF:
@@ -67,11 +127,11 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
   case REGION:
   case GROUPOFREGIONSOF:
   case GLOBAL:
-    return ((Flag) ? List_Search(Group_P->InitialList, &Entity, fcmp_int) : 1);
+    return ((Flag) ? IsIntInList(Group_P->InitialList, Entity) : 1);
 
   case GROUPSOFEDGESONNODESOF:
     if(!Group_P->InitialSuppList) { return (1); }
-    return (!List_Search(Group_P->ExtendedSuppList, &Entity, fcmp_int));
+    return (!IsIntInList(Group_P->ExtendedSuppList, Entity));
 
   default:
     Message::Error("Unknown function type for Group '%s'", Group_P->Name);
@@ -79,16 +139,100 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E x t e n d e d G r o u p                             */
-/* ------------------------------------------------------------------------ */
+// Whether a function space of the problem has a link of edges (a periodic
+// Link constraint on EdgesOf)
+static bool Problem_HasLinkOfEdges()
+{
+  for(int i = 0; i < List_Nbr(Problem_S.FunctionSpace); i++) {
+    struct FunctionSpace *FunctionSpace_P =
+      (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, i);
+    for(int j = 0; j < List_Nbr(FunctionSpace_P->Constraint); j++) {
+      struct ConstraintInFS *Constraint_P =
+        (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, j);
+      if(!Constraint_P->ConstraintPerRegion ||
+         (Constraint_P->ConstraintPerRegion->Type != CST_LINK &&
+          Constraint_P->ConstraintPerRegion->Type != CST_LINKCPLX))
+        continue;
+      if(((struct Group *)List_Pointer(Problem_S.Group,
+                                       Constraint_P->EntityIndex))
+           ->FunctionType == EDGESOF)
+        return true;
+    }
+  }
+  return false;
+}
+
+// Whether a tree is built over the ranks when they only have a part of the mesh
+// (Geo_GenerateEdgesOfTreeOverRanks): a tree of edges in regions, without a
+// sliding surface, in a problem without links of edges. The other trees are
+// built by the first rank, on the whole mesh (with the links of edges, see
+// Geo_GenerateEdgesOfTree).
+bool Group_IsTreeOverRanks(struct Group *Group_P)
+{
+  if(Group_P->FunctionType != EDGESOFTREEIN || Group_P->InitialSuppList2 ||
+     Problem_HasLinkOfEdges())
+    return false;
+  if(Group_P->InitialListGroupIndex != -1) {
+    struct Group *RegionGroup_P = (struct Group *)List_Pointer(
+      Problem_S.Group, Group_P->InitialListGroupIndex);
+    if(RegionGroup_P->Type == ELEMENTLIST) return false;
+  }
+  return true;
+}
+
+// A tree of edges or of facets spans the whole mesh: when the ranks only have a
+// part of the mesh, they build it together, or the first rank, which then has
+// the whole mesh, builds it and sends it to the others. This is done for all
+// the trees of the problem before the pre-processing, since a group is
+// otherwise only generated by the ranks that need it, when they need it.
+void Generate_TreesOverRanks()
+{
+#if defined(HAVE_MPI)
+  for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
+    struct Group *Group_P = (struct Group *)List_Pointer(Problem_S.Group, i);
+    if(Group_P->FunctionType != EDGESOFTREEIN &&
+       Group_P->FunctionType != FACETSOFTREEIN)
+      continue;
+    if(Group_P->ExtendedList) continue;
+    if(Group_IsTreeOverRanks(Group_P)) {
+      Message::Info("  Generate ExtendedGroup '%s' (EdgesOfTreeIn) over the "
+                    "ranks", Group_P->Name);
+      Geo_GenerateEdgesOfTreeOverRanks(Group_P->InitialList,
+                                       Group_P->InitialSuppList,
+                                       &Group_P->ExtendedList);
+      Geo_AddGroupForPRE(Group_P->Num, true);
+      continue;
+    }
+    int n = 0;
+    if(!Message::GetCommRank()) {
+      // the links of edges, on the whole mesh
+      for(int j = 0; j < List_Nbr(Problem_S.FunctionSpace); j++)
+        Generate_TreeLinks(
+          (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, j));
+      Generate_ExtendedGroup(Group_P);
+      n = List_Nbr(Group_P->ExtendedList);
+    }
+    MPI_Bcast(&n, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    std::vector<int> entities(n + 1);
+    if(!Message::GetCommRank())
+      for(int k = 0; k < n; k++) List_Read(Group_P->ExtendedList, k, &entities[k]);
+    MPI_Bcast(&entities[0], n, MPI_INT, 0, MPI_COMM_WORLD);
+    if(Message::GetCommRank()) {
+      Group_P->ExtendedList = List_Create(n + 1, 1000, sizeof(int));
+      for(int k = 0; k < n; k++) List_Add(Group_P->ExtendedList, &entities[k]);
+      Geo_AddGroupForPRE(Group_P->Num);
+    }
+  }
+#endif
+}
 
 void Generate_ExtendedGroup(struct Group *Group_P)
 {
-  // struct Group * RegionGroup_P = NULL;
-  // bool isInitialListEL = false;
-  // bool isInitialSuppListEL = false;
-  // bool isInitialSuppList2EL = false;
+  // with rank-local Dofs only the ranks having an element that needs it get
+  // here
+  MessageLocalCpu localCpu(Dof_UseLocalDofs());
+
+  ClearEntityBitmaps();
 
   Message::Info(
     "  Generate ExtendedGroup '%s' (%s, %s)", Group_P->Name,
@@ -199,20 +343,15 @@ void Generate_ExtendedGroup(struct Group *Group_P)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E l e m e n t a r y E n t i t i e s                   */
-/* ------------------------------------------------------------------------ */
-
 void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
                                  int Type_Entity)
 {
-  Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, Num_Entity;
   int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
 
   if(InitialList != NULL) {
-    Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
+    std::vector<int> Entities;
 
     Nbr_Element = Geo_GetNbrGeoElements();
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
@@ -243,20 +382,19 @@ void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
         }
         for(i_Entity = 0; i_Entity < Nbr_Entity; i_Entity++) {
           Num_Entity = abs(Num_Entities[i_Entity]);
-          if(!Tree_Search(Entity_Tr, &Num_Entity))
-            Tree_Add(Entity_Tr, &Num_Entity);
+          Entities.push_back(Num_Entity);
         }
       }
     }
 
-    *ExtendedList = Tree2List(Entity_Tr);
-    Tree_Delete(Entity_Tr);
+    std::sort(Entities.begin(), Entities.end());
+    Entities.erase(std::unique(Entities.begin(), Entities.end()),
+                   Entities.end());
+    *ExtendedList = List_Create(std::max(1, (int)Entities.size()), 1,
+                                sizeof(int));
+    for(auto e : Entities) List_Add(*ExtendedList, &e);
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f N o d e s                             */
-/* ------------------------------------------------------------------------ */
 
 void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
 {
@@ -268,7 +406,6 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
   Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_int2);
 
   Nbr_Element = Geo_GetNbrGeoElements();
-  // Message::Info("  Add Node :");
   for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     GeoElement = Geo_GetGeoElement(i_Element);
 
@@ -280,8 +417,6 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
 
         if(!Tree_Search(Entity_Tr, &Num_GroupOfNodes)) {
           Tree_Add(Entity_Tr, &Num_GroupOfNodes);
-          // Message::Info(" (%d, %d)", Num_GroupOfNodes.Int1,
-          // Num_GroupOfNodes.Int2);
         }
       }
     }
@@ -291,17 +426,14 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
   Tree_Delete(Entity_Tr);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f E d g e s                             */
-/* ------------------------------------------------------------------------ */
-
 void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
                             List_T *InitialSuppList, List_T **ExtendedList)
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity, Num_Element;
-  int *Num_Nodes, Num_Node;
+  int Num_Node;
+  const int *Num_Nodes;
   struct TwoInt Num_GroupOfEdges, *Key1_P, *Key2_P;
   List_T *ExtendedAuxList;
   struct Group *GroupForSupport_P;
@@ -313,16 +445,33 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
     if(List_Nbr(InitialList)) {
       Generate_GroupsOfNodes(InitialList, &ExtendedAuxList);
 
-      /* Attention : ici, le Support est une liste d'elements ! */
+      // Warning: here, the Support is a list of elements!
 
       GroupForSupport_P = (struct Group *)List_Pointer(
         Problem_S.Group, *((int *)List_Pointer(InitialSuppList, 0)));
       if(!GroupForSupport_P->ExtendedList)
         Generate_ExtendedGroup(GroupForSupport_P);
-      Nbr_Element = List_Nbr(GroupForSupport_P->ExtendedList);
+      List_T *Elements = GroupForSupport_P->ExtendedList;
+
+      // On a part of the mesh the elements on one side of a surface are those
+      // of the partition of the rank. An element of the partition that is not
+      // among them (e.g. in another region) can share an edge of the group
+      // with elements of the other partitions only: the edges are thus taken
+      // in the elements of the overlap too.
+      bool overlap =
+        Current.GeoData->IsPart &&
+        GroupForSupport_P->FunctionType == ELEMENTSOF &&
+        (GroupForSupport_P->SuppListType == SUPPLIST_ONPOSITIVESIDEOF ||
+         GroupForSupport_P->SuppListType == SUPPLIST_ONNEGATIVESIDEOF);
+      if(overlap)
+        Generate_Elements(
+          GroupForSupport_P->InitialList, GroupForSupport_P->SuppListType,
+          GroupForSupport_P->InitialSuppList, GroupForSupport_P->SuppListType2,
+          GroupForSupport_P->InitialSuppList2, &Elements, true);
+      Nbr_Element = List_Nbr(Elements);
 
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-        List_Read(GroupForSupport_P->ExtendedList, i_Element, &Num_Element);
+        List_Read(Elements, i_Element, &Num_Element);
         GeoElement = Geo_GetGeoElementOfNum(Num_Element);
 
         if(GeoElement->NbrEdges == 0) Geo_CreateEdgesOfElement(GeoElement);
@@ -348,44 +497,10 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
             if(!Tree_Search(Entity_Tr, &Num_GroupOfEdges))
               Tree_Add(Entity_Tr, &Num_GroupOfEdges);
           }
-
-          /*
-          if (Key1_P && !Key2_P) {
-            Num_GroupOfEdges.Int1 = - GeoElement->NumEdges[i_Entity] ;
-            Num_GroupOfEdges.Int2 = Key1_P->Int2 ;
-            if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) )
-              Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          }
-          else if (Key2_P && !Key1_P) {
-            Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity] ;
-            Num_GroupOfEdges.Int2 = Key2_P->Int2 ;
-            if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) )
-              Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-          }
-          else {
-            if (Key1_P && Key2_P && Key1_P->Int2 != Key2_P->Int2) {
-              Num_GroupOfEdges.Int1 = - GeoElement->NumEdges[i_Entity] ;
-              Num_GroupOfEdges.Int2 = Key1_P->Int2 ;
-              if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) ){
-            Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-            fprintf(stderr, "ADD 1 <========= %d %d %d\n",
-                            GeoElement->NumNodes[abs(Num_Nodes[0])-1],
-                            Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2);
-                  }
-              Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity] ;
-              Num_GroupOfEdges.Int2 = Key2_P->Int2 ;
-              if ( ! Tree_Search(Entity_Tr, &Num_GroupOfEdges) ){
-            Tree_Add(Entity_Tr, &Num_GroupOfEdges) ;
-            fprintf(stderr, "ADD 2 <========= %d %d %d \n",
-                            GeoElement->NumNodes[abs(Num_Nodes[1])-1],
-                            Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2);
-                  }
-            }
-          }
-          */
         }
       }
 
+      if(overlap) List_Delete(Elements);
       List_Delete(ExtendedAuxList);
     }
     *ExtendedList = Tree2List(Entity_Tr);
@@ -440,25 +555,15 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
     }
     break;
   }
-
-  /*
-  for (i_Entity = 0 ; i_Entity < List_Nbr(*ExtendedList) ; i_Entity++) {
-    List_Read(*ExtendedList, i_Entity, &Num_GroupOfEdges) ;
-    Message::Info(" (%d, %d)", Num_GroupOfEdges.Int1, Num_GroupOfEdges.Int2) ;
-  }
-  */
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ G r o u p s O f F a c e s                             */
-/* ------------------------------------------------------------------------ */
 
 void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity;
-  int *Num_Nodes, Num_Node;
+  int Num_Node;
+  const int *Num_Nodes;
   struct TwoInt Num_GroupOfFacets;
   List_T *ExtendedAuxList;
 
@@ -516,18 +621,7 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
     *ExtendedList = Tree2List(Entity_Tr);
     Tree_Delete(Entity_Tr);
   }
-
-  /*
-  for (i_Entity = 0 ; i_Entity < List_Nbr(*ExtendedList) ; i_Entity++) {
-    List_Read(*ExtendedList, i_Entity, &Num_GroupOfFacets) ;
-    Message::Info(" (%d, %d)", Num_GroupOfFacets.Int1, Num_GroupOfFacets.Int2) ;
-  }
-  */
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E d g e s C o n n e c t e d T o N o d e s O f         */
-/* ------------------------------------------------------------------------ */
 
 void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
                                       List_T **ExtendedList)
@@ -539,7 +633,8 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
     if(List_Search(InitialList, &Geo_Element->Region, fcmp_int)) {
       if(Geo_Element->NbrEdges == 0) Geo_CreateEdgesOfElement(Geo_Element);
       for(int i_Entity = 0; i_Entity < Geo_Element->NbrEdges; i_Entity++) {
-        int *Num_Nodes = Geo_GetNodesOfEdgeInElement(Geo_Element, i_Entity);
+        const int *Num_Nodes =
+          Geo_GetNodesOfEdgeInElement(Geo_Element, i_Entity);
         int N1 = Geo_Element->NumNodes[abs(Num_Nodes[0]) - 1];
         int N2 = Geo_Element->NumNodes[abs(Num_Nodes[1]) - 1];
         if(List_Search(NodeList, &N1, fcmp_absint) ^
@@ -552,10 +647,6 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
   *ExtendedList = Tree2List(Entity_Tr);
   Tree_Delete(Entity_Tr);
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e n e r a t e _ E l e m e n t s                                       */
-/* ------------------------------------------------------------------------ */
 
 // Classes for ElementsOf[., OnPositiveSideOf]
 
@@ -650,8 +741,9 @@ public:
 
 class GenEle_OnPositiveSideOf : public GenEle {
 public:
-  GenEle_OnPositiveSideOf(int side = 1)
-    : _side(side), _type_Dimension_Sur(-1), _nb_bubble(0)
+  GenEle_OnPositiveSideOf(int side = 1, bool withOverlap = false)
+    : _withOverlap(withOverlap), _side(side), _type_Dimension_Sur(-1),
+      _nb_bubble(0)
   {
     _bubble_perNum_P[0] = add_bubble(); // bubble #1
     _bubble_perNum_P[1] = add_bubble(); // bubble #2
@@ -683,10 +775,23 @@ private:
 
   List_T *select_ElementsInBubbleNum();
 
+  bool is_Complete(struct Geo_Element *geoElement, int i_Entity);
+  bool is_Kept(struct Geo_Element *geoElement);
+
 private:
+  // On a part of the mesh (in parallel, see GeoData::IsPart), the nodes of the
+  // elements of the partition of the rank
+  bool _isPart;
+  std::unordered_set<int> _partitionNodes;
+  // whether the elements of the overlap that touch the surface at a node of
+  // the partition are kept too (see is_Kept)
+  bool _withOverlap;
+
   int _side, _type_Dimension_Sur;
   int _type_SuppList2, _flag_SuppList2_Type_Not, _flag_selectBubbleLater;
   class Map<int, EntityOnSur> _facetsOnSur;
+  // The facets on the reference surface around each of its nodes
+  std::unordered_map<int, std::vector<int> > _facetsOnSurAroundNode;
   std::set<int> _entitiesOnSurBorder[2];
   std::set<int> _entitiesOnStartingOn;
 
@@ -709,6 +814,14 @@ List_T *GenEle_OnPositiveSideOf::gen_ExtendedList(List_T *InitialList,
   struct Geo_Element *geoElement;
 
   nb_Element = Geo_GetNbrGeoElements();
+
+  _isPart = Current.GeoData->IsPart;
+  for(i_Element = 0; i_Element < nb_Element && _isPart; i_Element++) {
+    geoElement = Geo_GetGeoElement(i_Element);
+    if(Dof_IsPartitionOfThisRank(geoElement->Partition))
+      for(i_Node = 0; i_Node < geoElement->NbrNodes; i_Node++)
+        _partitionNodes.insert(geoElement->NumNodes[i_Node]);
+  }
 
   if(List_Nbr(InitialSuppList)) {
     // Create Facets (Edges/Nodes; depending on dimension) of InitialSuppList
@@ -877,6 +990,8 @@ void GenEle_OnPositiveSideOf::add_FacetsOnSur(struct Geo_Element *geoElement)
         Geo_CreateNormal(geoElement->Type, x, y, z, entityOnSur.X_normal);
       }
       _facetsOnSur[num_Entity] = entityOnSur;
+      for(i = 0; i < geoElement->NbrNodes; i++)
+        _facetsOnSurAroundNode[geoElement->NumNodes[i]].push_back(num_Entity);
     }
   }
 }
@@ -945,7 +1060,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       (k_elementInBubble_P = k_elementInBubble_exist_P)->second.bubble_P;
   }
 
-  int flag_onSur = 0, flag_OnBorder = 0, i;
+  int flag_onSur = 0, flag_OnBorder = 0, sideOfSur_closest = 0, i;
 
   // For a newly added element: study its position wrt reference surface
   if(!_flag_selectBubbleLater && !k_elementInBubble_exist_P) {
@@ -1019,9 +1134,46 @@ void GenEle_OnPositiveSideOf::add_Facets(
       k_elementInBubble_P->first *= -1;
       return;
     }
+
+    if(!flag_onSur) {
+      // The element only touches the surface by nodes (or edges, in 3D): it is
+      // on the side of the closest facet on the surface among those around
+      // these nodes. Connecting it to the bubbles of its neighbors instead
+      // would connect both sides of the surface if it is curved on itself
+      // (e.g. a spiral with one or two elements between its turns), the
+      // neighbors touching another sheet of the surface; cf. gmsh#1750.
+      Geo_GetNodesCoordinates(geoElement->NbrNodes, geoElement->NumNodes, x, y,
+                              z);
+      for(i = 0; i < geoElement->NbrNodes; i++) {
+        X += x[i];
+        Y += y[i];
+        Z += z[i];
+      }
+      X /= geoElement->NbrNodes;
+      Y /= geoElement->NbrNodes;
+      Z /= geoElement->NbrNodes;
+      double d, dmin = 1.e200;
+      for(i = 0; i < geoElement->NbrNodes; i++) {
+        auto it = _facetsOnSurAroundNode.find(geoElement->NumNodes[i]);
+        if(it == _facetsOnSurAroundNode.end()) continue;
+        for(int num : it->second) {
+          entityOnSur_P = _facetsOnSur.Find(num);
+          d = (X - entityOnSur_P->X[0]) * (X - entityOnSur_P->X[0]) +
+              (Y - entityOnSur_P->X[1]) * (Y - entityOnSur_P->X[1]) +
+              (Z - entityOnSur_P->X[2]) * (Z - entityOnSur_P->X[2]);
+          if(d < dmin) {
+            dmin = d;
+            val_XYZxNormal =
+              (X - entityOnSur_P->X[0]) * entityOnSur_P->X_normal[0] +
+              (Y - entityOnSur_P->X[1]) * entityOnSur_P->X_normal[1] +
+              (Z - entityOnSur_P->X[2]) * entityOnSur_P->X_normal[2];
+            sideOfSur_closest = (val_XYZxNormal > 0.) ? 1 : 2;
+          }
+        }
+      }
+    }
   }
 
-  //+++
   if(_flag_selectBubbleLater && !k_elementInBubble_exist_P) {
     // An Edge (for _type_Dimension_Sur == 1 or 0) of current element could be
     // on StartingOn
@@ -1062,6 +1214,10 @@ void GenEle_OnPositiveSideOf::add_Facets(
 
   bubble_min_P = bubble_P;
   num_bubble_min = bubble_P->_num;
+  if(sideOfSur_closest) {
+    num_bubble_min = sideOfSur_closest;
+    bubble_min_P = _bubble_perNum_P[num_bubble_min - 1];
+  }
 
   entityInBubble.bubble_P = bubble_P;
 
@@ -1081,12 +1237,16 @@ void GenEle_OnPositiveSideOf::add_Facets(
     }
 
     else if(_flag_selectBubbleLater && _facetsOnSur.Find(num_Entity[0])) {
-      //+++ Nothing now
+      // Nothing now
     }
 
     else if(_flag_selectBubbleLater && sideOfSur_perEntity[i_Entity[0]]) {
-      num_bubble_min = sideOfSur_perEntity[i_Entity[0]]; //+++
+      num_bubble_min = sideOfSur_perEntity[i_Entity[0]];
       bubble_min_P = _bubble_perNum_P[num_bubble_min - 1];
+    }
+
+    else if(!is_Complete(geoElement, i_Entity[0])) {
+      // (does not connect bubbles)
     }
 
     else if(!(entityInBubble_P = _facetsInBubbles.Find(num_Entity[0]))) {
@@ -1100,7 +1260,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       k_bubble_exist[nb_k_bubble_exist++] =
         K_EntityInBubble(num_, EntityInBubble(entityInBubble_P->bubble_P));
 
-      if(!flag_onSur) {
+      if(!flag_onSur && !sideOfSur_closest) {
         if(num_ != num_bubble_min &&
            ((num_ <= 2 || num_ < num_bubble_min) && num_bubble_min != 2)) {
           num_bubble_min = num_;
@@ -1111,13 +1271,8 @@ void GenEle_OnPositiveSideOf::add_Facets(
   }
 
   if(bubble_min_P != bubble_P) {
-    // Message::Info("===== Ele %d : -/%d : old %d -> new %d", geoElement->Num,
-    // nb_k_bubble_exist, bubble_P->get_numBubble(), num_bubble_min);
     bubble_P->set_newBubble(bubble_min_P);
   }
-
-  // if (!nb_k_bubble_exist) Message::Info("===== Ele %d NEW (%d)",
-  // geoElement->Num, bubble_P->num);
 
   for(i = 0; i < nb_k_bubble_exist; i++) {
     if(k_bubble_exist[i].first != num_bubble_min &&
@@ -1126,9 +1281,6 @@ void GenEle_OnPositiveSideOf::add_Facets(
        // ... means that bubble #1 cannot become #2, and bubble #2 cannot become
        // #1
     ) {
-      // Message::Info("===== Ele %d : %d/%d : old %d -> new %d",
-      // geoElement->Num, i+1, nb_k_bubble_exist, k_bubble_exist[i].first,
-      // num_bubble_min);
       k_bubble_exist[i].second.bubble_P->set_newBubble(bubble_min_P);
     }
   }
@@ -1137,11 +1289,9 @@ void GenEle_OnPositiveSideOf::add_Facets(
 List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 {
   int num_bubble, nbrElementsInBubbleNum[2];
-  //int nb_elements = 0;
   int num_bubble_selected = 1; // bubble #1 selected
   int num_bubble_other = 2; // bubble #2 not selected
 
-  //+++
   if(_flag_selectBubbleLater) {
     num_bubble_selected = 1;
     num_bubble_other = -1;
@@ -1151,7 +1301,7 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
-    //nb_elements++;
+    if(!is_Kept(it->second.geoElement)) continue;
     num_bubble = it->second.bubble_P->get_numBubble();
     if(num_bubble == num_bubble_selected)
       nbrElementsInBubbleNum[0]++;
@@ -1168,8 +1318,6 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
                        num_bubble_other);
   }
 
-  // For possible (later) compatibility with OnOneSideOf
-  // num_bubble = (_nbrElementsInBubbleNum[1] == nb_elements)? 2 : 1;
   num_bubble = (_side > 0) ? num_bubble_selected : num_bubble_other;
   int Nb = nbrElementsInBubbleNum[0];
   if(!Nb) Nb = 1;
@@ -1179,20 +1327,54 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
 
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
-    /*
-    Message::Info("=== Ele %d, Bubble %d (%d) [%ld, %ld]",
-                  it->first,
-                  it->second.bubble_P->get_numBubble(),
-    it->second.bubble_P->_num, it->second.bubble_P,
-    it->second.bubble_P->_new_bubble_P);
-    */
-    if(it->second.bubble_P->get_numBubble() == num_bubble) {
+    if(is_Kept(it->second.geoElement) &&
+       it->second.bubble_P->get_numBubble() == num_bubble) {
       num_element = abs(it->first);
       List_Add(_elements_L, &num_element);
     }
   }
 
   return _elements_L;
+}
+
+// On a part of the mesh, the rank has all the elements that contain a node of
+// an element of its partition, but not all those that contain the other nodes
+// of its overlap: a facet of an element of the overlap may be on the surface
+// without the element of the surface on it, and would then connect the bubbles
+// of both sides. The bubbles are thus only connected through the facets (edges,
+// nodes) that have a node of an element of the partition, around which the
+// rank has all the elements and all the facets on the surface; this gives the
+// side of the elements of the partition, which are the only ones kept.
+bool GenEle_OnPositiveSideOf::is_Complete(struct Geo_Element *geoElement,
+                                          int i_Entity)
+{
+  if(!_isPart) return true;
+  if(_type_Dimension_Sur == DIM_0D)
+    return _partitionNodes.count(geoElement->NumNodes[i_Entity]);
+  bool edge = (_type_Dimension_Sur == DIM_1D);
+  const int *nodes = edge ? Geo_GetNodesOfEdgeInElement(geoElement, i_Entity) :
+                            Geo_GetNodesOfFacetInElement(geoElement, i_Entity);
+  for(int k = 0; (edge ? k < 2 : nodes[k] != 0); k++)
+    if(_partitionNodes.count(geoElement->NumNodes[abs(nodes[k]) - 1]))
+      return true;
+  return false;
+}
+
+// With the overlap, the elements of the other partitions that touch the surface
+// at a node of the partition are kept too: the rank has all the facets of the
+// surface around this node, which give their side. They are needed for the
+// entities that these elements share with elements of the partition that are
+// not selected (see Generate_GroupsOfEdges).
+bool GenEle_OnPositiveSideOf::is_Kept(struct Geo_Element *geoElement)
+{
+  if(!_isPart || Dof_IsPartitionOfThisRank(geoElement->Partition)) return true;
+  if(!_withOverlap) return false;
+  for(int i = 0; i < geoElement->NbrNodes; i++) {
+    int n = geoElement->NumNodes[i];
+    if(_partitionNodes.count(n) && _facetsOnSurAroundNode.count(n))
+      return true;
+  }
+  return false;
 }
 
 void GenEle_OnPositiveSideOf::treat_ElementsOnBorder()
@@ -1204,7 +1386,8 @@ void GenEle_OnPositiveSideOf::treat_ElementsOnBorder()
 
 void Generate_Elements(List_T *InitialList, int Type_SuppList,
                        List_T *InitialSuppList, int Type_SuppList2,
-                       List_T *InitialSuppList2, List_T **ExtendedList)
+                       List_T *InitialSuppList2, List_T **ExtendedList,
+                       bool WithOverlap)
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement, *GeoElement2;
@@ -1238,8 +1421,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
             }
         }
       }
-      /* + ne conserver que certains des elements qui viennent d'etre groupes
-       * ... ! */
+      // Also: keep only some of the elements that have just been grouped
       // Now: rather done with SUPPLIST_ONPOSITIVESIDEOF (to be unified later)
       List_Delete(ExtendedSuppList);
     }
@@ -1277,7 +1459,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
   case SUPPLIST_ONNEGATIVESIDEOF: side = -1;
   case SUPPLIST_ONPOSITIVESIDEOF: {
-    class GenEle_OnPositiveSideOf genEle(side);
+    class GenEle_OnPositiveSideOf genEle(side, WithOverlap);
     *ExtendedList =
       genEle.gen_ExtendedList(InitialList, Type_SuppList, InitialSuppList,
                               Type_SuppList2, InitialSuppList2);
@@ -1312,9 +1494,9 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
           }
           if(k == GeoElement2->NbrNodes) {
             Pair.Int1 =
-              GeoElement2->Num; /* Number of the element on the boundary */
-            Pair.Int2 = i_Element; /* Index of the element connected to all the
-                          nodes of the element on the boundary */
+              GeoElement2->Num; // Number of the element on the boundary
+            Pair.Int2 = i_Element; // Index of the element connected to all the
+                                   // nodes of the element on the boundary
             Tree_Add(Entity_Tr, &Pair);
           }
         }

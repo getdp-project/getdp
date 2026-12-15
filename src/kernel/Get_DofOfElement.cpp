@@ -10,38 +10,56 @@
 #include "Get_DofOfElement.h"
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
-#include "Cal_Quantity.h"
+#include "BF.h"
 #include "Message.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
+// What the functions of this file share while they associate, with an
+// element, the basis functions of one BasisFunction of a function space
+struct DofOfElementContext {
+  struct FunctionSpace *FunctionSpace;
+  // where the basis functions found are added
+  struct QuantityStorage *QuantityStorage;
+  // the BasisFunction, and its index in the function space
+  struct BasisFunction *BasisFunction;
+  int BasisFunctionIndex;
+  // the group of the entities that bear the basis functions
+  struct Group *GroupEntity;
+  // whether the quantity only uses some of the BasisFunctions of the space
+  bool SubSpace;
+};
 
-extern int TreatmentStatus;
-
-extern double Flag_ORDER;
-
-extern List_T *PreResolutionIndex_L;
-
-struct BasisFunction *BasisFunction_P;
-int Nbr_ElementaryBF, Flag_SubSpace;
-struct Group *GroupSupport_P, *GroupEntity_P;
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n i t D o f O f E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
+static void Get_GroupsOfElementaryEntitiesOfElement(
+  struct Element *Element, int *StartingIndex, int Nbr_ElementaryEntities,
+  int Num_ElementaryEntities[], struct BasisFunction *BasisFunction_P,
+  struct Group *GroupEntity_P);
+static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
+                                              int *StartingIndex,
+                                              struct Group *GroupEntity_P);
+static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
+                                 struct BasisFunction *BasisFunction_P);
+static void Get_GroupOfRegionsForElement(struct Element *Element,
+                                         int *StartingIndex,
+                                         struct BasisFunction *BasisFunction_P,
+                                         struct Group *GroupEntity_P);
+static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
+                                 struct BasisFunction *BasisFunction_P,
+                                 struct Group *GroupEntity_P);
+static void Get_CodesOfElement(const struct DofOfElementContext &Context,
+                               int Nbr_Entity, int Num_Entity[],
+                               int StartingIndex, int EntityType,
+                               int *Num_SubFunction);
+static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
+                                                    int StartingIndex,
+                                                    struct Element *Element);
 
 void Get_InitDofOfElement(struct Element *Element)
 {
   Element->ElementTrace = NULL;
-  Element->NumLastElementForNodesCoordinates = -1;
-  Element->NumLastElementForGroupsOfEntities = -1;
-  Element->NumLastElementForSolidAngle = -1;
-  Element->NumLastElementForSortedNodesByFacet = -1;
+  Element->NodesCoordinatesFor = -1;
+  Element->GroupsOfEntitiesFor = -1;
+  Element->SolidAngleFor = -1;
+  Element->SortedNodesByFacetFor = -1;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ D o f O f E l e m e n t                                         */
-/* ------------------------------------------------------------------------ */
 
 void Get_DofOfElement(struct Element *Element,
                       struct FunctionSpace *FunctionSpace_P,
@@ -51,11 +69,17 @@ void Get_DofOfElement(struct Element *Element,
   struct BasisFunction *BasisFunction_P0;
   int Nbr_BasisFunction, Nbr_BasisFunctionAll, i_BFunction, StartingIndex, i;
   int *BasisFunctionIndex_P0 = NULL;
+  bool Flag_SubSpace;
+
+  // the basis functions oriented by the order of their nodes need the
+  // periodic nodes of the links of the function space
+  if(FunctionSpace_P->PeriodicNodesGeoData != Current.GeoData)
+    Generate_PeriodicNodes(FunctionSpace_P);
 
   Current.Element = Element;
-  Nbr_ElementaryBF = 0;
+  QuantityStorage_P->NbrElementaryBasisFunction = 0;
 
-  /* Get the SubSpace */
+  // Get the SubSpace
 
   Nbr_BasisFunctionAll = List_Nbr(FunctionSpace_P->BasisFunction);
   BasisFunction_P0 =
@@ -64,19 +88,19 @@ void Get_DofOfElement(struct Element *Element,
       NULL;
 
   if(!BasisFunctionIndex_L) {
-    Flag_SubSpace = 0;
+    Flag_SubSpace = false;
     Nbr_BasisFunction = Nbr_BasisFunctionAll;
   }
   else {
-    Flag_SubSpace = 1;
+    Flag_SubSpace = true;
     Nbr_BasisFunction = List_Nbr(BasisFunctionIndex_L);
     BasisFunctionIndex_P0 =
       (Nbr_BasisFunction) ? (int *)List_Pointer(BasisFunctionIndex_L, 0) : NULL;
   }
 
-  /* Set the DofData if explicitely specified */
+  // Set the DofData if explicitely specified
 
-  switch(TreatmentStatus) {
+  switch(Run.Status) {
   case STATUS_CAL:
   case STATUS_POS:
     if(QuantityStorage_P->DefineQuantity->DofData)
@@ -86,43 +110,44 @@ void Get_DofOfElement(struct Element *Element,
     break;
   }
 
-  /*  For each subset of Basis Functions */
+  // For each subset of Basis Functions
 
   for(i = 0; i < Nbr_BasisFunction; i++) {
     i_BFunction = (!Flag_SubSpace) ? i : BasisFunctionIndex_P0[i];
 
-    BasisFunction_P = BasisFunction_P0 + i_BFunction;
-    GroupSupport_P = (struct Group *)List_Pointer(
+    struct BasisFunction *BasisFunction_P = BasisFunction_P0 + i_BFunction;
+    struct Group *GroupSupport_P = (struct Group *)List_Pointer(
       Problem_S.Group, BasisFunction_P->SupportIndex);
 
-    /*  If the BasisFunction exists for this kind of element
-       the interpolation order is lower or equal to the maximum order allowed
-       the element is in the support of the BasisFunction */
+    // If the BasisFunction exists for this kind of element
+    // the interpolation order is lower or equal to the maximum order allowed
+    // the element is in the support of the BasisFunction
 
     if((BasisFunction_P->ElementType & Current.Element->Type) &&
-       (Flag_ORDER < 0. || BasisFunction_P->Order <= Flag_ORDER) &&
+       (Run.MaxOrder < 0. || BasisFunction_P->Order <= Run.MaxOrder) &&
        ((GroupSupport_P->Type == REGIONLIST &&
          List_Search(GroupSupport_P->InitialList, &Element->Region,
                      fcmp_int)) ||
         (GroupSupport_P->Type == ELEMENTLIST &&
          Check_IsEntityInExtendedGroup(GroupSupport_P, Element->Num, 0)))) {
-      GroupEntity_P = (struct Group *)List_Pointer(
+      struct Group *GroupEntity_P = (struct Group *)List_Pointer(
         Problem_S.Group, BasisFunction_P->EntityIndex);
+      const struct DofOfElementContext Context = {
+        FunctionSpace_P, QuantityStorage_P, BasisFunction_P,
+        i_BFunction,     GroupEntity_P,     Flag_SubSpace};
 
       switch(GroupEntity_P->FunctionType) {
       case NODESOF:
-        Get_CodesOfElement(
-          FunctionSpace_P, QuantityStorage_P, Element->GeoElement->NbrNodes,
-          Element->GeoElement->NumNodes, 0, i_BFunction, NODESOF, NULL);
+        Get_CodesOfElement(Context, Element->GeoElement->NbrNodes,
+                           Element->GeoElement->NumNodes, 0, NODESOF, NULL);
         break;
 
       case EDGESOF:
       case EDGESOFTREEIN:
         if(Element->GeoElement->NbrEdges == 0)
           Geo_CreateEdgesOfElement(Element->GeoElement);
-        Get_CodesOfElement(
-          FunctionSpace_P, QuantityStorage_P, Element->GeoElement->NbrEdges,
-          Element->GeoElement->NumEdges, 0, i_BFunction, EDGESOF, NULL);
+        Get_CodesOfElement(Context, Element->GeoElement->NbrEdges,
+                           Element->GeoElement->NumEdges, 0, EDGESOF, NULL);
         break;
 
       case FACETSOF:
@@ -131,35 +156,32 @@ void Get_DofOfElement(struct Element *Element,
           Geo_CreateEdgesOfElement(Element->GeoElement);
         if(Element->GeoElement->NbrFacets == 0)
           Geo_CreateFacetsOfElement(Element->GeoElement);
-        Get_CodesOfElement(
-          FunctionSpace_P, QuantityStorage_P, Element->GeoElement->NbrFacets,
-          Element->GeoElement->NumFacets, 0, i_BFunction, FACETSOF, NULL);
+        Get_CodesOfElement(Context, Element->GeoElement->NbrFacets,
+                           Element->GeoElement->NumFacets, 0, FACETSOF, NULL);
         break;
 
       case VOLUMESOF:
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P, 1,
-                           &Element->GeoElement->Num, 0, i_BFunction, VOLUMESOF,
+        Get_CodesOfElement(Context, 1, &Element->GeoElement->Num, 0, VOLUMESOF,
                            NULL);
         break;
 
       case GROUPSOFNODESOF:
         Get_GroupsOfElementaryEntitiesOfElement(
           Element, &StartingIndex, Element->GeoElement->NbrNodes,
-          Element->GeoElement->NumNodes, BasisFunction_P);
-        Get_CodesOfElement(
-          FunctionSpace_P, QuantityStorage_P, Element->NbrGroupsOfEntities,
-          Element->NumGroupsOfEntities, StartingIndex, i_BFunction,
-          GROUPSOFNODESOF, Element->NumSubFunction[1]);
+          Element->GeoElement->NumNodes, BasisFunction_P, GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
+                           Element->NumGroupsOfEntities, StartingIndex,
+                           GROUPSOFNODESOF, Element->NumSubFunction[1]);
         break;
 
       case GROUPSOFEDGESONNODESOF:
         if(Element->GeoElement->NbrEdges == 0)
           Geo_CreateEdgesOfElement(Element->GeoElement);
-        Get_GroupsOfEdgesOnNodesOfElement(Element, &StartingIndex);
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P,
-                           Element->NbrGroupsOfEntities,
+        Get_GroupsOfEdgesOnNodesOfElement(Element, &StartingIndex,
+                                          GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
                            Element->NumGroupsOfEntities, StartingIndex,
-                           i_BFunction, GROUPSOFEDGESONNODESOF, NULL);
+                           GROUPSOFEDGESONNODESOF, NULL);
         break;
 
       case GROUPSOFEDGESOF:
@@ -167,11 +189,10 @@ void Get_DofOfElement(struct Element *Element,
           Geo_CreateEdgesOfElement(Element->GeoElement);
         Get_GroupsOfElementaryEntitiesOfElement(
           Element, &StartingIndex, Element->GeoElement->NbrEdges,
-          Element->GeoElement->NumEdges, BasisFunction_P);
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P,
-                           Element->NbrGroupsOfEntities,
+          Element->GeoElement->NumEdges, BasisFunction_P, GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
                            Element->NumGroupsOfEntities, StartingIndex,
-                           i_BFunction, GROUPSOFEDGESOF, NULL);
+                           GROUPSOFEDGESOF, NULL);
         break;
 
       case GROUPSOFFACETSOF:
@@ -181,71 +202,99 @@ void Get_DofOfElement(struct Element *Element,
           Geo_CreateFacetsOfElement(Element->GeoElement);
         Get_GroupsOfElementaryEntitiesOfElement(
           Element, &StartingIndex, Element->GeoElement->NbrFacets,
-          Element->GeoElement->NumFacets, BasisFunction_P);
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P,
-                           Element->NbrGroupsOfEntities,
+          Element->GeoElement->NumFacets, BasisFunction_P, GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
                            Element->NumGroupsOfEntities, StartingIndex,
-                           i_BFunction, GROUPSOFFACETSOF, NULL);
+                           GROUPSOFFACETSOF, NULL);
         break;
 
       case REGION:
         Get_RegionForElement(Element, &StartingIndex, BasisFunction_P);
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P,
-                           Element->NbrGroupsOfEntities,
-                           Element->NumGroupsOfEntities, StartingIndex,
-                           i_BFunction, REGION, Element->NumSubFunction[1]);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
+                           Element->NumGroupsOfEntities, StartingIndex, REGION,
+                           Element->NumSubFunction[1]);
         break;
 
       case GROUPOFREGIONSOF:
-        Get_GroupOfRegionsForElement(Element, &StartingIndex, BasisFunction_P);
-        Get_CodesOfElement(
-          FunctionSpace_P, QuantityStorage_P, Element->NbrGroupsOfEntities,
-          Element->NumGroupsOfEntities, StartingIndex, i_BFunction,
-          GROUPOFREGIONSOF, Element->NumSubFunction[1]);
+        Get_GroupOfRegionsForElement(Element, &StartingIndex, BasisFunction_P,
+                                     GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
+                           Element->NumGroupsOfEntities, StartingIndex,
+                           GROUPOFREGIONSOF, Element->NumSubFunction[1]);
         break;
 
       case GLOBAL:
-        Get_GlobalForElement(Element, &StartingIndex, BasisFunction_P);
-        Get_CodesOfElement(FunctionSpace_P, QuantityStorage_P,
-                           Element->NbrGroupsOfEntities,
-                           Element->NumGroupsOfEntities, StartingIndex,
-                           i_BFunction, GLOBAL, NULL);
+        Get_GlobalForElement(Element, &StartingIndex, BasisFunction_P,
+                             GroupEntity_P);
+        Get_CodesOfElement(Context, Element->NbrGroupsOfEntities,
+                           Element->NumGroupsOfEntities, StartingIndex, GLOBAL,
+                           NULL);
         break;
       }
-
-    } /* if Region ... */
-
-  } /* for i ... */
-
-  QuantityStorage_P->NbrElementaryBasisFunction = Nbr_ElementaryBF;
-
-  if(Nbr_ElementaryBF > NBR_MAX_BASISFUNCTIONS) {
-    Message::Fatal("Maximum number of basis functions exceeded: %d > %d "
-                   "(recompile with higher value for NBR_MAX_BASISFUNCTIONS)",
-                   Nbr_ElementaryBF, NBR_MAX_BASISFUNCTIONS);
-  }
+    } // if Region ...
+  } // for i ...
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p s O f E l e m e n t a r y E n t i t i e s             */
-/*                                                       O f E l e m e n t  */
-/* ------------------------------------------------------------------------ */
+// Accumulate one occurrence of the element's local entity 'i' (0-based), with
+// orientation 'sign', into group 'j'.
+//
+// The group generator can legitimately return the same entity many times: gmsh
+// writes a cohomology cut as duplicated Line elements, one copy per unit of the
+// cochain coefficient, and Generate_GroupsOfEdges() deliberately keeps every
+// copy with its sign (it is what makes BF_GroupOfEdges sum the right weight).
+// Storing one array slot per occurrence overruns NumEntitiesInGroups[j][] as
+// soon as a coefficient is large -- e.g. a single tetrahedron of the terminal
+// cut of a 2x20-turn racetrack coil receives 164 occurrences against a bound of
+// NBR_MAX_ENTITIES_IN_ELEMENT (60). Accumulating into a signed coefficient is
+// mathematically identical to summing one contribution per occurrence, and is
+// bounded by the number of distinct entities of the element.
 
-void Get_GroupsOfElementaryEntitiesOfElement(
-  struct Element *Element, int *StartingIndex, int Nbr_ElementaryEntities,
-  int Num_ElementaryEntities[], struct BasisFunction *BasisFunction_P)
+// The groups of entities of an element are gathered for all the
+// BasisFunctions of a function space: returns the index of the first group
+// that a new BasisFunction will add (0 for a new element)
+static int Start_GroupsOfEntities(struct Element *Element)
 {
-  /* external input/output :  GroupEntity_P     : In  */
+  if(Element->GroupsOfEntitiesFor != Element->Num) {
+    Element->GroupsOfEntitiesFor = Element->Num;
+    Element->NbrGroupsOfEntities = 0;
+  }
+  return Element->NbrGroupsOfEntities;
+}
 
+static bool Add_EntityInGroup(struct Element *Element, int j, int i, int sign)
+{
+  int k;
+
+  for(k = 0; k < Element->NbrEntitiesInGroups[j]; k++)
+    if(Element->NumEntitiesInGroups[j][k] == i + 1) break;
+
+  if(k == Element->NbrEntitiesInGroups[j]) {
+    if(k >= NBR_MAX_ENTITIES_IN_ELEMENT) {
+      Message::Error("Reached limit number of entities in a group of entities "
+                     "(%d): recompile with a higher value for "
+                     "NBR_MAX_ENTITIES_IN_ELEMENT",
+                     NBR_MAX_ENTITIES_IN_ELEMENT);
+      return false;
+    }
+    Element->NumEntitiesInGroups[j][k] = i + 1;
+    Element->CoefEntitiesInGroups[j][k] = 0;
+    Element->NbrEntitiesInGroups[j]++;
+  }
+
+  Element->CoefEntitiesInGroups[j][k] += sign;
+
+  return true;
+}
+
+static void Get_GroupsOfElementaryEntitiesOfElement(
+  struct Element *Element, int *StartingIndex, int Nbr_ElementaryEntities,
+  int Num_ElementaryEntities[], struct BasisFunction *BasisFunction_P,
+  struct Group *GroupEntity_P)
+{
   int i, j, Num_Entity, Nbr_SubFunction, i_SF;
   struct TwoInt *Key_P;
 
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
-    Element->NbrGroupsOfEntities = 0;
-  }
-
-  *StartingIndex = Element->NbrGroupsOfEntities;
+  *StartingIndex = Start_GroupsOfEntities(Element);
 
   if(GroupEntity_P->ExtendedList == NULL) Generate_ExtendedGroup(GroupEntity_P);
 
@@ -272,10 +321,10 @@ void Get_GroupsOfElementaryEntitiesOfElement(
             return;
           }
         }
-        Element->NumEntitiesInGroups[j][Element->NbrEntitiesInGroups[j]++] =
-          (Key_P->Int1 > 0) ? (i + 1) : -(i + 1);
+        if(!Add_EntityInGroup(Element, j, i, (Key_P->Int1 > 0) ? 1 : -1))
+          return;
       }
-      else { /* For SubFunctions (basis functions for a global function) */
+      else { // For SubFunctions (basis functions for a global function)
         Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
         if(j == Element->NbrGroupsOfEntities) {
@@ -295,32 +344,22 @@ void Get_GroupsOfElementaryEntitiesOfElement(
           }
         }
         for(i_SF = 0; i_SF < Nbr_SubFunction; i_SF++)
-          Element
-            ->NumEntitiesInGroups[j + i_SF]
-                                 [Element->NbrEntitiesInGroups[j + i_SF]++] =
-            (Key_P->Int1 > 0) ? (i + 1) : -(i + 1);
+          if(!Add_EntityInGroup(Element, j + i_SF, i,
+                                (Key_P->Int1 > 0) ? 1 : -1))
+            return;
       }
     }
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p s O f E d g e s O n N o d e s O f E l e m e n t       */
-/* ------------------------------------------------------------------------ */
-
-void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
-                                       int *StartingIndex)
+static void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
+                                              int *StartingIndex,
+                                              struct Group *GroupEntity_P)
 {
-  /* external input/output :  GroupEntity_P     : In  */
+  int i, j, Num_Edge, Num_Node;
+  const int *Num_Nodes;
 
-  int i, j, Num_Edge, *Num_Nodes, Num_Node;
-
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
-    Element->NbrGroupsOfEntities = 0;
-  }
-
-  *StartingIndex = Element->NbrGroupsOfEntities;
+  *StartingIndex = Start_GroupsOfEntities(Element);
 
   if(GroupEntity_P->ExtendedList == NULL) Generate_ExtendedGroup(GroupEntity_P);
 
@@ -342,12 +381,13 @@ void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
         }
         Element->NbrEntitiesInGroups[j] = 0;
       }
-      Element->NumEntitiesInGroups[j][Element->NbrEntitiesInGroups[j]++] =
-        (Element->GeoElement->NumEdges[i] > 0) ? -(i + 1) : (i + 1);
-      /*-        edge
-    node 1 o--->---o node 2   =>   (Phi2 - Phi1) s12 ...
-    -> minus sign associated with node 1 for positive edge from node 1 to node 2
-      */
+      if(!Add_EntityInGroup(Element, j, i,
+                            (Element->GeoElement->NumEdges[i] > 0) ? -1 : 1))
+        return;
+      // -        edge
+      // node 1 o--->---o node 2   =>   (Phi2 - Phi1) s12 ...
+      // -> minus sign associated with node 1 for positive edge from node 1 to
+      // node 2
 
       Num_Node = Element->GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
       j = *StartingIndex;
@@ -362,27 +402,19 @@ void Get_GroupsOfEdgesOnNodesOfElement(struct Element *Element,
         }
         Element->NbrEntitiesInGroups[j] = 0;
       }
-      Element->NumEntitiesInGroups[j][Element->NbrEntitiesInGroups[j]++] =
-        (Element->GeoElement->NumEdges[i] > 0) ? (i + 1) : -(i + 1);
+      if(!Add_EntityInGroup(Element, j, i,
+                            (Element->GeoElement->NumEdges[i] > 0) ? 1 : -1))
+        return;
     }
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ R e g i o n F o r E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
-
-void Get_RegionForElement(struct Element *Element, int *StartingIndex,
-                          struct BasisFunction *BasisFunction_P)
+static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
+                                 struct BasisFunction *BasisFunction_P)
 {
   int Nbr_SubFunction, i_SF;
 
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
-    Element->NbrGroupsOfEntities = 0;
-  }
-
-  *StartingIndex = Element->NbrGroupsOfEntities;
+  *StartingIndex = Start_GroupsOfEntities(Element);
 
   if(!BasisFunction_P->SubFunction) {
     Element->NumSubFunction[1][Element->NbrGroupsOfEntities] = 0;
@@ -394,19 +426,19 @@ void Get_RegionForElement(struct Element *Element, int *StartingIndex,
       return;
     }
   }
-  else { /* For SubFunctions (basis functions for a global function) */
+  else { // For SubFunctions (basis functions for a global function)
     Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
     for(i_SF = 0; i_SF < Nbr_SubFunction; i_SF++) {
       Element->NumSubFunction[1][Element->NbrGroupsOfEntities] =
-        i_SF; /* Index SF */
+        i_SF; // Index SF
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
-                              i_SF)); /* Index Expression */
+                              i_SF)); // Index Expression
       if(BasisFunction_P->SubdFunction)
         Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
           *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); /* Index Expression */
+                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Element->Region;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -417,21 +449,14 @@ void Get_RegionForElement(struct Element *Element, int *StartingIndex,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G r o u p O f R e g i o n s F o r E l e m e n t                 */
-/* ------------------------------------------------------------------------ */
-
-void Get_GroupOfRegionsForElement(struct Element *Element, int *StartingIndex,
-                                  struct BasisFunction *BasisFunction_P)
+static void Get_GroupOfRegionsForElement(struct Element *Element,
+                                         int *StartingIndex,
+                                         struct BasisFunction *BasisFunction_P,
+                                         struct Group *GroupEntity_P)
 {
   int Nbr_SubFunction, i_SF;
 
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
-    Element->NbrGroupsOfEntities = 0;
-  }
-
-  *StartingIndex = Element->NbrGroupsOfEntities;
+  *StartingIndex = Start_GroupsOfEntities(Element);
 
   if(!BasisFunction_P->SubFunction) {
     Element->NumSubFunction[1][Element->NbrGroupsOfEntities] = 0;
@@ -443,19 +468,19 @@ void Get_GroupOfRegionsForElement(struct Element *Element, int *StartingIndex,
       return;
     }
   }
-  else { /* For SubFunctions (basis functions for a global function) */
+  else { // For SubFunctions (basis functions for a global function)
     Nbr_SubFunction = List_Nbr(BasisFunction_P->SubFunction);
 
     for(i_SF = 0; i_SF < Nbr_SubFunction; i_SF++) {
       Element->NumSubFunction[1][Element->NbrGroupsOfEntities] =
-        i_SF; /* Index SF */
+        i_SF; // Index SF
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
-                              i_SF)); /* Index Expression */
+                              i_SF)); // Index Expression
       if(BasisFunction_P->SubdFunction)
         Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
           *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); /* Index Expression */
+                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         GroupEntity_P->Num;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -466,21 +491,13 @@ void Get_GroupOfRegionsForElement(struct Element *Element, int *StartingIndex,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ G l o b a l F o r E l e m e n t                                 */
-/* ------------------------------------------------------------------------ */
-
-void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
-                          struct BasisFunction *BasisFunction_P)
+static void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
+                                 struct BasisFunction *BasisFunction_P,
+                                 struct Group *GroupEntity_P)
 {
   int Nbr_Global, i, *Num_Global;
 
-  if(Element->NumLastElementForGroupsOfEntities != Element->Num) {
-    Element->NumLastElementForGroupsOfEntities = Element->Num;
-    Element->NbrGroupsOfEntities = 0;
-  }
-
-  *StartingIndex = Element->NbrGroupsOfEntities;
+  *StartingIndex = Start_GroupsOfEntities(Element);
 
   Nbr_Global = List_Nbr(GroupEntity_P->InitialList);
   Num_Global =
@@ -491,7 +508,8 @@ void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
       Element->GlobalBasisFunction[Element->NbrGroupsOfEntities] =
         (struct GlobalBasisFunction *)List_Pointer(
           BasisFunction_P->GlobalBasisFunction, i);
-      /* Attention: correspondance i-i si liste triee ! fait dans yacc */
+      // (entry i of both lists: they are sorted in the same way by the
+      // parser)
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Num_Global[i];
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -500,7 +518,7 @@ void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
       }
     }
 
-    if(TreatmentStatus == STATUS_PRE)
+    if(Run.Status == STATUS_PRE)
       Get_PreResolutionForGlobalBasisFunction(Nbr_Global, *StartingIndex,
                                               Element);
   }
@@ -516,32 +534,45 @@ void Get_GlobalForElement(struct Element *Element, int *StartingIndex,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ C o d e s O f E l e m e n t                                     */
-/* ------------------------------------------------------------------------ */
-
-void Get_CodesOfElement(struct FunctionSpace *FunctionSpace_P,
-                        struct QuantityStorage *QuantityStorage_P,
-                        int Nbr_Entity, int Num_Entity[], int StartingIndex,
-                        int i_BFunction, int TypeConstraint,
-                        int *Num_SubFunction)
+static void Get_CodesOfElement(const struct DofOfElementContext &Context,
+                               int Nbr_Entity, int Num_Entity[],
+                               int StartingIndex, int EntityType,
+                               int *Num_SubFunction)
 {
-  /* external input/output :
-       GroupSupport_P    : In
-       GroupEntity_P     : In  */
-
+  struct FunctionSpace *FunctionSpace_P = Context.FunctionSpace;
+  struct QuantityStorage *QuantityStorage_P = Context.QuantityStorage;
+  struct BasisFunction *BasisFunction_P = Context.BasisFunction;
+  struct Group *GroupEntity_P = Context.GroupEntity;
   int i_Entity, CodeExist = 0, Code_BasisFunction;
   struct Dof *Dof_P = NULL;
 
-  /*  1.  F o r   e a c h   e n t i t y   t o   w h i c h   a   b a s i s
-          f u n c t i o n   c o u l d   b e   a s s o c i a t e d :
-          (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)  */
+  // 1. For each entity to which a basis
+  // function could be associated:
+  // (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)
 
   for(i_Entity = StartingIndex; i_Entity < Nbr_Entity; i_Entity++) {
+    // a basis function borne by some of the entities only: the triangular or
+    // the quadrangular facets, or the vertices of a high order element
+    if(BasisFunction_P->EntityFilter != ENTITYFILTER_NONE) {
+      if(EntityType == FACETSOF &&
+         BasisFunction_P->EntityFilter != ENTITYFILTER_VERTICES) {
+        const int *n =
+          Geo_GetNodesOfFacetInElement(Current.Element->GeoElement, i_Entity);
+        int nbr = 0;
+        while(nbr < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[nbr]) nbr++;
+        if(nbr != BasisFunction_P->EntityFilter) continue;
+      }
+      else if(EntityType == NODESOF &&
+              BasisFunction_P->EntityFilter == ENTITYFILTER_VERTICES &&
+              i_Entity >=
+                Geo_GetNbrVerticesOfElementType(Current.Element->Type))
+        continue;
+    }
+
     Code_BasisFunction =
       BasisFunction_P->Num + (Num_SubFunction ? Num_SubFunction[i_Entity] : 0);
 
-    switch(TreatmentStatus) {
+    switch(Run.Status) {
     case STATUS_CAL:
     case STATUS_POS:
     case STATUS_CST:
@@ -554,10 +585,23 @@ void Get_CodesOfElement(struct FunctionSpace *FunctionSpace_P,
         ((Dof_P = Dof_GetDofStruct(FunctionSpace_P->DofData, Code_BasisFunction,
                                    abs(Num_Entity[i_Entity]), 0)) != NULL);
 
-      if(Flag_SubSpace && CodeExist && TreatmentStatus != STATUS_POS)
+      // with rank-local Dofs a missing Dof must not be mistaken for a Dof that
+      // does not exist, which would silently give a wrong value
+      if(!CodeExist && Run.Status == STATUS_POS && Dof_HasOnlyOwnDofs() &&
+         Current.Element && Current.Element->GeoElement &&
+         !Dof_IsPartitionOfThisRank(Current.Element->GeoElement->Partition)) {
+        Message::Error("Rank-local Dofs (use -all-dofs): rank %d evaluates a "
+                       "quantity on element %d "
+                       "of another rank",
+                       Message::GetCommRank(),
+                       Current.Element->GeoElement->Num);
+        return;
+      }
+
+      if(Context.SubSpace && CodeExist && Run.Status != STATUS_POS)
         CodeExist = Check_IsEntityInExtendedGroup(GroupEntity_P,
                                                   abs(Num_Entity[i_Entity]), 0);
-      /* ... parce que le code peut ne pas exister quand sous-espace ! */
+      // (the Dof can exist without being in the sub-space)
       break;
 
     case STATUS_PRE:
@@ -565,40 +609,35 @@ void Get_CodesOfElement(struct FunctionSpace *FunctionSpace_P,
                                                 abs(Num_Entity[i_Entity]), 0);
       break;
 
-    default:
-      Message::Error("Unknown TreatmentStatus (%d)", TreatmentStatus);
-      return;
+    default: Message::Error("Unknown Run.Status (%d)", Run.Status); return;
     }
 
-    /*  2.  O n e   a s s o c i a t e s   a   b a s i s   f u n c t i o n :  */
+    // 2. One associates a basis function:
 
     if(CodeExist) {
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Dof = Dof_P;
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].NumEntityInElement =
-        i_Entity;
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].CodeBasisFunction =
-        Code_BasisFunction;
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].CodeEntity =
-        abs(Num_Entity[i_Entity]);
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].BasisFunction =
-        BasisFunction_P;
+      const int n = QuantityStorage_P->NbrElementaryBasisFunction;
+      QuantityStorage_Reserve(QuantityStorage_P, n + 1);
+      struct QuantityStorageBasisFunction *BF =
+        &QuantityStorage_P->BasisFunction[n];
+      BF->Dof = Dof_P;
+      BF->NumEntityInElement = i_Entity;
+      BF->CodeBasisFunction = Code_BasisFunction;
+      BF->CodeEntity = abs(Num_Entity[i_Entity]);
+      // (a Legendre function is only set when first borne by an element)
+      if(BasisFunction_P->Legendre && !BasisFunction_P->Function)
+        BF_SetLegendreFunction(BasisFunction_P);
+      BF->BasisFunction = BasisFunction_P;
 
-      if(TreatmentStatus == STATUS_PRE ||
-         TreatmentStatus == STATUS_CST) /* Associated Contraints? */
-        Treatment_ConstraintForElement(FunctionSpace_P, QuantityStorage_P,
-                                       Num_Entity, i_Entity, i_BFunction,
-                                       TypeConstraint);
+      // is there a constraint on it?
+      if(Run.Status == STATUS_PRE || Run.Status == STATUS_CST)
+        Treatment_ConstraintForElement(FunctionSpace_P, BF, Num_Entity,
+                                       i_Entity, Context.BasisFunctionIndex,
+                                       EntityType);
 
-      Nbr_ElementaryBF++;
-
-    } /* if CodeExist ... */
-
-  } /* for i_Entity ... */
+      QuantityStorage_P->NbrElementaryBasisFunction = n + 1;
+    } // if CodeExist ...
+  } // for i_Entity ...
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ D o f O f R e g i o n                                           */
-/* ------------------------------------------------------------------------ */
 
 void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
                      struct FunctionSpace *FunctionSpace_P,
@@ -608,11 +647,11 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
   int Num_Entity = -1;
   struct Dof *Dof_P = NULL;
 
-  Nbr_ElementaryBF = 0;
+  QuantityStorage_P->NbrElementaryBasisFunction = 0;
 
-  BasisFunction_P = (struct BasisFunction *)List_Pointer(
+  struct BasisFunction *BasisFunction_P = (struct BasisFunction *)List_Pointer(
     FunctionSpace_P->BasisFunction, GlobalQuantity_P->ReferenceIndex);
-  GroupEntity_P =
+  struct Group *GroupEntity_P =
     (struct Group *)List_Pointer(Problem_S.Group, BasisFunction_P->EntityIndex);
 
   if(GroupEntity_P->Type == REGIONLIST &&
@@ -631,7 +670,7 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
     else
       Num_Entity = Num_Region;
 
-    switch(TreatmentStatus) {
+    switch(Run.Status) {
     case STATUS_CAL:
     case STATUS_POS:
     case STATUS_CST:
@@ -650,6 +689,7 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
     }
 
     if(CodeExist) {
+      QuantityStorage_Reserve(QuantityStorage_P, 1);
       QuantityStorage_P->BasisFunction[0].Dof = Dof_P;
 
       QuantityStorage_P->BasisFunction[0].CodeBasisFunction = Num_BasisFunction;
@@ -658,38 +698,31 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
       QuantityStorage_P->BasisFunction[0].CodeAssociateBasisFunction =
         Num_AssociateBasisFunction;
 
-      if(TreatmentStatus == STATUS_PRE ||
-         TreatmentStatus == STATUS_CST) /* Contrainte associee ? */
+      if(Run.Status == STATUS_PRE ||
+         Run.Status == STATUS_CST) // associated constraint?
         Treatment_ConstraintForRegion(GlobalQuantity_P, FunctionSpace_P,
                                       QuantityStorage_P);
-      Nbr_ElementaryBF = 1;
-
-    } /* if CodeExist ... */
-
-  } /* if REGIONLIST ... */
-
-  QuantityStorage_P->NbrElementaryBasisFunction = Nbr_ElementaryBF;
+      QuantityStorage_P->NbrElementaryBasisFunction = 1;
+    } // if CodeExist ...
+  } // if REGIONLIST ...
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ P r e R e s o l u t i o n F o r GlobalBasisFunction             */
-/* ------------------------------------------------------------------------ */
-
-void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global, int StartingIndex,
-                                             struct Element *Element)
+static void Get_PreResolutionForGlobalBasisFunction(int Nbr_Global,
+                                                    int StartingIndex,
+                                                    struct Element *Element)
 {
   int i;
   struct PreResolutionInfo PreResolutionInfo_S;
 
   for(i = 0; i < Nbr_Global; i++)
     if(List_ISearchSeq(
-         PreResolutionIndex_L,
+         Run.PreResolutionIndex_L,
          &(Element->GlobalBasisFunction[StartingIndex + i]->ResolutionIndex),
          fcmp_int) < 0) {
       PreResolutionInfo_S.Index =
         Element->GlobalBasisFunction[StartingIndex + i]->ResolutionIndex;
       PreResolutionInfo_S.Type = PR_GLOBALBASISFUNCTION;
-      List_Add(PreResolutionIndex_L, &PreResolutionInfo_S);
+      List_Add(Run.PreResolutionIndex_L, &PreResolutionInfo_S);
       Message::Info("  Adding Resolution '%s' for Pre-Resolution (Global BF)",
                     ((struct Resolution *)List_Pointer(
                        Problem_S.Resolution, PreResolutionInfo_S.Index))

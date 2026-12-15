@@ -8,19 +8,12 @@
 #include "F.h"
 #include "Message.h"
 
-extern struct CurrentData Current;
-
-#if defined(HAVE_KERNEL)
-extern char *Name_Path;
-#else
-static const char *Name_Path = "";
-#endif
-
 // This file defines a simple interface to Python.
 //
-// * The Python interpreter will be initialized when GetDP is started; you can
-//   then use the Python[argument_list]{string} function in the same way as
-//   other GetDP functions:
+// * The Python interpreter is started the first time a Python function is
+//   evaluated (so that the processes that do not use it do not load it); you
+//   can use the Python[argument_list]{string} function in the same way as other
+//   GetDP functions:
 //
 //   - `argument_list' contains standard GetDP arguments, e.g. X[], Norm[{d a}],
 //     etc. These arguments will be stored in Python as a list variable named
@@ -46,9 +39,11 @@ static const char *Name_Path = "";
 #if defined(HAVE_PYTHON)
 
 #include <Python.h>
+#include <string.h>
 
 void F_Python(F_ARG)
 {
+  Message::InitializePython();
   if(!Fct->String) {
     Message::Error(
       "Missing Python expression: use Python[arguments]{\"expression\"}");
@@ -93,7 +88,7 @@ void F_Python(F_ARG)
   std::string str(Fct->String);
   if(str.size() > 3 && str.substr(str.size() - 3) == ".py") {
     PyRun_SimpleString(expr.c_str());
-    std::string file = std::string(Name_Path) + str;
+    std::string file = Opt.Path + str;
     FILE *fp = fopen(file.c_str(), "r");
     if(fp) {
       PyRun_SimpleFile(fp, file.c_str());

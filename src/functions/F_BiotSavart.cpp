@@ -17,12 +17,6 @@
 #define SQU(a) ((a) * (a))
 #define CUB(a) ((a) * (a) * (a))
 
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  F _ B i o t S a v a r t                                                 */
-/* ------------------------------------------------------------------------ */
-
 void F_BiotSavart(F_ARG)
 {
   double r, xxs, yys, zzs;

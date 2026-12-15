@@ -11,6 +11,9 @@
 
 #include <iostream>
 #include <algorithm>
+#include <set>
+#include <string>
+#include <vector>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -35,7 +38,6 @@
 #endif
 
 // Global problem structure filled by the parser
-extern struct Problem Problem_S;
 
 // Global parser variables
 std::string getdp_yyname;
@@ -111,6 +113,26 @@ static struct GlobalBasisFunction        GlobalBasisFunction_S;
 static struct SubSpace                 SubSpace_S;
 static struct GlobalQuantity           GlobalQuantity_S;
 static struct ConstraintInFS           ConstraintInFS_S;
+// a basis function standing for the functions of a Legendre space: the name
+// of the space, its order, whether the entities are all those bearing
+// functions (Entity Auto), and the coefficients of the current function space
+// that have no function at all at their order
+static char *Legendre_Name = NULL;
+static double Legendre_Order = -1.;
+static int Legendre_Auto = 0;
+// the regions of Entity Auto[...], with their supplementary lists (e.g. Not)
+static bool Legendre_AutoRegions = false;
+static struct Group Legendre_AutoGroup;
+// whether the Type of a post-processing value is given (Type Global in an
+// Integral is an older form of the support of the Print, see OlderNames)
+static bool PostQuantityTerm_TypeGiven = false;
+static std::set<std::string> Legendre_Empty;
+static int Flag_EntityType = 0;
+static void Add_LegendreBasisFunctions();
+static int Get_AutoJacobianMethod();
+static void Set_AutoMethodsOfLocalTerm();
+static int Get_AutoIntegrationMethod(int extra);
+static void Add_BasisFunctionIndex(List_T *list, int i);
 static struct Formulation            Formulation_S;
 static struct DefineQuantity           DefineQuantity_S;
 static struct EquationTerm             EquationTerm_S;
@@ -205,7 +227,6 @@ struct doubleXstring{
 
 %}
 
-/* ------------------------------------------------------------------ */
 %union {
   char    *c;
   int     i;
@@ -220,6 +241,7 @@ struct doubleXstring{
 %token <c> tSTRING tBIGSTR
 
 %type <i>  GroupRHS ReducedGroupRHS
+%type <i>  WithConstantKeyword
 %type <i>  FunctionForGroup SuppListTypeForGroup
 %type <i>  Expression Printf
 %type <i>  ArgumentsForFunction RecursiveListOfQuantity
@@ -229,7 +251,7 @@ struct doubleXstring{
 %type <i>  GmshOperation GenerateGroupOperation
 %type <i>  CopyOperation GetOperation
 %type <i>  Append AppendOrNot
-%type <d>  FExpr OneFExpr DefineStruct NameStruct_Arg GetForced_Default
+%type <d>  FExpr OneFExpr DefineStruct NameStruct_Arg GetForced_Default MHFreqOffSet
 %type <l>  MultiFExpr ListOfFExpr RecursiveListOfFExpr
 %type <l>  MultiCharExpr RecursiveListOfListOfFExpr
 %type <l>  RecursiveListOfCharExpr Str_BracedRecursiveListOfCharExpr
@@ -251,7 +273,6 @@ struct doubleXstring{
 %type <l>  TimeLoopAdaptiveSystems TimeLoopAdaptivePOs IterativeLoopSystems
 %type <l>  IterativeLoopPOs
 %type <c2> Struct_FullName
-/* ------------------------------------------------------------------ */
 %token  tEND tDOTS tSCOPE
 %token  tStr tStrPrefix tStrRelative tStrList
 %token  tStrCat tSprintf tPrintf tMPI_Printf tRead tPrintConstants
@@ -271,18 +292,19 @@ struct doubleXstring{
 
 %token  tPi tMPI_Rank tMPI_Size t0D t1D t2D t3D tLevelTest
 %token  tTotalMemory tNumInclude
-%token  tCurrentDirectory tAbsolutePath tDirName tBaseFileName tCurrentFileName
+%token  tCurrentDirectory tMainDirectory tAbsolutePath tDirName tBaseFileName tCurrentFileName
 %token  tGETDP_MAJOR_VERSION tGETDP_MINOR_VERSION tGETDP_PATCH_VERSION
 
 %token  tExp tLog tLog10 tSqrt tSin tAsin tCos tAcos tTan tMin tMax
 %token    tAtan tAtan2 tSinh tCosh tTanh tAtanh tFabs tFloor tCeil tRound tSign
 %token    tFmod tModulo tHypot tRand
 %token    tSolidAngle tTrace tOrder tCrossProduct tDofValue tRational
-%token    tMHTransform tMHBilinear
+%token    tMHFromTime tMHCouplingFromTime
 
 %token  tAppend
 
 %token  tGroup tDefineGroup tAll tInSupport tMovingBand2D tAlignedWith
+%token  tWithConstant
 
 %token  tDefineFunction tUndefineFunction
 
@@ -334,13 +356,17 @@ struct doubleXstring{
 %token      tLanczos tEigenSolve tEigenSolveAndExpand tEigenSolveJac
 %token      tUpdate tUpdateConstraint tBreak tExit tGetResidual tCreateSolution
 %token      tEvaluate tSelectCorrection tAddCorrection tMultiplySolution
-%token      tAddOppositeFullSolution tSolveAgainWithOther tSetGlobalSolverOptions
+%token      tAddOppositeFullSolution tSolveAgainWithOther tSetSolverOptions
+%token      tSetSolverMatrix
 %token      tAddVector
 
-%token      tTimeLoopTheta tTimeLoopNewmark tTimeLoopRungeKutta tTimeLoopAdaptive
+%token      tTimeLoopTheta tTimeLoopMidpoint tTimeLoopNewmark tTimeLoopRungeKutta
+%token      tTimeLoopBDF
+%token      tTimeLoopAdaptive
 %token        tTime0 tTimeMax tTheta
 %token        tBeta tGamma
-%token      tIterativeLoop tIterativeLoopN tIterativeLinearSolver
+%token      tIterativeLoop tIterativeLoopAdvanced tLinearSolverTolerance tIterativeLinearSolver
+%token      tLineSearch
 %token      tNbrMaxIteration tRelaxationFactor
 %token      tIterativeTimeReduction
 %token        tSetCommSelf tSetCommWorld tBarrier
@@ -367,7 +393,7 @@ struct doubleXstring{
 
 %token  tPostOperation
 %token    tNameOfPostProcessing tUsingPost tResampleTime
-%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest tWrite tAdapt
+%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest tWrite
 %token        tOnGlobal tOnRegion tOnElementsOf
 %token        tOnGrid tOnSection tOnPoint tOnLine tOnPlane tOnBox
 %token        tWithArgument
@@ -375,28 +401,26 @@ struct doubleXstring{
 %token        tCosineTransform tTimeToHarmonic
 %token        tValueIndex tValueName
 %token        tFormat tHeader tFooter tSkin tSmoothing
-%token        tTarget tSort tIso tNoNewLine tNoTitle tDecomposeInSimplex tChangeOfValues
+%token        tSort tIso tNoNewLine tNoTitle tDecomposeInSimplex tChangeOfValues
 %token        tTimeLegend tFrequencyLegend tEigenvalueLegend
 %token        tStoreInRegister tStoreInVariable
 %token        tStoreInField tStoreInMeshBasedField
 %token        tStoreMaxInRegister tStoreMaxXinRegister tStoreMaxYinRegister
 %token        tStoreMaxZinRegister tStoreMinInRegister tStoreMinXinRegister
 %token        tStoreMinYinRegister tStoreMinZinRegister
-%token        tLastTimeStepOnly tAppendTimeStepToFileName tTimeValue tTimeImagValue
+%token        tLastTimeStepOnly tAppendTimeStepToFileName tTimeValue tTimeImagValue tSingleProcess
 %token        tTimeInterval tAtGaussPoints
 %token        tAppendExpressionToFileName tAppendExpressionFormat
-%token        tOverrideTimeStepValue tNoMesh
+%token        tOverrideTimeStepValue tNoMesh tInterpolationScheme
 %token        tSendToServer
 %token        tDate tOnelabAction tCodeName tFixRelativePath
 %token        tAppendToExistingFile tAppendStringToFileName
 
-/* ------------------------------------------------------------------ */
-/* Operators (with ascending priority): cf. C language                */
-/*                                                                    */
-/* Notes: - associativity (%left, %right)                             */
-/*        - UNARYPREC is a dummy terminal to resolve ambiguous cases  */
-/*          for + and - (which exist in both unary and binary form)   */
-/* ------------------------------------------------------------------ */
+// Operators (with ascending priority): cf. C language
+//
+// Notes: - associativity (%left, %right)
+//        - UNARYPREC is a dummy terminal to resolve ambiguous cases
+//          for + and - (which exist in both unary and binary form)
 %right   tDEF
 %right   '?' tDOTS
 %left    tOR
@@ -413,7 +437,6 @@ struct doubleXstring{
 %left    '.'
 %left    '#' '$' tSHOW
 %left    tSCOPE
-/* ------------------------------------------------------------------ */
 
 %start Stats
 
@@ -424,20 +447,15 @@ Stats :
     ProblemDefinitions
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  P r o b l e m                                                           */
-/* ------------------------------------------------------------------------ */
-
+// Problem
 
 ProblemDefinitions :
 
-    /* none */
+    // none
   | ProblemDefinitions
     { Formulation_S.DefineQuantity = NULL; }
     ProblemDefinition
  ;
-
 
 ProblemDefinition :
 
@@ -460,18 +478,13 @@ ProblemDefinition :
   | ParserCommands
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  G r o u p                                                               */
-/* ------------------------------------------------------------------------ */
-
+// Group
 
 Groups :
 
-    /* none */
+    // none
   | Groups Group
  ;
-
 
 Group :
 
@@ -552,7 +565,7 @@ ReducedGroupRHS :
       $$ = -1;
     }
 
-  /* shortcut: #list ==  Region[ list ] */
+  // shortcut: #list ==  Region[ list ]
   | '#' ListOfRegion
     {
       Group_S.FunctionType = REGION;  Group_S.Type = REGIONLIST;
@@ -575,7 +588,7 @@ GroupRHS :
   | String__Index
     {
       int i;
-      if(!strcmp($1, "All")) { //+++ Never considered because token tAll exists!
+      if(!strcmp($1, "All")) { // Never considered because token tAll exists!
         $$ = -3;
       }
       else if((i = find_Index(Problem_S.GroupIndices, $1)) >= 0) {
@@ -619,17 +632,15 @@ FunctionForGroup :
     }
  ;
 
-
 ListOfRegionOrAll :
 
     ListOfRegion   { $$ = $1; }
   | tAll           { $$ = NULL; }
  ;
 
-
 SuppListOfRegion :
 
-    /* none */
+    // none
     { nb_SuppList = 0; $$ = NULL; }
 
   | SuppListOfRegion Comma SuppListTypeForGroup ListOfRegion
@@ -669,31 +680,37 @@ SuppListOfRegion :
         vyyerror(0, "More than 2 supplementary lists of Regions not allowed");
     }
 
-  | SuppListOfRegion Comma tAlignedWith tSTRING
+  | SuppListOfRegion Comma WithConstantKeyword tSTRING
     {
-      // This is a bit of a hack, due to the fact the groups needed for trees
-      // with autosimilarity constraints are constructed in the parser when
-      // analysing the Constraint field. Since we cannot "just create a group",
-      // we use the SuppList type to encode the AlignedWith parameter.
+      // WithConstant X, Y or Z: the edges along which the coordinate is
+      // constant; WithConstant AngleX, AngleY or AngleZ: the edges along which
+      // the angle about the axis is constant (e.g. the edges of a sliding
+      // surface kept in a tree, see GeoTree.cpp). This is a bit of a hack, due
+      // to the fact the groups needed for trees with autosimilarity
+      // constraints are constructed in the parser when analysing the
+      // Constraint field. Since we cannot "just create a group", we use the
+      // SuppList type to encode the parameter. (AlignedWith, the older name,
+      // takes Rx, Ry and Rz for the angles.)
       if (nb_SuppList+1 <= 2) {
-        if(!strcmp($4, "Z")) {
-          Type_SuppLists[nb_SuppList] = -3;
+        static const struct { const char *name; int type; } values[] = {
+          {"X", -1}, {"Y", -2}, {"Z", -3}, {"AngleX", -4}, {"AngleY", -5},
+          {"AngleZ", -6}, {"Rx", -4}, {"Ry", -5}, {"Rz", -6}};
+        Type_SuppLists[nb_SuppList] = SUPPLIST_NONE;
+        for(auto &v : values) {
+          // (Rx, Ry and Rz only with AlignedWith)
+          if(v.name[0] == 'R' && $3 != 1) continue;
+          if(!strcmp($4, v.name)) Type_SuppLists[nb_SuppList] = v.type;
         }
-        else if(!strcmp($4, "Rx")) {
-          Type_SuppLists[nb_SuppList] = -4;
-        }
-        else if(!strcmp($4, "Rz")) {
-          Type_SuppLists[nb_SuppList] = -6;
-        }
-        else{
-          vyyerror(0, "Unknown AlignedWith parameter: %s", $4);
-          Type_SuppLists[nb_SuppList] = SUPPLIST_NONE;
-        }
+        if(Type_SuppLists[nb_SuppList] == SUPPLIST_NONE)
+          vyyerror(0, "Unknown %s parameter: %s (X, Y, Z, AngleX, AngleY or "
+                   "AngleZ expected)", ($3 == 1) ? "AlignedWith" : "WithConstant",
+                   $4);
         ListsOfRegion[nb_SuppList] = NULL;
         nb_SuppList++;
       }
       else
         vyyerror(0, "More than 2 supplementary lists not allowed");
+      Free($4);
     }
 ;
 
@@ -708,7 +725,6 @@ SuppListTypeForGroup :
       Free($1);
     }
  ;
-
 
 ListOfRegion :
     IRegion
@@ -744,7 +760,6 @@ RecursiveListOfRegion :
     }
  ;
 
-
 IRegion :
 
     tINT
@@ -777,7 +792,7 @@ IRegion :
       if ($1.char1) vyyerror(1, "NameSpace '%s' not used yet", $1.char1);
       int i;
       if((i = find_Index(Problem_S.GroupIndices, $1.char2)) < 0) {
-        // Si ce n'est pas un nom de groupe, est-ce un nom de constante ? :
+        // not a group name: is it a constant name?
         Constant_S.Name = $1.char2;
         if(!Tree_Query(ConstantTable_L, &Constant_S)) {
           vyyerror(0, "Unknown Constant: %s", $1.char2);
@@ -805,7 +820,7 @@ IRegion :
           }
         }
       }
-      else{ // Si c'est un nom de groupe :
+      else{ // a group name
         struct Group * theGroup_P = (struct Group *)List_Pointer(Problem_S.Group, i);
         $$ = theGroup_P->InitialList;
 
@@ -844,7 +859,7 @@ IRegion :
       $$ = ListOfInt_L;
     }
 
-  // deprecated: for backward compatibility only (for Ruth :-)
+  // deprecated: for backward compatibility only
   | '@' MultiFExpr '@'
     {
       List_Reset(ListOfInt_L);
@@ -862,7 +877,7 @@ IRegion :
 
 ListOfStringsForCharOptions :
 
-  /* none */
+  // none
 
   | tSTRING
     {
@@ -893,7 +908,7 @@ ListOfStringsForCharOptions :
 
 DefineGroups :
 
-    /* none */
+    // none
 
   | DefineGroups Comma String__Index
     {
@@ -954,17 +969,19 @@ DefineGroups :
     }
   ;
 
-
 Comma : /* none */ | ',' ;
 
+// (1 for the older name of WithConstant)
+WithConstantKeyword :
+    tWithConstant { $$ = 0; }
+  | tAlignedWith { $$ = 1; }
+  ;
 
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n                                                         */
-/* ------------------------------------------------------------------------ */
+// Function
 
 Functions :
 
-    /* none */
+    // none
   | Functions Function
  ;
 
@@ -986,7 +1003,7 @@ Function :
 	}
 	else  { vyyerror(0, "Redefinition of Function: %s", $1); }
       }
-      else {  /* new identifier */
+      else { // new identifier
 	Free(((struct Expression *)List_Pointer(Problem_S.Expression, $5))->Name);
 	((struct Expression *)List_Pointer(Problem_S.Expression, $5))->Name = $1;
         set_Index(Problem_S.ExpressionIndices, $1, $5);
@@ -997,7 +1014,7 @@ Function :
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $1)) < 0) {
-	/* If the name does not exist : */
+	// If the name does not exist :
 	i = List_Nbr(Problem_S.Expression);
 	Expression_S.Type = PIECEWISEFUNCTION;
 	Expression_S.Case.PieceWiseFunction.ExpressionPerRegion =
@@ -1051,7 +1068,7 @@ Function :
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $1)) < 0) {
-	/* If the name does not exist: */
+	// If the name does not exist:
 	i = List_Nbr(Problem_S.Expression);
 	Expression_S.Type = PIECEWISEFUNCTION2;
 	Expression_S.Case.PieceWiseFunction2.ExpressionPerRegion =
@@ -1105,10 +1122,9 @@ Function :
   | ParserCommands
  ;
 
-
 DefineFunctions :
 
-    /* none */
+    // none
   | DefineFunctions Comma String__Index
     {
       int i;
@@ -1134,43 +1150,36 @@ DefineFunctions :
     }
   ;
 
-
 UndefineFunctions :
 
-    /* none */
+    // none
   | UndefineFunctions Comma String__Index
     {
       int i = find_Index(Problem_S.ExpressionIndices, $3);
       if(i >= 0){
         Free(((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name);
-#if 0
-        // this is not correct: it will change the position of expressions after
-        // the removed one, invalidating all indices that would refer to these
-        // expressions
-        List_PSuppress(Problem_S.Expression, i);
-#else
-        // instead, change the name and remove the index
+        // the expression is not removed from the list, as this would change
+        // the position of the expressions after it, invalidating all the
+        // indices that refer to them: instead, change the name and remove the
+        // index
         ((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name =
           strSave("__Undefined__");
         erase_Index(Problem_S.ExpressionIndices, $3);
-#endif
       }
       Free($3) ;
     }
 
-/* ------------------------------------------------------------------------
-    E x p r e s s i o n s
-   ------------------------------------------------------------------------ */
+// Expressions
 
 Expression :
 
-  /* expressions constantes: evaluees lors de l'analyse syntaxique */
+  // constant expressions: evaluated during parsing
     tConstant '[' FExpr ']'
     { Expression_S.Type = CONSTANT;  Expression_S.Case.Constant = $3;
       $$ = Add_Expression(&Expression_S, strSave("Exp_Cst"), 1);
     }
 
-  /* reutilisation de fonctions deja definies en amont */
+  // reuse of functions already defined earlier
   | tFunction '[' tSTRING ']'
     { int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
@@ -1178,14 +1187,14 @@ Expression :
       Free($3);  $$ = i;
     }
 
-  /* whole quantity */
+  // whole quantity
   | { Current_DofIndexInWholeQuantity = -2;
       List_Reset(ListOfPointer_L); List_Reset(ListOfPointer2_L); }
     WholeQuantityExpression
     { Expression_S.Type = WHOLEQUANTITY;  Expression_S.Case.WholeQuantity = $2;
       $$ = Add_Expression(&Expression_S, strSave("Exp_Fct"), 1); }
 
-  /* undefined expression (same as DefineFunction, but inline) */
+  // undefined expression (same as DefineFunction, but inline)
   | '*' '*' '*'
     { Expression_S.Type = UNDEFINED_EXP;
       $$ = Add_Expression(&Expression_S, strSave("Exp_Undefined"), 1);
@@ -1195,12 +1204,10 @@ Expression :
 ListOfExpression :
 
     /* none */  { List_Reset(ListOfInt_L); }
-  /* shift/reduce
-  | Expression  { List_Reset(ListOfInt_L);  List_Add(ListOfInt_L, &($1)); }
-  */
+  // shift/reduce
+  // | Expression  { List_Reset(ListOfInt_L);  List_Add(ListOfInt_L, &($1)); }
   | '{' RecursiveListOfExpression '}'
  ;
-
 
 RecursiveListOfExpression :
 
@@ -1210,7 +1217,6 @@ RecursiveListOfExpression :
   | RecursiveListOfExpression ',' Expression
     { List_Add(ListOfInt_L, &($3)); }
  ;
-
 
 WholeQuantityExpression :
 
@@ -1435,6 +1441,11 @@ WholeQuantity :
     }
  ;
 
+// the offset of the frequencies of MHCouplingFromTime (0 if not given)
+MHFreqOffSet :
+    /* none */ { $$ = 0.; }
+  | ',' FExpr { $$ = $2; }
+ ;
 
 WholeQuantity_Single :
 
@@ -1448,7 +1459,7 @@ WholeQuantity_Single :
 
   | NameForFunction ArgumentsForFunction ParametersForFunction
     {
-      /* Expression */
+      // Expression
 
       int l;
       if((l = find_Index(Problem_S.ExpressionIndices, $1)) >= 0) {
@@ -1458,7 +1469,7 @@ WholeQuantity_Single :
 	if($2 < 0)  vyyerror(0, "Uncompatible argument for Function: %s", $1);
       }
 
-      /* Built in functions */
+      // Built in functions
 
       else {
 	Get_Function2NbrForString(F_Function, $1, &FlagError,
@@ -1468,14 +1479,13 @@ WholeQuantity_Single :
 	WholeQuantity_S.Case.Function.Active = NULL;
 	if(!FlagError) {
 
-	  /* arguments */
+	  // arguments
 	  if($2 >= 0) {
 	    if($2 == WholeQuantity_S.Case.Function.NbrArguments) {
 	      WholeQuantity_S.Type = WQ_BUILTINFUNCTION;
 	    }
 	    else if(WholeQuantity_S.Case.Function.NbrArguments == -1  ||
 		     (WholeQuantity_S.Case.Function.NbrArguments == -2)) {
-	      /* && ($2)%2 == 0)) { */
 	      WholeQuantity_S.Type = WQ_BUILTINFUNCTION;
 	      WholeQuantity_S.Case.Function.NbrArguments = $2;
 	    }
@@ -1488,7 +1498,7 @@ WholeQuantity_Single :
 	    WholeQuantity_S.Type = WQ_EXTERNBUILTINFUNCTION;
 	  }
 
-	  /* parameters */
+	  // parameters
           WholeQuantity_S.Case.Function.Para = 0;
           WholeQuantity_S.Case.Function.String = StringForParameter;
 	  if(WholeQuantity_S.Case.Function.NbrParameters >= 0 &&
@@ -1572,6 +1582,7 @@ WholeQuantity_Single :
 	vyyerror(0, "Wrong number of arguments for discrete quantity evaluation (%d)", $2);
       WholeQuantity_S.Type = WQ_OPERATORANDQUANTITYEVAL;
       WholeQuantity_S.Case.OperatorAndQuantity.NbrArguments = $2;
+      if($2 > 1) Problem_S.HasQuantityAtCoordinates = true;
       WholeQuantity_S.Case.OperatorAndQuantity.TypeQuantity = QUANTITY_SIMPLE;
       WholeQuantity_S.Case.OperatorAndQuantity.TypeOperator = $1.Int1;
       WholeQuantity_S.Case.OperatorAndQuantity.Index = $1.Int2;
@@ -1640,16 +1651,16 @@ WholeQuantity_Single :
 	vyyerror(0, "Dof{} definition out of context");
     }
 
-  | tMHTransform
+  | tMHFromTime
     '[' NameForFunction
      { Last_DofIndexInWholeQuantity = Current_DofIndexInWholeQuantity; }
     '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr '}'
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
-	vyyerror(0, "Undefined function '%s' used in MHTransform", $3);
+	vyyerror(0, "Undefined function '%s' used in MHFromTime", $3);
       if(Current_DofIndexInWholeQuantity != Last_DofIndexInWholeQuantity)
-	vyyerror(0, "Dof{} definition cannot be used in MHTransform");
+	vyyerror(0, "Dof{} definition cannot be used in MHFromTime");
       WholeQuantity_S.Type = WQ_MHTRANSFORM;
       WholeQuantity_S.Case.MHTransform.Index = i;
       WholeQuantity_S.Case.MHTransform.WholeQuantity_L = $6;
@@ -1658,21 +1669,23 @@ WholeQuantity_Single :
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }
 
-  | tMHBilinear
+  // (the offset of the frequencies, the second number, is optional: 0 by
+  // default)
+  | tMHCouplingFromTime
     '[' NameForFunction
      { Last_DofIndexInWholeQuantity = Current_DofIndexInWholeQuantity; }
-    '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr ',' FExpr '}'
+    '[' RecursiveListOfWholeQuantityExpression ']' ']' '{' FExpr MHFreqOffSet '}'
     {
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $3)) < 0)
-	vyyerror(0, "Undefined function '%s' used in MHBilinear", $3);
+	vyyerror(0, "Undefined function '%s' used in MHCouplingFromTime", $3);
       if(Current_DofIndexInWholeQuantity != Last_DofIndexInWholeQuantity)
-	vyyerror(0, "Dof{} definition cannot be used in MHBilinear");
+	vyyerror(0, "Dof{} definition cannot be used in MHCouplingFromTime");
       WholeQuantity_S.Type = WQ_MHBILINEAR;
       WholeQuantity_S.Case.MHBilinear.Index = i;
       WholeQuantity_S.Case.MHBilinear.WholeQuantity_L = $6;
       WholeQuantity_S.Case.MHBilinear.NbrPoints = (int)$10;
-      WholeQuantity_S.Case.MHBilinear.FreqOffSet = (int)$12;
+      WholeQuantity_S.Case.MHBilinear.FreqOffSet = (int)$11;
       List_Read(ListOfPointer_L, List_Nbr(ListOfPointer_L)-1, &Current_WholeQuantity_L);
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }
@@ -1758,7 +1771,7 @@ WholeQuantity_Single :
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
     }
 
-  /* a changer */
+  // to be changed
   | '$' tTimeStep
     { WholeQuantity_S.Type = WQ_CURRENTVALUE;
       Get_PointerForString(Current_Value, "TimeStep", &FlagError,
@@ -1812,7 +1825,6 @@ WholeQuantity_Single :
     }
  ;
 
-
 ArgumentsForFunction :
 
     '[' '.' ']'                        { $$ = -1; }
@@ -1828,15 +1840,15 @@ RecursiveListOfQuantity :
 
 ParametersForFunction :
 
-    /* none */
+    // none
     { $$ = NULL; }
 
   | '{' RecursiveListOfFExpr '}'
     { $$ = $2; }
 
   | '{' tRegion '[' GroupRHS ']' '}'
-    { /* Attention: provisoire. Note: Impossible a mettre dans MultiFExpr
-         car conflit avec Affectation dans Group */
+    { // Warning: temporary. Note: cannot be put in MultiFExpr, because of a
+      // conflict with Affectation in Group
       $$ = List_Create(2, 1, sizeof(double));
       double d = (double)Num_Group(&Group_S, strSave("PA_Region"), $4);
       List_Add($$, &d);
@@ -1849,13 +1861,11 @@ ParametersForFunction :
     { $$ = NULL; StringForParameter = $3; }
 ;
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n   M e t h o d                                           */
-/* ------------------------------------------------------------------------ */
+// Jacobian Method
 
 JacobianMethods :
 
-    /* none */
+    // none
     { if(!Problem_S.JacobianMethod)
 	Problem_S.JacobianMethod =
 	  List_Create(5, 5, sizeof (struct JacobianMethod));
@@ -1863,7 +1873,6 @@ JacobianMethods :
 
   | JacobianMethods  BracedJacobianMethod
  ;
-
 
 BracedJacobianMethod :
 
@@ -1880,7 +1889,7 @@ BracedJacobianMethod :
 
 JacobianMethod :
 
-    /* none */
+    // none
     {
       JacobianMethod_S.Name = NULL; JacobianMethod_S.JacobianCase = NULL;
       level_Append = 0;
@@ -1888,7 +1897,6 @@ JacobianMethod :
   | JacobianMethod  JacobianMethodTerm
   | JacobianMethod  ParserCommands
  ;
-
 
 JacobianMethodTerm :
 
@@ -1912,10 +1920,9 @@ JacobianMethodTerm :
     { JacobianMethod_S.JacobianCase = $3; }
  ;
 
-
 JacobianCases :
 
-    /* none */
+    // none
     {
       $$ = JacobianMethod_S.JacobianCase?
         JacobianMethod_S.JacobianCase :
@@ -1926,17 +1933,15 @@ JacobianCases :
   | JacobianCases  ParserCommands
  ;
 
-
 JacobianCase :
 
-    /* none */
+    // none
     { JacobianCase_S.RegionIndex = -1;
       JacobianCase_S.TypeJacobian = JACOBIAN_VOL;
       JacobianCase_S.CoefficientIndex = -1; }
 
   | JacobianCase JacobianCaseTerm
  ;
-
 
 JacobianCaseTerm :
 
@@ -1947,6 +1952,12 @@ JacobianCaseTerm :
           Num_Group(&Group_S, strSave("JA_Region"), $2);
       else if ($2 == -3)
         JacobianCase_S.RegionIndex = -1;
+    }
+
+  | tJacobian tAuto tEND
+    {
+      JacobianCase_S.TypeJacobian = JACOBIAN_AUTO;
+      JacobianCase_S.NbrParameters = 0;
     }
 
   | tJacobian String__Index ParametersForFunction tEND
@@ -1983,14 +1994,11 @@ JacobianCaseTerm :
     { JacobianCase_S.CoefficientIndex = $2; }
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  I n t e g r a t i o n   M e t h o d                                     */
-/* ------------------------------------------------------------------------ */
+// Integration Method
 
 IntegrationMethods :
 
-    /* none */
+    // none
     { if(!Problem_S.IntegrationMethod)
 	Problem_S.IntegrationMethod =
 	  List_Create(5, 5, sizeof(struct IntegrationMethod));
@@ -2014,7 +2022,7 @@ BracedIntegrationMethod :
 
 IntegrationMethod :
 
-    /* none */
+    // none
     {
       IntegrationMethod_S.Name = NULL;
       IntegrationMethod_S.IntegrationCase = NULL;
@@ -2025,7 +2033,6 @@ IntegrationMethod :
   | IntegrationMethod  IntegrationMethodTerm
   | IntegrationMethod  ParserCommands
  ;
-
 
 IntegrationMethodTerm :
 
@@ -2052,10 +2059,9 @@ IntegrationMethodTerm :
     { IntegrationMethod_S.IntegrationCase = $3; }
  ;
 
-
 IntegrationCases :
 
-    /* none */
+    // none
     { $$ = IntegrationMethod_S.IntegrationCase?
         IntegrationMethod_S.IntegrationCase :
         List_Create(5, 5, sizeof (struct IntegrationCase));
@@ -2066,18 +2072,18 @@ IntegrationCases :
   | IntegrationCases ParserCommands
  ;
 
-
 IntegrationCase :
 
-    /* none */
+    // none
     {
       IntegrationCase_S.Type = GAUSS;
       IntegrationCase_S.SubType = STANDARD;
+      IntegrationCase_S.Auto = 0;
+      IntegrationCase_S.AutoExtra = 0;
     }
 
   | IntegrationCase IntegrationCaseTerm
  ;
-
 
 IntegrationCaseTerm :
 
@@ -2105,20 +2111,18 @@ IntegrationCaseTerm :
     { IntegrationCase_S.Case = $3; }
  ;
 
-
 QuadratureCases :
 
-    /* none */
+    // none
     { $$ = List_Create(5, 5, sizeof (struct Quadrature)); }
 
   | QuadratureCases  '{' QuadratureCase '}'
     { List_Add($$ = $1, &QuadratureCase_S); }
  ;
 
-
 QuadratureCase :
 
-    /* none */
+    // none
     { QuadratureCase_S.ElementType = TRIANGLE;
       QuadratureCase_S.NumberOfPoints = 4;
       QuadratureCase_S.MaxNumberOfPoints = 4;
@@ -2130,7 +2134,6 @@ QuadratureCase :
 
   | QuadratureCase QuadratureCaseTerm
  ;
-
 
 QuadratureCaseTerm :
 
@@ -2203,14 +2206,11 @@ QuadratureCaseTerm :
     { QuadratureCase_S.StoppingCriterion = $2; }
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  C o n s t r a i n t                                                     */
-/* ------------------------------------------------------------------------ */
+// Constraint
 
 Constraints :
 
-    /* none */
+    // none
     { if(!Problem_S.Constraint)
 	Problem_S.Constraint = List_Create(20, 20, sizeof (struct Constraint));
     }
@@ -2233,7 +2233,7 @@ BracedConstraint :
 
 Constraint :
 
-    /* none */
+    // none
     { Constraint_S.Name = NULL;
       Constraint_S.Type = ASSIGN;
       Constraint_S.ConstraintPerRegion = NULL;
@@ -2243,7 +2243,6 @@ Constraint :
 
   | Constraint  ConstraintTerm
  ;
-
 
 ConstraintTerm :
 
@@ -2299,10 +2298,9 @@ ConstraintTerm :
    | ConstraintTerm ParserCommands
 ;
 
-
 ConstraintCases :
 
-    /* none */
+    // none
     {
       $$ = (Constraint_S.Type != NETWORK && Constraint_S.ConstraintPerRegion)?
         Constraint_S.ConstraintPerRegion :
@@ -2320,10 +2318,9 @@ ConstraintCases :
     }
  ;
 
-
 ConstraintCase :
 
-    /* none */
+    // none
     {
       ConstraintPerRegion_S.Type = Constraint_S.Type;
       ConstraintPerRegion_S.RegionIndex = -1;
@@ -2334,7 +2331,6 @@ ConstraintCase :
 
   | ConstraintCase ConstraintCaseTerm
  ;
-
 
 ConstraintCaseTerm :
 
@@ -2523,15 +2519,11 @@ ConstraintCaseTerm :
 
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n   S p a c e                                             */
-/* ------------------------------------------------------------------------ */
-
+// Function Space
 
 FunctionSpaces :
 
-    /* none */
+    // none
     { if(!Problem_S.FunctionSpace)
 	Problem_S.FunctionSpace =
 	  List_Create(10, 5, sizeof (struct FunctionSpace));
@@ -2553,13 +2545,14 @@ BracedFunctionSpace :
   | ParserCommands
  ;
 
-
 FunctionSpace :
 
-    /* none */
+    // none
     { FunctionSpace_S.Name = NULL; FunctionSpace_S.Type = FORM0;
       FunctionSpace_S.BasisFunction = FunctionSpace_S.SubSpace =
 	FunctionSpace_S.GlobalQuantity = FunctionSpace_S.Constraint = NULL;
+      FunctionSpace_S.PeriodicNodesGeoData = NULL;
+      Legendre_Empty.clear();
       level_Append = 0;
     }
 
@@ -2567,7 +2560,6 @@ FunctionSpace :
 
   | FunctionSpace ParserCommands
  ;
-
 
 FunctionSpaceTerm :
 
@@ -2605,10 +2597,9 @@ FunctionSpaceTerm :
   | tConstraint     '{' ConstraintInFSs '}'
  ;
 
-
 BasisFunctions :
 
-    /* none */
+    // none
     {
       if (!FunctionSpace_S.BasisFunction)
         FunctionSpace_S.BasisFunction =
@@ -2618,11 +2609,14 @@ BasisFunctions :
 
   | BasisFunctions  '{' BasisFunction '}'
     {
-      /*
-      int i;
-      if((i = List_ISearchSeq(FunctionSpace_S.BasisFunction, BasisFunction_S.Name,
-                              fcmp_BasisFunction_Name)) < 0) {
-      */
+      if(Legendre_Name) {
+        Add_LegendreBasisFunctions();
+      }
+      else if(Legendre_Order >= 0. || Legendre_Auto) {
+        vyyerror(0, "Order and Entity Auto need a function space as Function "
+                 "of the BasisFunction (e.g. BF_H1Legendre)");
+      }
+      else {
       if(index_Append_2 < 0) {
 	BasisFunction_S.Num = Num_BasisFunction;
 	Num_BasisFunction += (BasisFunction_S.SubFunction)?
@@ -2640,15 +2634,15 @@ BasisFunctions :
         List_Write(FunctionSpace_S.BasisFunction, index_Append_2, &BasisFunction_S);
       else
         List_Add(FunctionSpace_S.BasisFunction, &BasisFunction_S);
+      }
     }
 
   | BasisFunctions ParserCommands
  ;
 
-
 BasisFunction :
 
-    /* none */
+    // none
     {
       BasisFunction_S.Name = NULL;
       BasisFunction_S.NameOfCoef = NULL;
@@ -2662,13 +2656,23 @@ BasisFunction :
       BasisFunction_S.SubdFunction = NULL;
       BasisFunction_S.SupportIndex = -1;
       BasisFunction_S.EntityIndex  = -1;
+      BasisFunction_S.EntityFilter = ENTITYFILTER_NONE;
+      BasisFunction_S.ExtendedSupport = false;
+      BasisFunction_S.Parent = -1;
+      BasisFunction_S.HigherOrder = 0;
+      BasisFunction_S.Legendre = 0;
+      BasisFunction_S.LegendreDerivative = 0;
+      if(Legendre_Name) Free(Legendre_Name);
+      Legendre_Name = NULL;
+      Legendre_Order = -1.;
+      Legendre_Auto = 0;
+      Legendre_AutoRegions = false;
       level_Append_2 = (level_Append)? level_Append-1 : 0;
       index_Append_2 = -1;
     }
 
   | BasisFunction  BasisFunctionTerm
  ;
-
 
 BasisFunctionTerm :
 
@@ -2700,16 +2704,77 @@ BasisFunctionTerm :
 
   | tFunction String__Index OptionalParametersForBasisFunction tEND
     {
+      if(BF_IsLegendreSpace($2)) {
+        // the functions of a space, known once its order and the entities are
+        Legendre_Name = strSave($2);
+      }
+      else {
       Get_3Function3NbrForString
 	(BF_Function, $2, &FlagError,
 	 &BasisFunction_S.Function, &BasisFunction_S.dFunction,
 	 &BasisFunction_S.dInvFunction, &BasisFunction_S.Order,
 	 &BasisFunction_S.ElementType, &BasisFunction_S.Orient);
+      BasisFunction_S.ExtendedSupport = BF_HasExtendedSupport($2);
+      // the first order nodal functions are borne by the vertices only
+      if(!strcmp($2, "BF_Node_1N") || !strcmp($2, "BF_GradNode_1N"))
+        BasisFunction_S.EntityFilter = ENTITYFILTER_VERTICES;
+      // the fourth second order facet function is borne by the quadrangular
+      // facets only (triangles have three), so that _a.._d can all be put on
+      // FacetsOf[...] of a mesh with prisms or pyramids
+      if(!strcmp($2, "BF_Edge_3F_d") || !strcmp($2, "BF_CurlEdge_3F_d"))
+        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
+      // the second order nodal facet function is the bubble of a quadrangle:
+      // on a pyramid, it is borne by the base only
+      if(!strcmp($2, "BF_Node_2F") || !strcmp($2, "BF_GradNode_2F"))
+        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
+      // the Legendre functions of arbitrary order are not in the table
+      if(FlagError && BF_GetLegendre($2, &BasisFunction_S)) {
+        BasisFunction_S.HigherOrder = 0;
+        FlagError = 0;
+      }
       if(FlagError){
 	Get_Valid_SX3F3N($2, BF_Function);
 	vyyerror(0, "Unknown Function for BasisFunction: %s", $2);
       }
+      }
       Free($2);
+    }
+
+  | tOrder FExpr tEND
+    {
+      if($2 < 0. || $2 != (int)$2)
+        vyyerror(0, "Wrong Order for BasisFunction: %g", $2);
+      else
+        Legendre_Order = $2;
+    }
+
+  | tEntity tAuto tEND
+    { Legendre_Auto = 1; }
+
+  // the entities of all types of a group, e.g. Auto[All, Not Electrodes]
+  | tEntity tAuto '[' ListOfRegionOrAll
+    {
+      Group_S.InitialListGroupIndex = -1;
+      Group_S.InitialSuppListGroupIndex = -1;
+      Group_S.InitialSuppList2GroupIndex = -1;
+    }
+    SuppListOfRegion ']' tEND
+    {
+      Legendre_Auto = 1;
+      Legendre_AutoRegions = true;
+      Legendre_AutoGroup.InitialList = $4;
+      Legendre_AutoGroup.SuppListType =
+        (nb_SuppList >= 1) ? Type_SuppLists[0] : SUPPLIST_NONE;
+      Legendre_AutoGroup.InitialSuppList =
+        (nb_SuppList >= 1) ? ListsOfRegion[0] : NULL;
+      Legendre_AutoGroup.SuppListType2 =
+        (nb_SuppList >= 2) ? Type_SuppLists[1] : SUPPLIST_NONE;
+      Legendre_AutoGroup.InitialSuppList2 =
+        (nb_SuppList >= 2) ? ListsOfRegion[1] : NULL;
+      Legendre_AutoGroup.InitialSuppListGroupIndex =
+        Group_S.InitialSuppListGroupIndex;
+      Legendre_AutoGroup.InitialSuppList2GroupIndex =
+        Group_S.InitialSuppList2GroupIndex;
     }
 
   | tdFunction '{' String__Index Comma String__Index '}' tEND
@@ -2771,16 +2836,22 @@ BasisFunctionTerm :
       BasisFunction_S.SubFunction = List_Copy(ListOfInt_L);
     }
 
-  | tSubFunction '{' tFunction WholeQuantity_Single tEND tSTRING ListOfFExpr tEND '}' tEND
+  | tSubFunction '{' tFunction
     {
-      if(!strcmp($6, "Parameter") || !strcmp($6, "Parameter0")) {
+      // (the function is added to a list of its own, and not to that of the
+      // last expression; only WholeQuantity_S is used below)
+      Current_WholeQuantity_L = List_Create(1, 1, sizeof(struct WholeQuantity));
+    }
+    WholeQuantity_Single tEND tSTRING ListOfFExpr tEND '}' tEND
+    {
+      if(!strcmp($7, "Parameter") || !strcmp($7, "Parameter0")) {
         if(WholeQuantity_S.Type == WQ_BUILTINFUNCTION) {
           int nbp = WholeQuantity_S.Case.Function.NbrParameters;
           if(nbp > 0) {
             List_Reset(ListOfInt_L);
-            for(int i = 0; i < List_Nbr($7); i++) {
+            for(int i = 0; i < List_Nbr($8); i++) {
               double d;
-              List_Read($7, i, &d);
+              List_Read($8, i, &d);
               if(i > 0) { // allocate new parameters
                 double *para2 = (double *)Malloc(nbp * sizeof(double));
                 for(int j = 0; j < nbp; j++)
@@ -2806,10 +2877,12 @@ BasisFunctionTerm :
         }
       }
       else {
-        vyyerror(0, "Unknown option '%s' for parametric SubFunction", $6);
+        vyyerror(0, "Unknown option '%s' for parametric SubFunction", $7);
       }
-      Free($6);
-      List_Delete($7);
+      List_Delete(Current_WholeQuantity_L);
+      Current_WholeQuantity_L = NULL;
+      Free($7);
+      List_Delete($8);
     }
 
   | tSubdFunction ListOfExpression tEND
@@ -2828,9 +2901,9 @@ BasisFunctionTerm :
       BasisFunction_S.EntityIndex =
         Num_Group(&Group_S, strSave("BF_Entity"), $2);
       if(Group_S.InitialList)
-	List_Sort(Group_S.InitialList, fcmp_Integer);  /* Needed for Global Region */
+	List_Sort(Group_S.InitialList, fcmp_Integer); // Needed for Global Region
 
-      if(BasisFunction_S.GlobalBasisFunction) { /* Function to be defined before Entity */
+      if(BasisFunction_S.GlobalBasisFunction) { // Function to be defined before Entity
 	if(Group_S.FunctionType == GLOBAL) {
 	  if(List_Nbr(BasisFunction_S.GlobalBasisFunction) ==
 	      List_Nbr(Group_S.InitialList)) {
@@ -2852,10 +2925,9 @@ BasisFunctionTerm :
     }
  ;
 
-
 OptionalParametersForBasisFunction :
 
-    /* none */
+    // none
 
   | '{' tQuantity tSTRING tEND
         tFormulation String__Index '{' FExpr '}' tEND
@@ -2910,10 +2982,9 @@ OptionalParametersForBasisFunction :
     }
  ;
 
-
 SubSpaces :
 
-    /* none */
+    // none
     {
       if (!FunctionSpace_S.SubSpace)
         FunctionSpace_S.SubSpace =
@@ -2931,10 +3002,9 @@ SubSpaces :
   | SubSpaces ParserCommands
  ;
 
-
 SubSpace :
 
-    /* none */
+    // none
     {
       SubSpace_S.Name = NULL; SubSpace_S.BasisFunction  = NULL;
       level_Append_2 = (level_Append)? level_Append-1 : 0;
@@ -2943,7 +3013,6 @@ SubSpace :
 
   | SubSpace  SubSpaceTerm
  ;
-
 
 SubSpaceTerm :
 
@@ -2972,7 +3041,6 @@ SubSpaceTerm :
     { SubSpace_S.BasisFunction = $2; }
  ;
 
-
 ListOfBasisFunction :
 
     String__Index
@@ -2982,13 +3050,13 @@ ListOfBasisFunction :
       int i;
       if((i = List_ISearchSeq(Current_BasisFunction_L,
 			       $1, fcmp_BasisFunction_Name)) < 0)
-	vyyerror(0, "Unknown BasisFunction: %s", $1);
+	{ if(!Legendre_Empty.count($1)) vyyerror(0, "Unknown BasisFunction: %s", $1); }
       else {
-	List_Add($$, &i);
+	Add_BasisFunctionIndex($$, i);
 	int j = i+1;
 	while((i = List_ISearchSeqPartial(Current_BasisFunction_L,
 					  $1, j, fcmp_BasisFunction_Name)) >= 0) {
-	  List_Add($$, &i); j = i+1;  /* for piecewise defined basis functions */
+	  List_Add($$, &i); j = i+1; // for piecewise defined basis functions
 	}
       }
       Free($1);
@@ -2998,10 +3066,9 @@ ListOfBasisFunction :
     { $$ = $2; }
  ;
 
-
 RecursiveListOfBasisFunction :
 
-    /* none */
+    // none
     {
       $$ = SubSpace_S.BasisFunction?
         SubSpace_S.BasisFunction : List_Create(5, 5, sizeof(int));
@@ -3012,19 +3079,18 @@ RecursiveListOfBasisFunction :
       int i;
       if((i = List_ISearchSeq(Current_BasisFunction_L,
                               $3, fcmp_BasisFunction_Name)) < 0)
-	vyyerror(0, "Unknown BasisFunction: %s", $3);
+	{ if(!Legendre_Empty.count($3)) vyyerror(0, "Unknown BasisFunction: %s", $3); }
       else {
-	List_Add($1, &i);
+	Add_BasisFunctionIndex($1, i);
 	int j = i+1;
 	while((i = List_ISearchSeqPartial(Current_BasisFunction_L,
 					  $3, j, fcmp_BasisFunction_Name)) >= 0) {
-	  List_Add($1, &i); j = i+1;  /* for piecewise defined basis functions */
+	  List_Add($1, &i); j = i+1; // for piecewise defined basis functions
 	}
       }
       $$ = $1; Free($3);
     }
  ;
-
 
 ListOfBasisFunctionCoef :
 
@@ -3035,9 +3101,9 @@ ListOfBasisFunctionCoef :
       int i;
       if((i = List_ISearchSeq(Current_BasisFunction_L,
 			       $1, fcmp_BasisFunction_NameOfCoef)) < 0)
-	vyyerror(0, "Unknown BasisFunctionCoef: %s", $1);
+	{ if(!Legendre_Empty.count($1)) vyyerror(0, "Unknown BasisFunctionCoef: %s", $1); }
       else {
-	List_Add($$, &i);
+	Add_BasisFunctionIndex($$, i);
       }
       Free($1);
     }
@@ -3046,10 +3112,9 @@ ListOfBasisFunctionCoef :
     { $$ = $2; }
  ;
 
-
 RecursiveListOfBasisFunctionCoef :
 
-    /* none */
+    // none
     {
       $$ = SubSpace_S.BasisFunction?
         SubSpace_S.BasisFunction : List_Create(5, 5, sizeof(int));
@@ -3060,18 +3125,17 @@ RecursiveListOfBasisFunctionCoef :
       int i;
       if((i = List_ISearchSeq(Current_BasisFunction_L,
 			       $3, fcmp_BasisFunction_NameOfCoef)) < 0)
-	vyyerror(0, "Unknown BasisFunctionCoef: %s", $3);
+	{ if(!Legendre_Empty.count($3)) vyyerror(0, "Unknown BasisFunctionCoef: %s", $3); }
       else {
-	List_Add($1, &i);
+	Add_BasisFunctionIndex($1, i);
       }
       $$ = $1; Free($3);
     }
  ;
 
-
 GlobalQuantities :
 
-    /* none */
+    // none
     {
       if (!FunctionSpace_S.GlobalQuantity)
         FunctionSpace_S.GlobalQuantity =
@@ -3087,10 +3151,9 @@ GlobalQuantities :
   | GlobalQuantities ParserCommands
  ;
 
-
 GlobalQuantity :
 
-    /* none */
+    // none
     {
       GlobalQuantity_S.Name = NULL; GlobalQuantity_S.Num  = 0;
       GlobalQuantity_S.Type = ALIASOF; GlobalQuantity_S.ReferenceIndex = -1;
@@ -3098,7 +3161,6 @@ GlobalQuantity :
 
   | GlobalQuantity  GlobalQuantityTerm
  ;
-
 
 GlobalQuantityTerm :
 
@@ -3132,10 +3194,9 @@ GlobalQuantityTerm :
     }
  ;
 
-
 ConstraintInFSs :
 
-    /* none */
+    // none
     {
       if (!FunctionSpace_S.Constraint)
         FunctionSpace_S.Constraint =
@@ -3144,16 +3205,58 @@ ConstraintInFSs :
 
   | ConstraintInFSs '{' ConstraintInFS '}'
     {
+      // a constraint on the coefficient of the functions of a Legendre space
+      // applies to all its functions, each on its type of entity (or to those
+      // of the given EntityType)
+      std::vector<int> targets;
+      if(ConstraintInFS_S.ReferenceIndex >= 0) {
+        targets.push_back(ConstraintInFS_S.ReferenceIndex);
+        if(ConstraintInFS_S.QuantityType == LOCALQUANTITY)
+          for(int i = 0; i < List_Nbr(FunctionSpace_S.BasisFunction); i++)
+            if(i != ConstraintInFS_S.ReferenceIndex &&
+               ((struct BasisFunction *)
+                List_Pointer(FunctionSpace_S.BasisFunction, i))->Parent ==
+               ConstraintInFS_S.ReferenceIndex)
+              targets.push_back(i);
+      }
+      const int Type_Function_Given = Type_Function;
+      for(std::size_t target = 0; target < targets.size(); target++) {
+      Type_Function = Type_Function_Given;
+      int Flag_Volume = 0;
+      ConstraintInFS_S.ZeroValue = 0;
+      if(ConstraintInFS_S.QuantityType == LOCALQUANTITY) {
+        struct BasisFunction *bf = (struct BasisFunction *)
+          List_Pointer(FunctionSpace_S.BasisFunction, targets[target]);
+        if(bf->Parent >= 0) {
+          int own = ((struct Group *)
+                     List_Pointer(Problem_S.Group, bf->EntityIndex))->FunctionType;
+          // a tree gauge (EntityType EdgesOfTreeIn or FacetsOfTreeIn) applies
+          // to the Whitney functions only, on the edges or facets of the tree
+          const int tree = (Type_Function == EDGESOFTREEIN) ? EDGESOF :
+                           (Type_Function == FACETSOFTREEIN) ? FACETSOF : -1;
+          if(Flag_EntityType && tree >= 0) {
+            if(own != tree || bf->HigherOrder) continue;
+          }
+          else {
+            if(Flag_EntityType && Type_Function != own) continue;
+            Type_Function = own;
+          }
+          Flag_Volume = (own == VOLUMESOF);
+          ConstraintInFS_S.ReferenceIndex = targets[target];
+          ConstraintInFS_S.ZeroValue = bf->HigherOrder;
+        }
+      }
+
       Group_S.FunctionType = Type_Function;
       Group_S.SuppListType = Type_SuppList;
 
-      /* If a SubRegion2 is specified, the following will be overwritten by the
-         SuppListType of the corresponding region. This is used for constraints
-         of type Assign, with EntityType EdgesOfTreeIn and EntitySubType
-         StartingOn, and with a SubRegion2 defining an autosimilar region with a
-         SuppListType encoding the autosimilar direction. When creating the
-         group here, we will store the SuppListType into the group's
-         SuppListType2 */
+      // If a SubRegion2 is specified, the following will be overwritten by the
+      //          SuppListType of the corresponding region. This is used for constraints
+      //          of type Assign, with EntityType EdgesOfTreeIn and EntitySubType
+      //          StartingOn, and with a SubRegion2 defining an autosimilar region with a
+      //          SuppListType encoding the autosimilar direction. When creating the
+      //          group here, we will store the SuppListType into the group's
+      // SuppListType2
       Group_S.SuppListType2 = Type_SuppList;
 
       Group_S.InitialListGroupIndex = -1;
@@ -3172,6 +3275,11 @@ ConstraintInFSs :
         for(int i = 0; i < List_Nbr(Constraint_P->ConstraintPerRegion); i++) {
           ConstraintPerRegion_P = (struct ConstraintPerRegion *)
             List_Pointer(Constraint_P->ConstraintPerRegion, i);
+
+          // the functions of the volumes are not linked
+          if(Flag_Volume && (ConstraintPerRegion_P->Type == CST_LINK ||
+                             ConstraintPerRegion_P->Type == CST_LINKCPLX))
+            continue;
 
           if( ConstraintPerRegion_P->RegionIndex >= 0 ) {
 
@@ -3195,7 +3303,7 @@ ConstraintInFSs :
               theGroup_P = (struct Group *)
                 List_Pointer(Problem_S.Group, ConstraintPerRegion_P->SubRegion2Index);
               Group_S.InitialSuppList2 = theGroup_P->InitialList;
-              Group_S.SuppListType2 = theGroup_P->SuppListType; // this is the hack :-)
+              Group_S.SuppListType2 = theGroup_P->SuppListType; // this is the hack
               if( theGroup_P->Type == ELEMENTLIST)
                 Group_S.InitialSuppList2GroupIndex = ConstraintPerRegion_P->SubRegion2Index;
             }
@@ -3210,18 +3318,20 @@ ConstraintInFSs :
           }
         }
       }
+      }
     }
 
   | ConstraintInFSs ParserCommands
  ;
 
-
 ConstraintInFS :
 
-    /* none */
+    // none
     {
       ConstraintInFS_S.QuantityType = LOCALQUANTITY;
       ConstraintInFS_S.ReferenceIndex = -1; ConstraintInFS_S.EntityIndex = -1;
+      ConstraintInFS_S.ZeroValue = 0;
+      Flag_EntityType = 0;
       ConstraintInFS_S.ConstraintPerRegion = NULL;
       ConstraintInFS_S.Active.ResolutionIndex = -1;
       ConstraintInFS_S.Active.Active = NULL;
@@ -3233,7 +3343,6 @@ ConstraintInFS :
   | ConstraintInFS  ConstraintInFSTerm
  ;
 
-
 ConstraintInFSTerm :
 
     tNameOfCoef String__Index tEND
@@ -3242,8 +3351,10 @@ ConstraintInFSTerm :
       if((i = List_ISearchSeq(FunctionSpace_S.BasisFunction, $2,
                               fcmp_BasisFunction_NameOfCoef)) < 0) {
 	if((i = List_ISearchSeq(FunctionSpace_S.GlobalQuantity, $2,
-                                fcmp_GlobalQuantity_Name)) < 0)
-	  vyyerror(0, "Unknown NameOfCoef: %s", $2);
+                                fcmp_GlobalQuantity_Name)) < 0) {
+          // (nothing to constrain if the space has no function at its order)
+	  if(!Legendre_Empty.count($2)) vyyerror(0, "Unknown NameOfCoef: %s", $2);
+        }
 	else {
 	  ConstraintInFS_S.QuantityType   = GLOBALQUANTITY;
 	  ConstraintInFS_S.ReferenceIndex = i;
@@ -3259,20 +3370,24 @@ ConstraintInFSTerm :
         index_BF = i;
       }
 
-      // Auto selection of Type_Function
-      int entity_index =
-        ((struct BasisFunction *)
-         List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
-      if(entity_index<0)
-        vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
-      Type_Function =
-        ((struct Group *)List_Pointer(Problem_S.Group, entity_index))->FunctionType;
+      // Auto selection of Type_Function (EntityType Auto, the default), unless
+      // an EntityType was given before
+      if(index_BF >= 0) {
+        int entity_index =
+          ((struct BasisFunction *)
+           List_Pointer(FunctionSpace_S.BasisFunction, index_BF))->EntityIndex;
+        if(entity_index < 0)
+          vyyerror(0, "Undefined Entity for NameOfCoef %s", $2);
+        else if(!Flag_EntityType)
+          Type_Function = ((struct Group *)List_Pointer(
+            Problem_S.Group, entity_index))->FunctionType;
+      }
 
       Free($2);
     }
 
   | tEntityType FunctionForGroup tEND
-    { Type_Function = $2; }
+    { Type_Function = $2; Flag_EntityType = 1; }
 
   | tEntityType tAuto tEND
     {
@@ -3292,14 +3407,11 @@ ConstraintInFSTerm :
     }
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  F o r m u l a t i o n                                                   */
-/* ------------------------------------------------------------------------ */
+// Formulation
 
 Formulations :
 
-    /* none */
+    // none
     { if(!Problem_S.Formulation)
 	Problem_S.Formulation = List_Create(10, 5, sizeof (struct Formulation));
     }
@@ -3320,10 +3432,9 @@ BracedFormulation :
   | ParserCommands
  ;
 
-
 Formulation :
 
-    /* none */
+    // none
     {
       Formulation_S.Name = NULL; Formulation_S.Type = FEMEQUATION;
       Formulation_S.DefineQuantity = NULL; Formulation_S.Equation = NULL;
@@ -3334,7 +3445,6 @@ Formulation :
 
   | Formulation ParserCommands
  ;
-
 
 FormulationTerm :
 
@@ -3373,9 +3483,8 @@ FormulationTerm :
     }
  ;
 
-
 DefineQuantities :
-    /* none */
+    // none
     {
       if (!Formulation_S.DefineQuantity)
         Formulation_S.DefineQuantity =
@@ -3390,10 +3499,9 @@ DefineQuantities :
   | DefineQuantities ParserCommands
  ;
 
-
 DefineQuantity :
 
-    /* none */
+    // none
     { DefineQuantity_S.Name = NULL;
       DefineQuantity_S.Type = LOCALQUANTITY;
       DefineQuantity_S.IndexInFunctionSpace = NULL;
@@ -3411,7 +3519,6 @@ DefineQuantity :
 
   | DefineQuantity DefineQuantityTerm
  ;
-
 
 DefineQuantityTerm :
 
@@ -3493,8 +3600,8 @@ DefineQuantityTerm :
       WholeQuantity_P = (struct WholeQuantity*)
 	List_Pointer(DefineQuantity_S.IntegralQuantity.WholeQuantity, 0);
 
-      /* Ce qui suit ne suffit pas : il faudrait aussi gerer des
-	Quantity_def sans Dof */
+      // What follows is not enough: Quantity_def without Dof should also be
+      // handled
 
       if(Current_DofIndexInWholeQuantity >= 0) {
 	DefineQuantity_S.IntegralQuantity.TypeOperatorDof =
@@ -3509,7 +3616,7 @@ DefineQuantityTerm :
 			DefineQuantity_S.IntegralQuantity.DefineQuantityIndexDof))->
 	  FunctionSpaceIndex;
       }
-      else { /* No Dof{} */
+      else { // No Dof{}
 	DefineQuantity_S.IntegralQuantity.TypeOperatorDof = NOOP;
 	DefineQuantity_S.IntegralQuantity.DefineQuantityIndexDof = -1;
       }
@@ -3519,17 +3626,17 @@ DefineQuantityTerm :
 	  (WholeQuantity_P+Current_NoDofIndexInWholeQuantity)->
 	    Case.OperatorAndQuantity.Index;
       }
-      else { /* No NoDof{} */
+      else { // No NoDof{}
 	DefineQuantity_S.IntegralQuantity.DefineQuantityIndexNoDof = -1;
       }
 
-      /* Check if the WholeQuantity is a Canonical Form */
+      // Check if the WholeQuantity is a Canonical Form
 
       DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_NONE;
 
       if(List_Nbr(DefineQuantity_S.IntegralQuantity.WholeQuantity) == 1){
 
-	/* GF_FUNCTION */
+	// GF_FUNCTION
 	if((WholeQuantity_P+0)->Type == WQ_BUILTINFUNCTION) {
 	  Get_FunctionForFunction(GF_Function,
 				  (WholeQuantity_P+0)->Case.Function.Fct,
@@ -3549,7 +3656,7 @@ DefineQuantityTerm :
 
       else if(List_Nbr(DefineQuantity_S.IntegralQuantity.WholeQuantity) == 3){
 
-	/* GF_FUNCTION  OPER  DOF */
+	// GF_FUNCTION  OPER  DOF
 	if     ((WholeQuantity_P+0)->Type == WQ_BUILTINFUNCTION     &&
 		 (WholeQuantity_P+1)->Type == WQ_OPERATORANDQUANTITY &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR      &&
@@ -3573,7 +3680,7 @@ DefineQuantityTerm :
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PVEC_DOF;
 	}
 
-	/* DOF OPER GF_FUNCTION */
+	// DOF OPER GF_FUNCTION
 	else if((WholeQuantity_P+0)->Type == WQ_OPERATORANDQUANTITY &&
 		 (WholeQuantity_P+1)->Type == WQ_BUILTINFUNCTION     &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR      &&
@@ -3591,12 +3698,12 @@ DefineQuantityTerm :
 	  }
 
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_TIME)
-	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_DOF;/* Scalar Prod Transitive */
+	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_DOF; // Scalar Prod Transitive
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_CROSSPRODUCT)
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_DOF_PVEC_GF;
 	}
 
-	/* GF_FUNCTION  OPER  EXPR */
+	// GF_FUNCTION  OPER  EXPR
 	else if((WholeQuantity_P+0)->Type == WQ_BUILTINFUNCTION &&
 		 (WholeQuantity_P+1)->Type == WQ_EXPRESSION      &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR ) {
@@ -3620,15 +3727,9 @@ DefineQuantityTerm :
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_EXP;
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_CROSSPRODUCT)
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PVEC_EXP;
-	  /*
-	  DefineQuantity_S.IntegralQuantity.FunctionForCanonical.NbrParameters =
-	    (WholeQuantity_P+0)->Case.Function.NbrParameters;
-	  DefineQuantity_S.IntegralQuantity.FunctionForCanonical.Para =
-	    (WholeQuantity_P+0)->Case.Function.Para;
-	  */
 	}
 
-	/* EXPR OPER GF_FUNCTION */
+	// EXPR OPER GF_FUNCTION
 	else if((WholeQuantity_P+0)->Type == WQ_EXPRESSION      &&
 		 (WholeQuantity_P+1)->Type == WQ_BUILTINFUNCTION &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR ) {
@@ -3648,7 +3749,7 @@ DefineQuantityTerm :
 	    (WholeQuantity_P+0)->Case.Expression.Index;
 
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_TIME)
-	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_EXP;/* Transitive product */
+	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_GF_PSCA_EXP; // Transitive product
 	  if((WholeQuantity_P+2)->Case.Operator.TypeOperator == OP_CROSSPRODUCT)
 	    DefineQuantity_S.IntegralQuantity.CanonicalWholeQuantity = CWQ_EXP_PVEC_GF;
 	}
@@ -3656,7 +3757,7 @@ DefineQuantityTerm :
 
       else if(List_Nbr(DefineQuantity_S.IntegralQuantity.WholeQuantity) == 5){
 
-	/* EXPR  OPER  GF_FUNCTION  OPER  DOF */
+	// EXPR  OPER  GF_FUNCTION  OPER  DOF
 	if     ((WholeQuantity_P+0)->Type == WQ_EXPRESSION          &&
 		 (WholeQuantity_P+1)->Type == WQ_BUILTINFUNCTION     &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR      &&
@@ -3693,7 +3794,7 @@ DefineQuantityTerm :
 	  }
 	}
 
-	/* FCT OPER  GF_FUNCTION  OPER  DOF */
+	// FCT OPER  GF_FUNCTION  OPER  DOF
 	else if((WholeQuantity_P+0)->Type == WQ_BUILTINFUNCTION     &&
 		 (WholeQuantity_P+1)->Type == WQ_BUILTINFUNCTION     &&
 		 (WholeQuantity_P+2)->Type == WQ_BINARYOPERATOR      &&
@@ -3763,6 +3864,12 @@ DefineQuantityTerm :
       Free($2);
     }
 
+  | tJacobian tAuto tEND
+    {
+      DefineQuantity_S.IntegralQuantity.JacobianMethodIndex =
+        Get_AutoJacobianMethod();
+    }
+
   | tJacobian String__Index tEND
     {
       int i;
@@ -3782,7 +3889,7 @@ DefineQuantityTerm :
 
 IndexInFunctionSpace :
 
-    /* none */
+    // none
   | '[' String__Index ']'
     {
       if(DefineQuantity_S.FunctionSpaceIndex >= 0) {
@@ -3822,10 +3929,9 @@ IndexInFunctionSpace :
     }
  ;
 
-
 Equations :
 
-    /* none */
+    // none
     {
       $$ = Formulation_S.Equation?
         Formulation_S.Equation :
@@ -3843,14 +3949,13 @@ Equations :
     }
  ;
 
-
 EquationTerm :
 
     tIntegral  '{' LocalTerm '}'
-    { EquationTerm_S.Type = GALERKIN; }
+    { EquationTerm_S.Type = GALERKIN; Set_AutoMethodsOfLocalTerm(); }
 
   | tdeRham  '{' LocalTerm '}'
-    { EquationTerm_S.Type = DERHAM; }
+    { EquationTerm_S.Type = DERHAM; Set_AutoMethodsOfLocalTerm(); }
 
   | tGlobalTerm  '{' GlobalTerm '}'
     { EquationTerm_S.Type = GLOBALTERM; }
@@ -3859,10 +3964,9 @@ EquationTerm :
     { EquationTerm_S.Type = GLOBALEQUATION; }
  ;
 
-
 GlobalEquation :
 
-    /* none */
+    // none
     {
       EquationTerm_S.Case.GlobalEquation.Type = NETWORK;
       EquationTerm_S.Case.GlobalEquation.ConstraintIndex = -1;
@@ -3905,11 +4009,9 @@ GlobalEquationTerm :
     }
  ;
 
-
-
 GlobalEquationTermTerm :
 
-    /* none */
+    // none
     {
       GlobalEquationTerm_S.DefineQuantityIndexNode = -1;
       GlobalEquationTerm_S.DefineQuantityIndexLoop = -1;
@@ -3938,11 +4040,9 @@ GlobalEquationTermTermTerm :
     }
  ;
 
-
-
 LocalTerm :
 
-    /* none */
+    // none
     { EquationTerm_S.Case.LocalTerm.Term.TypeTimeDerivative = NODT_;
       EquationTerm_S.Case.LocalTerm.Term.TypeOperatorEqu = NOOP;
       EquationTerm_S.Case.LocalTerm.Term.TypeOperatorDof = NOOP;
@@ -3964,7 +4064,6 @@ LocalTerm :
 
   | LocalTerm LocalTermTerm
  ;
-
 
 LocalTermTerm  :
 
@@ -4000,7 +4099,7 @@ LocalTermTerm  :
 	  (WholeQuantity_P+Current_DofIndexInWholeQuantity)->
 	    Case.OperatorAndQuantity.Index;
       }
-      else { /* No Dof{} */
+      else { // No Dof{}
 	EquationTerm_S.Case.LocalTerm.Term.TypeOperatorDof = NOOP;
 	EquationTerm_S.Case.LocalTerm.Term.DefineQuantityIndexDof = -1;
       }
@@ -4010,11 +4109,11 @@ LocalTermTerm  :
 	  (WholeQuantity_P+Current_NoDofIndexInWholeQuantity)->
 	    Case.OperatorAndQuantity.Index;
       }
-      else { /* No NoDof{} */
+      else { // No NoDof{}
 	EquationTerm_S.Case.LocalTerm.Term.DefineQuantityIndexNoDof = -1;
       }
 
-      /* Check if the WholeQuantity is a Canonical Form of type 'expr[] * Dof{}'*/
+      // Check if the WholeQuantity is a Canonical Form of type 'expr[] * Dof{}'
 
       if((List_Nbr(EquationTerm_S.Case.LocalTerm.Term.WholeQuantity) == 3) &&
 	  ((WholeQuantity_P+0)->Type == WQ_EXPRESSION) &&
@@ -4122,6 +4221,24 @@ LocalTermTerm  :
         Num_Group(&Group_S, strSave("FO_In"), $2);
     }
 
+  | tJacobian tAuto tEND
+    {
+      EquationTerm_S.Case.LocalTerm.JacobianMethodIndex =
+        Get_AutoJacobianMethod();
+    }
+
+  | tIntegration tAuto tEND
+    {
+      EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex =
+        Get_AutoIntegrationMethod(0);
+    }
+
+  | tIntegration tAuto '{' FExpr '}' tEND
+    {
+      EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex =
+        Get_AutoIntegrationMethod((int)$4);
+    }
+
   | tJacobian String__Index tEND
     {
       int i;
@@ -4150,10 +4267,13 @@ LocalTermTerm  :
     }
 
   | tSTRING '[' tINT ']' tEND
-    { if($3 == 1 || $3 == 2 || $3 == 3)
+    { if(strcmp($1, "MatrixIndex"))
+	vyyerror(0, "Unknown option of a term: %s", $1);
+      else if($3 >= 0)
 	EquationTerm_S.Case.LocalTerm.MatrixIndex = $3;
       else
 	vyyerror(0, "Wrong MatrixIndex: %d", $3);
+      Free($1);
     }
 
   | tMetricTensor Expression tEND
@@ -4206,10 +4326,9 @@ LocalTermTerm  :
     }
  ;
 
-
 GlobalTerm :
 
-    /* none */
+    // none
     { EquationTerm_S.Case.GlobalTerm.TypeTimeDerivative = NODT_;
       EquationTerm_S.Case.GlobalTerm.DefineQuantityIndex = -1;
 
@@ -4227,7 +4346,6 @@ GlobalTerm :
 
   | GlobalTerm  GlobalTermTerm
  ;
-
 
 GlobalTermTerm :
     tIn GroupRHS tEND
@@ -4272,7 +4390,7 @@ GlobalTermTerm :
 	  (WholeQuantity_P+Current_DofIndexInWholeQuantity)->
 	    Case.OperatorAndQuantity.Index;
       }
-      else { /* No Dof{} */
+      else { // No Dof{}
 	EquationTerm_S.Case.GlobalTerm.Term.TypeOperatorDof = NOOP;
 	EquationTerm_S.Case.GlobalTerm.Term.DefineQuantityIndexDof = -1;
       }
@@ -4282,11 +4400,11 @@ GlobalTermTerm :
 	  (WholeQuantity_P+Current_NoDofIndexInWholeQuantity)->
 	    Case.OperatorAndQuantity.Index;
       }
-      else { /* No NoDof{} */
+      else { // No NoDof{}
 	EquationTerm_S.Case.GlobalTerm.Term.DefineQuantityIndexNoDof = -1;
       }
 
-      /* Check if the WholeQuantity is a Canonical Form of type 'expr[] * Dof{}'*/
+      // Check if the WholeQuantity is a Canonical Form of type 'expr[] * Dof{}'
 
       if((List_Nbr(EquationTerm_S.Case.GlobalTerm.Term.WholeQuantity) == 3) &&
 	  ((WholeQuantity_P+0)->Type == WQ_EXPRESSION) &&
@@ -4324,8 +4442,6 @@ GlobalTermTerm :
 
  ;
 
-
-
 TermOperator :
 
     /* none */     { Type_TermOperator = NODT_          ; }
@@ -4359,8 +4475,8 @@ Quantity_Def :
 	vyyerror(0, "Unknown discrete Quantity: %s", $3);
       $$.Int2 = i;
 
-      /* the following should be suppressed as soon as the test
-         function part in the formulations is correctly treated */
+      // the following should be suppressed as soon as the test
+      // function part in the formulations is correctly treated
       Quantity_TypeOperator = $$.Int1;
       Quantity_Index = $$.Int2;
 
@@ -4375,8 +4491,8 @@ Quantity_Def :
 	vyyerror(0, "Unknown discrete Quantity: %s", $2);
       $$.Int2 = i;
 
-      /* the following should be suppressed as soon as the test
-         function part in the formulations is correctly treated */
+      // the following should be suppressed as soon as the test
+      // function part in the formulations is correctly treated
       Quantity_TypeOperator = $$.Int1;
       Quantity_Index = $$.Int2;
 
@@ -4384,14 +4500,11 @@ Quantity_Def :
     }
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  R e s o l u t i o n                                                     */
-/* ------------------------------------------------------------------------ */
+// Resolution
 
 Resolutions :
 
-    /* none */
+    // none
     { if(!Problem_S.Resolution)
 	Problem_S.Resolution = List_Create(10, 5, sizeof (struct Resolution));
     }
@@ -4412,10 +4525,9 @@ BracedResolution :
   | ParserCommands
  ;
 
-
 Resolution :
 
-    /* none */
+    // none
     {
       Resolution_S.Name = NULL;
       Resolution_S.Hidden = false;
@@ -4426,7 +4538,6 @@ Resolution :
 
   | Resolution  ResolutionTerm
  ;
-
 
 ResolutionTerm :
 
@@ -4459,9 +4570,8 @@ ResolutionTerm :
   | ParserCommands
  ;
 
-
 DefineSystems :
-    /* none */
+    // none
     {
       $$ = Current_System_L =
         Resolution_S.DefineSystem?
@@ -4484,10 +4594,9 @@ DefineSystems :
      }
  ;
 
-
 DefineSystem :
 
-    /* none */
+    // none
     { DefineSystem_S.Name = NULL;
       DefineSystem_S.Type = VAL_REAL;
       DefineSystem_S.FormulationIndex = NULL;
@@ -4502,7 +4611,6 @@ DefineSystem :
 
   | DefineSystem DefineSystemTerm
  ;
-
 
 DefineSystemTerm :
 
@@ -4564,7 +4672,6 @@ DefineSystemTerm :
   | ParserCommands
  ;
 
-
 ListOfFormulation :
 
     String__Index
@@ -4581,10 +4688,9 @@ ListOfFormulation :
     { $$ = $2; }
  ;
 
-
 RecursiveListOfFormulation :
 
-    /* none */
+    // none
     { $$ = List_Create(2, 2, sizeof(int)); }
 
   | RecursiveListOfFormulation Comma String__Index
@@ -4617,7 +4723,7 @@ ListOfSystem :
 
 RecursiveListOfSystem :
 
-    /* none */
+    // none
     { $$ = List_Create(2, 2, sizeof(int)); }
 
   | RecursiveListOfSystem Comma String__Index
@@ -4631,9 +4737,8 @@ RecursiveListOfSystem :
     }
  ;
 
-
 Operation :
-    /* none */
+    // none
     {
       $$ = Resolution_S.Operation?
         Resolution_S.Operation :
@@ -4690,7 +4795,7 @@ GetOperation :
 
 OperationTerm :
 
-  /* OLD syntax */
+  // OLD syntax
 
     tSTRING String__Index tEND
     { Operation_P = (struct Operation*)
@@ -4712,7 +4817,10 @@ OperationTerm :
       if(Operation_P->Type == OPERATION_GENERATE ||
          Operation_P->Type == OPERATION_GENERATERHS ||
          Operation_P->Type == OPERATION_GENERATEJAC ||
-         Operation_P->Type == OPERATION_GENERATESEPARATE)
+         Operation_P->Type == OPERATION_GENERATESEPARATE ||
+         Operation_P->Type == OPERATION_GENERATE_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATERHS_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE)
 	Operation_P->Case.Generate.GroupIndex = -1;
     }
 
@@ -4754,7 +4862,7 @@ OperationTerm :
       Operation_P->Type = OPERATION_ITERATIVETIMEREDUCTION;
     }
 
-  /* NEW syntax (function style): Only missing is IterativeTimeReduction */
+  // NEW syntax (function style): Only missing is IterativeTimeReduction
 
   | tSTRING '[' String__Index CommaFExprOrNothing ']' tEND
     { Operation_P = (struct Operation*)
@@ -4774,7 +4882,10 @@ OperationTerm :
       if(Operation_P->Type == OPERATION_GENERATE ||
          Operation_P->Type == OPERATION_GENERATERHS ||
          Operation_P->Type == OPERATION_GENERATEJAC ||
-         Operation_P->Type == OPERATION_GENERATESEPARATE)
+         Operation_P->Type == OPERATION_GENERATESEPARATE ||
+         Operation_P->Type == OPERATION_GENERATE_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATERHS_CUMULATIVE ||
+         Operation_P->Type == OPERATION_GENERATEJAC_CUMULATIVE)
 	Operation_P->Case.Generate.GroupIndex = -1;
       Operation_P->Flag = $4;
     }
@@ -5542,7 +5653,37 @@ OperationTerm :
       Operation_P->Case.TimeLoopTheta.TimeMax = $5;
       Operation_P->Case.TimeLoopTheta.DTimeIndex = $7;
       Operation_P->Case.TimeLoopTheta.ThetaIndex = $9;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 0;
       Operation_P->Case.TimeLoopTheta.Operation = $12;
+    }
+
+  | tTimeLoopMidpoint '[' FExpr ',' FExpr ',' Expression ',' Expression ']'
+                      '{' Operation '}'
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_TIMELOOPTHETA;
+      Operation_P->Case.TimeLoopTheta.Time0 = $3;
+      Operation_P->Case.TimeLoopTheta.TimeMax = $5;
+      Operation_P->Case.TimeLoopTheta.DTimeIndex = $7;
+      Operation_P->Case.TimeLoopTheta.ThetaIndex = $9;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 1;
+      Operation_P->Case.TimeLoopTheta.Operation = $12;
+    }
+
+  | tTimeLoopBDF '[' FExpr ',' FExpr ',' Expression ',' FExpr ']'
+                 '{' Operation '}'
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_TIMELOOPBDF;
+      Operation_P->Case.TimeLoopBDF.Time0 = $3;
+      Operation_P->Case.TimeLoopBDF.TimeMax = $5;
+      Operation_P->Case.TimeLoopBDF.DTimeIndex = $7;
+      Operation_P->Case.TimeLoopBDF.Order = (int)$9;
+      if($9 < 1 || $9 > 6)
+	vyyerror(0, "Order of TimeLoopBDF must be 1 to 6");
+      Operation_P->Case.TimeLoopBDF.Operation = $12;
     }
 
   | tTimeLoopNewmark '[' FExpr ',' FExpr ',' Expression ',' FExpr ',' FExpr ']'
@@ -5598,12 +5739,12 @@ OperationTerm :
       Operation_P->Case.TimeLoopAdaptive.OperationEnd = $24;
     }
 
-  | tIterativeLoopN '[' FExpr ',' Expression ',' IterativeLoopDefinitions ']'
+  | tIterativeLoopAdvanced '[' FExpr ',' Expression ',' IterativeLoopDefinitions ']'
                     '{' Operation '}'
     { List_Pop(Operation_L);
       Operation_P = (struct Operation*)
         List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_ITERATIVELOOPN;
+      Operation_P->Type = OPERATION_ITERATIVELOOPADVANCED;
       Operation_P->Case.IterativeLoop.NbrMaxIteration = (int)$3;
       Operation_P->Case.IterativeLoop.RelaxationFactorIndex = $5;
       Operation_P->Case.IterativeLoop.Operation = $10;
@@ -5746,7 +5887,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = -1;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5758,7 +5902,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = (int)$5;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5770,7 +5917,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = (int)$5;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = $7;
@@ -5782,7 +5932,10 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
-      Operation_P->Case.GmshRead.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (GmshWrite: relative to the main file, as the other files written)
+      Operation_P->Case.GmshRead.FileName = strSave(
+        ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
+                                     Fix_RelativePath($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = -1;
       Operation_P->Case.GmshRead.RunTimeVar = $6;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -5808,8 +5961,8 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_DELETEFILE;
-      Operation_P->Case.DeleteFile.FileName = strSave(Fix_RelativePath($3).c_str());
-      Free($3);
+      // (relative to the main file, as the output files: see Treatment_Operation)
+      Operation_P->Case.DeleteFile.FileName = $3;
     }
 
   | tRenameFile '[' CharExpr ',' CharExpr ']' tEND
@@ -5817,10 +5970,8 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_RENAMEFILE;
-      Operation_P->Case.RenameFile.OldFileName = strSave(Fix_RelativePath($3).c_str());
-      Operation_P->Case.RenameFile.NewFileName = strSave(Fix_RelativePath($5).c_str());
-      Free($3);
-      Free($5);
+      Operation_P->Case.RenameFile.OldFileName = $3;
+      Operation_P->Case.RenameFile.NewFileName = $5;
     }
 
   | tCreateDir '[' CharExpr ']' tEND
@@ -5828,8 +5979,7 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_CREATEDIR;
-      Operation_P->Case.CreateDir.DirName = strSave(Fix_RelativePath($3).c_str());
-      Free($3);
+      Operation_P->Case.CreateDir.DirName = $3;
     }
 
   | tReadTable '[' CharExpr ',' CharExpr ']' tEND
@@ -6225,7 +6375,6 @@ OperationTerm :
       Operation_P->Type = OPERATION_GENERATELISTOFRHS;
       Operation_P->Case.Generate.GroupIndex =
         Num_Group(&Group_S, strSave("OP_GenerateGroup"), $5);
-      // Operation_P->Case.GenerateListOfRHS.NumListOfRHS = $7;
       Operation_P->Case.Generate.NumListOfRHS = $7;
     }
 
@@ -6246,11 +6395,34 @@ OperationTerm :
       Operation_P->Case.SolveAgainWithOther.DefineSystemIndex = i;
     }
 
-  | tSetGlobalSolverOptions '[' CharExpr ']'  tEND
+  | tSetSolverOptions '[' CharExpr ']'  tEND
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_SETGLOBALSOLVEROPTIONS;
-      Operation_P->Case.SetGlobalSolverOptions.String = $3;
+      Operation_P->Type = OPERATION_SETSOLVEROPTIONS;
+      Operation_P->Case.SetSolverOptions.String = $3;
+    }
+
+  | tSetSolverMatrix '[' String__Index ',' FExpr ',' CharExpr ']' tEND
+    { Operation_P = (struct Operation*)
+	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_SETSOLVERMATRIX;
+      int i;
+      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
+			       fcmp_DefineSystem_Name)) < 0)
+	vyyerror(0, "Unknown System: %s", $3);
+      Free($3);
+      Operation_P->DefineSystemIndex = i;
+      Operation_P->Case.SetSolverMatrix.MatrixIndex = (int)$5;
+      if((int)$5 < 1)
+	vyyerror(0, "Wrong MatrixIndex: %d", (int)$5);
+      if(!strcmp($7, "GenEO"))
+	Operation_P->Case.SetSolverMatrix.Role = SOLVERMATRIX_GENEO;
+      else if(!strcmp($7, "Neumann"))
+	Operation_P->Case.SetSolverMatrix.Role = SOLVERMATRIX_NEUMANN;
+      else
+	vyyerror(0, "Unknown role of a solver matrix: %s (GenEO or Neumann)",
+		 $7);
+      Free($7);
     }
 
   | CopyOperation '[' String__Index ',' CharExprNoVar ']' tEND
@@ -6446,7 +6618,7 @@ PrintOperationOption :
 ;
 
 TLAoptions :
-    /* none */
+    // none
     {
       Operation_P->Case.TimeLoopAdaptive.LTEtarget = -1.;
       Operation_P->Case.TimeLoopAdaptive.DTimeMaxScal = -1.;
@@ -6477,7 +6649,7 @@ TLAoptions :
  ;
 
 LTEdefinitions :
-    /* none */
+    // none
     {
       Operation_P = (struct Operation*)
         List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
@@ -6485,21 +6657,22 @@ LTEdefinitions :
       Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = NULL;
     }
 
-  | LTEdefinitions tDefineSystem '{' TimeLoopAdaptiveSystems '}'
+  // (the comma between two definitions is optional: it was not accepted in
+  // earlier versions)
+  | LTEdefinitions Comma tDefineSystem '{' TimeLoopAdaptiveSystems '}'
     {
-      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptiveSystems_L = $4;
+      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptiveSystems_L = $5;
     }
 
-  | LTEdefinitions tPostOperation '{' TimeLoopAdaptivePOs '}'
+  | LTEdefinitions Comma tPostOperation '{' TimeLoopAdaptivePOs '}'
     {
-      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = $4;
+      Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L = $5;
     }
 
  ;
 
-
  TimeLoopAdaptiveSystems :
-    /* none */
+    // none
     {
       $$ = List_Create(4, 4, sizeof(struct TimeLoopAdaptiveSystem));
     }
@@ -6524,7 +6697,7 @@ LTEdefinitions :
  ;
 
  TimeLoopAdaptivePOs :
-    /* none */
+    // none
     {
       $$ = List_Create(4, 4, sizeof(struct LoopErrorPostOperation));
     }
@@ -6545,29 +6718,58 @@ LTEdefinitions :
  ;
 
 IterativeLoopDefinitions :
-    /* none */
+    // none
     {
       Operation_P = (struct Operation*)
         List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = NULL;
       Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = NULL;
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 0;
+      Operation_P->Case.IterativeLoop.LineSearch = 0.;
     }
 
-  | IterativeLoopDefinitions tDefineSystem '{' IterativeLoopSystems '}'
+  // (the comma between two definitions is optional: it was not accepted in
+  // earlier versions)
+  | IterativeLoopDefinitions Comma tDefineSystem '{' IterativeLoopSystems '}'
     {
-      Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = $4;
+      Operation_P->Case.IterativeLoop.IterativeLoopSystems_L = $5;
     }
 
-  | IterativeLoopDefinitions tPostOperation '{' IterativeLoopPOs '}'
+  | IterativeLoopDefinitions Comma tPostOperation '{' IterativeLoopPOs '}'
     {
-      Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = $4;
+      Operation_P->Case.IterativeLoop.IterativeLoopPOs_L = $5;
+    }
+
+  | IterativeLoopDefinitions Comma tLinearSolverTolerance '{' FExpr '}'
+    {
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 1;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $5;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $5;
+    }
+
+  | IterativeLoopDefinitions Comma tLinearSolverTolerance
+    '{' FExpr ',' FExpr '}'
+    {
+      if($5 < $7)
+        vyyerror(0, "LinearSolverTolerance: the maximum (%g) is smaller than "
+                 "the minimum (%g)", $5, $7);
+      Operation_P->Case.IterativeLoop.NbrLinearSolverTolerance = 2;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[0] = $5;
+      Operation_P->Case.IterativeLoop.LinearSolverTolerance[1] = $7;
+    }
+
+  | IterativeLoopDefinitions Comma tLineSearch '{' FExpr '}'
+    {
+      if($5 <= 0. || $5 >= 1.)
+        vyyerror(0, "LineSearch: the smallest factor (%g) must be between 0 "
+                 "and 1", $5);
+      Operation_P->Case.IterativeLoop.LineSearch = $5;
     }
 
  ;
 
-
  IterativeLoopSystems :
-     /* none */
+     // none
     {
       $$ = List_Create(4, 4, sizeof(struct IterativeLoopSystem));
     }
@@ -6597,9 +6799,8 @@ IterativeLoopDefinitions :
     }
  ;
 
-
  IterativeLoopPOs :
-    /* none */
+    // none
     {
       $$ = List_Create(4, 4, sizeof(struct LoopErrorPostOperation));
     }
@@ -6612,31 +6813,30 @@ IterativeLoopDefinitions :
       IterativeLoopPO_S.NormType = Get_DefineForString(ErrorNorm_Type, $9, &FlagError);
       if(FlagError){
         Get_Valid_SXD($9, ErrorNorm_Type);
-        vyyerror(0, "Unknown error norm type of IterativeLoopN PostOperation %s", $3);
+        vyyerror(0, "Unknown error norm type of IterativeLoopAdvanced PostOperation %s", $3);
       }
       IterativeLoopPO_S.NormTypeString = $9;
       List_Add($$ = $1, &IterativeLoopPO_S);
     }
  ;
 
-
-/* ------ the following should disapear with the new syntax ------------- */
+// ------ the following should disapear with the new syntax -------------
 
 TimeLoopTheta :
 
-    /* none */
+    // none
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.TimeLoopTheta.Time0   = 0.;
       Operation_P->Case.TimeLoopTheta.TimeMax = 1.;
       Operation_P->Case.TimeLoopTheta.DTimeIndex = -1;
       Operation_P->Case.TimeLoopTheta.ThetaIndex = -1;
+      Operation_P->Case.TimeLoopTheta.Midpoint = 0;
       Operation_P->Case.TimeLoopTheta.Operation = NULL;
     }
 
   | TimeLoopTheta TimeLoopThetaTerm
  ;
-
 
 TimeLoopThetaTerm :
 
@@ -6665,10 +6865,9 @@ TimeLoopThetaTerm :
     }
  ;
 
-
 TimeLoopNewmark :
 
-    /* none */
+    // none
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.TimeLoopNewmark.Time0   = 0.;
@@ -6681,7 +6880,6 @@ TimeLoopNewmark :
 
   | TimeLoopNewmark TimeLoopNewmarkTerm
  ;
-
 
 TimeLoopNewmarkTerm :
 
@@ -6714,10 +6912,9 @@ TimeLoopNewmarkTerm :
     }
  ;
 
-
 IterativeLoop :
 
-    /* none */
+    // none
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.NbrMaxIteration  = 20;
@@ -6744,7 +6941,7 @@ IterativeLoopTerm :
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.RelaxationFactorIndex = $2; }
-  | tFlag FExpr tEND  /* Attention: phase test */
+  | tFlag FExpr tEND // Warning: test phase
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeLoop.Flag = (int)$2; }
@@ -6756,10 +6953,9 @@ IterativeLoopTerm :
     }
  ;
 
-
 IterativeTimeReduction :
 
-    /* none */
+    // none
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeTimeReduction.NbrMaxIteration     = 20;
@@ -6789,7 +6985,7 @@ IterativeTimeReductionTerm :
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeTimeReduction.Criterion = $2; }
-  | tFlag FExpr tEND  /* Attention: phase test */
+  | tFlag FExpr tEND // Warning: test phase
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Case.IterativeTimeReduction.Flag = (int)$2; }
@@ -6825,9 +7021,8 @@ IterativeTimeReductionTerm :
     }
  ;
 
-
 ChangeOfStates :
-    /* none */
+    // none
     { $$ = List_Create(3, 3, sizeof (struct ChangeOfState)); }
 
   | ChangeOfStates '{' ChangeOfState '}'
@@ -6835,7 +7030,7 @@ ChangeOfStates :
  ;
 
 ChangeOfState :
-    /* none */
+    // none
     {
       ChangeOfState_S.Type = CHANGEOFSTATE_CHANGESIGN;
       ChangeOfState_S.QuantityIndex       = -1;
@@ -6917,15 +7112,12 @@ ChangeOfStateTerm :
     }
  ;
 
-/* ------ end of "the following should disapear with the new syntax" ------ */
+// ------ end of "the following should disapear with the new syntax" ------
 
-
-/* ------------------------------------------------------------------------ */
-/*  P o s t P r o c e s s i n g                                             */
-/* ------------------------------------------------------------------------ */
+// PostProcessing
 
 PostProcessings :
-    /* none */
+    // none
     {
       if(!Problem_S.PostProcessing)
 	Problem_S.PostProcessing =
@@ -6949,7 +7141,7 @@ BracedPostProcessing :
  ;
 
 PostProcessing :
-    /* none */
+    // none
     {
       PostProcessing_S.Name = NULL;
       PostProcessing_S.FormulationIndex = -1;
@@ -7003,9 +7195,8 @@ PostProcessingTerm :
   | tQuantity  '{' PostQuantities '}'
  ;
 
-
 PostQuantities :
-    /* none */
+    // none
     {
       if (!PostProcessing_S.PostQuantity)
         PostProcessing_S.PostQuantity =
@@ -7024,7 +7215,7 @@ PostQuantities :
  ;
 
 PostQuantity :
-    /* none */
+    // none
     {
       PostQuantity_S.Name = NULL;
       PostQuantity_S.PostQuantityTerm = NULL;
@@ -7034,7 +7225,6 @@ PostQuantity :
 
   | PostQuantity PostQuantityTerm
  ;
-
 
 PostQuantityTerm :
     Append tEND
@@ -7061,7 +7251,7 @@ PostQuantityTerm :
  ;
 
 SubPostQuantities :
-    /* none */
+    // none
     {
       $$ = PostQuantity_S.PostQuantityTerm?
         PostQuantity_S.PostQuantityTerm :
@@ -7070,13 +7260,23 @@ SubPostQuantities :
       if (level_Append_2 < 0)
         for(int i=0; i<-level_Append_2; i++)
           List_Pop(PostQuantity_S.PostQuantityTerm);
-          //+++ TODO: to be refined for clean delete of existing data
+          // TODO: to be refined for clean delete of existing data
     }
 
    // required as long as 'tIntegral' is a token
   | SubPostQuantities tIntegral '{' SubPostQuantity '}'
     {
       PostQuantityTerm_S.EvaluationType = INTEGRAL;
+      // Jacobian Auto and Integration Auto by default
+      if(PostQuantityTerm_S.JacobianMethodIndex < 0)
+        PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod();
+      if(PostQuantityTerm_S.IntegrationMethodIndex < 0)
+        PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0);
+      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
+         PostQuantityTerm_TypeGiven &&
+         PostQuantityTerm_S.Type == GLOBALQUANTITY)
+        Pro_NoteOlderName(PostQuantityTerm_EvaluationType,
+                          "Integral { Type Global }");
       List_Add($$ = $1, &PostQuantityTerm_S);
     }
 
@@ -7089,6 +7289,17 @@ SubPostQuantities :
 	vyyerror(0, "Unknown EvaluationType for PostQuantityTerm: %s", $2);
       }
       Free($2);
+      // Jacobian Auto by default (and Integration Auto for the integrals)
+      if(PostQuantityTerm_S.JacobianMethodIndex < 0)
+        PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod();
+      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
+         PostQuantityTerm_S.IntegrationMethodIndex < 0)
+        PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0);
+      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
+         PostQuantityTerm_TypeGiven &&
+         PostQuantityTerm_S.Type == GLOBALQUANTITY)
+        Pro_NoteOlderName(PostQuantityTerm_EvaluationType,
+                          "Integral { Type Global }");
       List_Add($$ = $1, &PostQuantityTerm_S);
     }
 
@@ -7097,9 +7308,10 @@ SubPostQuantities :
  ;
 
 SubPostQuantity :
-    /* none */
+    // none
     {
       PostQuantityTerm_S.Type = 0;
+      PostQuantityTerm_TypeGiven = false;
       PostQuantityTerm_S.TypeTimeDerivative = NODT_;
       PostQuantityTerm_S.WholeQuantity = NULL;
       PostQuantityTerm_S.InIndex = -1;
@@ -7149,7 +7361,8 @@ SubPostQuantityTerm :
     }
 
  | tType tSTRING tEND
-   { /* force the Type */
+   { // force the Type
+     PostQuantityTerm_TypeGiven = true;
      PostQuantityTerm_S.Type =
        Get_DefineForString(DefineQuantity_Type, $2, &FlagError);
      if(FlagError){
@@ -7167,6 +7380,18 @@ SubPostQuantityTerm :
   | tSubRegion GroupRHS tEND
     {
       PostQuantityTerm_S.SubRegion = Num_Group(&Group_S, strSave("PQ_SR"), $2);
+    }
+
+  | tJacobian tAuto tEND
+    { PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod(); }
+
+  | tIntegration tAuto tEND
+    { PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0); }
+
+  | tIntegration tAuto '{' FExpr '}' tEND
+    {
+      PostQuantityTerm_S.IntegrationMethodIndex =
+        Get_AutoIntegrationMethod((int)$4);
     }
 
   | tJacobian String__Index tEND
@@ -7193,13 +7418,10 @@ SubPostQuantityTerm :
 
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  P o s t O p e r a t i o n                                               */
-/* ------------------------------------------------------------------------ */
+// PostOperation
 
 PostOperations :
-    /* none */
+    // none
     {
       if(!Problem_S.PostOperation)
 	Problem_S.PostOperation =
@@ -7223,7 +7445,7 @@ BracedPostOperation :
  ;
 
 PostOperation :
-    /* none */
+    // none
     {
       PostOperation_S.Name = NULL;
       PostOperation_S.Hidden = false;
@@ -7239,6 +7461,7 @@ PostOperation :
       PostOperation_S.Comma = NULL;
       PostOperation_S.CatFile = 0;
       PostOperation_S.PostSubOperation = NULL;
+      PostOperation_S.SingleProcess = false;
       level_Append = 0;
     }
 
@@ -7346,6 +7569,16 @@ PostOperationTerm :
       PostOperation_S.ResampleTimeStep = $7;
     }
 
+  | tSingleProcess tEND
+    {
+      PostOperation_S.SingleProcess = true;
+    }
+
+  | tSingleProcess FExpr tEND
+    {
+      PostOperation_S.SingleProcess = $2 ? true : false;
+    }
+
   | tOperation  '{' PostSubOperations '}'
     {
       PostOperation_S.PostSubOperation = $3;
@@ -7353,7 +7586,6 @@ PostOperationTerm :
 
   | ParserCommands
  ;
-
 
 SeparatePostOperation :
     tPostOperation AppendOrNot String__Index tUsingPost String__Index
@@ -7371,6 +7603,7 @@ SeparatePostOperation :
       PostOperation_S.Comma = NULL;
       PostOperation_S.CatFile = 0;
       PostOperation_S.PostSubOperation = NULL;
+      PostOperation_S.SingleProcess = false;
       level_Append = $2; index_Append = -1;
       int i;
       if((i = List_ISearchSeq(Problem_S.PostProcessing, $5,
@@ -7406,9 +7639,8 @@ SeparatePostOperation :
     }
  ;
 
-
 PostSubOperations :
-    /* none */
+    // none
     {
       $$ =
         PostOperation_S.PostSubOperation?
@@ -7421,19 +7653,19 @@ PostSubOperations :
       PostSubOperation_S.Format = -1;
       PostSubOperation_S.FileOut = NULL;
       PostSubOperation_S.Depth = 1;
+      PostSubOperation_S.RequestedExportOrder = 0;
+      PostSubOperation_S.ExportOrder = 0;
+      PostSubOperation_S.InterpolationScheme = 0;
       PostSubOperation_S.Smoothing = 0;
       PostSubOperation_S.Skin = 0;
       PostSubOperation_S.Comma = NULL;
       PostSubOperation_S.Dimension = DIM_ALL;
-      PostSubOperation_S.Adapt = 0;
-      PostSubOperation_S.Target = -1.;
       PostSubOperation_S.HarmonicToTime = 1;
       PostSubOperation_S.TimeToHarmonic = 0;
       PostSubOperation_S.FourierTransform = 0;
       PostSubOperation_S.FrozenTimeStepList = 0;
       PostSubOperation_S.TimeStep_L = List_Create(10,10,sizeof(int));;
       PostSubOperation_S.Frequency_L = List_Create(10,10,sizeof(double));;
-      PostSubOperation_S.Value_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Iso = 0;
       PostSubOperation_S.Iso_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Sort = 0;
@@ -7485,6 +7717,7 @@ PostSubOperations :
       PostSubOperation_S.TimeInterval_Flag = 0;
       PostSubOperation_S.TimeInterval[0] = 0.;
       PostSubOperation_S.TimeInterval[1] = 0.;
+      PostSubOperation_S.SingleProcess = -1;
      }
     PostSubOperation
     {
@@ -7507,12 +7740,13 @@ PostSubOperations :
           PostSubOperation_S.OverrideTimeStepValue = PostOperation_S.OverrideTimeStepValue;
 	if(!PostSubOperation_S.CatFile)
           PostSubOperation_S.CatFile = PostOperation_S.CatFile;
+	if(PostSubOperation_S.SingleProcess < 0)
+          PostSubOperation_S.SingleProcess = PostOperation_S.SingleProcess;
 
 	List_Add($$ = $1, &PostSubOperation_S);
       }
     }
  ;
-
 
 PostSubOperation :
 
@@ -7533,7 +7767,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = strSave("unformatted");
       PostSubOperation_S.Case.Expression.Expressions = List_Copy(ListOfInt_L);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrint '[' ListOfExpression ',' tFormat CharExpr PrintOptions ']' tEND
@@ -7542,7 +7776,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $6;
       PostSubOperation_S.Case.Expression.String2 = NULL;
       PostSubOperation_S.Case.Expression.Expressions = List_Copy(ListOfInt_L);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrint '[' tBIGSTR ',' tStr '[' CharExpr ']' PrintOptions ']' tEND
@@ -7551,7 +7785,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = $7;
       PostSubOperation_S.Case.Expression.Expressions = 0;
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tEcho '[' CharExpr PrintOptions ']' tEND
@@ -7560,7 +7794,7 @@ PostSubOperation :
       PostSubOperation_S.Case.Expression.String = $3;
       PostSubOperation_S.Case.Expression.String2 = NULL;
       PostSubOperation_S.Case.Expression.Expressions = 0;
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
 
   | tPrintGroup '[' GroupRHS
@@ -7568,7 +7802,7 @@ PostSubOperation :
       PostSubOperation_S.Type = POP_GROUP;
       PostSubOperation_S.Case.Group.ExtendedGroupIndex =
         Num_Group(&Group_S, strSave("PO_Group"), $3);
-      PostSubOperation_S.PostQuantityIndex[0] = -1;
+      PostSubOperation_S.PostQuantityIndex = -1;
     }
     ',' tIn GroupRHS PrintOptions ']' tEND
     {
@@ -7609,48 +7843,16 @@ PostQuantitiesToPrint :
       if((i = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $1,
 			       fcmp_PostQuantity_Name)) < 0)
 	vyyerror(0, "Unknown PostProcessing Quantity: %s", $1);
-      PostSubOperation_S.PostQuantityIndex[0] = i;
-      PostSubOperation_S.PostQuantityIndex[1] = -1;
-      PostSubOperation_S.PostQuantitySupport[0] = $2;
-      PostSubOperation_S.PostQuantitySupport[1] = -1;
+      PostSubOperation_S.PostQuantityIndex = i;
+      PostSubOperation_S.PostQuantitySupport = $2;
       Free($1);
     }
 
- |  String__Index  PostQuantitySupport Combination tSTRING  PostQuantitySupport ','
-    {
-      vyyerror(1, "Combined post-quantities are deprecated: use registers instead");
-      int i;
-      if((i = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $1,
-			       fcmp_PostQuantity_Name)) < 0)
-	vyyerror(0, "Unknown PostProcessing Quantity: %s", $1);
-      PostSubOperation_S.PostQuantityIndex[0] = i;
-      PostSubOperation_S.PostQuantitySupport[0] = $2;
-      int j = -1;
-      if((j = List_ISearchSeq(InteractivePostProcessing_S.PostQuantity, $4,
-			       fcmp_PostQuantity_Name)) < 0)
-	vyyerror(0, "Unknown PostProcessing Quantity: %s", $4);
-      PostSubOperation_S.PostQuantityIndex[1] = j;
-      PostSubOperation_S.PostQuantitySupport[1] = $5;
-
-      if(($2 < 0 && $5 < 0) || ($2 >= 0 && $5 >= 0)) {
-	vyyerror(0, "Postprocessing Quantities '%s' and '%s' of same type (%s)",
-		 $1, $4, ($2>0)? "with Support":"without Support");
-      }
-      Free($1); Free($4);
-    }
- ;
-
-Combination :
-
-    '*' { PostSubOperation_S.CombinationType = MULTIPLICATION; }
-  | '/' { PostSubOperation_S.CombinationType = DIVISION; }
-  | '+' { PostSubOperation_S.CombinationType = ADDITION; }
-  | '-' { PostSubOperation_S.CombinationType = SOUSTRACTION; }
  ;
 
 PostQuantitySupport :
 
-  /* none */
+  // none
   { $$ = -1; }
   | '[' GroupRHS ']'
   { $$ = Num_Group(&Group_S, strSave("PO_Support"), $2); }
@@ -7813,7 +8015,7 @@ PrintSubType :
       List_Delete($13);
     }
 
-  /* should be generalized with a '{' RecursiveListOfFExpr '}' */
+  // should be generalized with a '{' RecursiveListOfFExpr '}'
   | tOnRegion GroupRHS
     tWithArgument tSTRING '{' FExpr ',' FExpr '}'  '{' FExpr '}'
     {
@@ -7833,7 +8035,7 @@ PrintSubType :
       PostSubOperation_S.Case.WithArgument.n = (int)$11;
     }
 
-  /* Just one value given for interpolating a function */
+  // Just one value given for interpolating a function
   | tOnRegion GroupRHS
     tWithArgument tSTRING '{' FExpr '}'
     {
@@ -7855,7 +8057,7 @@ PrintSubType :
  ;
 
 PrintOptions :
-    /* none */
+    // none
     {
     }
   | PrintOptions PrintOption
@@ -7884,6 +8086,20 @@ PrintOption :
   | ',' tDepth FExpr
     {
       PostSubOperation_S.Depth = (int)$3;
+    }
+  | ',' tOrder FExpr
+    {
+      PostSubOperation_S.RequestedExportOrder = (int)$3;
+      if(PostSubOperation_S.RequestedExportOrder < 1)
+        vyyerror(0, "Order of Print should be at least 1");
+    }
+  | ',' tOrder tAuto
+    {
+      PostSubOperation_S.RequestedExportOrder = -1;
+    }
+  | ',' tInterpolationScheme
+    {
+      PostSubOperation_S.InterpolationScheme = 1;
     }
   | ',' tSkin
     {
@@ -7975,15 +8191,6 @@ PrintOption :
     {
       PostSubOperation_S.TimeImagValue_L = $3;
     }
-  | ',' tAdapt tSTRING
-    {
-      PostSubOperation_S.Adapt =
-	Get_DefineForString(PostSubOperation_AdaptationType, $3, &FlagError);
-      if(FlagError){
-	Get_Valid_SXD($3, PostSubOperation_AdaptationType);
-	vyyerror(0, "Unknown Adaptation method: %s", $3);
-      }
-    }
   | ',' tSort tSTRING
     {
       PostSubOperation_S.Sort =
@@ -7992,22 +8199,6 @@ PrintOption :
 	Get_Valid_SXD($3, PostSubOperation_SortType);
 	vyyerror(0, "Unknown Sort method: %s", $3);
       }
-    }
-  | ',' tTarget FExpr
-    {
-      if($3 >= 0.)
-	PostSubOperation_S.Target = $3;
-      else
-	vyyerror(0, "Bad Target value");
-    }
-  | ',' tValue ListOfFExpr
-    {
-      for(int i = 0; i < List_Nbr($3); i++){
-	double d;
-	List_Read($3,i,&d);
-	List_Add(PostSubOperation_S.Value_L, &d);
-      }
-      List_Delete($3);
     }
   | ',' tIso FExpr
     {
@@ -8059,7 +8250,7 @@ PrintOption :
       PostSubOperation_S.Legend = LEGEND_TIME;
       PostSubOperation_S.LegendPosition[0] = 1.e5;
       PostSubOperation_S.LegendPosition[1] = 30.;
-      /* (align<<16)|(font<<8)|(fontsize) */
+      // (align<<16)|(font<<8)|(fontsize)
       PostSubOperation_S.LegendPosition[2] = 66574;
     }
   | ',' tTimeLegend '{' FExpr ',' FExpr ',' FExpr '}'
@@ -8074,7 +8265,7 @@ PrintOption :
       PostSubOperation_S.Legend = LEGEND_FREQUENCY;
       PostSubOperation_S.LegendPosition[0] = 1.e5;
       PostSubOperation_S.LegendPosition[1] = 30.;
-      /* (align<<16)|(font<<8)|(fontsize) */
+      // (align<<16)|(font<<8)|(fontsize)
       PostSubOperation_S.LegendPosition[2] = 66574;
     }
   | ',' tFrequencyLegend '{' FExpr ',' FExpr ',' FExpr '}'
@@ -8089,7 +8280,7 @@ PrintOption :
       PostSubOperation_S.Legend = LEGEND_EIGENVALUES;
       PostSubOperation_S.LegendPosition[0] = 1.e5;
       PostSubOperation_S.LegendPosition[1] = 30.;
-      /* (align<<16)|(font<<8)|(fontsize) */
+      // (align<<16)|(font<<8)|(fontsize)
       PostSubOperation_S.LegendPosition[2] = 66574;
     }
   | ',' tEigenvalueLegend '{' FExpr ',' FExpr ',' FExpr '}'
@@ -8229,12 +8420,17 @@ PrintOption :
         PostSubOperation_S.NewCoordinatesFile = $3;
       }
     }
+  | ',' tSingleProcess
+    {
+      PostSubOperation_S.SingleProcess = 1;
+    }
+  | ',' tSingleProcess FExpr
+    {
+      PostSubOperation_S.SingleProcess = $3 ? 1 : 0;
+    }
  ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  P a r s e r C o m m a n d s                                             */
-/* ------------------------------------------------------------------------ */
+// ParserCommands
 
 CallArg :
     String__Index
@@ -8290,7 +8486,6 @@ ParserCommandsWithoutOperations :
       Constant_S.Value.Float = $5;
       Tree_Replace(ConstantTable_L, &Constant_S);
       fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
-      /* hack_fsetpos_printf(); */
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
       if($5 > $7)
 	skipUntil("For", "EndFor");
@@ -8345,13 +8540,12 @@ ParserCommandsWithoutOperations :
 	    Tree_Replace(ConstantTable_L, &Constant_S);
 	  }
 	  fsetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop-1]);
-	  /* fsetpos() seems to position the file just after the For
-	     but with one additional character (the one after EndFor)
-	     at the beginning.  I do not understand why there is such
-	     a mixing of two separate data. hack_fsetpos() removes the
-	     useless additional character. */
+   // fsetpos() seems to position the file just after the For
+   // 	     but with one additional character (the one after EndFor)
+   // 	     at the beginning.  I do not understand why there is such
+   // 	     a mixing of two separate data. hack_fsetpos() removes the
+   // useless additional character.
 	  hack_fsetpos();
-	  /* hack_fsetpos_printf(); */
 	  getdp_yylinenum = LinenoImbricatedLoopsTab[ImbricatedLoop-1];
 	}
 	else{
@@ -8489,10 +8683,12 @@ ParserCommands :
   | GmshOperation '[' CharExpr ']' tEND
     {
 #if defined(HAVE_GMSH)
+      // (relative to the file, as the other files that are read)
+      std::string name = Fix_RelativePath($3);
       switch($1){
-      case OPERATION_GMSHREAD: GmshMergePostProcessingFile($3); break;
-      case OPERATION_GMSHOPEN: GmshOpenProject($3); break;
-      case OPERATION_GMSHMERGE: GmshMergeFile($3); break;
+      case OPERATION_GMSHREAD: GmshMergePostProcessingFile(name); break;
+      case OPERATION_GMSHOPEN: GmshOpenProject(name); break;
+      case OPERATION_GMSHMERGE: GmshMergeFile(name); break;
       }
 #else
       vyyerror(0, "You need to compile GetDP with Gmsh support for this operation");
@@ -8503,14 +8699,18 @@ ParserCommands :
     {
 #if defined(HAVE_GMSH)
       if($5 >= 0) PView::setGlobalTag($5);
+      // (relative to the file, as the other files that are read, and to the
+      // main file for GmshWrite, as the other files that are written)
+      std::string name = ($1 == OPERATION_GMSHWRITE) ?
+        Fix_RelativePath($3, Opt.Path.c_str()) : Fix_RelativePath($3);
       switch($1){
-      case OPERATION_GMSHREAD: GmshMergePostProcessingFile($3); break;
-      case OPERATION_GMSHOPEN: GmshOpenProject($3); break;
-      case OPERATION_GMSHMERGE: GmshMergeFile($3); break;
+      case OPERATION_GMSHREAD: GmshMergePostProcessingFile(name); break;
+      case OPERATION_GMSHOPEN: GmshOpenProject(name); break;
+      case OPERATION_GMSHMERGE: GmshMergeFile(name); break;
       case OPERATION_GMSHWRITE:
         {
           PView *view = PView::getViewByTag($5);
-          if(view) view->write($3, 10);
+          if(view) view->write(name, 10);
         }
         break;
       }
@@ -8528,28 +8728,27 @@ ParserCommands :
       vyyerror(0, "You need to compile GetDP with Gmsh support for this operation");
 #endif
     }
+  // (relative to the main file, as the output files)
   | tDeleteFile '[' CharExpr ']' tEND
     {
-      RemoveFile($3);
+      RemoveFile(Fix_RelativePath($3, Opt.Path.c_str()));
       Free($3);
     }
   | tRenameFile '[' CharExpr ',' CharExpr ']' tEND
     {
-      RenameFile($3, $5);
+      RenameFile(Fix_RelativePath($3, Opt.Path.c_str()),
+                 Fix_RelativePath($5, Opt.Path.c_str()));
       Free($3);
       Free($5);
     }
   | tCreateDir '[' CharExpr ']' tEND
     {
-      CreateDirs($3);
+      CreateDirs(Fix_RelativePath($3, Opt.Path.c_str()));
       Free($3);
     }
   ;
 
-
-/* ------------------------------------------------------------------------ */
-/*  C o n s t a n t   E x p r e s s i o n s                                 */
-/* ------------------------------------------------------------------------ */
+// Constant Expressions
 
 Printf :
    tPrintf { $$ = 3; }
@@ -8873,7 +9072,8 @@ Affectation :
 
   | Printf LP CharExprNoVar RP SendToFile CharExpr tEND
     {
-      std::string tmp = Fix_RelativePath($6);
+      // (relative to the main file, as the output files)
+      std::string tmp = Fix_RelativePath($6, Opt.Path.c_str());
       FILE *fp = FOpen(tmp.c_str(), $5);
       if(!fp){
 	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
@@ -8924,7 +9124,7 @@ Affectation :
 
   | Printf LP CharExprNoVar ',' RecursiveListOfFExpr RP SendToFile CharExpr tEND
     {
-      std::string tmp = Fix_RelativePath($8);
+      std::string tmp = Fix_RelativePath($8, Opt.Path.c_str());
       FILE *fp = FOpen(tmp.c_str(), $7);
       if(!fp){
 	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
@@ -9246,7 +9446,7 @@ CharParameterOption :
 
 DefineConstants :
 
-    /* none */
+    // none
   | DefineConstants Comma String__Index
     { Constant_S.Name = $3; Constant_S.Type = VAR_FLOAT;
       init_Options();
@@ -9348,7 +9548,7 @@ DefineConstants :
 
 UndefineConstants :
 
-    /* none */
+    // none
   | UndefineConstants Comma CharExprNoVar
     {
       // undefine the onelab parameter
@@ -9367,9 +9567,8 @@ UndefineConstants :
       Free($3);
     }
 
-
-/* Ce bricolage affreux (?) est necessaire pour permettre la meme
-   syntaxe dans les expressions constantes et dans les whole_expressions */
+// This ugly (?) hack is needed to allow the same syntax in the constant
+// expressions and in the whole_expressions
 
 NameForMathFunction :
     tExp     { $$ = (char*)"Exp";    }
@@ -9483,7 +9682,6 @@ OneFExpr :
   | tLevelTest { $$ = (double)ImbricatedTest; }
   | tNumInclude { $$ = (double)num_include; }
   | tLevelInclude { $$ = (double)level_include; }
-//  | tLevelInclude { $$ = (double)getdp_yyincludenum; }
 
   | tDefineNumber '[' FExpr
     { init_Options(); }
@@ -9719,18 +9917,7 @@ ListOfFExpr :
 	(*pd) *= $1;
       }
     }
-/*++++D
-  | FExpr '+' '{' RecursiveListOfFExpr '}'
-    {
-      $$ = $4;
-      for(int i = 0; i < List_Nbr($$); i++){
-	double *pd = (double*)List_Pointer($$, i);
-	(*pd) += $1;
-      }
-    }
-*/
 ;
-
 
 RecursiveListOfFExpr :
 
@@ -9913,7 +10100,6 @@ MultiFExpr :
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
         if(Constant_S.Type != VAR_LISTOFFLOAT)
-          // vyyerror(0, "Multi value Constant needed: %s", $1.char2);
           List_Add($$, &Constant_S.Value.Float);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
@@ -10226,7 +10412,7 @@ CharExprNoVar :
         char *s;
         List_Read($3, i, &s);
         strcat($$, s);
-        Free(s);//FIXME: DONE with added function strEmpty()
+        Free(s);
         if(i != List_Nbr($3) - 1) strcat($$, "\n");
       }
       List_Delete($3);
@@ -10362,6 +10548,20 @@ CharExprNoVar :
       strcpy($$, tmp.c_str());
     }
 
+  | tMainDirectory
+    {
+      // the absolute directory of the main file (or of -name), also if it does
+      // not exist yet
+      std::string dir = Opt.Path.empty() ? std::string(".") : Opt.Path;
+      std::string full = GetFullPath(dir);
+      if(full == dir && !(dir[0] == '/' || dir[0] == '\\' ||
+                          (dir.size() > 1 && dir[1] == ':')))
+        full = GetFullPath(".") + "/" + dir;
+      if(full.empty() || (full.back() != '/' && full.back() != '\\'))
+        full += "/";
+      $$ = strSave(full.c_str());
+    }
+
   | tAbsolutePath LP CharExpr RP
     {
       $$ = strSave(GetFullPath($3).c_str());
@@ -10409,7 +10609,7 @@ CharExprNoVar :
       Free($5);
     }
 
-    //+++ No need to extend to Struct_FullName (a Tag is not a String), but...
+    // No need to extend to Struct_FullName (a Tag is not a String), but...
   | tGetForcedStr '(' Struct_FullName GetForcedStr_Default ')'
     {
       $$ = Treat_Struct_FullName_String(NULL, $3.char2, 1, 0, $4, 2);
@@ -10449,7 +10649,6 @@ NameStruct_Arg :
   | String__Index tSCOPE '#' FExpr
     { struct_namespace = $1; Free($1); $$ = $4; }
 ;
-
 
 CharExpr :
 
@@ -10539,7 +10738,6 @@ MultiCharExpr :
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
         if(Constant_S.Type != VAR_LISTOFCHAR)
-          // vyyerror(0, "Multi string Constant needed: %s", $1.char2);
           List_Add($$, &Constant_S.Value.Char);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
@@ -10554,7 +10752,6 @@ MultiCharExpr :
       $$ = Treat_Struct_FullName_dot_tSTRING_ListOfString($1.char1, $1.char2, $3);
     }
 ;
-
 
 // these are for compatibility with the syntax in Gmsh (parentheses instead of
 // square brackets)
@@ -10652,13 +10849,38 @@ Append :
   ;
 
 AppendOrNot :
-    /* none */
+    // none
     { $$ = 0; }
   | '(' Append ')'
     { $$ = $2; }
   ;
 
 %%
+
+// The older names used by the problem (indices in OlderNames), see
+// Pro_NoteOlderName and Pro_OlderNamesUsed
+static std::set<int> OlderNamesUsed;
+
+void Pro_NoteOlderName(const void *Table, const char *Name)
+{
+  for(int i = 0; OlderNames[i].Older; i++)
+    if(OlderNames[i].Table == Table && !strcmp(OlderNames[i].Older, Name)) {
+      OlderNamesUsed.insert(i);
+      return;
+    }
+}
+
+std::string Pro_OlderNamesUsed()
+{
+  std::string s;
+  for(int i : OlderNamesUsed) {
+    const char *dollar = (OlderNames[i].Table == (const void *)Current_Value) ?
+                           "$" : "";
+    s += std::string(s.empty() ? "" : ", ") + dollar + OlderNames[i].Older +
+         " (now " + dollar + OlderNames[i].Name + ")";
+  }
+  return s;
+}
 
 // This is a hack... Bison redefines 'const' if !__cplusplus and !__STDC__
 #ifdef const
@@ -10777,7 +10999,7 @@ void Free_ParserVariables()
   num_include = 0; level_include = 0;
 }
 
-/*  A d d _ G r o u p   &   C o .  */
+// Add_Group & Co.
 
 int  Add_Group(struct Group *Group_P, char *Name, int Flag_AddRemove,
                int Flag_Plus, int Num_Index)
@@ -10826,6 +11048,185 @@ int  Add_Group(struct Group *Group_P, char *Name, int Flag_AddRemove,
   }
 
   return i;
+}
+
+// The Jacobian method used by 'Jacobian Auto', and when a term has no
+// Jacobian: the Jacobian Auto on all the regions (Vol, Sur or Lin according to
+// the dimension of each element and of the mesh)
+static int Get_AutoJacobianMethod()
+{
+  static const char *name = "Auto";
+  if(!Problem_S.JacobianMethod)
+    Problem_S.JacobianMethod = List_Create(5, 5, sizeof(struct JacobianMethod));
+  int i = List_ISearchSeq(Problem_S.JacobianMethod, (void *)name,
+                          fcmp_JacobianMethod_Name);
+  if(i >= 0) return i;
+  struct JacobianCase C;
+  C.RegionIndex = -1; // all the regions
+  C.TypeJacobian = JACOBIAN_AUTO;
+  C.NbrParameters = 0;
+  C.Para = NULL;
+  C.CoefficientIndex = -1;
+  struct JacobianMethod M;
+  M.Name = strSave(name);
+  M.JacobianCase = List_Create(1, 1, sizeof(struct JacobianCase));
+  List_Add(M.JacobianCase, &C);
+  List_Add(Problem_S.JacobianMethod, &M);
+  return List_Nbr(Problem_S.JacobianMethod) - 1;
+}
+
+// The integration method used by 'Integration Auto' or 'Integration
+// Auto{extra}', and when a term has no Integration: the quadrature is chosen
+// for each element from the degree of the integrand, plus extra
+static int Get_AutoIntegrationMethod(int extra)
+{
+  char name[64];
+  if(extra)
+    snprintf(name, sizeof(name), "Auto_%d", extra);
+  else
+    snprintf(name, sizeof(name), "Auto");
+  if(!Problem_S.IntegrationMethod)
+    Problem_S.IntegrationMethod =
+      List_Create(5, 5, sizeof(struct IntegrationMethod));
+  int i = List_ISearchSeq(Problem_S.IntegrationMethod, name,
+                          fcmp_IntegrationMethod_Name);
+  if(i >= 0) return i;
+  struct IntegrationCase C;
+  C.Type = GAUSS;
+  C.SubType = STANDARD;
+  C.Case = NULL;
+  C.Auto = 1;
+  C.AutoExtra = extra;
+  struct IntegrationMethod M;
+  M.Name = strSave(name);
+  M.CriterionIndex = -1;
+  M.IntegrationCase = List_Create(1, 1, sizeof(struct IntegrationCase));
+  List_Add(M.IntegrationCase, &C);
+  List_Add(Problem_S.IntegrationMethod, &M);
+  return List_Nbr(Problem_S.IntegrationMethod) - 1;
+}
+
+// Jacobian Auto and Integration Auto are the default for the local terms
+static void Set_AutoMethodsOfLocalTerm()
+{
+  if(EquationTerm_S.Case.LocalTerm.JacobianMethodIndex < 0)
+    EquationTerm_S.Case.LocalTerm.JacobianMethodIndex = Get_AutoJacobianMethod();
+  if(EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex < 0)
+    EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex =
+      Get_AutoIntegrationMethod(0);
+}
+
+// add a basis function to a list, with the functions it stands for
+static void Add_BasisFunctionIndex(List_T *list, int i)
+{
+  List_Add(list, &i);
+  for(int j = 0; j < List_Nbr(Current_BasisFunction_L); j++)
+    if(j != i && ((struct BasisFunction *)
+                  List_Pointer(Current_BasisFunction_L, j))->Parent == i)
+      List_Add(list, &j);
+}
+
+// Add the functions of a Legendre space of a given order: one basis function
+// per function of the entities of the type of the Entity group, or of all the
+// types of entity bearing functions with Entity Auto or with no Entity. The
+// first one keeps the given Name and NameOfCoef, the next ones add _N, _E, _F
+// or _V and their position on the entity.
+static void Add_LegendreBasisFunctions()
+{
+  static const int types[4] = {NODESOF, EDGESOF, FACETSOF, VOLUMESOF};
+  static const char letters[] = "NEFV";
+  if(!BasisFunction_S.Name || !BasisFunction_S.NameOfCoef) {
+    vyyerror(0, "Missing Name or NameOfCoef for BasisFunction '%s'",
+             Legendre_Name);
+    return;
+  }
+  if(Legendre_Order < 0.) {
+    vyyerror(0, "Missing Order for BasisFunction '%s'", BasisFunction_S.Name);
+    return;
+  }
+  if(BasisFunction_S.SupportIndex < 0) {
+    vyyerror(0, "Missing Support for BasisFunction '%s'", BasisFunction_S.Name);
+    return;
+  }
+  // no Entity: Entity Auto
+  const bool all = Legendre_Auto || BasisFunction_S.EntityIndex < 0;
+  int first = 0, last = 3;
+  if(!all) {
+    int t = -1;
+    int f = ((struct Group *)List_Pointer(Problem_S.Group,
+                                          BasisFunction_S.EntityIndex))
+              ->FunctionType;
+    for(int i = 0; i < 4; i++)
+      if(f == types[i]) t = i;
+    if(t < 0) {
+      vyyerror(0, "Entity of BasisFunction '%s' should be Auto, NodesOf, "
+               "EdgesOf, FacetsOf or VolumesOf", BasisFunction_S.Name);
+      return;
+    }
+    first = last = t;
+  }
+  const int parent = List_Nbr(FunctionSpace_S.BasisFunction);
+  char *name = BasisFunction_S.Name, *coef = BasisFunction_S.NameOfCoef;
+  int num = 0;
+  for(int t = first; t <= last; t++) {
+    std::vector<struct BasisFunction> functions;
+    if(!BF_GetLegendreSpace(Legendre_Name, (int)Legendre_Order, t, functions)) {
+      vyyerror(0, "Could not get the functions of '%s' of order %g",
+               Legendre_Name, Legendre_Order);
+      return;
+    }
+    if(functions.empty()) continue;
+    int entity = BasisFunction_S.EntityIndex;
+    if(all) {
+      // all the entities of that type (of the regions of Entity Auto[...])
+      const struct Group &g = Legendre_AutoGroup;
+      const bool r = Legendre_AutoRegions;
+      Group_S.Type = REGIONLIST;
+      Group_S.FunctionType = types[t];
+      Group_S.InitialList =
+        (r && g.InitialList) ? List_Copy(g.InitialList) : NULL;
+      Group_S.SuppListType = r ? g.SuppListType : SUPPLIST_NONE;
+      Group_S.SuppListType2 = r ? g.SuppListType2 : SUPPLIST_NONE;
+      Group_S.InitialSuppList =
+        (r && g.InitialSuppList) ? List_Copy(g.InitialSuppList) : NULL;
+      Group_S.InitialSuppList2 =
+        (r && g.InitialSuppList2) ? List_Copy(g.InitialSuppList2) : NULL;
+      Group_S.InitialListGroupIndex = -1;
+      Group_S.InitialSuppListGroupIndex =
+        r ? g.InitialSuppListGroupIndex : -1;
+      Group_S.InitialSuppList2GroupIndex =
+        r ? g.InitialSuppList2GroupIndex : -1;
+      entity = Add_Group(&Group_S, strSave("BF_Entity"), 0, 1, 0);
+    }
+    for(std::size_t k = 0; k < functions.size(); k++) {
+      struct BasisFunction bf = BasisFunction_S;
+      bf.Legendre = functions[k].Legendre;
+      bf.LegendreDerivative = functions[k].LegendreDerivative;
+      bf.Order = functions[k].Order;
+      bf.ElementType = functions[k].ElementType;
+      bf.Orient = functions[k].Orient;
+      bf.EntityFilter = functions[k].EntityFilter;
+      bf.HigherOrder = functions[k].HigherOrder;
+      bf.EntityIndex = entity;
+      bf.Parent = parent;
+      bf.Num = Num_BasisFunction++;
+      if(num) {
+        char tmp[1024];
+        snprintf(tmp, sizeof(tmp), "%s_%c%d", name, letters[t], (int)k);
+        bf.Name = strSave(tmp);
+        snprintf(tmp, sizeof(tmp), "%s_%c%d", coef, letters[t], (int)k);
+        bf.NameOfCoef = strSave(tmp);
+      }
+      List_Add(FunctionSpace_S.BasisFunction, &bf);
+      num++;
+    }
+  }
+  // no function at that order (e.g. on the edges for H1 at order 1): the
+  // constraints on the coefficient are ignored
+  if(!num) {
+    Legendre_Empty.insert(name);
+    Legendre_Empty.insert(coef);
+  }
 }
 
 int  Num_Group(struct Group *Group_P, char *Name, int Num_Group)
@@ -10887,8 +11288,6 @@ void Fill_GroupInitialListFromString(List_T *list, const char *str)
   if(!found) vyyerror(0, "Unknown Group '%s'", str);
 }
 
-/*  A d d _ E x p r e s s i o n   */
-
 int  Add_Expression(struct Expression *Expression_P,
 		    char *Name, int Flag_Plus)
 {
@@ -10937,7 +11336,7 @@ bool Is_ExpressionPieceWiseDefined(int index)
   return false;
 }
 
-/*  L i s t e   I n d e x   d e s   D e f i n e Q u a n t i t y  */
+// List of the indices of the DefineQuantity
 
 void  Pro_DefineQuantityIndex_1(List_T *WholeQuantity_L, int TraceGroupIndex,
                                 std::vector<std::pair<int, int> > &pairs)
@@ -11011,9 +11410,9 @@ void  Pro_DefineQuantityIndex(List_T *WholeQuantity_L,
 {
   std::vector<std::pair<int, int> > pairs;
 
-  /* special case for the Equ part (right of the comma)
-     FIXME: change this when we allow a full WholeQuantity expression
-     there */
+  // special case for the Equ part (right of the comma)
+  //      FIXME: change this when we allow a full WholeQuantity expression
+  // there
   Pro_DefineQuantityIndex_1(WholeQuantity_L, -1, pairs);
 
   if(DefineQuantityIndexEqu >= 0){
@@ -11030,8 +11429,6 @@ void  Pro_DefineQuantityIndex(List_T *WholeQuantity_L,
   }
 }
 
-/* C h e c k _ N a m e O f S t r u c t N o t E x i s t   */
-
 int  Check_NameOfStructExist(const char *Struct, List_T *List_L, void *data,
                              int (*fcmp)(const void *a, const void *b),
                              int level_Append)
@@ -11042,8 +11439,7 @@ int  Check_NameOfStructExist(const char *Struct, List_T *List_L, void *data,
   return i;
 }
 
-
-/* P r i n t _ C o n s t a n t  */
+// Print_Constant
 
 int Print_ListOfDouble(const char *format, List_T *list, std::string &buffer)
 {
@@ -11165,7 +11561,7 @@ Constant *Get_ParserConstant(char *name)
   return (Constant*)Tree_PQuery(ConstantTable_L, &Constant_S);
 }
 
-/*  E r r o r   h a n d l i n g  */
+// Error handling
 
 void yyerror(const char *s)
 {
@@ -11193,7 +11589,6 @@ void vyyerror(int level, const char *fmt, ...)
   }
 }
 
-//
 double Treat_Struct_FullName_Float
 (char* c1, char* c2, int type_var, int index, double val_default, int type_treat)
 {
@@ -11453,7 +11848,8 @@ List_T * Treat_Struct_FullName_dot_tSTRING_ListOfString
 void Read_Table(const std::string &FileName, const std::string &TableName,
                 List_T *TableData)
 {
-  std::string tmp = Fix_RelativePath(FileName.c_str());
+  // (FileName is resolved by the parser: relative to the file that names it)
+  std::string tmp = FileName;
   FILE *File = FOpen(tmp.c_str(), "rb");
   if(!File){
     Message::Error("Could not open file '%s'", tmp.c_str());

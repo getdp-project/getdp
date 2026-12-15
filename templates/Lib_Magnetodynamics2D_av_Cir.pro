@@ -403,12 +403,12 @@ Resolution {
     System {
       { Name A; NameOfFormulation Magnetodynamics2D_av;
         If(Flag_FrequencyDomain)
-          Type ComplexValue; Frequency Freq;
+          Type Complex; Frequency Freq;
         EndIf
       }
     }
     Operation {
-      CreateDirectory[resPath];
+      CreateDir[resPath];
       If(Flag_FrequencyDomain)
         Generate[A]; Solve[A]; SaveSolution[A];
       Else
@@ -439,7 +439,7 @@ Resolution {
       { Name A; NameOfFormulation Magnetostatics2D_a; }
     }
     Operation {
-      CreateDirectory[resPath];
+      CreateDir[resPath];
       InitSolution[A];
       Generate[A]; Solve[A];
       If(NbrRegions[Vol_NL_Mag])
@@ -462,7 +462,7 @@ Resolution {
 
 PostProcessing {
   { Name Magnetodynamics2D_av; NameOfFormulation Magnetodynamics2D_av;
-    PostQuantity {
+    Quantity {
       // In 2D, a is a vector with only a z-component: (0,0,az)
       { Name a; Value {
           Term { [ {a} ]; In Vol_Mag; Jacobian JacVol_Mag; }
@@ -614,7 +614,7 @@ PostProcessing {
   }
 
   { Name Magnetostatics2D_a; NameOfFormulation Magnetostatics2D_a;
-    PostQuantity {
+    Quantity {
       { Name a; Value {
           Term { [ {a} ];
             In Vol_Mag; Jacobian JacVol_Mag; }

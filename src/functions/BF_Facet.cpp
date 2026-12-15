@@ -8,12 +8,10 @@
 
 #define NoFace Message::Error("Missing Face Entity in Element %d", Element->Num)
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ F a c e t                                                         */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumFacet Message::Error("Wrong Facet number in 'BF_Facet'")
 
+// The flux of the function of a facet through this facet is 1, and it is 0
+// through the other facets
 void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
               double w, double s[])
 {
@@ -55,7 +53,7 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
     case 1:
       s[0] = 0.;
       s[1] = 0.;
-      s[2] = 0.5;
+      s[2] = 0.25;
       break;
     default: WrongNumFacet;
     }
@@ -98,33 +96,33 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
     switch(NumFacet) {
     case 1:
       s[0] = 0.;
-      s[1] = -0.25 * (1. - v);
+      s[1] = -0.125 * (1. - v);
       s[2] = 0.;
       break;
     case 2:
       s[0] = 0.;
       s[1] = 0.;
-      s[2] = -0.25 * (1. - w);
+      s[2] = -0.125 * (1. - w);
       break;
     case 3:
-      s[0] = -0.25 * (1. - u);
+      s[0] = -0.125 * (1. - u);
       s[1] = 0.;
       s[2] = 0.;
       break;
     case 4:
-      s[0] = 0.25 * (1. + u);
+      s[0] = 0.125 * (1. + u);
       s[1] = 0.;
       s[2] = 0.;
       break;
     case 5:
       s[0] = 0.;
-      s[1] = 0.25 * (1. + v);
+      s[1] = 0.125 * (1. + v);
       s[2] = 0.;
       break;
     case 6:
       s[0] = 0.;
       s[1] = 0.;
-      s[2] = 0.25 * (1. + w);
+      s[2] = 0.125 * (1. + w);
       break;
     default: WrongNumFacet;
     }
@@ -137,8 +135,8 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
   case PRISM_4:
     switch(NumFacet) {
     case 1:
-      s[0] = u;
-      s[1] = -(1. - v);
+      s[0] = 0.5 * u;
+      s[1] = -0.5 * (1. - v);
       s[2] = 0.;
       break;
     case 2:
@@ -147,13 +145,13 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
       s[2] = -(1. - w);
       break;
     case 3:
-      s[0] = -(1. - u);
-      s[1] = v;
+      s[0] = -0.5 * (1. - u);
+      s[1] = 0.5 * v;
       s[2] = 0.;
       break;
     case 4:
-      s[0] = u;
-      s[1] = v;
+      s[0] = 0.5 * u;
+      s[1] = 0.5 * v;
       s[2] = 0.;
       break;
     case 5:
@@ -168,7 +166,7 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w == 1) {
       switch(NumFacet) {
       case 1:
@@ -245,10 +243,6 @@ void BF_Facet(struct Element *Element, int NumFacet, double u, double v,
 
 #undef WrongNumFacet
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ D i v F a c e t                                                   */
-/* ------------------------------------------------------------------------ */
-
 #define WrongNumFacet Message::Error("Wrong Facet number in 'BF_DivFacet'")
 
 void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
@@ -305,12 +299,12 @@ void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
   case HEXAHEDRON_3:
   case HEXAHEDRON_4:
     switch(NumFacet) {
-    case 1: *s = 0.25; break;
-    case 2: *s = 0.25; break;
-    case 3: *s = 0.25; break;
-    case 4: *s = 0.25; break;
-    case 5: *s = 0.25; break;
-    case 6: *s = 0.25; break;
+    case 1: *s = 0.125; break;
+    case 2: *s = 0.125; break;
+    case 3: *s = 0.125; break;
+    case 4: *s = 0.125; break;
+    case 5: *s = 0.125; break;
+    case 6: *s = 0.125; break;
     default: WrongNumFacet;
     }
     break;
@@ -321,10 +315,10 @@ void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
   case PRISM_3:
   case PRISM_4:
     switch(NumFacet) {
-    case 1: *s = 2.; break;
+    case 1: *s = 1.; break;
     case 2: *s = 1.; break;
-    case 3: *s = 2.; break;
-    case 4: *s = 2.; break;
+    case 3: *s = 1.; break;
+    case 4: *s = 1.; break;
     case 5: *s = 1.; break;
     default: WrongNumFacet;
     }
@@ -333,7 +327,7 @@ void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     if(w == 1) { *s = 0.; }
     else {
       switch(NumFacet) {

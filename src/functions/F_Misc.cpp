@@ -3,20 +3,18 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
-#include "ProDefine.h"
 #include "ProParser.h"
 #include "F.h"
 #include "Message.h"
 #include "OS.h"
 #include "Cal_Value.h"
 #include "Cal_Quantity.h"
-
-extern struct CurrentData Current;
 
 void F_Printf(F_ARG)
 {
@@ -35,8 +33,10 @@ void F_Rand(F_ARG)
 
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -49,6 +49,7 @@ void F_CompElementNum(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = (Current.Element->Num == Current.ElementSource->Num);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_ElementNum(F_ARG)
@@ -58,12 +59,63 @@ void F_ElementNum(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Current.Element->Num;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_QuadraturePointIndex(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Current.QuadraturePointIndex;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
+}
+
+// Values shared by the terms of an element at the same quadrature point:
+// SetQuadraturePointValue[value, slot] stores (and returns) value,
+// QuadraturePointValue[slot] reads it back.  Faster than SetVariable /
+// GetVariable (no string key, no export), and a value stored for another
+// element is an error, not a stale value.
+struct QuadraturePointValue {
+  int ElementNum;
+  struct Value Value;
+};
+
+static std::vector<std::vector<struct QuadraturePointValue> >
+  QuadraturePointValues;
+
+void F_SetQuadraturePointValue(F_ARG)
+{
+  if((A + 1)->Type != SCALAR || (A + 1)->Val[0] < 0) {
+    Message::Error("Slot of SetQuadraturePointValue must be a nonnegative "
+                   "scalar");
+    return;
+  }
+  std::size_t slot = (std::size_t)(A + 1)->Val[0];
+  std::size_t qp = (std::size_t)Current.QuadraturePointIndex;
+  if(slot >= QuadraturePointValues.size())
+    QuadraturePointValues.resize(slot + 1);
+  std::vector<struct QuadraturePointValue> &v = QuadraturePointValues[slot];
+  if(qp >= v.size()) v.resize(qp + 1);
+  v[qp].ElementNum = Current.Element ? Current.Element->Num : -1;
+  Cal_CopyValue(A, &v[qp].Value);
+  Cal_CopyValue(A, V);
+}
+
+void F_QuadraturePointValue(F_ARG)
+{
+  std::size_t slot = (A->Type == SCALAR && A->Val[0] >= 0) ?
+                       (std::size_t)A->Val[0] : QuadraturePointValues.size();
+  std::size_t qp = (std::size_t)Current.QuadraturePointIndex;
+  int ele = Current.Element ? Current.Element->Num : -1;
+  if(slot >= QuadraturePointValues.size() ||
+     qp >= QuadraturePointValues[slot].size() ||
+     QuadraturePointValues[slot][qp].ElementNum != ele) {
+    Message::Error("QuadraturePointValue[%g]: no value stored for element "
+                   "%d at quadrature point %d", A->Val[0], ele, (int)qp);
+    Cal_ZeroValue(V);
+    V->Type = SCALAR;
+    return;
+  }
+  Cal_CopyValue(&QuadraturePointValues[slot][qp].Value, V);
 }
 
 void F_GetCpuTime(F_ARG)
@@ -73,12 +125,14 @@ void F_GetCpuTime(F_ARG)
   GetResources(&s, &mem);
   V->Type = SCALAR;
   V->Val[0] = s;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetWallClockTime(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Message::GetWallClockTime();
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetMemory(F_ARG)
@@ -89,12 +143,14 @@ void F_GetMemory(F_ARG)
   double val = (double)mem / 1024. / 1024.;
   V->Type = SCALAR;
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetRank(F_ARG)
 {
   V->Type = SCALAR;
   V->Val[0] = Message::GetCommRank();
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_SetNumberRunTime(F_ARG)
@@ -116,6 +172,7 @@ void F_SetNumberRunTime(F_ARG)
 
   Message::SetOnelabNumber(Fct->String, val);
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_SetNumberRunTimeWithChoices(F_ARG)
@@ -138,6 +195,7 @@ void F_SetNumberRunTimeWithChoices(F_ARG)
   std::vector<double> v(1, val);
   Message::AddOnelabNumberChoice(Fct->String, v);
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_GetNumberRunTime(F_ARG)
@@ -152,7 +210,10 @@ void F_GetNumberRunTime(F_ARG)
       "Missing ONELAB variable name: use GetNumberRunTime[]{\"name\"}");
     return;
   }
-  if(Message::UseOnelab()) V->Val[0] = Message::GetOnelabNumber(Fct->String);
+  if(Message::UseOnelab()) {
+    V->Val[0] = Message::GetOnelabNumber(Fct->String);
+    if(Current.NbrHar > 1 && V->Type == SCALAR) Cal_SetHarmonicValue(V);
+  }
 }
 
 void F_SetVariable(F_ARG)
@@ -257,6 +318,7 @@ void F_ValueFromMap(F_ARG)
   if(val.size() == 1) {
     V->Val[0] = val[0];
     V->Type = SCALAR;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
   else {
@@ -278,6 +340,7 @@ void F_ValueFromTable(F_ARG)
   if(val.size() == 1) {
     V->Val[0] = val[0];
     V->Type = SCALAR;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
 
@@ -298,6 +361,7 @@ void F_ValueFromTable(F_ARG)
   Message::Warning("Missing table data or default value in ValueFromTable");
   V->Val[0] = 0.;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_ValueFromFile(F_ARG)
@@ -334,7 +398,7 @@ void F_VirtualWork(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_VirtualWork'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -349,7 +413,6 @@ void F_VirtualWork(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -405,7 +468,7 @@ void F_NodeForceDensity(F_ARG)
   if(!Current.Element)
     Message::Error("Uninitialized Element in 'F_NodeForceDensity'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -475,7 +538,6 @@ void F_NodeForceDensity(F_ARG)
   V->Val[2] = s[2];
 }
 
-// Blex added 25/04/14 update 06/06/14
 void F_Felec(F_ARG)
 {
   MATRIX3x3 Jac;
@@ -486,7 +548,7 @@ void F_Felec(F_ARG)
 
   if(!Current.Element) Message::Error("Uninitialized Element in 'F_Felec'");
 
-  Current.flagAssDiag = 1; /*+++prov*/
+  Current.flagAssDiag = 1; // provisional
 
   int numNode = Current.NumEntity;
 
@@ -501,7 +563,6 @@ void F_Felec(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -568,7 +629,6 @@ void F_dFxdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -632,7 +692,6 @@ void F_dFydux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -700,7 +759,6 @@ void F_dFzdux(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -767,7 +825,6 @@ void F_dFxduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -835,7 +892,6 @@ void F_dFyduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -899,7 +955,6 @@ void F_dFzduy(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -967,7 +1022,6 @@ void F_dFxduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1034,7 +1088,6 @@ void F_dFyduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1102,7 +1155,6 @@ void F_dFzduz(F_ARG)
       squF[j + 3] = A->Val[j] * A->Val[(j < 2) ? j + 1 : 0];
     }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1163,7 +1215,6 @@ void F_dFxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1224,7 +1275,6 @@ void F_dFydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1285,7 +1335,6 @@ void F_dFzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1346,7 +1395,6 @@ void F_dWedxdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1407,7 +1455,6 @@ void F_dWedydv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1468,7 +1515,6 @@ void F_dWedzdv(F_ARG)
   if(i < Current.Element->GeoElement->NbrNodes) {
     for(int j = 0; j < 3; j++) { squF[j] = A->Val[j]; }
 
-    // Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
     DetJac = Current.Element->DetJac;
     Jac = Current.Element->Jac;
 
@@ -1508,7 +1554,6 @@ void F_dWedzdv(F_ARG)
   V->Val[1] = s[1];
   V->Val[2] = s[2];
 }
-// End Blex added
 
 void F_AssDiag(F_ARG)
 {
@@ -1517,14 +1562,16 @@ void F_AssDiag(F_ARG)
   if(Fct->NbrParameters == 1)
     Current.flagAssDiag = Fct->Para[0];
   else
-    Current.flagAssDiag = 2; /*+++prov*/
+    Current.flagAssDiag = 2; // provisional
 
   V->Val[0] = 1.;
 
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
   V->Type = SCALAR;
@@ -1552,7 +1599,9 @@ void F_AtIndex(F_ARG)
   V->Val[0] = ret;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 }

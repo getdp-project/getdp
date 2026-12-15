@@ -108,7 +108,7 @@ Function {
   ];
 
   If(AnalysisType == 1)
-    tfct[] = F_Cos_wt_p[]{2 * Pi * f, 0};
+    tfct[] = Cos_wt_p[]{2 * Pi * f, 0};
   Else
     tmax = 10 * tr;
     dt = tr / 10;
@@ -220,8 +220,8 @@ Constraint {
       { Region L_1; Branch {3, 4}; }
 
       If(dim == 2)
-        // In 2D, each conducting region has a single voltage drop and current
-        // flowing through it (in the direction perpendicular to the plane). It
+        // In 2D, each conducting region has a single voltage and a single
+        // current (in the direction perpendicular to the plane). It
         // behaves as a two-terminal circuit element and can be directly
         // inserted between two circuit nodes. Here both conductors are
         // connected in parallel between nodes 4 and 1:
@@ -229,19 +229,19 @@ Constraint {
         { Region Cond_2; Branch {4, 1} ; }
       Else
         // In 3D, each electrode surface carries a voltage (absolute potential)
-        // and a current. To impose a voltage drop across a conductor (say
+        // and a current. To impose a voltage across a conductor (say
         // "Cond_1") in the circuit -- rather than an absolute voltage on each
         // electrode surface independently -- we use an "anti-serial"
         // connection.  The key idea is to connect the top and bottom electrodes
         // with opposite node orderings, so that their absolute voltages are
         // subtracted:
         //
-        //   V_drop(Cond_1) = V(TopCond_1) - V(BotCond_1).
+        //   U(Cond_1) = V(TopCond_1) - V(BotCond_1).
         //
         // This is achieved by connecting "TopCond_1" from node 4 to an
         // intermediate node 10, and "BotCond_1" from node 1 to the same node 10
         // (note the reversed direction). The voltage between nodes 4 and 1 then
-        // corresponds to the voltage drop over "Cond_1", regardless of the
+        // corresponds to the voltage across "Cond_1", regardless of the
         // absolute voltage values. The current convention is also consistent:
         // the current flowing into "TopCond_1" equals the current flowing out
         // of "BotCond_1".
@@ -262,37 +262,16 @@ Constraint {
   }
 }
 
-Jacobian {
-  { Name Vol;
-    Case {
-      { Region All; Jacobian Vol; }
-    }
-  }
-  { Name Sur;
-    Case {
-      { Region All; Jacobian Sur; }
-    }
-  }
-}
-
-Integration {
-  { Name Int;
-    Case {
-      { Type Gauss;
-        Case {
-          { GeoElement Line; NumberOfPoints 4; }
-          { GeoElement Triangle; NumberOfPoints 4; }
-          { GeoElement Tetrahedron; NumberOfPoints 4; }
-        }
-      }
-    }
-  }
-}
+// The Jacobian and the integration quadratures are chosen automatically (see
+// tutorial 5): no Jacobian or Integration object is defined, and the terms
+// specify none.
 
 FunctionSpace {
   If(dim == 2)
     // In 2D, the magnetic vector potential and the gradient of the electric
-    // scalar potential are discretized as in tutorial 7:
+    // scalar potential are discretized as in tutorial 7 (the degree of freedom
+    // "ur" of a conductor is its voltage over the thickness, in volts: the
+    // gradient is "ur / CoefGeo[]"):
     { Name Hcurl_a_Mag_2D; Type Form1P;
       BasisFunction {
         { Name se; NameOfCoef ae; Function BF_PerpendicularEdge;
@@ -443,16 +422,16 @@ Formulation {
     Equation {
       // FE terms for the a-v formulation (as in tutorial 7):
       Integral { [ nu[] * Dof{d a} , {d a} ];
-        In Vol_Mag; Jacobian Vol; Integration Int; }
+        In Vol_Mag; }
       Integral { DtDof [ sigma[] * Dof{a} , {a} ];
-        In Vol_C_Mag; Jacobian Vol; Integration Int; }
+        In Vol_C_Mag; }
       Integral { [ sigma[] * Dof{ur} / CoefGeo[] , {a} ];
-        In Vol_C_Mag; Jacobian Vol; Integration Int; }
+        In Vol_C_Mag; }
 
       Integral { DtDof [ sigma[] * Dof{a} , {ur} ];
-        In Vol_C_Mag; Jacobian Vol; Integration Int; }
+        In Vol_C_Mag; }
       Integral { [ sigma[] * Dof{ur} / CoefGeo[] , {ur} ];
-        In Vol_C_Mag; Jacobian Vol; Integration Int; }
+        In Vol_C_Mag; }
 
       // In 2D the global current-voltage relation is per conducting region; in
       // 3D it is per electrode surface:
@@ -537,18 +516,18 @@ PostProcessing {
     Quantity {
       { Name a;
         Value {
-          Term { [ {a} ]; In Vol_Mag; Jacobian Vol; }
+          Term { [ {a} ]; In Vol_Mag; }
         }
       }
       { Name b;
         Value {
-          Term { [ {d a} ]; In Vol_Mag; Jacobian Vol; }
+          Term { [ {d a} ]; In Vol_Mag; }
         }
       }
       { Name j;
         Value {
           Term { [ -sigma[] * (Dt[{a}] + {ur} / CoefGeo[]) ];
-            In Vol_C_Mag; Jacobian Vol; }
+            In Vol_C_Mag; }
         }
       }
       // Global quantities can be evaluated both on FE regions and on circuit

@@ -7,10 +7,10 @@
 //   Francois Henrotte
 //   Guillaume Demesy
 
+#include <algorithm>
 #include <math.h>
 #include "ProData.h"
 #include "GeoData.h"
-#include "Get_DofOfElement.h"
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
 #include "Cal_Quantity.h"
@@ -19,199 +19,174 @@
 #include "Message.h"
 #include "rtree.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
+// Sets Current.{x,y,z} to the center of the nodes of an edge or a facet of the
+// current element (their positions in the element, from 1 and signed, as given
+// by Geo_GetNodesOfEdgeInElement and Geo_GetNodesOfFacetInElement; the list of
+// a facet ends with 0)
+static void Set_CenterOfEntityInElement(const int *nodes, bool edge)
+{
+  struct Geo_Element *ge = Current.Element->GeoElement;
+  double x = 0., y = 0., z = 0.;
+  int n = 0;
+  for(; edge ? n < 2 : nodes[n] != 0; n++) {
+    int num = ge->NumNodes[abs(nodes[n]) - 1];
+    double xn, yn, zn;
+    Geo_GetNodesCoordinates(1, &num, &xn, &yn, &zn);
+    x += xn;
+    y += yn;
+    z += zn;
+  }
+  Current.x = x / n;
+  Current.y = y / n;
+  Current.z = z / n;
+}
 
-extern List_T *PreResolutionIndex_L;
+// The constraint (Link or LinkCplx) of an entity or a region linked with
+// itself, e.g. a node or an edge on the axis of a sector: its coefficient is
+// equal to itself times that of the link (in Value, with the sign of the
+// orientation for an edge), so that it is not constrained if the latter is 1,
+// and zero otherwise (e.g. with the coefficient -1 of an anti-periodic sector)
+static void
+Treatment_LinkWithItself(struct QuantityStorageBasisFunction *BF_P)
+{
+  const double TOL = 1e-8;
+  const double Im = (BF_P->Constraint == CST_LINKCPLX) ? BF_P->Value[1] : 0.;
 
-extern int Nbr_ElementaryBF;
-
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ C o n s t r a i n t F o r E l e m e n t             */
-/* ------------------------------------------------------------------------ */
+  if(fabs(BF_P->Value[0] - 1.) < TOL && fabs(Im) < TOL) {
+    BF_P->Constraint = NONE;
+    return;
+  }
+  BF_P->Constraint = ASSIGN;
+  for(int k = 0; k < std::max(Current.NbrHar, 2); k++)
+    BF_P->Value[k] = BF_P->Value2[k] = 0.;
+  BF_P->TimeFunctionIndex = -1;
+}
 
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
-                                    struct QuantityStorage *QuantityStorage_P,
+                                    struct QuantityStorageBasisFunction *BF_P,
                                     int Num_Entity[], int i_Entity,
-                                    int i_BFunction, int TypeConstraint)
+                                    int i_BFunction, int EntityType)
 {
-  int Nbr_Constraint, i_Constraint, k, Index_GeoElement;
-  List_T *Constraint_L;
-  struct ConstraintInFS *Constraint_P;
-  struct ConstraintPerRegion *ConstraintPerRegion_P;
-  struct GlobalQuantity *GlobalQuantity_P;
-  struct Group *GroupEntity_Pr;
+  const int Entity = abs(Num_Entity[i_Entity]);
 
-  QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint = NONE;
-  QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint_Index = -1;
+  BF_P->Constraint = NONE;
 
-  Constraint_L = FunctionSpace_P->Constraint;
-  Nbr_Constraint = List_Nbr(Constraint_L);
-
-  for(i_Constraint = 0;
-      i_Constraint < Nbr_Constraint &&
-      !QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint;
+  // the first constraint of the function space that applies to the function
+  // (this is done for each function of each element: the list of the
+  // constraints is read directly)
+  const int Nbr_Constraint = List_Nbr(FunctionSpace_P->Constraint);
+  struct ConstraintInFS *Constraint_P0 =
+    Nbr_Constraint ?
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, 0) :
+      NULL;
+  for(int i_Constraint = 0; i_Constraint < Nbr_Constraint && !BF_P->Constraint;
       i_Constraint++) {
-    Constraint_P =
-      (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
-    ConstraintPerRegion_P = Constraint_P->ConstraintPerRegion;
+    struct ConstraintInFS *Constraint_P = Constraint_P0 + i_Constraint;
+    const int Type = Constraint_P->ConstraintPerRegion->Type;
 
-    switch(ConstraintPerRegion_P->Type) {
-    case ASSIGN:
-    case INIT:
-    case ASSIGNFROMRESOLUTION:
-    case INITFROMRESOLUTION:
-    case CST_LINK:
-    case CST_LINKCPLX:
-
-      switch(Constraint_P->QuantityType) {
-      case LOCALQUANTITY:
-
-        if(Constraint_P->ReferenceIndex == i_BFunction) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
-          if(Check_IsEntityInExtendedGroup(GroupEntity_Pr,
-                                           abs(Num_Entity[i_Entity]), 1)) {
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
-              ConstraintPerRegion_P->Type;
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-              .Constraint_Index = i_Constraint;
-
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              bool KeepCurrentElement = false;
-              switch(TypeConstraint) {
-              case NODESOF:
-              case GROUPSOFEDGESONNODESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                // Note: Current.Element will be set to 0 in
-                // Get_ValueForConstraint so that Current.{x,y,z} will be used
-                // in CoordXYZ[] functions
-                Geo_GetNodesCoordinates(1, &Current.NumEntity, &Current.x,
-                                        &Current.y, &Current.z);
-                break;
-              case VOLUMESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                KeepCurrentElement = true;
-                break;
-              case EDGESOF:
-                Current.NumEntity = abs(Num_Entity[i_Entity]);
-                Current.NumEntityInElement = i_Entity;
-                break;
-              }
-              Get_ValueForConstraint(
-                Constraint_P,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value2,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex,
-                KeepCurrentElement);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              Get_LinkForConstraint(
-                Constraint_P, abs(Num_Entity[i_Entity]),
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                  .BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value);
-              if(abs(Num_Entity[i_Entity]) ==
-                 QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
-                  NONE; // Code linked with itself not allowed
-            }
-            else {
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
-            }
-          }
-        }
-        break; /* LOCALQUANTITY */
-
-      case GLOBALQUANTITY:
-
-        GlobalQuantity_P = (struct GlobalQuantity *)List_Pointer(
-          FunctionSpace_P->GlobalQuantity, Constraint_P->ReferenceIndex);
-        if((GlobalQuantity_P->Type == ALIASOF) &&
-           (GlobalQuantity_P->ReferenceIndex == i_BFunction)) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
-
-          if(List_Search(GroupEntity_Pr->InitialList, &Num_Entity[i_Entity],
-                         fcmp_int)) {
-            QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
-              ConstraintPerRegion_P->Type;
-
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              Get_ValueForConstraint(
-                Constraint_P,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value2,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              // Message::Error("CST_LINK for GlobalQuantity not done yet") ;
-              // FIXME: to be validated
-              Get_LinkForConstraint(
-                Constraint_P, abs(Num_Entity[i_Entity]),
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                  .BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value);
-              if(abs(Num_Entity[i_Entity]) ==
-                 QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint =
-                  NONE;
-            }
-            else {
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-                   .TimeFunctionIndex);
-            }
-          }
-        }
-        break; /* GLOBALQUANTITY */
-
-      default:
-        Message::Error("Unknown type of Quantity in Constraint of type Fixed");
-        break;
-      }
-
-      break; /* ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION */
-
-    default: Message::Error("Unknown type of Constraint"); break;
+    if(Type != ASSIGN && Type != INIT && Type != ASSIGNFROMRESOLUTION &&
+       Type != INITFROMRESOLUTION && Type != CST_LINK && Type != CST_LINKCPLX) {
+      Message::Error("Unknown type of Constraint");
+      continue;
     }
 
-  } /* for i_Constraint ... */
+    // whether the constraint applies to the basis function on the entity: a
+    // constraint on a local quantity refers to the basis function, and gives
+    // the entities in a group; a constraint on a global quantity refers to
+    // the global quantity of the basis function (AliasOf), and gives the
+    // entities (regions) in a list
+    bool Local = false, Applies = false;
+    auto GroupEntity = [&]() {
+      return (struct Group *)List_Pointer(Problem_S.Group,
+                                          Constraint_P->EntityIndex);
+    };
+    switch(Constraint_P->QuantityType) {
+    case LOCALQUANTITY:
+      Local = true;
+      Applies = (Constraint_P->ReferenceIndex == i_BFunction &&
+                 Check_IsEntityInExtendedGroup(GroupEntity(), Entity, 1));
+      break;
+    case GLOBALQUANTITY: {
+      struct GlobalQuantity *GlobalQuantity_P =
+        (struct GlobalQuantity *)List_Pointer(FunctionSpace_P->GlobalQuantity,
+                                              Constraint_P->ReferenceIndex);
+      Applies = (GlobalQuantity_P->Type == ALIASOF &&
+                 GlobalQuantity_P->ReferenceIndex == i_BFunction &&
+                 List_Search(GroupEntity()->InitialList, &Num_Entity[i_Entity],
+                             fcmp_int));
+    } break;
+    default:
+      Message::Error("Unknown type of Quantity in Constraint of type Fixed");
+      break;
+    }
+    if(!Applies) continue;
 
-  /* Constraints due to P-refinement */
+    BF_P->Constraint = Type;
+
+    if(Type == ASSIGN || Type == INIT) {
+      // the value, evaluated at the entity: at the coordinates of a node, in
+      // the element for a volume, at the midpoint of an edge or at the center
+      // of a facet
+      bool KeepCurrentElement = false;
+      if(Local) {
+        switch(EntityType) {
+        case NODESOF:
+        case GROUPSOFEDGESONNODESOF:
+          Current.NumEntity = Entity;
+          // Note: Current.Element will be set to 0 in Get_ValueForConstraint
+          // so that Current.{x,y,z} will be used in CoordXYZ[] functions
+          Geo_GetNodesCoordinates(1, &Current.NumEntity, &Current.x, &Current.y,
+                                  &Current.z);
+          break;
+        case VOLUMESOF:
+          Current.NumEntity = Entity;
+          KeepCurrentElement = true;
+          break;
+        case EDGESOF:
+          Current.NumEntity = Entity;
+          Current.NumEntityInElement = i_Entity;
+          Set_CenterOfEntityInElement(
+            Geo_GetNodesOfEdgeInElement(Current.Element->GeoElement, i_Entity),
+            true);
+          break;
+        case FACETSOF:
+          Current.NumEntity = Entity;
+          Current.NumEntityInElement = i_Entity;
+          Set_CenterOfEntityInElement(
+            Geo_GetNodesOfFacetInElement(Current.Element->GeoElement,
+                                         i_Entity),
+            false);
+          break;
+        }
+      }
+      Get_ValueForConstraint(Constraint_P, BF_P->Value, BF_P->Value2,
+                             &BF_P->TimeFunctionIndex, KeepCurrentElement);
+    }
+    else if(Type == CST_LINK || Type == CST_LINKCPLX) {
+      // (FIXME: to be validated for global quantities)
+      Get_LinkForConstraint(Constraint_P, Entity, &BF_P->CodeEntity_Link,
+                            BF_P->BasisFunction->Orient, BF_P->Value);
+      if(Entity == BF_P->CodeEntity_Link) Treatment_LinkWithItself(BF_P);
+    }
+    else {
+      Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
+    }
+  }
+
+  // Constraints due to P-refinement
   if(Current.GeoData->P) {
-    Index_GeoElement = Geo_GetGeoElementIndex(Current.Element->GeoElement);
+    int Index_GeoElement =
+      Geo_GetGeoElementIndex(Current.Element->GeoElement);
     if(Current.GeoData->P[Index_GeoElement + 1] >= 0 &&
        Current.GeoData->P[Index_GeoElement + 1] <
-         QuantityStorage_P->BasisFunction[Nbr_ElementaryBF]
-           .BasisFunction->Order) {
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Constraint = ASSIGN;
-      for(k = 0; k < Current.NbrHar; k++)
-        QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].Value[k] = 0.;
-      QuantityStorage_P->BasisFunction[Nbr_ElementaryBF].TimeFunctionIndex = -1;
+         BF_P->BasisFunction->Order) {
+      BF_P->Constraint = ASSIGN;
+      for(int k = 0; k < Current.NbrHar; k++)
+        BF_P->Value[k] = 0.;
+      BF_P->TimeFunctionIndex = -1;
     }
   }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e F o r C o n s t r a i n t                             */
-/* ------------------------------------------------------------------------ */
 
 void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
                             double Value2[], int *Index_TimeFunction,
@@ -269,100 +244,114 @@ void Get_ValueForConstraint(struct ConstraintInFS *Constraint_P, double Value[],
     Value2[1] = 0.;
   }
 
+  // the higher order functions of a space do not take the value
+  if(Constraint_P->ZeroValue) {
+    for(k = 0; k < std::max(Current.NbrHar, 2); k++) Value[k] = Value2[k] = 0.;
+  }
+
   Current.Element = old;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  T r e a t m e n t _ C o n s t r a i n t F o r R e g i o n               */
-/* ------------------------------------------------------------------------ */
+// Whether a constraint of a function space applies to one of its global
+// quantities. A global quantity of type AliasOf is the coefficient of a basis
+// function under another name, e.g.
+//
+//   BasisFunction {
+//     { Name sc; NameOfCoef I1; Function BF_GroupOfEdges;
+//       Support Omega; Entity GroupsOfEdgesOf[Cut]; } }
+//   GlobalQuantity {
+//     { Name Current; Type AliasOf; NameOfCoef I1; }
+//     { Name Voltage; Type AssociatedWith; NameOfCoef I1; } }
+//
+// so that the current can be imposed in two equivalent ways: on the global
+// quantity ({ NameOfCoef Current; ... }) or on the coefficient itself
+// ({ NameOfCoef I1; ... }). Treatment_ConstraintForElement, for the local
+// terms (Galerkin), finds both; this function, for the global terms
+// (GlobalTerm), must find both too. Otherwise, in parallel with rank-local
+// Dofs, a rank that assembles the global term of the cut but none of its local
+// terms takes the current as unknown while the other ranks take it as fixed,
+// and the ranks number the voltage, its associated unknown, differently.
+static bool
+IsConstraintOfGlobalQuantity(struct ConstraintInFS *Constraint_P,
+                             struct GlobalQuantity *GlobalQuantity_P,
+                             struct FunctionSpace *FunctionSpace_P)
+{
+  if(Constraint_P->QuantityType == GLOBALQUANTITY)
+    return List_Pointer(FunctionSpace_P->GlobalQuantity,
+                        Constraint_P->ReferenceIndex) == GlobalQuantity_P;
+  if(Constraint_P->QuantityType != LOCALQUANTITY ||
+     GlobalQuantity_P->Type != ALIASOF ||
+     Constraint_P->ReferenceIndex != GlobalQuantity_P->ReferenceIndex)
+    return false;
+  // The constraint on the coefficient gives the entities of the basis
+  // function, here GroupsOfEdgesOf[Cut], i.e. the region of the cut, which is
+  // what the global term compares with. A constraint on other entities of the
+  // same region, e.g. EdgesOf[Cut], lists the same region but constrains the
+  // edges, not the global quantity: the kinds of entities must match.
+  struct BasisFunction *BasisFunction_P = (struct BasisFunction *)List_Pointer(
+    FunctionSpace_P->BasisFunction, GlobalQuantity_P->ReferenceIndex);
+  struct Group *Group_P =
+    (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+  struct Group *GroupBF_P =
+    (struct Group *)List_Pointer(Problem_S.Group, BasisFunction_P->EntityIndex);
+  return Group_P->FunctionType == GroupBF_P->FunctionType;
+}
 
+// The constraint of a global quantity in the region of a global term, for
+// the assembly of that term: QuantityStorage_P->BasisFunction[0] is the global
+// quantity, and its CodeEntity the region. The first constraint of the function
+// space that applies to the quantity (IsConstraintOfGlobalQuantity) and lists
+// the region is taken, with what it needs: its value (Assign, Init), the
+// region it links to (Link), or the resolution its value comes from
+// (AssignFromResolution, InitFromResolution).
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                                    struct FunctionSpace *FunctionSpace_P,
                                    struct QuantityStorage *QuantityStorage_P)
 {
-  int Nbr_Constraint, i_Constraint;
-  List_T *Constraint_L;
-  struct ConstraintInFS *Constraint_P;
-  struct ConstraintPerRegion *ConstraintPerRegion_P;
-  struct Group *GroupEntity_Pr;
-  struct GlobalQuantity *GlobalQuantity_Pr;
+  struct QuantityStorageBasisFunction *BF_P =
+    &QuantityStorage_P->BasisFunction[0];
 
-  QuantityStorage_P->BasisFunction[0].Constraint = NONE;
+  BF_P->Constraint = NONE;
 
-  Constraint_L = FunctionSpace_P->Constraint;
-  Nbr_Constraint = List_Nbr(Constraint_L);
-
-  for(i_Constraint = 0; i_Constraint < Nbr_Constraint &&
-                        !QuantityStorage_P->BasisFunction[0].Constraint;
+  const int Nbr_Constraint = List_Nbr(FunctionSpace_P->Constraint);
+  for(int i_Constraint = 0; i_Constraint < Nbr_Constraint && !BF_P->Constraint;
       i_Constraint++) {
-    Constraint_P =
-      (struct ConstraintInFS *)List_Pointer(Constraint_L, i_Constraint);
-    ConstraintPerRegion_P = Constraint_P->ConstraintPerRegion;
+    struct ConstraintInFS *Constraint_P = (struct ConstraintInFS *)List_Pointer(
+      FunctionSpace_P->Constraint, i_Constraint);
+    const int Type = Constraint_P->ConstraintPerRegion->Type;
 
-    if(Constraint_P->QuantityType == GLOBALQUANTITY) {
-      switch(ConstraintPerRegion_P->Type) {
-      case ASSIGN:
-      case INIT:
-      case ASSIGNFROMRESOLUTION:
-      case INITFROMRESOLUTION:
-      case CST_LINK:
-      case CST_LINKCPLX:
+    if(Type != ASSIGN && Type != INIT && Type != ASSIGNFROMRESOLUTION &&
+       Type != INITFROMRESOLUTION && Type != CST_LINK && Type != CST_LINKCPLX) {
+      Message::Error("Unknown type of Constraint");
+      continue;
+    }
 
-        GlobalQuantity_Pr = (struct GlobalQuantity *)List_Pointer(
-          FunctionSpace_P->GlobalQuantity, Constraint_P->ReferenceIndex);
+    if(!IsConstraintOfGlobalQuantity(Constraint_P, GlobalQuantity_P,
+                                     FunctionSpace_P))
+      continue;
+    struct Group *GroupEntity_P =
+      (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+    if(!List_Search(GroupEntity_P->InitialList, &BF_P->CodeEntity, fcmp_int))
+      continue;
 
-        if(GlobalQuantity_Pr == GlobalQuantity_P) {
-          GroupEntity_Pr = (struct Group *)List_Pointer(
-            Problem_S.Group, Constraint_P->EntityIndex);
+    BF_P->Constraint = Type;
 
-          if(/*(GroupEntity_Pr->FunctionType ==
-           ((struct Group *)List_Pointer(Problem_S.Group,
-           BasisFunction_P->EntityIndex))
-           ->FunctionType)  && */
-             List_Search(GroupEntity_Pr->InitialList,
-                         &QuantityStorage_P->BasisFunction[0].CodeEntity,
-                         fcmp_int)) {
-            QuantityStorage_P->BasisFunction[0].Constraint =
-              ConstraintPerRegion_P->Type;
-
-            if(ConstraintPerRegion_P->Type == ASSIGN ||
-               ConstraintPerRegion_P->Type == INIT) {
-              Get_ValueForConstraint(
-                Constraint_P, QuantityStorage_P->BasisFunction[0].Value,
-                QuantityStorage_P->BasisFunction[0].Value2,
-                &QuantityStorage_P->BasisFunction[0].TimeFunctionIndex);
-            }
-            else if(ConstraintPerRegion_P->Type == CST_LINK ||
-                    ConstraintPerRegion_P->Type == CST_LINKCPLX) {
-              Get_LinkForConstraint(
-                Constraint_P, QuantityStorage_P->BasisFunction[0].CodeEntity,
-                &QuantityStorage_P->BasisFunction[0].CodeEntity_Link,
-                QuantityStorage_P->BasisFunction[0].BasisFunction->Orient,
-                QuantityStorage_P->BasisFunction[0].Value);
-              if(QuantityStorage_P->BasisFunction[0].CodeEntity ==
-                 QuantityStorage_P->BasisFunction[0].CodeEntity_Link)
-                QuantityStorage_P->BasisFunction[0].Constraint = NONE;
-              /* Code linked with itself not allowed */
-            }
-            else
-              Get_PreResolutionForConstraint(
-                Constraint_P,
-                &QuantityStorage_P->BasisFunction[0].TimeFunctionIndex);
-          }
-        }
-        break; /* ASSIGN || INIT || ASSIGNFROMRESOLUTION || INITFROMRESOLUTION
-                */
-
-      default: Message::Error("Unknown type of Constraint"); break;
-      }
-    } /* if (GLOBALQUANTITY) ... */
-
-  } /* for i_Constraint ... */
+    if(Type == ASSIGN || Type == INIT) {
+      Get_ValueForConstraint(Constraint_P, BF_P->Value, BF_P->Value2,
+                             &BF_P->TimeFunctionIndex);
+    }
+    else if(Type == CST_LINK || Type == CST_LINKCPLX) {
+      Get_LinkForConstraint(Constraint_P, BF_P->CodeEntity,
+                            &BF_P->CodeEntity_Link,
+                            BF_P->BasisFunction->Orient, BF_P->Value);
+      if(BF_P->CodeEntity == BF_P->CodeEntity_Link)
+        Treatment_LinkWithItself(BF_P);
+    }
+    else {
+      Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
+    }
+  }
 }
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ P r e R e s o l u t i o n F o r C o n s t r a i n t             */
-/* ------------------------------------------------------------------------ */
 
 void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
                                     int *Index_TimeFunction)
@@ -382,19 +371,17 @@ void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
         "Unknown ResolutionName '%s' in Constraint",
         Constraint_P->ConstraintPerRegion->Case.Solve.ResolutionName);
     }
-  if(List_ISearchSeq(PreResolutionIndex_L,
+  if(List_ISearchSeq(Run.PreResolutionIndex_L,
                      &Constraint_P->Active.ResolutionIndex, fcmp_int) < 0) {
     PreResolutionInfo_S.Index = Constraint_P->Active.ResolutionIndex;
     PreResolutionInfo_S.Type = PR_CONSTRAINT;
-    List_Add(PreResolutionIndex_L, &PreResolutionInfo_S);
+    List_Add(Run.PreResolutionIndex_L, &PreResolutionInfo_S);
     Message::Info("  Adding Resolution '%s' for Pre-Resolution (Constraint)",
                   Constraint_P->ConstraintPerRegion->Case.Solve.ResolutionName);
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ L i n k F o r C o n s t r a i n t   &   C o                     */
-/* ------------------------------------------------------------------------ */
+// Get_LinkForConstraint & Co
 
 struct TwoIntOneDouble {
   int Int1, Int2;
@@ -419,8 +406,8 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
     Generate_Link(Constraint_P, 1);
   else if(Constraint_P->Active.Active->TimeStep != (int)Current.TimeStep)
     Generate_Link(Constraint_P, 0);
-  else if(Constraint_P->Active.Active->SubTimeStep != Current.SubTimeStep)
-    Generate_Link(Constraint_P, 0); /* +++ */
+  else if(Constraint_P->Active.Active->SubTimeStep != Run.SubTimeStep)
+    Generate_Link(Constraint_P, 0);
 
   TwoIntOneDouble_P =
     (struct TwoIntOneDouble
@@ -432,7 +419,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
     *CodeEntity_Link = abs(TwoIntOneDouble_P->Int2);
     Value[0] = TwoIntOneDouble_P->Double;
     if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[0] *= -1.;
-    Value[1] = TwoIntOneDouble_P->Double2; /* LinkCplx */
+    Value[1] = TwoIntOneDouble_P->Double2; // LinkCplx
     if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[1] *= -1.;
   }
   else {
@@ -441,7 +428,7 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
   Current.Element = old;
 }
 
-/* Utility structs and classes for node, edge and face connections */
+// Utility structs and classes for node, edge and face connections
 
 struct NodeXYZ {
   int NumNode;
@@ -469,7 +456,7 @@ void Generate_ElementaryEntities_EdgeXYZ(List_T *InitialList,
   int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
 
   struct EdgeXYZ EdgeXYZ;
-  int *Num_Nodes;
+  const int *Num_Nodes;
 
   if(InitialList != NULL) {
     Entity_Tr = Tree_Create(sizeof(struct EdgeXYZ), fcmp_int);
@@ -514,7 +501,7 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
   int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
 
   struct FacetXYZ FacetXYZ;
-  int *Num_Nodes;
+  const int *Num_Nodes;
 
   if(InitialList != NULL) {
     Entity_Tr = Tree_Create(sizeof(struct FacetXYZ), fcmp_int);
@@ -761,8 +748,6 @@ public:
   }
 };
 
-/*  G e n e r a t e _ L i n k N o d e s  */
-
 void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
                         struct Group *RegionRef_P, struct Group *SubRegionRef_P,
                         int Index_Filter, int Index_Function,
@@ -938,8 +923,6 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
   List_Delete(NodeXYZRef_L);
 }
 
-/*  G e n e r a t e _ L i n k E d g e s  */
-
 void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
                         struct Group *Group_P, struct Group *RegionRef_P,
                         struct Group *SubRegionRef_P, List_T *Couples_L)
@@ -1105,8 +1088,6 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
   Message::Info("====> End Link Edge");
 }
 
-/*  G e n e r a t e _ L i n k F a c e t s  */
-
 void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
                          struct Group *Group_P, struct Group *RegionRef_P,
                          struct Group *SubRegionRef_P, List_T *Couples_L)
@@ -1261,8 +1242,6 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
   Message::Info("====> End Link Facet");
 }
 
-/*  G e n e r a t e _ L i n k R e g i o n s  */
-
 void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
                           List_T *RegionRef_L, int Index_Coef,
                           List_T *Couples_L)
@@ -1283,12 +1262,186 @@ void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
   if(Current.NbrHar == 1)
     TwoIntOneDouble.Double2 = 0.;
   else
-    TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; /* LinkCplx */
+    TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
   List_Add(Couples_L, &TwoIntOneDouble);
 }
 
-/*  G e n e r a t e _ L i n k */
+// Generate_Link
+
+// Keep track of the slave -> master nodes of the groups with a link of nodes,
+// edges or facets: the basis functions of the edges and facets that depend on
+// the order of the tags of their nodes (BF_Edge_3F, the Legendre functions)
+// need them to be the same on an entity and on its periodic counterpart
+static void Keep_PeriodicNodes(struct ConstraintInFS *Constraint_P,
+                               struct Group *Group_P,
+                               struct Group *RegionRef_P)
+{
+  List_T *ExtendedListNodes_L;
+  Generate_ElementaryEntities(Group_P->InitialList, &ExtendedListNodes_L,
+                              NODESOF);
+  List_T *CouplesOfNodes_L = List_Create(List_Nbr(ExtendedListNodes_L), 1,
+                                         sizeof(struct TwoIntOneDouble));
+  Generate_LinkNodes(
+    ExtendedListNodes_L, NULL, RegionRef_P, NULL,
+    Constraint_P->ConstraintPerRegion->Case.Link.FilterIndex,
+    Constraint_P->ConstraintPerRegion->Case.Link.FunctionIndex,
+    Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex,
+    Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex,
+    Constraint_P->ConstraintPerRegion->Case.Link.ToleranceFactor,
+    CouplesOfNodes_L);
+  // the link is identified by the first region of its slave group, which
+  // does not depend on the type of the entities of the constraint nor on the
+  // function space
+  int link = Constraint_P->EntityIndex;
+  if(List_Nbr(Group_P->InitialList)) List_Read(Group_P->InitialList, 0, &link);
+  if(!Current.GeoData->PeriodicNodes)
+    Current.GeoData->PeriodicNodes = new std::map<int, std::pair<int, int> >;
+  for(int i = 0; i < List_Nbr(CouplesOfNodes_L); i++) {
+    struct TwoIntOneDouble t;
+    List_Read(CouplesOfNodes_L, i, &t);
+    (*Current.GeoData->PeriodicNodes)[t.Int1] = std::make_pair(t.Int2, link);
+    Message::Debug("Keeping track of periodic node slave %d -> master %d",
+                   t.Int1, t.Int2);
+  }
+  List_Delete(CouplesOfNodes_L);
+  List_Delete(ExtendedListNodes_L);
+}
+
+// The relations between the nodes and the slave edges of a link of edges, for
+// the trees of edges (see Geo_TreeLinks). The couples of edges are generated as
+// for the link itself, but without its SubRegion and with the coefficient at
+// the barycenter of the master edge, which is not ambiguous at the boundary of
+// a sector. A couple relates the nodes of its two edges: the first node of the
+// slave edge (by number) to the first node of the master edge if they have the
+// same orientation, to the second otherwise, and the same for the second node.
+static void Keep_TreeLinks(struct ConstraintInFS *Constraint_P,
+                           struct Group *Group_P, struct Group *RegionRef_P,
+                           struct Geo_TreeLinks &links)
+{
+  struct Group *SubRegionRef_P =
+    (Constraint_P->ConstraintPerRegion->Case.Link.SubRegionRefIndex >= 0) ?
+      (struct Group *)List_Pointer(
+        Problem_S.Group,
+        Constraint_P->ConstraintPerRegion->Case.Link.SubRegionRefIndex) :
+      NULL;
+  List_T *Couples_L = List_Create(1000, 1000, sizeof(struct TwoIntOneDouble));
+  Generate_LinkEdges(Constraint_P, Group_P, RegionRef_P, SubRegionRef_P,
+                     Couples_L);
+
+  // the nodes of the slave and master edges, by increasing number
+  std::map<int, std::pair<int, int> > nodes;
+  List_T *Lists[2] = {Group_P->InitialList, RegionRef_P->InitialList};
+  for(int k = 0; k < 2; k++) {
+    List_T *EdgeXYZ_L;
+    Generate_ElementaryEntities_EdgeXYZ(Lists[k], &EdgeXYZ_L);
+    for(int i = 0; i < List_Nbr(EdgeXYZ_L); i++) {
+      struct EdgeXYZ *e = (struct EdgeXYZ *)List_Pointer(EdgeXYZ_L, i);
+      nodes[e->NumEdge] = std::make_pair(std::min(e->Node1, e->Node2),
+                                         std::max(e->Node1, e->Node2));
+    }
+    List_Delete(EdgeXYZ_L);
+  }
+
+  for(int i = 0; i < List_Nbr(Couples_L); i++) {
+    struct TwoIntOneDouble *t =
+      (struct TwoIntOneDouble *)List_Pointer(Couples_L, i);
+    auto s = nodes.find(abs(t->Int1)), m = nodes.find(t->Int2);
+    if(s == nodes.end() || m == nodes.end()) continue;
+    links.slaveEdges.insert(abs(t->Int1));
+    std::pair<int, int> b = m->second;
+    if(t->Int1 < 0) std::swap(b.first, b.second);
+    std::pair<int, int> pairs[2] = {{s->second.first, b.first},
+                                    {s->second.second, b.second}};
+    for(auto &key : pairs) {
+      auto it = links.relations.find(key);
+      if(it != links.relations.end() && it->second != t->Double)
+        Message::Warning("Tree with links: node %d linked to node %d with the "
+                         "coefficients %g and %g",
+                         key.first, key.second, it->second, t->Double);
+      links.relations[key] = t->Double;
+    }
+  }
+  List_Delete(Couples_L);
+}
+
+// The periodic links of edges of a function space, for the trees of edges of
+// the current mesh (see Geo_TreeLinks): done once per function space and mesh,
+// when the space has a tree of edges (see Generate_PeriodicNodes), or for the
+// trees built before the pre-processing or by AMS
+void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P)
+{
+  if(!Current.GeoData->TreeLinks)
+    Current.GeoData->TreeLinks = new struct Geo_TreeLinks;
+  struct Geo_TreeLinks &links = *Current.GeoData->TreeLinks;
+  int index = (int)(FunctionSpace_P - (struct FunctionSpace *)List_Pointer(
+                                        Problem_S.FunctionSpace, 0));
+  if(!links.spaces.insert(index).second) return;
+
+  // as for the links, the expressions are evaluated without element
+  struct Element *old = Current.Element;
+  for(int i = 0; i < List_Nbr(FunctionSpace_P->Constraint); i++) {
+    struct ConstraintInFS *Constraint_P =
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, i);
+    if(!Constraint_P->ConstraintPerRegion ||
+       (Constraint_P->ConstraintPerRegion->Type != CST_LINK &&
+        Constraint_P->ConstraintPerRegion->Type != CST_LINKCPLX))
+      continue;
+    struct Group *Group_P =
+      (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+    if(Group_P->FunctionType != EDGESOF) continue;
+    struct Group *RegionRef_P = (struct Group *)List_Pointer(
+      Problem_S.Group,
+      Constraint_P->ConstraintPerRegion->Case.Link.RegionRefIndex);
+    Current.Element = 0;
+    Keep_TreeLinks(Constraint_P, Group_P, RegionRef_P, links);
+  }
+  Current.Element = old;
+}
+
+// Generate the periodic nodes of all the links of nodes, edges and facets of
+// a function space. The links themselves are only generated when the
+// constraints are treated, in the pre-processing; the basis functions that
+// depend on the periodic nodes need them whenever they are evaluated, also when
+// the processing or the post-processing is run on its own.
+void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P)
+{
+  if(FunctionSpace_P->PeriodicNodesGeoData == Current.GeoData) return;
+  FunctionSpace_P->PeriodicNodesGeoData = Current.GeoData;
+
+  // the links of edges, for a tree of edges of the space
+  for(int i = 0; i < List_Nbr(FunctionSpace_P->Constraint); i++) {
+    struct ConstraintInFS *Constraint_P =
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, i);
+    if(((struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex))
+         ->FunctionType == EDGESOFTREEIN) {
+      Generate_TreeLinks(FunctionSpace_P);
+      break;
+    }
+  }
+
+  // as for the links, the expressions are evaluated without element
+  struct Element *old = Current.Element;
+  for(int i = 0; i < List_Nbr(FunctionSpace_P->Constraint); i++) {
+    struct ConstraintInFS *Constraint_P =
+      (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint, i);
+    if(!Constraint_P->ConstraintPerRegion ||
+       (Constraint_P->ConstraintPerRegion->Type != CST_LINK &&
+        Constraint_P->ConstraintPerRegion->Type != CST_LINKCPLX))
+      continue;
+    struct Group *Group_P =
+      (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
+    if(Group_P->FunctionType != NODESOF && Group_P->FunctionType != EDGESOF &&
+       Group_P->FunctionType != FACETSOF)
+      continue;
+    struct Group *RegionRef_P = (struct Group *)List_Pointer(
+      Problem_S.Group,
+      Constraint_P->ConstraintPerRegion->Case.Link.RegionRefIndex);
+    Current.Element = 0;
+    Keep_PeriodicNodes(Constraint_P, Group_P, RegionRef_P);
+  }
+  Current.Element = old;
+}
 
 void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)
 {
@@ -1304,7 +1457,7 @@ void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)
 
   Active = Constraint_P->Active.Active;
   Active->TimeStep = (int)Current.TimeStep;
-  Active->SubTimeStep = Current.SubTimeStep;
+  Active->SubTimeStep = Run.SubTimeStep;
 
   Group_P =
     (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
@@ -1347,44 +1500,17 @@ void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)
       Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex,
       Constraint_P->ConstraintPerRegion->Case.Link.ToleranceFactor,
       Active->Case.Link.Couples);
+    Keep_PeriodicNodes(Constraint_P, Group_P, RegionRef_P);
     break;
   case EDGESOF:
     Generate_LinkEdges(Constraint_P, Group_P, RegionRef_P, SubRegionRef_P,
                        Active->Case.Link.Couples);
+    Keep_PeriodicNodes(Constraint_P, Group_P, RegionRef_P);
     break;
   case FACETSOF:
     Generate_LinkFacets(Constraint_P, Group_P, RegionRef_P, SubRegionRef_P,
                         Active->Case.Link.Couples);
-    {
-      // keep track of slave->master nodes on the groups where we have facet
-      // links, so that we can retrieve the periodic node information when
-      // generating high-order facet functions (BF_Edge_3F), which depend on an
-      // ordering based on global node tags
-      List_T *ExtendedListNodes_L;
-      Generate_ElementaryEntities(Group_P->InitialList, &ExtendedListNodes_L,
-                                  NODESOF);
-      List_T *CouplesOfNodes_L = List_Create(List_Nbr(ExtendedListNodes_L), 1,
-                                             sizeof(struct TwoIntOneDouble));
-      Generate_LinkNodes(
-        ExtendedListNodes_L, NULL, RegionRef_P, NULL,
-        Constraint_P->ConstraintPerRegion->Case.Link.FilterIndex,
-        Constraint_P->ConstraintPerRegion->Case.Link.FunctionIndex,
-        Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex,
-        Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex,
-        Constraint_P->ConstraintPerRegion->Case.Link.ToleranceFactor,
-        CouplesOfNodes_L);
-      if(!Current.GeoData->PeriodicNodes)
-        Current.GeoData->PeriodicNodes = new std::map<int, int>;
-      for(int i = 0; i < List_Nbr(CouplesOfNodes_L); i++) {
-        struct TwoIntOneDouble t;
-        List_Read(CouplesOfNodes_L, i, &t);
-        (*Current.GeoData->PeriodicNodes)[t.Int1] = t.Int2;
-        Message::Debug("Keeping track of periodic node slave %d -> master %d",
-                       t.Int1, t.Int2);
-      }
-      List_Delete(CouplesOfNodes_L);
-      List_Delete(ExtendedListNodes_L);
-    }
+    Keep_PeriodicNodes(Constraint_P, Group_P, RegionRef_P);
     break;
   case REGION:
     Generate_LinkRegions(Constraint_P, Group_P->InitialList,

@@ -12,8 +12,8 @@
 Major code contributions to GetDP have been provided by Marc Ume, Francois
 Henrotte, Jean-Francois Remacle, Johan Gyselinck, Ruth Sabariego, Tuan Ledinh,
 Patrick Lefevre, Michael Asam, Bertrand Thierry, Kevin Jacques, Nicolas Marsic,
-Guillaume Dem\'esy, Louis Denis, Erik Schnaubelt. See the source code for more
-details.
+Guillaume Dem\'esy, Louis Denis, Erik Schnaubelt, Amauri Martins. See the source
+code for more details.
 
 Thanks to the following folks who have contributed by providing patches, fresh
 ideas on theoretical or programming topics, who have sent requests for changes
@@ -24,7 +24,7 @@ Evans, Philippe Geuzaine, Eric Godard, Sebastien Guenneau, Daniel Kedzierski,
 Samuel Kvasnica, Georgia Psoni, Robert Struijs, Ahmed Rassili, Thierry
 Scordilis, Christophe Trophime, Herve Tortel, Peter Binde, Jose Geraldo A. Brito
 Neto, Matthias Fenner, Daryl Van Vorst, Xavier Antoine, Marc Boulé, Bert-Uwe
-Koehler, Jeremy Itier.
+Koehler, Jeremy Itier, Cristian Babetto.
 
 The AVL tree code (src/common/avl.*) is copyright (C) 1988-1993, 1995 The Regents
 of the University of California. Permission to use, copy, modify, and distribute
@@ -36,27 +36,6 @@ advertising or publicity pertaining to distribution of the software without
 specific, written prior permission.  The University of California makes no
 representations about the suitability of this software for any purpose.  It is
 provided "as is" without express or implied warranty.
-
-The KissFFT code (src/numeric/kissfft.hh) is copyright (c) 2003-2010 Mark
-Borgerding. Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met: *
-Redistributions of source code must retain the above copyright notice, this list
-of conditions and the following disclaimer. * Redistributions in binary form
-must reproduce the above copyright notice, this list of conditions and the
-following disclaimer in the documentation and/or other materials provided with
-the distribution. * Neither the author nor the names of any contributors may be
-used to endorse or promote products derived from this software without specific
-prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
-CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
-CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
-OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
-IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
-OF SUCH DAMAGE.
 
 The picojson code (src/common/picojson.h) is Copyright 2009-2010 Cybozu Labs,
 Inc., Copyright 2011-2014 Kazuho Oku, All rights reserved. Redistribution and

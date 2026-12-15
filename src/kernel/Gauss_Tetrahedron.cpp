@@ -9,8 +9,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 
-/* Gauss integration over a tetrahedron */
-
+// Gauss integration over a tetrahedron
 void Gauss_Tetrahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
                        double *wght)
 {
@@ -71,7 +70,7 @@ void Gauss_Tetrahedron(int Nbr_Points, int Num, double *u, double *v, double *w,
   }
 }
 
-/* Degenerate n1Xn2Xn3 Gauss-Legendre scheme to integrate over a tet */
+// Degenerate n1Xn2Xn3 Gauss-Legendre scheme to integrate over a tet
 
 static int gltet[MAX_LINE_POINTS] = {-1};
 static double *glxtet[MAX_LINE_POINTS], *glytet[MAX_LINE_POINTS];
@@ -95,6 +94,14 @@ void GaussLegendre_Tetrahedron(int Nbr_Points, int Num, double *u, double *v,
 {
   int i, j, k, index = 0, nb;
   double pt1, pt2, pt3, wt1, wt2, wt3, dJ, dum;
+
+  if(Nbr_Points == 1) {
+    // the degenerate rule with one point does not even give the volume: use
+    // the barycenter
+    *u = *v = *w = 0.25;
+    *wght = 1. / 6.;
+    return;
+  }
 
   nb = (int)(cbrt((double)Nbr_Points) + 0.5);
 

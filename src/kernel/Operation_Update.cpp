@@ -3,18 +3,12 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <math.h>
 #include "ProData.h"
 #include "DofData.h"
 #include "SolvingAnalyse.h"
 #include "SolvingOperations.h"
 #include "Cal_Quantity.h"
 #include "Message.h"
-
-extern struct CurrentData Current;
-extern int Init_Update;
 
 #define SQU(a) ((a) * (a))
 
@@ -40,65 +34,57 @@ void Cal_ThetaMatrix(int *init, double *coef, gMatrix *M1, gMatrix *M2,
   if(init[1] && coef[1]) LinAlg_AddMatrixProdMatrixDouble(A, M1, coef[1], A);
 }
 
+// The right-hand side of the theta scheme: in b the terms of the current time
+// step, and in past those of the previous one, which are only added to the
+// rows with a time derivative (see Add_PastPart)
 void Cal_ThetaRHS(int *init, double *coef, gMatrix *M1, gMatrix *M2,
                   gVector *m1, gVector *m2, List_T *m1s, List_T *m2s,
-                  gVector *tmp, gVector *b, bool explicitTimeFunction)
+                  gVector *tmp, gVector *b, gVector *past,
+                  bool explicitTimeFunction)
 {
-  double tfval, val;
+  struct Solution *S = Current.DofData->CurrentSolution;
+  double val;
 
   LinAlg_ZeroVector(b);
+  LinAlg_ZeroVector(past);
 
-  // b = [-c2 * M2 - c3 * M1 ] * x(n-1)
+  // past = [-c2 * M2 - c3 * M1 ] * x(n-1)
   if(init[2] && coef[2]) {
-    LinAlg_ProdMatrixVector(M2, &(Current.DofData->CurrentSolution - 1)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[2], b);
+    LinAlg_ProdMatrixVector(M2, &(S - 1)->x, tmp);
+    LinAlg_AddVectorProdVectorDouble(past, tmp, -coef[2], past);
   }
   if(init[1] && coef[3]) {
-    LinAlg_ProdMatrixVector(M1, &(Current.DofData->CurrentSolution - 1)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[3], b);
+    LinAlg_ProdMatrixVector(M1, &(S - 1)->x, tmp);
+    LinAlg_AddVectorProdVectorDouble(past, tmp, -coef[3], past);
   }
 
-  if(explicitTimeFunction) {
-    //   + [ c0 * m2 + c1 * m1 ] * TimeFct(n)
-    tfval = Current.DofData->CurrentSolution->ExplicitTimeFunctionValue;
-    if(init[2] && (val = coef[0] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m2, val, b);
-    if(init[1] && (val = coef[1] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m1, val, b);
-
-    //   + [ c2 * m2 + c3 * m1 ] * TimeFct(n-1)
-    tfval = (Current.DofData->CurrentSolution - 1)->ExplicitTimeFunctionValue;
-    if(init[2] && (val = coef[2] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m2, val, b);
-    if(init[1] && (val = coef[3] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m1, val, b);
-  }
-  else {
-    for(int i = 0; i < List_Nbr(Current.DofData->TimeFunctionIndex); i++) {
-      gVector *mm1 = 0, *mm2 = 0;
+  // b = [ c0 * m2 + c1 * m1 ] * TimeFct(n), past += [ c2 * m2 + c3 * m1 ] *
+  // TimeFct(n-1), with the time functions of the constraints or that of Update
+  int n =
+    explicitTimeFunction ? 1 : List_Nbr(Current.DofData->TimeFunctionIndex);
+  for(int i = 0; i < n; i++) {
+    gVector *mm1 = m1, *mm2 = m2;
+    double tf0, tf1;
+    if(explicitTimeFunction) {
+      tf0 = S->ExplicitTimeFunctionValue;
+      tf1 = (S - 1)->ExplicitTimeFunctionValue;
+    }
+    else {
       if(init[1]) mm1 = (gVector *)List_Pointer(m1s, i);
       if(init[2]) mm2 = (gVector *)List_Pointer(m2s, i);
-
       int tfindex;
       List_Read(Current.DofData->TimeFunctionIndex, i, &tfindex);
-
-      //   + [ c0 * m2 + c1 * m1 ] * TimeFct(n)
-      tfval = Current.DofData->CurrentSolution->TimeFunctionValues[tfindex];
-      if(init[2] && (val = coef[0] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
-      if(init[1] && (val = coef[1] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
-
-      //   + [ c2 * m2 + c3 * m1 ] * TimeFct(n-1)
-      tfval =
-        (Current.DofData->CurrentSolution - 1)->TimeFunctionValues[tfindex];
-      if(init[2] && (val = coef[2] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
-      if(init[1] && (val = coef[3] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
+      tf0 = S->TimeFunctionValues[tfindex];
+      tf1 = (S - 1)->TimeFunctionValues[tfindex];
     }
+    if(init[2] && (val = coef[0] * tf0))
+      LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
+    if(init[1] && (val = coef[1] * tf0))
+      LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
+    if(init[2] && (val = coef[2] * tf1))
+      LinAlg_AddVectorProdVectorDouble(past, mm2, val, past);
+    if(init[1] && (val = coef[3] * tf1))
+      LinAlg_AddVectorProdVectorDouble(past, mm1, val, past);
   }
 }
 
@@ -131,120 +117,96 @@ void Cal_NewmarkMatrix(int *init, double *coef, gMatrix *M1, gMatrix *M2,
   if(init[1] && coef[2]) LinAlg_AddMatrixProdMatrixDouble(A, M1, coef[2], A);
 }
 
+// The right-hand side of the Newmark scheme: in b the terms of the current
+// time step, and in past those of the two previous ones (see Cal_ThetaRHS)
 void Cal_NewmarkRHS(int *init, double *coef, gMatrix *M1, gMatrix *M2,
                     gMatrix *M3, gVector *m1, gVector *m2, gVector *m3,
                     List_T *m1s, List_T *m2s, List_T *m3s, gVector *tmp,
-                    gVector *b, bool explicitTimeFunction)
+                    gVector *b, gVector *past, bool explicitTimeFunction)
 {
-  double tfval, val;
+  struct Solution *S = Current.DofData->CurrentSolution;
+  gMatrix *M[3] = {M3, M2, M1};
+  const int in[3] = {init[3], init[2], init[1]};
+  double val;
 
   LinAlg_ZeroVector(b);
+  LinAlg_ZeroVector(past);
 
-  // b = [-c3 * M3 - c4 * M2 - c5 * M1] * x(n-1)
-  if(init[3] && coef[3]) {
-    LinAlg_ProdMatrixVector(M3, &(Current.DofData->CurrentSolution - 1)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[3], b);
-  }
-  if(init[2] && coef[4]) {
-    LinAlg_ProdMatrixVector(M2, &(Current.DofData->CurrentSolution - 1)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[4], b);
-  }
-  if(init[1] && coef[5]) {
-    LinAlg_ProdMatrixVector(M1, &(Current.DofData->CurrentSolution - 1)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[5], b);
-  }
-
-  //   + [-c6 * M3 - c7 * M2 - c8 * M1] * x(n-2)
-  if(init[3] && coef[6]) {
-    LinAlg_ProdMatrixVector(M3, &(Current.DofData->CurrentSolution - 2)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[6], b);
-  }
-  if(init[2] && coef[7]) {
-    LinAlg_ProdMatrixVector(M2, &(Current.DofData->CurrentSolution - 2)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[7], b);
-  }
-  if(init[1] && coef[8]) {
-    LinAlg_ProdMatrixVector(M1, &(Current.DofData->CurrentSolution - 2)->x,
-                            tmp);
-    LinAlg_AddVectorProdVectorDouble(b, tmp, -coef[8], b);
-  }
-
-  if(explicitTimeFunction) {
-    //   + [ c0 * m3 + c1 * m2 + c2 * m1 ] * TimeFct(n)
-    tfval = Current.DofData->CurrentSolution->ExplicitTimeFunctionValue;
-    if(init[3] && (val = coef[0] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m3, val, b);
-    if(init[2] && (val = coef[1] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m2, val, b);
-    if(init[1] && (val = coef[2] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m1, val, b);
-
-    //   + [ c3 * m3 + c4 * m2 + c5 * m1 ] * TimeFct(n-1)
-    tfval = (Current.DofData->CurrentSolution - 1)->ExplicitTimeFunctionValue;
-    if(init[3] && (val = coef[3] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m3, val, b);
-    if(init[2] && (val = coef[4] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m2, val, b);
-    if(init[1] && (val = coef[5] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m1, val, b);
-
-    //   + [ c6 * m3 + c7 * m2 + c8 * m1 ] * TimeFct(n-2)
-    tfval = (Current.DofData->CurrentSolution - 2)->ExplicitTimeFunctionValue;
-    if(init[3] && (val = coef[6] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m3, val, b);
-    if(init[2] && (val = coef[7] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m2, val, b);
-    if(init[1] && (val = coef[8] * tfval))
-      LinAlg_AddVectorProdVectorDouble(b, m1, val, b);
-  }
-  else {
-    for(int i = 0; i < List_Nbr(Current.DofData->TimeFunctionIndex); i++) {
-      gVector *mm1 = 0, *mm2 = 0, *mm3 = 0;
-      if(init[1]) mm1 = (gVector *)List_Pointer(m1s, i);
-      if(init[2]) mm2 = (gVector *)List_Pointer(m2s, i);
-      if(init[3]) mm3 = (gVector *)List_Pointer(m3s, i);
-
-      int tfindex;
-      List_Read(Current.DofData->TimeFunctionIndex, i, &tfindex);
-
-      //   + [ c0 * m3 + c1 * m2 + c2 * m1 ] * TimeFct(n)
-      tfval = Current.DofData->CurrentSolution->TimeFunctionValues[tfindex];
-
-      if(init[3] && (val = coef[0] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm3, val, b);
-      if(init[2] && (val = coef[1] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
-      if(init[1] && (val = coef[2] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
-
-      //   + [ c3 * m3 + c4 * m2 + c5 * m1 ] * TimeFct(n-1)
-      tfval =
-        (Current.DofData->CurrentSolution - 1)->TimeFunctionValues[tfindex];
-
-      if(init[3] && (val = coef[3] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm3, val, b);
-      if(init[2] && (val = coef[4] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
-      if(init[1] && (val = coef[5] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
-
-      //   + [ c6 * m3 + c7 * m2 + c8 * m1 ] * TimeFct(n-2)
-      tfval =
-        (Current.DofData->CurrentSolution - 2)->TimeFunctionValues[tfindex];
-
-      if(init[3] && (val = coef[6] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm3, val, b);
-      if(init[2] && (val = coef[7] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm2, val, b);
-      if(init[1] && (val = coef[8] * tfval))
-        LinAlg_AddVectorProdVectorDouble(b, mm1, val, b);
+  // past = [-c3 * M3 - c4 * M2 - c5 * M1] * x(n-1)
+  //      + [-c6 * M3 - c7 * M2 - c8 * M1] * x(n-2)
+  for(int k = 1; k <= 2; k++)
+    for(int l = 0; l < 3; l++) {
+      if(!in[l] || !coef[3 * k + l]) continue;
+      LinAlg_ProdMatrixVector(M[l], &(S - k)->x, tmp);
+      LinAlg_AddVectorProdVectorDouble(past, tmp, -coef[3 * k + l], past);
     }
+
+  // b = [ c0 * m3 + c1 * m2 + c2 * m1 ] * TimeFct(n), past += [ c3 * m3 + c4 *
+  // m2 + c5 * m1 ] * TimeFct(n-1) + [ c6 * m3 + c7 * m2 + c8 * m1 ] *
+  // TimeFct(n-2)
+  int n =
+    explicitTimeFunction ? 1 : List_Nbr(Current.DofData->TimeFunctionIndex);
+  for(int i = 0; i < n; i++) {
+    gVector *mm[3] = {m3, m2, m1};
+    double tf[3];
+    int tfindex = 0;
+    if(!explicitTimeFunction) {
+      if(init[3]) mm[0] = (gVector *)List_Pointer(m3s, i);
+      if(init[2]) mm[1] = (gVector *)List_Pointer(m2s, i);
+      if(init[1]) mm[2] = (gVector *)List_Pointer(m1s, i);
+      List_Read(Current.DofData->TimeFunctionIndex, i, &tfindex);
+    }
+    for(int k = 0; k <= 2; k++)
+      tf[k] = explicitTimeFunction ? (S - k)->ExplicitTimeFunctionValue :
+                                     (S - k)->TimeFunctionValues[tfindex];
+    for(int k = 0; k <= 2; k++)
+      for(int l = 0; l < 3; l++) {
+        if(!in[l] || !(val = coef[3 * k + l] * tf[k])) continue;
+        gVector *v = k ? past : b;
+        LinAlg_AddVectorProdVectorDouble(v, mm[l], val, v);
+      }
   }
+}
+
+// Adds the terms of the past time steps (past) to the right-hand side b, in
+// the rows of the equations with a time derivative: those with an entry in M2
+// or M3 (if they exist). The others are algebraic: they hold at the current
+// time step, as with Generate (see Assemble_PastSteps). (A row is tested by
+// its product with a vector of positive entries that are unrelated to one
+// another, which is only zero for a row without entry: the test works for
+// any type of matrix.)
+static void Add_PastPart(int *init, gMatrix *M2, gMatrix *M3, gVector *past,
+                         gVector *b)
+{
+  struct DofData *D = Current.DofData;
+  gVector v, r2, r3;
+  LinAlg_CreateVector(&v, D, D->NbrDof);
+  LinAlg_CreateVector(&r2, D, D->NbrDof);
+  LinAlg_CreateVector(&r3, D, D->NbrDof);
+  LinAlg_ZeroVector(&r2);
+  LinAlg_ZeroVector(&r3);
+  int low, high;
+  LinAlg_GetLocalVectorRange(&v, &low, &high);
+  for(int i = low; i < high; i++) {
+    double f = i * 0.6180339887498949;
+    LinAlg_SetDoubleInVector(1. + f - (long)f, &v, i);
+  }
+  LinAlg_AssembleVector(&v);
+  if(init[2]) LinAlg_ProdMatrixVector(M2, &v, &r2);
+  if(init[3]) LinAlg_ProdMatrixVector(M3, &v, &r3);
+  LinAlg_StartElementCache();
+  for(int i = low; i < high; i++) {
+    double d2, d3, d;
+    LinAlg_GetDoubleInVector(&d2, &r2, i);
+    LinAlg_GetDoubleInVector(&d3, &r3, i);
+    if(!d2 && !d3) continue;
+    LinAlg_GetDoubleInVector(&d, past, i);
+    if(d) LinAlg_AddDoubleInVector(d, b, i);
+  }
+  LinAlg_FlushElementCache();
+  LinAlg_DestroyVector(&v);
+  LinAlg_DestroyVector(&r2);
+  LinAlg_DestroyVector(&r3);
 }
 
 void Operation_Update(struct DefineSystem *DefineSystem_P,
@@ -255,7 +217,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
   struct Solution *Solution_P, Solution_S;
   struct Value Value;
 
-  static gVector TmpVect;
+  static gVector TmpVect, PastVect;
   static double coef[9];
   static double Save_Num, Save_DTime, Save_Theta, Save_Beta, Save_Gamma;
 
@@ -263,11 +225,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     Message::Error("No initialized solution available for update");
 
   i_TimeStep = (int)Current.TimeStep;
-  if(!(Solution_P = (struct Solution *)List_PQuery(DofData_P->Solutions,
-                                                   &i_TimeStep, fcmp_int))) {
+  if(!(Solution_P = Dof_GetSolutionOfTimeStep(DofData_P, i_TimeStep))) {
     Solution_S.TimeStep = (int)Current.TimeStep;
-    Solution_S.Time = Current.Time;
-    Solution_S.TimeImag = Current.TimeImag;
+    Dof_SetSolutionAttributes(DofData_P, &Solution_S);
     Solution_S.TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
 
     if(TimeFunctionIndex >= 0) {
@@ -276,7 +236,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     }
 
     Solution_S.SolutionExist = 1;
-    LinAlg_CreateVector(&Solution_S.x, &DofData_P->Solver, DofData_P->NbrDof);
+    LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
     LinAlg_ZeroVector(&Solution_S.x);
     List_Add(DofData_P->Solutions, &Solution_S);
     DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
@@ -286,17 +246,17 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     Message::Error("Incompatible time");
   }
 
-  switch(Current.TypeTime) {
+  switch(Run.TypeTime) {
   case TIME_THETA:
 
     if(!DofData_P->Flag_Init[1] && !DofData_P->Flag_Init[2])
       Message::Error("No system available for Update");
 
-    if(!Init_Update) {
-      Init_Update = 1;
+    if(!Run.UpdateInitialized) {
+      Run.UpdateInitialized = 1;
 
-      /* bidouillage provisoire : a revoir qd les conditions initiales multiples
-         seront mieux traitees */
+      // temporary hack: to be revised when multiple initial conditions are
+      // better handled
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
@@ -307,9 +267,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-      /* */
 
-      LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
+      LinAlg_CreateVector(&PastVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;
@@ -334,7 +294,11 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
 
     Cal_ThetaRHS(DofData_P->Flag_Init, coef, &DofData_P->M1, &DofData_P->M2,
                  &DofData_P->m1, &DofData_P->m2, DofData_P->m1s, DofData_P->m2s,
-                 &TmpVect, &DofData_P->b, (TimeFunctionIndex >= 0));
+                 &TmpVect, &DofData_P->b, &PastVect, (TimeFunctionIndex >= 0));
+    LinAlg_AssembleVector(&DofData_P->b);
+    LinAlg_AssembleVector(&PastVect);
+    Add_PastPart(DofData_P->Flag_Init, &DofData_P->M2, &DofData_P->M3,
+                 &PastVect, &DofData_P->b);
     LinAlg_AssembleVector(&DofData_P->b);
     break;
 
@@ -344,11 +308,11 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
        !DofData_P->Flag_Init[3])
       Message::Error("No system available for Update");
 
-    if(!Init_Update) {
-      Init_Update = 1;
+    if(!Run.UpdateInitialized) {
+      Run.UpdateInitialized = 1;
 
-      /* bidouillage provisoire : a revoir qd les conditions initiales multiples
-         seront mieux traitees */
+      // temporary hack: to be revised when multiple initial conditions are
+      // better handled
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
@@ -361,9 +325,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-      /* */
 
-      LinAlg_CreateVector(&TmpVect, &DofData_P->Solver, DofData_P->NbrDof);
+      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
+      LinAlg_CreateVector(&PastVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;
@@ -390,8 +354,12 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     Cal_NewmarkRHS(DofData_P->Flag_Init, coef, &DofData_P->M1, &DofData_P->M2,
                    &DofData_P->M3, &DofData_P->m1, &DofData_P->m2,
                    &DofData_P->m3, DofData_P->m1s, DofData_P->m2s,
-                   DofData_P->m3s, &TmpVect, &DofData_P->b,
+                   DofData_P->m3s, &TmpVect, &DofData_P->b, &PastVect,
                    (TimeFunctionIndex >= 0));
+    LinAlg_AssembleVector(&DofData_P->b);
+    LinAlg_AssembleVector(&PastVect);
+    Add_PastPart(DofData_P->Flag_Init, &DofData_P->M2, &DofData_P->M3,
+                 &PastVect, &DofData_P->b);
     LinAlg_AssembleVector(&DofData_P->b);
     break;
 

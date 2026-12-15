@@ -3,17 +3,15 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include <math.h>
 #include "ProData.h"
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include "Cal_Value.h"
 
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  Interpolation                                                           */
-/* ------------------------------------------------------------------------ */
+// Interpolation
 
 void F_InterpolationLinear(F_ARG)
 {
@@ -38,37 +36,22 @@ void F_InterpolationLinear(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = (y[up] - y[lo]) / (x[up] - x[lo]);
     yp = y[up] + (xp - x[up]) * a;
   }
 
-  // Using interpolation function also in multi-harmonic case
-  // Input is scalar, output is also scalar, rest of Val is set to zero...
-  // Not very elegant, but was already done like that for NbrHar=2...
-  // Should we add here a warning?
-  // Message::Warning("Function 'Interpolation' interpolates only real values,
-  // i.e. result is a real scalar");
+  // in the harmonic cases, a real scalar, the same at every frequency (like a
+  // real constant)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
-
-  /*
-  if (Current.NbrHar == 1)
-    V->Val[0] = yp ;
-  else if (Current.NbrHar == 2) {
-    V->Val[0] = yp ;
-    V->Val[1] = 0. ;
-  }
-  else {
-    Message::Error("Function 'Interpolation' not valid for Complex");
-  }
-  */
 
   V->Type = SCALAR;
 }
@@ -95,8 +78,7 @@ void F_dInterpolationLinear(F_ARG)
     dyp = (y[N - 1] - y[N - 2]) / (x[N - 1] - x[N - 2]);
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     dyp = (y[up] - y[lo]) / (x[up] - x[lo]);
   }
@@ -105,21 +87,12 @@ void F_dInterpolationLinear(F_ARG)
   V->Val[0] = dyp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
 
-  /*
-  if (Current.NbrHar == 1)
-    V->Val[0] = dyp ;
-  else if (Current.NbrHar == 2) {
-    V->Val[0] = dyp ;
-    V->Val[1] = 0. ;
-  }
-  else {
-    Message::Error("Function 'dInterpolation' not valid for Complex");
-  }
-  */
   V->Type = SCALAR;
 }
 
@@ -149,8 +122,7 @@ void F_dInterpolationLinear2(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = (y[up] - y[lo]) / (x[up] - x[lo]);
     yp = y[up] + (xp - x[up]) * a;
@@ -160,20 +132,11 @@ void F_dInterpolationLinear2(F_ARG)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
-  /*
-  if (Current.NbrHar == 1)
-    V->Val[0] = yp ;
-  else if (Current.NbrHar == 2) {
-    V->Val[0] = yp ;
-    V->Val[1] = 0. ;
-  }
-  else {
-    Message::Error("Function 'dInterpolation' not valid for Complex");
-  }
-  */
 
   V->Type = SCALAR;
 }
@@ -205,8 +168,7 @@ void F_InterpolationAkima(F_ARG)
     yp = y[N - 1] + (xp - x[N - 1]) * a;
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = xp - x[lo];
     a2 = a * a;
@@ -219,21 +181,11 @@ void F_InterpolationAkima(F_ARG)
   V->Val[0] = yp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
-
-  /*
-  if (Current.NbrHar == 1)
-    V->Val[0] = yp ;
-  else if (Current.NbrHar == 2) {
-    V->Val[0] = yp ;
-    V->Val[1] = 0. ;
-  }
-  else {
-    Message::Error("Function 'InterpolationAkima' not valid for Complex");
-  }
-  */
 
   V->Type = SCALAR;
 }
@@ -263,8 +215,7 @@ void F_dInterpolationAkima(F_ARG)
     dyp = (y[N - 1] - y[N - 2]) / (x[N - 1] - x[N - 2]);
   }
   else {
-    up = 0;
-    while(x[++up] < xp) {};
+    up = (int)(std::lower_bound(x + 1, x + N, xp) - x);
     lo = up - 1;
     a = xp - x[lo];
     a2 = a * a;
@@ -276,20 +227,11 @@ void F_dInterpolationAkima(F_ARG)
   V->Val[0] = dyp;
   if(Current.NbrHar != 1) {
     V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
-  /*
-  if (Current.NbrHar == 1)
-    V->Val[0] = dyp ;
-  else if (Current.NbrHar == 2) {
-    V->Val[0] = dyp ;
-    V->Val[1] = 0. ;
-  }
-  else {
-    Message::Error("Function 'dInterpolationAkima' not valid for Complex");
-  }
-  */
   V->Type = SCALAR;
 }
 
@@ -380,29 +322,26 @@ bool Fi_InterpolationTrilinear(double *x, double *y, double *z, double *M,
                                int NX, int NY, int NZ, double xp, double yp,
                                double zp, double *vp)
 {
-  /*
-   *
-   *       a122  **************************** a222
-   *           * |                        * *
-   *         *   |                      *   *
-   *       *     |                    *     *
-   *     **************************** a212  *
-   *     * a112  |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *  a121 -------------------*-------* a221
-   *     *     /                    *     *
-   *     *   /                      *   *
-   *     * /                        * *
-   *     ****************************
-   *    a111                       a211
-   */
+  //       a122  **************************** a222
+  //           * |                        * *
+  //         *   |                      *   *
+  //       *     |                    *     *
+  //     **************************** a212  *
+  //     * a112  |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *  a121 -------------------*-------* a221
+  //     *     /                    *     *
+  //     *   /                      *   *
+  //     * /                        * *
+  //     ****************************
+  //    a111                       a211
 
   double a111, a121, a211, a221, a112, a122, a212, a222;
   int i, j, k;
@@ -475,29 +414,26 @@ bool Fi_dInterpolationTrilinear(double *x, double *y, double *z, double *M,
                                 double zp, double *dvp_dx, double *dvp_dy,
                                 double *dvp_dz)
 {
-  /*
-   *
-   *       a122  **************************** a222
-   *           * |                        * *
-   *         *   |                      *   *
-   *       *     |                    *     *
-   *     **************************** a212  *
-   *     * a112  |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *       |                  *       *
-   *     *  a121 -------------------*-------* a221
-   *     *     /                    *     *
-   *     *   /                      *   *
-   *     * /                        * *
-   *     ****************************
-   *    a111                       a211
-   */
+  //       a122  **************************** a222
+  //           * |                        * *
+  //         *   |                      *   *
+  //       *     |                    *     *
+  //     **************************** a212  *
+  //     * a112  |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *       |                  *       *
+  //     *  a121 -------------------*-------* a221
+  //     *     /                    *     *
+  //     *   /                      *   *
+  //     * /                        * *
+  //     ****************************
+  //    a111                       a211
 
   double a111, a121, a211, a221, a112, a122, a212, a222;
   int i, j, k;
@@ -584,22 +520,20 @@ bool Fi_dInterpolationTrilinear(double *x, double *y, double *z, double *M,
 
 void F_InterpolationBilinear(F_ARG)
 {
-  /*
-      It performs a bilinear interpolation at point (xp,yp) based
-      on a two-dimensional table (sorted grid).
-
-      Input parameters:
-      NL  Number of lines
-      NC  Number of columns
-      x   values (ascending order) linked to the NL lines of the table
-      y   values (ascending order) linked to the NC columns of the table
-      M   Matrix M(x,y) = M[x+NL*y]
-
-      xp  x coordinate of interpolation point
-      yp  y coordinate of interpolation point
-
-      R. Scorretti
-  */
+  // It performs a bilinear interpolation at point (xp,yp) based
+  // on a two-dimensional table (sorted grid).
+  //
+  // Input parameters:
+  // NL  Number of lines
+  // NC  Number of columns
+  // x   values (ascending order) linked to the NL lines of the table
+  // y   values (ascending order) linked to the NC columns of the table
+  // M   Matrix M(x,y) = M[x+NL*y]
+  //
+  // xp  x coordinate of interpolation point
+  // yp  y coordinate of interpolation point
+  //
+  // R. Scorretti
 
   int NL, NC;
   double xp, yp, zp = 0., *x, *y, *M;
@@ -627,25 +561,23 @@ void F_InterpolationBilinear(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = zp;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationBilinear(F_ARG)
 {
-  /*
-      It delivers the derivative of the bilinear interpolation at point (xp, yp)
-      based on a two-dimensional table (sorted grid).
-
-      Input parameters:
-      NL  Number of lines
-      NC  Number of columns
-      x   values (ascending order) linked to the NL lines of the table
-      y   values (ascending order) linked to the NC columns of the table
-      M   Matrix M(x,y) = M[x+NL*y]
-
-      xp  x coordinate of interpolation point
-      yp  y coordinate of interpolation point
-
-  */
+  // It delivers the derivative of the bilinear interpolation at point (xp, yp)
+  // based on a two-dimensional table (sorted grid).
+  //
+  // Input parameters:
+  // NL  Number of lines
+  // NC  Number of columns
+  // x   values (ascending order) linked to the NL lines of the table
+  // y   values (ascending order) linked to the NC columns of the table
+  // M   Matrix M(x,y) = M[x+NL*y]
+  //
+  // xp  x coordinate of interpolation point
+  // yp  y coordinate of interpolation point
 
   int NL, NC;
   double xp, yp, dzp_dx = 0., dzp_dy = 0., *x, *y, *M;
@@ -676,29 +608,28 @@ void F_dInterpolationBilinear(F_ARG)
   V->Val[0] = dzp_dx;
   V->Val[1] = dzp_dy;
   V->Val[2] = 0.;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_InterpolationTrilinear(F_ARG)
 {
-  /*
-     It performs a trilinear interpolation at point (xp,yp,zp) based
-     on a three-dimensional table (sorted grid).
-
-     Input parameters:
-     NX  Number of lines X
-     NY  Number of lines Y
-     NZ  Number of lines Z
-     x   values (ascending order) linked to the NX lines of the table
-     y   values (ascending order) linked to the NY lines of the table
-     z   values (ascending order) linked to the NZ lines of the table
-     M   Matrix M(x,y,z) = M[x+NX*y+NX*NY*z]
-
-     xp  x coordinate of interpolation point
-     yp  y coordinate of interpolation point
-     zp  z coordinate of interpolation point
-
-     A. Royer
-  */
+  // It performs a trilinear interpolation at point (xp,yp,zp) based
+  // on a three-dimensional table (sorted grid).
+  //
+  // Input parameters:
+  // NX  Number of lines X
+  // NY  Number of lines Y
+  // NZ  Number of lines Z
+  // x   values (ascending order) linked to the NX lines of the table
+  // y   values (ascending order) linked to the NY lines of the table
+  // z   values (ascending order) linked to the NZ lines of the table
+  // M   Matrix M(x,y,z) = M[x+NX*y+NX*NY*z]
+  //
+  // xp  x coordinate of interpolation point
+  // yp  y coordinate of interpolation point
+  // zp  z coordinate of interpolation point
+  //
+  // A. Royer
 
   int NX, NY, NZ;
   double xp, yp, zp, vp = 0., *x, *y, *z, *M;
@@ -732,29 +663,28 @@ void F_InterpolationTrilinear(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = vp;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationTrilinear(F_ARG)
 {
-  /*
-     It delivers the derivative of the bilinear interpolation at point (xp, yp,
-     zp) based on a three-dimensional table (sorted grid).
-
-     Input parameters:
-     NX  Number of lines X
-     NY  Number of lines Y
-     NZ  Number of lines Z
-     x   values (ascending order) linked to the NX lines of the table
-     y   values (ascending order) linked to the NY lines of the table
-     z   values (ascending order) linked to the NZ lines of the table
-     M   Matrix M(x,y,z) = M[x+NX*y+NX*NY*z]
-
-     xp  x coordinate of interpolation point
-     yp  y coordinate of interpolation point
-     zp  z coordinate of interpolation point
-
-     A. Royer
-  */
+  // It delivers the derivative of the bilinear interpolation at point (xp, yp,
+  // zp) based on a three-dimensional table (sorted grid).
+  //
+  // Input parameters:
+  // NX  Number of lines X
+  // NY  Number of lines Y
+  // NZ  Number of lines Z
+  // x   values (ascending order) linked to the NX lines of the table
+  // y   values (ascending order) linked to the NY lines of the table
+  // z   values (ascending order) linked to the NZ lines of the table
+  // M   Matrix M(x,y,z) = M[x+NX*y+NX*NY*z]
+  //
+  // xp  x coordinate of interpolation point
+  // yp  y coordinate of interpolation point
+  // zp  z coordinate of interpolation point
+  //
+  // A. Royer
 
   int NX, NY, NZ;
   double xp, yp, zp, dvp_dx = 0., dvp_dy = 0., dvp_dz = 0., *x, *y, *z, *M;
@@ -790,6 +720,7 @@ void F_dInterpolationTrilinear(F_ARG)
   V->Val[0] = dvp_dx;
   V->Val[1] = dvp_dy;
   V->Val[2] = dvp_dz;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void Fi_InitListMatrix(F_ARG)
@@ -797,21 +728,19 @@ void Fi_InitListMatrix(F_ARG)
   int i = 0, k, NL, NC, sz;
   struct FunctionActive *D;
 
-  /*
-    The original table structure:
-          |  y(1)         y(2)         ...     y(NC)
-    ------+--------------------------------------------
-    x(1)  |  data(1)    data(NL+1)     ...      .
-    x(2)  |  data(2)    data(NL+2)              .
-    .     .             .              .
-    .     .             .
-    x(NL) |  data(NL)   data(2*NL)  ...     data(NL*NC)
-
-    is furnished with the following format:
-    [ NL, NC, x(1..NL), y(1..NC), data(1..NL*NC) ]
-
-    R. Scorretti
- */
+  // The original table structure:
+  //       |  y(1)         y(2)         ...     y(NC)
+  // ------+--------------------------------------------
+  // x(1)  |  data(1)    data(NL+1)     ...      .
+  // x(2)  |  data(2)    data(NL+2)              .
+  // .     .             .              .
+  // .     .             .
+  // x(NL) |  data(NL)   data(2*NL)  ...     data(NL*NC)
+  //
+  // is furnished with the following format:
+  // [ NL, NC, x(1..NL), y(1..NC), data(1..NL*NC) ]
+  //
+  // R. Scorretti
 
   D = Fct->Active =
     (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
@@ -844,12 +773,10 @@ void Fi_InitListMatrix3D(F_ARG)
   int i = 0, k, NX, NY, NZ, sz;
   struct FunctionActive *D;
 
-  /*
-     The original table structure data(i,j,k) is furnished with the following
-     format: [ NX, NY, NZ, x(1..NX), y(1..NY), y(1..NZ), data(1..NX*NY*NZ) ]
-
-     A. Royer
-  */
+  // The original table structure data(i,j,k) is furnished with the following
+  // format: [ NX, NY, NZ, x(1..NX), y(1..NY), y(1..NZ), data(1..NX*NY*NZ) ]
+  //
+  // A. Royer
 
   D = Fct->Active =
     (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
@@ -935,11 +862,6 @@ void Fi_InitListXY2(F_ARG)
     xc[i] = 0.5 * (x[i] + x[i - 1]);
     yc[i] =
       (x[i] * y[i] - x[i - 1] * y[i - 1]) / (x[i] * x[i] - x[i - 1] * x[i - 1]);
-
-    /*
-    xc[i] = x[i] ;
-    yc[i] = (y[i]-y[i-1]) / (x[i]-x[i-1]) ;
-    */
   }
 }
 
@@ -1004,6 +926,7 @@ void F_ValueFromIndex(F_ARG)
     if(IntDouble_P) {
       V->Val[0] = IntDouble_P->Double;
       V->Type = SCALAR;
+      if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
       return;
     }
   }
@@ -1012,6 +935,7 @@ void F_ValueFromIndex(F_ARG)
                    Current.NumEntity);
   V->Val[0] = 0.;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_VectorFromIndex(F_ARG)
@@ -1031,6 +955,7 @@ void F_VectorFromIndex(F_ARG)
       V->Val[1] = IntVector_P->Double[1];
       V->Val[2] = IntVector_P->Double[2];
       V->Type = VECTOR;
+      if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
       return;
     }
   }
@@ -1040,6 +965,7 @@ void F_VectorFromIndex(F_ARG)
   V->Val[1] = 0.;
   V->Val[2] = 0.;
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void Fi_InitValueFromIndex(F_ARG)

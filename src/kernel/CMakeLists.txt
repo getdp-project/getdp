@@ -10,16 +10,22 @@ set(SRC
       Gauss_Triangle.cpp Gauss_Quadrangle.cpp
       Gauss_Tetrahedron.cpp Gauss_Hexahedron.cpp
       Gauss_Prism.cpp Gauss_Pyramid.cpp
+      Gauss_Auto.cpp
     GeoData.cpp
       GeoEntity.cpp
       GeoNormal.cpp
       GeoTree.cpp
     DofData.cpp
-      LinAlg.cpp LinAlg_PETSC.cpp LinAlg_SPARSKIT.cpp
+      LinAlg.cpp LinAlg_PETSC.cpp LinAlg_PETSC_AMS.cpp LinAlg_PETSC_DDM.cpp
+      LinAlg_PETSC_PRESB.cpp
+      LinAlg_SPARSKIT.cpp
     SolvingAnalyse.cpp SolvingOperations.cpp
       Cal_SolutionErrorRatio.cpp
+      Operation_Generate.cpp Operation_Solve.cpp Operation_Solution.cpp
+      Operation_Loop.cpp Operation_MultiHarmonic.cpp Operation_Print.cpp
+      Operation_Mesh.cpp
       Operation_TimeLoopAdaptive.cpp
-      Operation_IterativeLoopN.cpp
+      Operation_IterativeLoopAdvanced.cpp
       Operation_IterativeLinearSolver.cpp
       Operation_IterativeTimeReduction.cpp
       Operation_Update.cpp Operation_Vector.cpp
@@ -47,8 +53,9 @@ set(SRC
       EigenSolve.cpp EigenSolve_ARPACK.cpp EigenSolve_SLEPC.cpp
     Pos_FemInterpolation.cpp
     Pos_Formulation.cpp
-      Pos_Print.cpp
-        Pos_Element.cpp Pos_Format.cpp Pos_Iso.cpp Pos_Search.cpp
+      Pos_Print.cpp Pos_PrintOnElementsOf.cpp Pos_PrintOnSection.cpp
+      Pos_PrintOnGrid.cpp Pos_PrintOnRegion.cpp Pos_Parallel.cpp
+        Pos_Element.cpp Pos_Format.cpp Pos_FormatGmsh.cpp Pos_FormatTable.cpp Pos_Iso.cpp Pos_Search.cpp BoxTree.cpp
 )
 
 file(GLOB HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

@@ -117,7 +117,7 @@ Integration {
           { GeoElement Point; NumberOfPoints  1; }
           { GeoElement Line; NumberOfPoints (FEOrder == 1) ? 2 : 4; }
           { GeoElement Triangle; NumberOfPoints (FEOrder == 1) ? 3 : 6; }
-          { GeoElement Quadrangle; NumberOfPoints (FEOrder == 1) ? 4 : 16; }
+          { GeoElement Quadrangle; NumberOfPoints (FEOrder == 1) ? 4 : 7; }
         }
       }
     }
@@ -151,7 +151,7 @@ FunctionSpace {
     }
   }
 
-  // Gradient of scalar electric potential
+  // Gradient of scalar electric potential, times CoefGeo (i.e. the voltage)
   { Name Hcurl_u_Mag_2D; Type Form1P;
     BasisFunction {
       { Name sr; NameOfCoef ur; Function BF_RegionZ;
@@ -313,7 +313,7 @@ Resolution {
     System {
       { Name A; NameOfFormulation Magnetoquasistatics_av_2D;
         If(AnalysisType == 2)
-          Type ComplexValue; Frequency Freq;
+          Type Complex; Frequency Freq;
         EndIf
       }
     }

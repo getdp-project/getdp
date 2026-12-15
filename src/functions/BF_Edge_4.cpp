@@ -6,13 +6,9 @@
 #include "ProData.h"
 #include "Message.h"
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ E d g e _ 4                                                       */
-/* ------------------------------------------------------------------------ */
+// BF_Edge_4
 
-/* ------- */
-/*  Edges  */
-/* ------- */
+// Edges
 
 #define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Edge_4E'")
 
@@ -26,7 +22,10 @@ void BF_Edge_4E(struct Element *Element, int NumEntity, double u, double v,
   case LINE_4:
     switch(NumEntity) {
     case 1:
-      s[0] = u * u;
+      // trace of the triangle and tetrahedron functions
+      // grad(l_i l_j (l_i - l_j)) on the reference line [-1, 1], as
+      // BF_GradNode_3E
+      s[0] = 0.75 * u * u - 0.25;
       s[1] = 0.;
       s[2] = 0.;
       break;
@@ -133,7 +132,7 @@ void BF_Edge_4E(struct Element *Element, int NumEntity, double u, double v,
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
-  case PYRAMID_3: // case PYRAMID_4
+  case PYRAMID_3:
     switch(NumEntity) {
     default: Message::Error("BF_Edge_4E not ready for PYRAMID");
     }
@@ -151,9 +150,7 @@ void BF_Edge_4E(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-/* -------- */
-/*  Facets  */
-/* -------- */
+// Facets
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_4F'")
 
@@ -245,24 +242,16 @@ void BF_Edge_4F(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-/* -------- */
-/*  Volume  */
-/* -------- */
-
+// Volume
 void BF_Edge_4V(struct Element *Element, int NumEntity, double u, double v,
                 double w, double s[])
 {
   Message::Error("You should never end up here!");
 }
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ C u r l E d g e _ 4                                               */
-/* ------------------------------------------------------------------------ */
+// BF_CurlEdge_4
 
-/* ------- */
-/*  Edges  */
-/* ------- */
-
+// Edges
 void BF_CurlEdge_4E(struct Element *Element, int NumEntity, double u, double v,
                     double w, double s[])
 {
@@ -271,10 +260,7 @@ void BF_CurlEdge_4E(struct Element *Element, int NumEntity, double u, double v,
   s[2] = 0.;
 }
 
-/* -------- */
-/*  Facets  */
-/* -------- */
-
+// Facets
 void BF_CurlEdge_4F(struct Element *Element, int NumEntity, double u, double v,
                     double w, double s[])
 {
@@ -283,10 +269,7 @@ void BF_CurlEdge_4F(struct Element *Element, int NumEntity, double u, double v,
   s[2] = 0.;
 }
 
-/* -------- */
-/*  Volume  */
-/* -------- */
-
+// Volume
 void BF_CurlEdge_4V(struct Element *Element, int NumEntity, double u, double v,
                     double w, double s[])
 {

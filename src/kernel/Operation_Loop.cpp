@@ -1,0 +1,530 @@
+// GetDP - Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege
+//
+// See the LICENSE.txt file for license information. Please report all
+// issues on https://gitlab.onelab.info/getdp/getdp/issues.
+
+#include <functional>
+#include "GetDPConfig.h"
+#include "ProData.h"
+#include "ProParser.h"
+#include "GeoData.h"
+#include "DofData.h"
+#include "Cal_Quantity.h"
+#include "SolvingAnalyse.h"
+#include "SolvingOperations.h"
+#include "OS.h"
+#include "Message.h"
+
+// The loops and the tests on the operations, and the operations that set the
+// time, the time step and the frequency.
+
+void Operation_Evaluate(struct Resolution *Resolution_P,
+                        struct Operation *Operation_P,
+                        struct DofData *DofData_P0,
+                        struct GeoData *GeoData_P0,
+                        struct Resolution *Resolution2_P,
+                        struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  for(int i = 0; i < List_Nbr(Operation_P->Case.Evaluate.Expressions);
+      i++) {
+    int j;
+    List_Read(Operation_P->Case.Evaluate.Expressions, i, &j);
+    Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
+  }
+}
+
+void Operation_SetTime(struct Resolution *Resolution_P,
+                       struct Operation *Operation_P,
+                       struct DofData *DofData_P0,
+                       struct GeoData *GeoData_P0,
+                       struct Resolution *Resolution2_P,
+                       struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Get_ValueOfExpressionByIndex(Operation_P->Case.SetTime.ExpressionIndex,
+                               NULL, 0., 0., 0., &Value);
+  Current.Time = Value.Val[0];
+}
+
+void Operation_SetDTime(struct Resolution *Resolution_P,
+                        struct Operation *Operation_P,
+                        struct DofData *DofData_P0,
+                        struct GeoData *GeoData_P0,
+                        struct Resolution *Resolution2_P,
+                        struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Get_ValueOfExpressionByIndex(Operation_P->Case.SetTime.ExpressionIndex,
+                               NULL, 0., 0., 0., &Value);
+  Current.DTime = Value.Val[0];
+}
+
+void Operation_SetTimeStep(struct Resolution *Resolution_P,
+                           struct Operation *Operation_P,
+                           struct DofData *DofData_P0,
+                           struct GeoData *GeoData_P0,
+                           struct Resolution *Resolution2_P,
+                           struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Get_ValueOfExpressionByIndex(Operation_P->Case.SetTime.ExpressionIndex,
+                               NULL, 0., 0., 0., &Value);
+  Current.TimeStep = Value.Val[0];
+}
+
+void Operation_SetFrequency(struct Resolution *Resolution_P,
+                            struct Operation *Operation_P,
+                            struct DofData *DofData_P0,
+                            struct GeoData *GeoData_P0,
+                            struct Resolution *Resolution2_P,
+                            struct DofData *DofData2_P0)
+{
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+  struct Value Value;
+
+  DefineSystem_P = (struct DefineSystem *)List_Pointer(
+    Resolution_P->DefineSystem, Operation_P->DefineSystemIndex);
+  DofData_P = DofData_P0 + Operation_P->DefineSystemIndex;
+
+  if(DefineSystem_P->Type == VAL_COMPLEX) {
+    if(DefineSystem_P->FrequencyValue)
+      List_Reset(DefineSystem_P->FrequencyValue);
+    else
+      DefineSystem_P->FrequencyValue = List_Create(1, 1, sizeof(double));
+    // temporary: a single frequency
+    Get_ValueOfExpressionByIndex(
+      Operation_P->Case.SetFrequency.ExpressionIndex, NULL, 0., 0., 0.,
+      &Value);
+    List_Add(DefineSystem_P->FrequencyValue, &Value.Val[0]);
+    if(DofData_P->Pulsation == NULL)
+      DofData_P->Pulsation = List_Create(1, 2, sizeof(double));
+    List_Reset(DofData_P->Pulsation);
+    Init_HarInDofData(DefineSystem_P, DofData_P);
+  }
+  else
+    Message::Error("Invalid SetFrequency for real system '%s'",
+                   DefineSystem_P->Name);
+}
+
+// The time loops of the theta and the Newmark schemes: from Time0 (or from
+// the time of a restart, if it is before TimeMax) to TimeMax, the operations
+// are performed at each time step. Start initializes the loop once the time
+// is set, and NextStep gives the next time step (Current.DTime).
+static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
+                         struct DofData *DofData_P0, struct GeoData *GeoData_P0,
+                         const char *Name, int TypeTime, double Time0,
+                         double TimeMax, const std::function<void()> &Start,
+                         const std::function<void()> &NextStep)
+{
+  Message::Info("TimeLoop%s ...", Name);
+
+  const int Save_TypeTime = Run.TypeTime;
+  const double Save_DTime = Current.DTime;
+
+  Run.TypeTime = TypeTime;
+  Run.PastStepsEpoch++;
+  if(Run.Restart) {
+    if(Current.Time < TimeMax * 0.999999) Run.Restart = false;
+  }
+  else
+    Current.Time = Time0;
+  Start();
+
+  while(Current.Time < TimeMax * 0.999999) {
+    if(Operation_MustStop()) break;
+
+    NextStep();
+    Current.Time += Current.DTime;
+    Current.TimeStep += 1.;
+    Current.SolveJacAdaptFailed = 0;
+
+    Message::Info(3, "%s Time = %.8g s (TimeStep %d, DTime %g)", Name,
+                  Current.Time, (int)Current.TimeStep, Current.DTime);
+    Operation_ReportProgress("Time", Current.Time);
+
+    // (the operations can change the time, e.g. with SetTime)
+    Treatment_Operation(Resolution_P, Operation_L, DofData_P0, GeoData_P0,
+                        NULL, NULL);
+
+    if(Operation_TakeBreak()) break;
+  }
+
+  Run.TypeTime = Save_TypeTime;
+  Current.DTime = Save_DTime;
+}
+
+void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
+                             struct Operation *Operation_P,
+                             struct DofData *DofData_P0,
+                             struct GeoData *GeoData_P0,
+                             struct Resolution *Resolution2_P,
+                             struct DofData *DofData2_P0)
+{
+  if(!List_Nbr(Current.DofData->Solutions)) {
+    Message::Error("Not enough initial solutions for TimeLoopTheta");
+    return;
+  }
+
+  auto &Loop = Operation_P->Case.TimeLoopTheta;
+  auto evaluate = [](int Index) {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Index, NULL, 0., 0., 0., &Value);
+    return Value.Val[0];
+  };
+
+  // (NextThetaFixed is set by IterativeTimeReduction, experimental)
+  auto start = [&]() {
+    Run.NextThetaFixed = 0;
+    Current.Theta = evaluate(Loop.ThetaIndex);
+    Current.DTime = evaluate(Loop.DTimeIndex);
+  };
+  auto nextStep = [&]() {
+    if(!Run.NextThetaFixed) Current.Theta = evaluate(Loop.ThetaIndex);
+    // a constant time step is not evaluated again: it can have been changed
+    // by SetDTime
+    Expression *DTimeExpr = (struct Expression *)List_Pointer(
+      Problem_S.Expression, Loop.DTimeIndex);
+    if(!Is_ExpressionConstant(DTimeExpr) && Run.NextThetaFixed != 2)
+      Current.DTime = evaluate(Loop.DTimeIndex);
+    Run.NextThetaFixed = 0;
+  };
+
+  // (TimeLoopMidpoint is the theta scheme with the terms evaluated at the
+  // point of the scheme, see Cal_AssembleTerm.cpp)
+  const int Save_Midpoint = Run.Midpoint;
+  Run.Midpoint = Loop.Midpoint;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               Loop.Midpoint ? "Midpoint" : "Theta", TIME_THETA, Loop.Time0,
+               Loop.TimeMax, start, nextStep);
+  Run.Midpoint = Save_Midpoint;
+}
+
+// The backward differentiation formula of order Order (1 to 6), with the
+// solutions of the past time steps, whose number gives the order at the first
+// time steps, and the time steps of these solutions (see Cal_BDFCoefficients):
+// the time steps can change (SetDTime, a time step expression), and a time step
+// can be computed again (SetTime, SetTimeStep, RemoveLastSolution).
+void Operation_TimeLoopBDF(struct Resolution *Resolution_P,
+                           struct Operation *Operation_P,
+                           struct DofData *DofData_P0,
+                           struct GeoData *GeoData_P0,
+                           struct Resolution *Resolution2_P,
+                           struct DofData *DofData2_P0)
+{
+  if(!List_Nbr(Current.DofData->Solutions)) {
+    Message::Error("Not enough initial solutions for TimeLoopBDF");
+    return;
+  }
+
+  auto &Loop = Operation_P->Case.TimeLoopBDF;
+  auto evaluate = [](int Index) {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Index, NULL, 0., 0., 0., &Value);
+    return Value.Val[0];
+  };
+  auto start = [&]() { Current.DTime = evaluate(Loop.DTimeIndex); };
+  auto nextStep = [&]() {
+    // (a constant time step is not evaluated again: see TimeLoopTheta)
+    Expression *DTimeExpr =
+      (struct Expression *)List_Pointer(Problem_S.Expression, Loop.DTimeIndex);
+    if(!Is_ExpressionConstant(DTimeExpr))
+      Current.DTime = evaluate(Loop.DTimeIndex);
+  };
+
+  const int Save_BDF = Run.BDF;
+  Run.BDF = Loop.Order;
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "BDF",
+               TIME_GEAR, Loop.Time0, Loop.TimeMax, start, nextStep);
+  Run.BDF = Save_BDF;
+}
+
+void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
+                               struct Operation *Operation_P,
+                               struct DofData *DofData_P0,
+                               struct GeoData *GeoData_P0,
+                               struct Resolution *Resolution2_P,
+                               struct DofData *DofData2_P0)
+{
+  if(List_Nbr(Current.DofData->Solutions) < 2) {
+    Message::Error("Not enough initial solutions for TimeLoopNewmark");
+    return;
+  }
+
+  auto &Loop = Operation_P->Case.TimeLoopNewmark;
+
+  auto start = [&]() {
+    Current.Beta = Loop.Beta;
+    Current.Gamma = Loop.Gamma;
+  };
+  auto nextStep = [&]() {
+    struct Value Value;
+    Get_ValueOfExpressionByIndex(Loop.DTimeIndex, NULL, 0., 0., 0., &Value);
+    Current.DTime = Value.Val[0];
+  };
+
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               "Newmark", TIME_NEWMARK, Loop.Time0, Loop.TimeMax, start,
+               nextStep);
+}
+
+void Operation_IterativeLoop(struct Resolution *Resolution_P,
+                             struct Operation *Operation_P,
+                             struct DofData *DofData_P0,
+                             struct GeoData *GeoData_P0,
+                             struct Resolution *Resolution2_P,
+                             struct DofData *DofData2_P0)
+{
+  int Num_Iteration;
+  double Save_Iteration;
+  struct Value Value;
+
+  Message::Info("IterativeLoop ...");
+
+  Save_Iteration = Current.Iteration;
+  // (the flag of this loop is only seen by its own operations)
+  const int Save_IterativeLoopFlag = Run.IterativeLoopFlag;
+
+  for(Num_Iteration = 1;
+      Num_Iteration <= Operation_P->Case.IterativeLoop.NbrMaxIteration;
+      Num_Iteration++) {
+    if(Operation_MustStop())
+      break;
+
+    Current.Iteration = (double)Num_Iteration;
+    Current.RelativeDifference = 0.;
+
+    Get_ValueOfExpressionByIndex(
+      Operation_P->Case.IterativeLoop.RelaxationFactorIndex, NULL, 0., 0.,
+      0., &Value);
+    if(Current.RelaxationFactor != Value.Val[0] || Num_Iteration == 1) {
+      Current.RelaxationFactor = Value.Val[0];
+      Message::Info("Nonlinear Iteration Relaxation %g",
+                    Current.RelaxationFactor);
+    }
+
+    Run.IterativeLoopFlag =
+      Operation_P->Case.IterativeLoop.Flag; // (experimental)
+
+    // NB: SolveJac OR SolveJacAdapt are called here
+    //  Resolution2_P and DofData2_P0 added as arguments for allowing
+    //  TransferSolution of a nonlinear resolution
+    Treatment_Operation(Resolution_P,
+                        Operation_P->Case.IterativeLoop.Operation,
+                        DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
+
+    if(Current.RelaxFac == 0) {
+      // SolveJacAdapt has not been called
+      // ==> Copy the default RelaxationFactor in RelaxFac
+      Current.RelaxFac = Current.RelaxationFactor;
+    }
+
+    // NB: Current.RelativeDifference is what is used for classical
+    // IterativeLoop stop criterion NB: In SolveJac:
+    // (Current.RelativeDifference+=Current.Residual) NB: In SolveJacAdapt:
+    // (Current.RelativeDifference=Current.Residual)
+    if((Current.RelativeDifference <=
+        Operation_P->Case.IterativeLoop.Criterion) ||
+       (Current.RelativeDifference !=
+        Current.RelativeDifference)) // NaN or Inf
+      break;
+
+    if(Operation_TakeBreak()) break;
+
+    Current.RelativeDifferenceOld =
+      Current.RelativeDifference;
+  }
+
+  if((Num_Iteration > Operation_P->Case.IterativeLoop.NbrMaxIteration) ||
+     (Current.RelativeDifference !=
+      Current.RelativeDifference)) // NaN or Inf
+  {
+    Run.IterativeLoopConverged = 0;
+    Current.NonlinearConverged = 0.;
+    // Either it has reached the max num of iterations (the loop counter is
+    // then one more) or a NaN at a given iteration
+    if(Num_Iteration > Operation_P->Case.IterativeLoop.NbrMaxIteration)
+      Num_Iteration = Operation_P->Case.IterativeLoop.NbrMaxIteration;
+    Message::Warning(
+      "IterativeLoop did NOT converge (%d iterations, residual %g)",
+      Num_Iteration, Current.RelativeDifference);
+  }
+  else {
+    Current.NonlinearConverged = 1.;
+    Message::Info(3,
+                  "IterativeLoop converged (%d iteration%s, residual %g)",
+                  Num_Iteration, Num_Iteration > 1 ? "s" : "",
+                  Current.RelativeDifference);
+  }
+  Run.IterativeLoopFlag = Save_IterativeLoopFlag;
+  Current.Iteration = Save_Iteration;
+}
+
+void Operation_Test(struct Resolution *Resolution_P,
+                    struct Operation *Operation_P,
+                    struct DofData *DofData_P0,
+                    struct GeoData *GeoData_P0,
+                    struct Resolution *Resolution2_P,
+                    struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Message::Info("Test");
+  Get_ValueOfExpressionByIndex(Operation_P->Case.Test.ExpressionIndex, NULL,
+                               0., 0., 0., &Value);
+  if(Value.Val[0]) {
+    Treatment_Operation(Resolution_P, Operation_P->Case.Test.Operation_True,
+                        DofData_P0, GeoData_P0, NULL, NULL);
+  }
+  else {
+    if(Operation_P->Case.Test.Operation_False)
+      Treatment_Operation(Resolution_P,
+                          Operation_P->Case.Test.Operation_False,
+                          DofData_P0, GeoData_P0, NULL, NULL);
+  }
+}
+
+void Operation_While(struct Resolution *Resolution_P,
+                     struct Operation *Operation_P,
+                     struct DofData *DofData_P0,
+                     struct GeoData *GeoData_P0,
+                     struct Resolution *Resolution2_P,
+                     struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Message::Info("While...");
+  while(1) {
+    if(Operation_MustStop())
+      break;
+
+    Get_ValueOfExpressionByIndex(Operation_P->Case.While.ExpressionIndex,
+                                 NULL, 0., 0., 0., &Value);
+    if(!Value.Val[0]) break;
+    Treatment_Operation(Resolution_P, Operation_P->Case.While.Operation,
+                        DofData_P0, GeoData_P0, NULL, NULL);
+    if(Operation_TakeBreak()) break;
+  }
+}
+
+void Operation_SetExtrapolationOrder(struct Resolution *Resolution_P,
+                                     struct Operation *Operation_P,
+                                     struct DofData *DofData_P0,
+                                     struct GeoData *GeoData_P0,
+                                     struct Resolution *Resolution2_P,
+                                     struct DofData *DofData2_P0)
+{
+  Message::Info("SetExtrapolationOrder [%d]...",
+                Operation_P->Case.SetExtrapolationOrder.order);
+  Run.ExtrapolationOrder = Operation_P->Case.SetExtrapolationOrder.order;
+  if(Run.ExtrapolationOrder < 0) Run.ExtrapolationOrder = 0;
+}
+
+void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
+                                  struct Operation *Operation_P,
+                                  struct DofData *DofData_P0,
+                                  struct GeoData *GeoData_P0,
+                                  struct Resolution *Resolution2_P,
+                                  struct DofData *DofData2_P0)
+{
+  int Flag_Jac = 0;
+  struct DefineSystem *DefineSystem_P;
+  struct DofData *DofData_P;
+  struct Value Value;
+
+  Init_OperationOnSystem("TimeLoopRungeKutta", Resolution_P, Operation_P,
+                         DofData_P0, GeoData_P0, &DefineSystem_P,
+                         &DofData_P, Resolution2_P);
+  int numStepRK = List_Nbr(Operation_P->Case.TimeLoopRungeKutta.ButcherC);
+  if(numStepRK != List_Nbr(Operation_P->Case.TimeLoopRungeKutta.ButcherB) ||
+     numStepRK * numStepRK !=
+       List_Nbr(Operation_P->Case.TimeLoopRungeKutta.ButcherA)) {
+    Message::Error("Incompatible sizes of Butcher Tableaux");
+    return;
+  }
+  Current.Time = Operation_P->Case.TimeLoopRungeKutta.Time0;
+  gVector xn, rhs;
+  LinAlg_CreateVector(&xn, DofData_P, Current.DofData->NbrDof);
+  LinAlg_CreateVector(&rhs, DofData_P, Current.DofData->NbrDof);
+  std::vector<gVector> ki(numStepRK);
+  for(int i = 0; i < numStepRK; i++)
+    LinAlg_CreateVector(&ki[i], DofData_P, Current.DofData->NbrDof);
+
+  while(Current.Time <
+        Operation_P->Case.TimeLoopRungeKutta.TimeMax * 0.9999999) {
+    if(Operation_MustStop())
+      break;
+
+    double tn = Current.Time;
+    LinAlg_CopyVector(&DofData_P->CurrentSolution->x, &xn);
+    Get_ValueOfExpressionByIndex(
+      Operation_P->Case.TimeLoopRungeKutta.DTimeIndex, NULL, 0., 0., 0.,
+      &Value);
+    Current.DTime = Value.Val[0];
+    Current.TimeStep += 1.;
+    for(int i = 0; i < numStepRK; i++) {
+      double ci;
+      List_Read(Operation_P->Case.TimeLoopRungeKutta.ButcherC, i, &ci);
+      Current.Time = tn + ci * Current.DTime;
+      LinAlg_CopyVector(&xn, &DofData_P->CurrentSolution->x);
+      // FIXME: warning, this assumes an explicit RK scheme!
+      for(int j = 0; j < i; j++) {
+        double aij;
+        List_Read(Operation_P->Case.TimeLoopRungeKutta.ButcherA,
+                  i * numStepRK + j, &aij);
+        LinAlg_AddVectorProdVectorDouble(&DofData_P->CurrentSolution->x,
+                                         &ki[j], aij,
+                                         &DofData_P->CurrentSolution->x);
+      }
+      Run.TypeAssembly = ASSEMBLY_SEPARATE;
+      Init_SystemData(DofData_P, Flag_Jac);
+      Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);
+      LinAlg_ProdMatrixVector(&DofData_P->M1,
+                              &DofData_P->CurrentSolution->x, &rhs);
+      LinAlg_ProdVectorDouble(&rhs, -1., &rhs);
+      // (the right-hand side of the terms without time derivative: the
+      // sources, with GenerateSeparate)
+      if(DofData_P->Flag_Init[1])
+        LinAlg_AddVectorProdVectorDouble(&rhs, &DofData_P->m1, 1., &rhs);
+      LinAlg_ProdVectorDouble(&rhs, Current.DTime, &rhs);
+      LinAlg_Solve(&DofData_P->M2, &rhs, &DofData_P->Solver, &ki[i]);
+    }
+    // restore previous time step
+    LinAlg_CopyVector(
+      &xn, &((struct Solution *)List_Pointer(
+               DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 2))
+              ->x);
+    LinAlg_CopyVector(&xn, &DofData_P->CurrentSolution->x);
+    for(int i = 0; i < numStepRK; i++) {
+      double bi;
+      List_Read(Operation_P->Case.TimeLoopRungeKutta.ButcherB, i, &bi);
+      LinAlg_AddVectorProdVectorDouble(&DofData_P->CurrentSolution->x,
+                                       &ki[i], bi,
+                                       &DofData_P->CurrentSolution->x);
+    }
+
+    Current.Time = tn + Current.DTime;
+
+    if(Operation_TakeBreak()) break;
+  }
+}
+
+void Operation_Sleep(struct Resolution *Resolution_P,
+                     struct Operation *Operation_P,
+                     struct DofData *DofData_P0,
+                     struct GeoData *GeoData_P0,
+                     struct Resolution *Resolution2_P,
+                     struct DofData *DofData2_P0)
+{
+  struct Value Value;
+
+  Get_ValueOfExpressionByIndex(Operation_P->Case.Sleep.ExpressionIndex,
+                               NULL, 0., 0., 0., &Value);
+  Message::Info("Sleeping for %g seconds", Value.Val[0]);
+  SleepSeconds(Value.Val[0]);
+}

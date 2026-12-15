@@ -1,4 +1,4 @@
-// Gmsh - Copyright (C) 1997-2021 C. Geuzaine, J.-F. Remacle
+// Gmsh - Copyright (C) 1997-2026 C. Geuzaine, J.-F. Remacle
 //
 // Permission is hereby granted, free of charge, to any person
 // obtaining a copy of this software and associated documentation
@@ -28,6 +28,7 @@
 #include "GetDPConfig.h"
 
 #include <string>
+#include <stdexcept>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -105,8 +106,15 @@ protected:
     const char *buf = (const char *)buffer;
     long int sofar = 0;
     long int remaining = bytes;
+    // (a peer gone: an error, not a SIGPIPE that ends the program; on macOS
+    // the socket says so, see Start())
+#if defined(MSG_NOSIGNAL)
+    int flags = MSG_NOSIGNAL;
+#else
+    int flags = 0;
+#endif
     do {
-      long int len = send(_sock, buf + sofar, remaining, 0);
+      long int len = send(_sock, buf + sofar, remaining, flags);
       if(len < 0) return -1; // error
       sofar += len;
       remaining -= len;
@@ -122,13 +130,13 @@ protected:
     long int remaining = bytes;
     do {
       long int len = recv(_sock, buf + sofar, remaining, 0);
-      if(len == 0) break; // we're done!
+      if(len == 0) break; // connection closed: what was read so far
       if(len < 0) return -1; // error
       sofar += len;
       remaining -= len;
     } while(remaining > 0);
-    _received += bytes;
-    return bytes;
+    _received += sofar;
+    return (int)sofar;
   }
   // utility function to swap bytes in an array
   void _swapBytes(char *array, int size, int n)
@@ -152,7 +160,8 @@ protected:
   }
 
 public:
-  GmshSocket() : _sock(0), _sent(0), _received(0)
+  // (no socket: -1, as 0 is the standard input)
+  GmshSocket() : _sock(-1), _sent(0), _received(0)
   {
 #if defined(WIN32) && !defined(__CYGWIN__)
     WSADATA wsaData;
@@ -211,14 +220,14 @@ public:
   int ReceiveHeader(int *type, int *len, int *swap)
   {
     *swap = 0;
-    if(_receiveData(type, sizeof(int)) > 0) {
+    if(_receiveData(type, sizeof(int)) == (int)sizeof(int)) {
       if(*type > 65535) {
         // the data comes from a machine with different endianness and
         // we must swap the bytes
         *swap = 1;
         _swapBytes((char *)type, sizeof(int), 1);
       }
-      if(_receiveData(len, sizeof(int)) > 0) {
+      if(_receiveData(len, sizeof(int)) == (int)sizeof(int)) {
         if(*swap) _swapBytes((char *)len, sizeof(int), 1);
         return 1;
       }
@@ -241,6 +250,7 @@ public:
   }
   void CloseSocket(int s)
   {
+    if(s < 0) return;
 #if !defined(WIN32) || defined(__CYGWIN__)
     close(s);
 #else
@@ -249,6 +259,7 @@ public:
   }
   void ShutdownSocket(int s)
   {
+    if(s < 0) return;
 #if !defined(WIN32) || defined(__CYGWIN__)
     shutdown(s, SHUT_RDWR);
 #endif
@@ -267,10 +278,12 @@ public:
        !strstr(sockname, ":")) {
 #if !defined(WIN32) || defined(__CYGWIN__)
       // UNIX socket (testing ":" is not enough with Windows paths)
+      struct sockaddr_un addr_un;
+      // (a name longer than the address holds: no socket)
+      if(strlen(sockname) >= sizeof(addr_un.sun_path)) return -1;
       _sock = socket(PF_UNIX, SOCK_STREAM, 0);
       if(_sock < 0) return -1;
       // try to connect socket to given name
-      struct sockaddr_un addr_un;
       memset((char *)&addr_un, 0, sizeof(addr_un));
       addr_un.sun_family = AF_UNIX;
       strcpy(addr_un.sun_path, sockname);
@@ -300,6 +313,7 @@ public:
       struct hostent *server;
       if(!(server = gethostbyname(remote))) {
         CloseSocket(_sock);
+        _sock = -1;
         free(remote);
         return -3; // no such host
       }
@@ -318,6 +332,7 @@ public:
       }
     }
     CloseSocket(_sock);
+    _sock = -1;
     return -2; // couldn't connect
   }
   void Start()
@@ -331,7 +346,11 @@ public:
     SendString(GMSH_START, tmp);
   }
   void Stop() { SendString(GMSH_STOP, "Goodbye!"); }
-  void Disconnect() { CloseSocket(_sock); }
+  void Disconnect()
+  {
+    CloseSocket(_sock);
+    _sock = -1;
+  }
 };
 
 class GmshServer : public GmshSocket {
@@ -357,24 +376,26 @@ public:
       // UNIX socket (testing ":" is not enough with Windows paths)
       _portno = -1;
 #if !defined(WIN32) || defined(__CYGWIN__)
+      struct sockaddr_un addr_un;
+      if(_sockname.size() >= sizeof(addr_un.sun_path))
+        throw std::runtime_error("Unix socket name too long");
       // delete the file if it already exists
       unlink(_sockname.c_str());
       // create a socket
       tmpsock = socket(PF_UNIX, SOCK_STREAM, 0);
-      if(tmpsock < 0) throw "Couldn't create socket";
+      if(tmpsock < 0) throw std::runtime_error("Couldn't create socket");
       // bind the socket to its name
-      struct sockaddr_un addr_un;
       memset((char *)&addr_un, 0, sizeof(addr_un));
       strcpy(addr_un.sun_path, _sockname.c_str());
       addr_un.sun_family = AF_UNIX;
       if(bind(tmpsock, (struct sockaddr *)&addr_un, sizeof(addr_un)) < 0) {
         CloseSocket(tmpsock);
-        throw "Couldn't bind socket to name";
+        throw std::runtime_error("Couldn't bind socket to name");
       }
       // change permissions on the socket name in case it has to be rm'd later
       chmod(_sockname.c_str(), 0666);
 #else
-      throw "Unix sockets not available on Windows";
+      throw std::runtime_error("Unix sockets not available on Windows");
 #endif
     }
     else {
@@ -393,7 +414,7 @@ public:
 #else
       if(tmpsock == (int)INVALID_SOCKET)
 #endif
-        throw "Couldn't create socket";
+        throw std::runtime_error("Couldn't create socket");
       // bind the socket to its name
       struct sockaddr_in addr_in;
       memset((char *)&addr_in, 0, sizeof(addr_in));
@@ -402,7 +423,7 @@ public:
       addr_in.sin_port = htons(_portno); // random assign if _portno == 0
       if(bind(tmpsock, (struct sockaddr *)&addr_in, sizeof(addr_in)) < 0) {
         CloseSocket(tmpsock);
-        throw "Couldn't bind socket to name";
+        throw std::runtime_error("Couldn't bind socket to name");
       }
       if(!_portno) { // retrieve name if randomly assigned port
         socklen_t addrlen = sizeof(addr_in);
@@ -416,9 +437,12 @@ public:
     }
 
     if(exe.size() || args.size()) {
-      char s[1024];
-      sprintf(s, args.c_str(), _sockname.c_str());
-      NonBlockingSystemCall(exe, s); // starts the solver
+      // the socket name in place of the last %s (not a format: a path may
+      // hold a %, and a command line is any length)
+      std::string command = args;
+      std::string::size_type at = command.rfind("%s");
+      if(at != std::string::npos) command.replace(at, 2, _sockname);
+      NonBlockingSystemCall(exe, command); // starts the solver
     }
     else {
       timeout = 0.; // no command launched: don't set a timeout
@@ -428,14 +452,14 @@ public:
     // them automatically rejected)
     if(listen(tmpsock, 20)) {
       CloseSocket(tmpsock);
-      throw "Socket listen failed";
+      throw std::runtime_error("Socket listen failed");
     }
 
     // wait until we get data
     int ret = NonBlockingWait(0.001, timeout, tmpsock);
     if(ret) {
       CloseSocket(tmpsock);
-      if(ret == 2) { throw "Socket listening timeout"; }
+      if(ret == 2) { throw std::runtime_error("Socket listening timeout"); }
       else {
         return -1; // stopped listening
       }
@@ -457,7 +481,11 @@ public:
       setsockopt(_sock, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     }
     CloseSocket(tmpsock);
-    if(_sock < 0) throw "Socket accept failed";
+    if(_sock < 0) throw std::runtime_error("Socket accept failed");
+#if defined(SO_NOSIGPIPE)
+    int nosigpipe = 1;
+    setsockopt(_sock, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(nosigpipe));
+#endif
     return _sock;
   }
   int Shutdown()
@@ -467,6 +495,7 @@ public:
 #endif
     ShutdownSocket(_sock);
     CloseSocket(_sock);
+    _sock = -1;
     return 0;
   }
 };

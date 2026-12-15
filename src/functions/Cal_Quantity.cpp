@@ -5,6 +5,7 @@
 
 #include <string.h>
 #include <math.h>
+#include <vector>
 #include <map>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -18,25 +19,15 @@
 
 #if defined(HAVE_KERNEL)
 #include "GeoData.h"
-#include "Get_Geometry.h"
 #include "Pos_FemInterpolation.h"
 #include "Pos_Search.h"
 #include "Get_FunctionValue.h"
 #include "Pos_Format.h"
+
+#if defined(HAVE_MPI)
+#include <mpi.h>
 #endif
-
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-#if defined(HAVE_KERNEL)
-extern int TreatmentStatus;
-#else
-const int TreatmentStatus = 0; // FIXME
 #endif
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e O f E x p r e s s i o n                               */
-/* ------------------------------------------------------------------------ */
 
 void Get_ValueOfExpression(struct Expression *Expression_P,
                            struct QuantityStorage *QuantityStorage_P0, double u,
@@ -170,10 +161,6 @@ void Get_ValueOfExpression(struct Expression *Expression_P,
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ V a l u e O f E x p r e s s i o n B y I n d e x                 */
-/* ------------------------------------------------------------------------ */
-
 void Get_ValueOfExpressionByIndex(int Index_Expression,
                                   struct QuantityStorage *QuantityStorage_P0,
                                   double u, double v, double w,
@@ -184,6 +171,8 @@ void Get_ValueOfExpressionByIndex(int Index_Expression,
     QuantityStorage_P0, u, v, w, Value);
 }
 
+// Whether an expression is a constant: a number, or numbers and operators
+// (e.g. TMax / NbSteps)
 bool Is_ExpressionConstant(struct Expression *Expression_P)
 {
   if(Expression_P->Type == CONSTANT) return true;
@@ -192,16 +181,15 @@ bool Is_ExpressionConstant(struct Expression *Expression_P)
       struct WholeQuantity *WholeQuantity_P =
         (struct WholeQuantity *)List_Pointer(Expression_P->Case.WholeQuantity,
                                              i);
-      if(WholeQuantity_P->Type != WQ_CONSTANT) return false;
+      if(WholeQuantity_P->Type != WQ_CONSTANT &&
+         WholeQuantity_P->Type != WQ_BINARYOPERATOR &&
+         WholeQuantity_P->Type != WQ_UNARYOPERATOR)
+        return false;
     }
     return true;
   }
   return false;
 }
-
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S o l i d A n g l e                                             */
-/* ------------------------------------------------------------------------ */
 
 void Cal_SolidAngle(int Source, struct Element *Element,
                     struct QuantityStorage *QuantityStorage, int Nbr_Dof,
@@ -233,7 +221,7 @@ void Cal_SolidAngle(int Source, struct Element *Element,
     In = Current.IntegrationSupportIndex;
   }
 
-  if(Elt->NumLastElementForSolidAngle == Elt->Num) {
+  if(Elt->SolidAngleFor == Elt->Num) {
     for(i = 0; i < Nbr_Dof; i++) {
       Stack[i][Index].Type = SCALAR;
       Stack[i][Index].Val[0] = Elt->angle[i];
@@ -307,26 +295,361 @@ void Cal_SolidAngle(int Source, struct Element *Element,
     }
   }
 
-  if(Elt->NumLastElementForSolidAngle != Elt->Num) {
-    Elt->NumLastElementForSolidAngle = Elt->Num;
+  if(Elt->SolidAngleFor != Elt->Num) {
+    Elt->SolidAngleFor = Elt->Num;
     for(i = 0; i < Nbr_Dof; i++) Elt->angle[i] = Stack[i][Index].Val[0];
   }
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ W h o l e Q u a n t i t y                                       */
-/* ------------------------------------------------------------------------ */
+// Cal_WholeQuantity
 
 #define CAST3V void (*)(struct Value *, struct Value *, struct Value *)
 #define CAST1V void (*)(struct Value *)
 #define CASTF2V void (*)(struct Function *, struct Value *, struct Value *)
 
-// There can be at max one "Dof{op qty}" per WholeQuantity, but as
-// many {op qty} as you want.
-
 static std::map<int, struct Value> ValueSaved;
 static std::map<std::string, struct Value> NamedValueSaved;
+
+// The current time, saved when it is created and set back when it is
+// destroyed (for the quantities evaluated at other times)
+struct SavedTime {
+  double TimeStep, Time;
+  SavedTime() : TimeStep(Current.TimeStep), Time(Current.Time) {}
+  ~SavedTime()
+  {
+    Current.TimeStep = TimeStep;
+    Current.Time = Time;
+  }
+};
+
+// The value of an expression (a list of whole quantities, in postfix order),
+// at the point (u, v, w) of Element. There can be at most one Dof{op qty} in
+// it (the quantity at DofIndexInWholeQuantity, -1 if none), but as many
+// {op qty} as wanted. DofValue is the value of the expression:
+//  - with a Dof, the values of the Nbr_Dof shape functions on input, and the
+//    value of the expression for each of them on output;
+//  - otherwise, the NbrArguments arguments of the expression ($1, $2...) on
+//    input, and its value in DofValue[0] on output (it takes the place of the
+//    first argument, which avoids a copy).
+// The expressions that contain other expressions (Dt[], Trace[], ...) evaluate
+// them with the same arguments, in the stack (see evaluateWithArguments).
+// Evaluates the expression WQ with the NbrArguments arguments of the
+// expression being evaluated, in its stack: the arguments are copied to
+// Stack[0], Stack[1]... (with Multi = 0), and the value is put in Stack[0]
+static void evaluateWithArguments(struct Element *Element,
+                                  struct QuantityStorage *QuantityStorage_P0,
+                                  List_T *WQ, double u, double v, double w,
+                                  struct Value Arguments[], int NbrArguments,
+                                  char *ExpressionName, struct Value Stack[],
+                                  int Multi[])
+{
+  for(int a = 0; a < NbrArguments; a++) {
+    Cal_CopyValue(Arguments + a, &Stack[a]);
+    Multi[a] = 0;
+  }
+  Cal_WholeQuantity(Element, QuantityStorage_P0, WQ, u, v, w, -1, 0, Stack,
+                    NbrArguments, ExpressionName);
+}
+
+static MessageOnce Flag_WarningMissSolForTime_ntime;
+static int Flag_InfoForTime_ntime = 0;
+
+// The quantities evaluated at other times than the current one, each in a
+// function of its own: S is the slot of the stack where the value is put
+// (S[1], M[1] being used for the intermediate values) and M the multi status
+// of the slots; WQ_P the whole quantity, and the other arguments those of
+// Cal_WholeQuantity
+
+#define WQ_ARGS                                                                \
+  struct Element *Element, struct QuantityStorage *QuantityStorage_P0,         \
+    struct WholeQuantity *WQ_P, double u, double v, double w,                  \
+    struct Value DofValue[], int NbrArguments, char *ExpressionName,           \
+    struct Value S[], int M[]
+
+// Dt[]: the time derivative (with a backward differentiation formula, a
+// difference with the previous solution, or a product by i times the
+// pulsation of each harmonic)
+static void Cal_TimeDerivative(WQ_ARGS)
+{
+  static MessageOnce Flag_WarningMissSolForDt;
+  List_T *WQ = WQ_P->Case.TimeDerivative.WholeQuantity;
+  AtTimeStep atStep; // (not at the point of the midpoint rule)
+  struct Solution *Solution_P0;
+  int k;
+  evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
+                        NbrArguments, ExpressionName, &S[0], &M[0]);
+  if(Run.TypeTime == TIME_GEAR) {
+    // the backward differentiation formula, with the CorrOrder previous
+    // solutions
+    for(k = 0; k < Current.NbrSystem; k++)
+      (Current.DofData_P0 + k)->Save_CurrentSolution =
+        (Current.DofData_P0 + k)->CurrentSolution;
+    SavedTime Saved;
+
+    for(int n = 0; n < Run.CorrOrder; n++) {
+      for(k = 0; k < Current.NbrSystem; k++) {
+        Solution_P0 = (struct Solution *)List_Pointer(
+          (Current.DofData_P0 + k)->Solutions, 0);
+        if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) > 0)
+          ((Current.DofData_P0 + k)->CurrentSolution) -= 1;
+        else {
+          Message::Error("Too few solutions for Dt with Gear's method");
+          break;
+        }
+      }
+
+      Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+      Current.Time = Current.DofData->CurrentSolution->Time;
+
+      evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
+                            NbrArguments, ExpressionName, &S[1], &M[1]);
+      Cal_AddMultValue(&S[0], &S[1], -Run.aCorrCoeff[n], &S[0]);
+    }
+
+    Cal_MultValue(&S[0], 1. / (Run.bCorrCoeff * Current.DTime), &S[0]);
+
+    for(k = 0; k < Current.NbrSystem; k++)
+      (Current.DofData_P0 + k)->CurrentSolution =
+        (Current.DofData_P0 + k)->Save_CurrentSolution;
+  }
+  else if(Current.NbrHar == 1) {
+    // the difference with the previous solution, divided by the time
+    // step
+    for(k = 0; k < Current.NbrSystem; k++) {
+      (Current.DofData_P0 + k)->Save_CurrentSolution =
+        (Current.DofData_P0 + k)->CurrentSolution;
+
+      if(List_Nbr((Current.DofData_P0 + k)->Solutions) > 1) {
+        Solution_P0 = (struct Solution *)List_Pointer(
+          (Current.DofData_P0 + k)->Solutions, 0);
+        if((Current.DofData_P0 + k)->CurrentSolution != Solution_P0)
+          ((Current.DofData_P0 + k)->CurrentSolution)--;
+      }
+      else {
+        if(Flag_WarningMissSolForDt.first())
+          Message::Warning("Missing solution for time derivative computation "
+                           "(Sys#%d/%d)",
+                           k + 1, Current.NbrSystem);
+      }
+    }
+
+    SavedTime Saved;
+    Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+    Current.Time = Current.DofData->CurrentSolution->Time;
+    evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w, DofValue,
+                          NbrArguments, ExpressionName, &S[1], &M[1]);
+    Cal_SubstractValue(&S[0], &S[1], &S[0]);
+    S[1].Val[0] = Saved.Time - Current.Time;
+    S[1].Type = SCALAR;
+    if(S[1].Val[0])
+      Cal_DivideValue(&S[0], &S[1], &S[0]);
+    else
+      Cal_ZeroValue(&S[0]);
+
+    for(k = 0; k < Current.NbrSystem; k++)
+      (Current.DofData_P0 + k)->CurrentSolution =
+        (Current.DofData_P0 + k)->Save_CurrentSolution;
+  }
+  else {
+    // the product by i times the pulsation of each harmonic
+    for(k = 0; k < Current.NbrHar; k += 2) {
+      S[1].Val[MAX_DIM * k] = 0.;
+      S[1].Val[MAX_DIM * (k + 1)] = Current.DofData->Val_Pulsation[k / 2];
+    }
+    S[1].Type = SCALAR;
+    Cal_ProductValue(&S[0], &S[1], &S[0]);
+  }
+}
+
+// The solutions of the systems ntime time steps before their current ones,
+// which become the current ones while the object exists (the systems that
+// have no such solution keep their current one)
+struct AnteriorSolutions {
+  AtTimeStep atStep; // (not at the point of the midpoint rule)
+  int ntime;
+  std::vector<char> moved;
+  AnteriorSolutions(int n, bool info) : ntime(n), moved(Current.NbrSystem, 0)
+  {
+    for(int k = 0; k < Current.NbrSystem; k++) {
+      struct DofData *D = Current.DofData_P0 + k;
+      if(!D->Solutions || !List_Nbr(D->Solutions) || !D->CurrentSolution)
+        continue;
+      struct Solution *Solution_P0 =
+        (struct Solution *)List_Pointer(D->Solutions, 0);
+      if(D->CurrentSolution - Solution_P0 >= ntime) {
+        D->CurrentSolution -= ntime;
+        moved[k] = 1;
+        if(Flag_InfoForTime_ntime != List_Nbr(D->Solutions)) {
+          void (*print)(const char *, ...) =
+            info ? (void (*)(const char *, ...))Message::Info : Message::Debug;
+          print("Accessing solution from %d time steps ago", ntime);
+          print("  -> System %d/%d: TimeStep = %d, Time = %g", k + 1,
+                Current.NbrSystem, D->CurrentSolution->TimeStep,
+                D->CurrentSolution->Time);
+          Flag_InfoForTime_ntime = List_Nbr(D->Solutions);
+        }
+      }
+      else if(Flag_WarningMissSolForTime_ntime.first())
+        Message::Warning("Missing solution for time step -%d computation "
+                         "(System #%d/%d)",
+                         ntime, k + 1, Current.NbrSystem);
+    }
+  }
+  ~AnteriorSolutions()
+  {
+    for(int k = 0; k < Current.NbrSystem; k++)
+      if(moved[k]) (Current.DofData_P0 + k)->CurrentSolution += ntime;
+  }
+};
+
+// AtAnteriorTimeStep[]: the value at a previous time step
+static void Cal_AtAnteriorTimeStep(WQ_ARGS)
+{
+  AnteriorSolutions Anterior(WQ_P->Case.AtAnteriorTimeStep.TimeStep, true);
+  SavedTime Saved;
+  Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+  Current.Time = Current.DofData->CurrentSolution->Time;
+  evaluateWithArguments(Element, QuantityStorage_P0,
+                        WQ_P->Case.AtAnteriorTimeStep.WholeQuantity, u, v, w,
+                        DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
+}
+
+// MaxOverTime[]: the maximum over the solutions in a time interval; returns
+// false if there is none (in a frequency domain)
+static bool Cal_MaxOverTime(WQ_ARGS)
+{
+  if(Current.NbrHar != 1) {
+    Message::Error("MaxOverTime can only be used in time domain");
+    return false;
+  }
+  int j;
+  double time_init = WQ_P->Case.MaxOverTime.TimeInit;
+  double time_final = WQ_P->Case.MaxOverTime.TimeFinal;
+  SavedTime Saved;
+  double val_maxInTime = -1.e99;
+
+  for(j = 1; j < List_Nbr((Current.DofData)->Solutions); j++) {
+    Current.DofData->CurrentSolution =
+      (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
+
+    //++++ Add: also for other systems!
+
+    Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+    Current.Time = Current.DofData->CurrentSolution->Time;
+
+    //++++ test to do more accurately!
+    if(Current.Time >= time_init && Current.Time <= time_final) {
+      evaluateWithArguments(
+        Element, QuantityStorage_P0, WQ_P->Case.MaxOverTime.WholeQuantity, u, v,
+        w, DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
+
+      if(S[0].Type == SCALAR) {
+        if(S[0].Val[0] > val_maxInTime) { val_maxInTime = S[0].Val[0]; }
+      }
+      else {
+        Message::Error("MaxOverTime can only be applied on scalar values");
+      }
+    }
+  }
+  S[0].Val[0] = val_maxInTime;
+  return true;
+}
+
+// FourierSteinmetz[]: the sum over the harmonics of the time history in a
+// time interval of frequency^exponent_f * amplitude^exponent_b; returns false
+// in a frequency domain
+static bool Cal_FourierSteinmetz(WQ_ARGS)
+{
+  if(Current.NbrHar != 1) {
+    Message::Error("FourierSteinmetz can only be used in time domain");
+    return false;
+  }
+  int j;
+  double time_init = WQ_P->Case.FourierSteinmetz.TimeInit;
+  double time_final = WQ_P->Case.FourierSteinmetz.TimeFinal;
+  int nbrFrequencyInFormula = WQ_P->Case.FourierSteinmetz.NbrFrequency;
+  double exponent_f = WQ_P->Case.FourierSteinmetz.Exponent_f;
+  double exponent_b = WQ_P->Case.FourierSteinmetz.Exponent_b;
+
+  SavedTime Saved;
+  int i_Solution_init = -1, i_Solution_final = -1;
+  int NbrTimeStep, Size = -1;
+
+  for(j = 0; j < List_Nbr((Current.DofData)->Solutions); j++) {
+    Current.DofData->CurrentSolution =
+      (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
+    Current.Time = Current.DofData->CurrentSolution->Time;
+    if(Current.Time >= time_init && i_Solution_init < 0) i_Solution_init = j;
+    if(Current.Time <= time_final) { i_Solution_final = j; }
+    if(Current.Time > time_final) { break; }
+  }
+  NbrTimeStep = i_Solution_final - i_Solution_init + 1;
+  if(NbrTimeStep < 2)
+    Message::Error("Wrong time interval in Function FourierSteinmetz (%d,%d)",
+                   i_Solution_init, i_Solution_final);
+
+  double *Times = (double *)Malloc(NbrTimeStep * sizeof(double));
+  struct Value *TmpValues =
+    (struct Value *)Malloc(NbrTimeStep * sizeof(struct Value));
+
+  for(j = 0; j < NbrTimeStep; j++) {
+    Current.DofData->CurrentSolution = (struct Solution *)List_Pointer(
+      (Current.DofData)->Solutions, i_Solution_init + j);
+
+    //++++ Add: also for other systems!
+
+    Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
+    Current.Time = Current.DofData->CurrentSolution->Time;
+
+    evaluateWithArguments(Element, QuantityStorage_P0,
+                          WQ_P->Case.FourierSteinmetz.WholeQuantity, u, v, w,
+                          DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
+    Times[j] = Current.Time;
+    Cal_CopyValue(&S[0], &TmpValues[j]);
+    if(S[0].Type == SCALAR)
+      Size = 1;
+    else if(S[0].Type == VECTOR)
+      Size = 3;
+    else
+      Message::Error("FourierSteinmetz can only be applied on scalar or "
+                     "vector values");
+  }
+
+  // the amplitudes of the harmonics of the time history
+  const int NbrFreq = (NbrTimeStep - 1) / 2 + 1;
+  if(nbrFrequencyInFormula > NbrFreq - 1)
+    Message::Error("FourierSteinmetz: too many frequencies asked "
+                   "(%d asked and only %d available)",
+                   nbrFrequencyInFormula, NbrFreq - 1);
+  std::vector<double> Frequencies(NbrFreq), a(NbrFreq * Size),
+    b(NbrFreq * Size);
+#if defined(HAVE_KERNEL)
+  Pos_FourierSeries(NbrTimeStep, 1, Times, TmpValues, Size, NbrFreq,
+                    Frequencies.data(), a.data(), b.data());
+#else
+  Message::Error("FourierSteinmetz requires Kernel");
+#endif
+
+  // the sum over the frequencies of frequency^exponent_f *
+  // amplitude^exponent_b
+  double val = 0.;
+  for(j = 1; j <= nbrFrequencyInFormula && j < NbrFreq; j++) {
+    double amplitude2 = 0.;
+    for(int c = 0; c < Size; c++)
+      amplitude2 +=
+        a[j * Size + c] * a[j * Size + c] + b[j * Size + c] * b[j * Size + c];
+    val += pow(Frequencies[j], exponent_f) * pow(sqrt(amplitude2), exponent_b);
+  }
+  S[0].Type = SCALAR;
+  S[0].Val[0] = val;
+
+  Free(Times);
+  Free(TmpValues);
+  return true;
+}
+
+#undef WQ_ARGS
 
 void Cal_WholeQuantity(struct Element *Element,
                        struct QuantityStorage *QuantityStorage_P0,
@@ -335,18 +658,13 @@ void Cal_WholeQuantity(struct Element *Element,
                        struct Value DofValue[], int NbrArguments,
                        char *ExpressionName)
 {
-  static int Flag_WarningMissSolForDt = 0;
-  static int Flag_WarningMissSolForTime_ntime = 0;
-  static int Flag_InfoForTime_ntime = 0;
-
   int i_WQ, j, k, Flag_True, Index, DofIndex, Multi[MAX_STACK_SIZE];
   int Save_NbrHar, Save_Region, Type_Dimension, ntime;
-  double Save_Time, Save_TimeImag, Save_TimeStep, X, Y, Z, Order;
+  double X, Y, Z, Order;
   double Save_x, Save_y, Save_z;
 
   struct WholeQuantity *WholeQuantity_P0, *WholeQuantity_P;
   struct DofData *Save_DofData;
-  struct Solution *Solution_P0, *Solution_PN;
 
   struct Element *Save_CurrentElement;
 
@@ -365,7 +683,8 @@ void Cal_WholeQuantity(struct Element *Element,
   Index = 0;
   DofIndex = -1;
 
-  for(i_WQ = 0; i_WQ < List_Nbr(WholeQuantity_L); i_WQ++) {
+  const int Nbr_WQ = List_Nbr(WholeQuantity_L);
+  for(i_WQ = 0; i_WQ < Nbr_WQ; i_WQ++) {
     if(Index >= MAX_STACK_SIZE) {
       Message::Error("Stack size exceeded (%d>%d)", Index, MAX_STACK_SIZE);
       return;
@@ -374,7 +693,7 @@ void Cal_WholeQuantity(struct Element *Element,
     WholeQuantity_P = WholeQuantity_P0 + i_WQ;
 
     switch(WholeQuantity_P->Type) {
-    case WQ_OPERATORANDQUANTITY: /* {op qty}  Dof{op qty}  BF{op qty} */
+    case WQ_OPERATORANDQUANTITY: // {op qty}  Dof{op qty}  BF{op qty}
       Save_Region = Current.Region;
       Save_CurrentElement = Current.Element;
       if(i_WQ != DofIndexInWholeQuantity) {
@@ -398,7 +717,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Current.Region = Save_Region;
       break;
 
-    case WQ_ORDER: /* Order[{qty}] */
+    case WQ_ORDER: // Order[{qty}]
 #if defined(HAVE_KERNEL)
       Order = Cal_InterpolationOrder(
         Element,
@@ -418,10 +737,10 @@ void Cal_WholeQuantity(struct Element *Element,
     case WQ_OPERATORANDQUANTITYEVAL:
       Save_Region = Current.Region;
       Save_CurrentElement = Current.Element;
-      /* {op qty}[x,y,z], {op qty}[x,y,z,dimension]
-         or {op qty}[Vector[x,y,x],dimension]
-         or {op qty}[ntime] */
-      if(i_WQ != DofIndexInWholeQuantity || TreatmentStatus == STATUS_POS) {
+      // {op qty}[x,y,z], {op qty}[x,y,z,dimension]
+      // or {op qty}[Vector[x,y,x],dimension]
+      // or {op qty}[ntime]
+      if(i_WQ != DofIndexInWholeQuantity || Run.Status == STATUS_POS) {
         j = WholeQuantity_P->Case.OperatorAndQuantity.NbrArguments;
         if(j == 2 || j == 3 || j == 4) {
           if(j == 3 || j == 4) {
@@ -434,7 +753,7 @@ void Cal_WholeQuantity(struct Element *Element,
             else
               Type_Dimension = -1;
           }
-          else { /* j==2 */
+          else { // j==2
             Index -= j;
             X = Stack[0][Index].Val[0];
             Y = Stack[0][Index].Val[1];
@@ -459,62 +778,23 @@ void Cal_WholeQuantity(struct Element *Element,
         else if(j == 1) {
           Index -= j;
           ntime = (int)Stack[0][Index].Val[0];
-
-          for(k = 0; k < Current.NbrSystem; k++) {
-            if(!List_Nbr((Current.DofData_P0 + k)->Solutions)) continue;
-            Solution_P0 = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions, 0);
-            if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) >=
-               ntime) {
-              ((Current.DofData_P0 + k)->CurrentSolution) -= ntime;
-              if(Flag_InfoForTime_ntime !=
-                 List_Nbr((Current.DofData_P0 + k)->Solutions)) {
-                Message::Debug("Accessing solution from %d time steps ago",
-                               ntime);
-                Message::Debug(
-                  "  -> System %d/%d: TimeStep = %d, Time = %g + i * %g", k + 1,
-                  Current.NbrSystem,
-                  (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-                  (Current.DofData_P0 + k)->CurrentSolution->Time,
-                  (Current.DofData_P0 + k)->CurrentSolution->TimeImag);
-                Flag_InfoForTime_ntime =
-                  List_Nbr((Current.DofData_P0 + k)->Solutions);
-              }
-            }
-            else {
-              if(!Flag_WarningMissSolForTime_ntime) {
-                Message::Warning("Missing solution for time step -%d "
-                                 "computation (System #%d/%d)",
-                                 ntime, k + 1, Current.NbrSystem);
-                Flag_WarningMissSolForTime_ntime = 1;
-              }
-            }
-          }
-
+          {
+            // (with the solutions ntime time steps back)
+            AnteriorSolutions Anterior(ntime, false);
 #if defined(HAVE_KERNEL)
-          Pos_FemInterpolation(
-            Element, QuantityStorage_P0,
-            QuantityStorage_P0 +
-              WholeQuantity_P->Case.OperatorAndQuantity.Index,
-            WholeQuantity_P->Case.OperatorAndQuantity.TypeQuantity,
-            WholeQuantity_P->Case.OperatorAndQuantity.TypeOperator, -1, 0, u, v,
-            w, 0, 0, 0, Stack[0][Index].Val, &Stack[0][Index].Type, 1);
+            Pos_FemInterpolation(
+              Element, QuantityStorage_P0,
+              QuantityStorage_P0 +
+                WholeQuantity_P->Case.OperatorAndQuantity.Index,
+              WholeQuantity_P->Case.OperatorAndQuantity.TypeQuantity,
+              WholeQuantity_P->Case.OperatorAndQuantity.TypeOperator, -1, 0, u,
+              v, w, 0, 0, 0, Stack[0][Index].Val, &Stack[0][Index].Type, 1);
 #else
-          Message::Error("TODO Post_FemInterpolation");
+            Message::Error("TODO Post_FemInterpolation");
 #endif
-
+          }
           Multi[Index] = 0;
           Index++;
-
-          for(k = 0; k < Current.NbrSystem; k++) {
-            if(!List_Nbr((Current.DofData_P0 + k)->Solutions)) continue;
-            Solution_PN = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions,
-              List_Nbr((Current.DofData_P0 + k)->Solutions) - 1);
-            if((Solution_PN - (Current.DofData_P0 + k)->CurrentSolution) >=
-               ntime)
-              ((Current.DofData_P0 + k)->CurrentSolution) += ntime;
-          }
         }
         else
           Message::Error("Explicit (x,y,z,time) evaluation not implemented");
@@ -526,7 +806,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Current.Region = Save_Region;
       break;
 
-    case WQ_TRACE: /* Trace[WholeQuantity, Group] */
+    case WQ_TRACE: // Trace[WholeQuantity, Group]
       Save_Region = Current.Region;
 
       if(!Element->ElementTrace) {
@@ -553,21 +833,19 @@ void Cal_WholeQuantity(struct Element *Element,
           Current.z += Element->z[j] * Element->n[j];
         }
 #if defined(HAVE_KERNEL)
-        xyz2uvwInAnElement(Element->ElementTrace, Current.x, Current.y,
-                           Current.z, &Current.ut, &Current.vt, &Current.wt);
+        if(!xyz2uvwInAnElement(Element->ElementTrace, Current.x, Current.y,
+                               Current.z, &Current.ut, &Current.vt,
+                               &Current.wt))
+          Message::Warning("Maximum number of iterations exceeded in "
+                           "xyz2uvwInAnElement");
 #else
         Message::Error("TODO xyz2uvwInAnElement");
 #endif
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-        Cal_WholeQuantity(Element->ElementTrace, QuantityStorage_P0,
-                          WholeQuantity_P->Case.Trace.WholeQuantity, Current.ut,
-                          Current.vt, Current.wt, -1, 0, &Stack[0][Index],
-                          NbrArguments, ExpressionName);
+        evaluateWithArguments(Element->ElementTrace, QuantityStorage_P0,
+                              WholeQuantity_P->Case.Trace.WholeQuantity,
+                              Current.ut, Current.vt, Current.wt, DofValue,
+                              NbrArguments, ExpressionName, &Stack[0][Index],
+                              &Multi[Index]);
       }
 
       Current.Region = Save_Region;
@@ -575,7 +853,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index++;
       break;
 
-    case WQ_SOLIDANGLE: /* SolidAngle[{qty}] */
+    case WQ_SOLIDANGLE: // SolidAngle[{qty}]
       Cal_SolidAngle(0, Element,
                      QuantityStorage_P0 +
                        WholeQuantity_P->Case.OperatorAndQuantity.Index,
@@ -584,7 +862,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index++;
       break;
 
-    case WQ_BINARYOPERATOR: /* + - * x / % ^ < > <= >= == != && || */
+    case WQ_BINARYOPERATOR: // + - * x / % ^ < > <= >= == != && ||
       if(Index - 2 != DofIndex && Index - 1 != DofIndex) {
         if(!Multi[Index - 1] && !Multi[Index - 2])
           ((CAST3V)WholeQuantity_P->Case.Operator.Function)(
@@ -615,7 +893,7 @@ void Cal_WholeQuantity(struct Element *Element,
               &Stack[0][Index - 2], &DofValue[j], &DofValue[j]);
         DofIndex--;
       }
-      else { /* Index-2 == DofIndex */
+      else { // Index-2 == DofIndex
         if(Multi[Index - 1])
           for(j = 0; j < Nbr_Dof; j++)
             ((CAST3V)WholeQuantity_P->Case.Operator.Function)(
@@ -628,7 +906,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Index--;
       break;
 
-    case WQ_UNARYOPERATOR: /* + - ! */
+    case WQ_UNARYOPERATOR: // + - !
       if(Index - 1 == DofIndex)
         for(j = 0; j < Nbr_Dof; j++)
           ((CAST1V)WholeQuantity_P->Case.Operator.Function)(&DofValue[j]);
@@ -640,21 +918,16 @@ void Cal_WholeQuantity(struct Element *Element,
         ((CAST1V)WholeQuantity_P->Case.Operator.Function)(&Stack[0][Index - 1]);
       break;
 
-      /* WARNING: all the rest assumes 0 multi status */
+      // WARNING: all the rest assumes 0 multi status
 
     case WQ_TEST:
       Flag_True = (Stack[0][Index - 1].Val[0] != 0.);
-      for(j = 0; j < NbrArguments; j++) {
-        Cal_CopyValue(DofValue + j, &Stack[0][Index - 1]);
-        Multi[Index - 1] = 0;
-        Index++;
-      }
-      Index -= NbrArguments;
-      Cal_WholeQuantity(
-        Element, QuantityStorage_P0,
-        (Flag_True) ? WholeQuantity_P->Case.Test.WholeQuantity_True :
-                      WholeQuantity_P->Case.Test.WholeQuantity_False,
-        u, v, w, -1, 0, &Stack[0][Index - 1], NbrArguments, ExpressionName);
+      evaluateWithArguments(Element, QuantityStorage_P0,
+                            Flag_True ?
+                              WholeQuantity_P->Case.Test.WholeQuantity_True :
+                              WholeQuantity_P->Case.Test.WholeQuantity_False,
+                            u, v, w, DofValue, NbrArguments, ExpressionName,
+                            &Stack[0][Index - 1], &Multi[Index - 1]);
       break;
 
     case WQ_EXPRESSION:
@@ -674,9 +947,12 @@ void Cal_WholeQuantity(struct Element *Element,
       if(Index != DofIndex)
         ((CASTF2V)WholeQuantity_P->Case.Function.Fct)(
           &WholeQuantity_P->Case.Function, &Stack[0][Index], &Stack[0][Index]);
-      else /* Dof must be the only argument, only valid with linear functions */
+      else // Dof must be the only argument, only valid with linear functions
         for(j = 0; j < Nbr_Dof; j++) {
-          Current.NumEntity = Current.NumEntities[j]; /* temp */
+          if(Current.QuantityStorageDof &&
+             j < Current.QuantityStorageDof->NbrElementaryBasisFunction)
+            Current.NumEntity =
+              Current.QuantityStorageDof->BasisFunction[j].CodeEntity;
           ((CASTF2V)WholeQuantity_P->Case.Function.Fct)(
             &WholeQuantity_P->Case.Function, &DofValue[j], &DofValue[j]);
         }
@@ -735,450 +1011,57 @@ void Cal_WholeQuantity(struct Element *Element,
       break;
 
     case WQ_TIMEDERIVATIVE:
-      if(Current.TypeTime == TIME_GEAR) {
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-        Cal_WholeQuantity(Element, QuantityStorage_P0,
-                          WholeQuantity_P->Case.TimeDerivative.WholeQuantity, u,
-                          v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                          ExpressionName);
-
-        for(k = 0; k < Current.NbrSystem; k++)
-          (Current.DofData_P0 + k)->Save_CurrentSolution =
-            (Current.DofData_P0 + k)->CurrentSolution;
-        Save_TimeStep = Current.TimeStep;
-        Save_Time = Current.Time;
-        Save_TimeImag = Current.TimeImag;
-
-        for(int n = 0; n < Current.CorrOrder; n++) {
-          for(k = 0; k < Current.NbrSystem; k++) {
-            Solution_P0 = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions, 0);
-            if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) > 0)
-              ((Current.DofData_P0 + k)->CurrentSolution) -= 1;
-            else {
-              Message::Error("Too few solutions for Dt with Gear's method");
-              break;
-            }
-          }
-
-          Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-          Current.Time = Current.DofData->CurrentSolution->Time;
-          Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-
-          for(j = 0; j < NbrArguments; j++) {
-            Cal_CopyValue(DofValue + j, &Stack[0][Index + 1]);
-            Multi[Index + 1] = 0;
-            Index++;
-          }
-          Index -= NbrArguments;
-          Cal_WholeQuantity(Element, QuantityStorage_P0,
-                            WholeQuantity_P->Case.TimeDerivative.WholeQuantity,
-                            u, v, w, -1, 0, &Stack[0][Index + 1], NbrArguments,
-                            ExpressionName);
-          Cal_AddMultValue(&Stack[0][Index], &Stack[0][Index + 1],
-                           -Current.aCorrCoeff[n], &Stack[0][Index]);
-        }
-
-        Cal_MultValue(&Stack[0][Index],
-                      1. / (Current.bCorrCoeff * Current.DTime),
-                      &Stack[0][Index]);
-
-        for(k = 0; k < Current.NbrSystem; k++)
-          (Current.DofData_P0 + k)->CurrentSolution =
-            (Current.DofData_P0 + k)->Save_CurrentSolution;
-        Current.TimeStep = Save_TimeStep;
-        Current.Time = Save_Time;
-        Current.TimeImag = Save_TimeImag;
-      }
-      else if(Current.NbrHar == 1) {
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-        Cal_WholeQuantity(Element, QuantityStorage_P0,
-                          WholeQuantity_P->Case.TimeDerivative.WholeQuantity, u,
-                          v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                          ExpressionName);
-
-        for(k = 0; k < Current.NbrSystem; k++) {
-          (Current.DofData_P0 + k)->Save_CurrentSolution =
-            (Current.DofData_P0 + k)->CurrentSolution;
-
-          if(List_Nbr((Current.DofData_P0 + k)->Solutions) > 1) {
-            Solution_P0 = (struct Solution *)List_Pointer(
-              (Current.DofData_P0 + k)->Solutions, 0);
-            if((Current.DofData_P0 + k)->CurrentSolution != Solution_P0)
-              ((Current.DofData_P0 + k)->CurrentSolution)--;
-          }
-          else {
-            if(!Flag_WarningMissSolForDt) {
-              Message::Warning(
-                "Missing solution for time derivative computation "
-                "(Sys#%d/%d)",
-                k + 1, Current.NbrSystem);
-              Flag_WarningMissSolForDt = 1;
-            }
-          }
-        }
-
-        Save_TimeStep = Current.TimeStep;
-        Save_Time = Current.Time;
-        Save_TimeImag = Current.TimeImag;
-
-        Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-        Current.Time = Current.DofData->CurrentSolution->Time;
-        Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index + 1]);
-          Multi[Index + 1] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-        Cal_WholeQuantity(Element, QuantityStorage_P0,
-                          WholeQuantity_P->Case.TimeDerivative.WholeQuantity, u,
-                          v, w, -1, 0, &Stack[0][Index + 1], NbrArguments,
-                          ExpressionName);
-        Cal_SubstractValue(&Stack[0][Index], &Stack[0][Index + 1],
-                           &Stack[0][Index]);
-        Stack[0][Index + 1].Val[0] = Save_Time - Current.Time;
-        Stack[0][Index + 1].Type = SCALAR;
-        if(Stack[0][Index + 1].Val[0])
-          Cal_DivideValue(&Stack[0][Index], &Stack[0][Index + 1],
-                          &Stack[0][Index]);
-        else
-          Cal_ZeroValue(&Stack[0][Index]);
-
-        for(k = 0; k < Current.NbrSystem; k++)
-          (Current.DofData_P0 + k)->CurrentSolution =
-            (Current.DofData_P0 + k)->Save_CurrentSolution;
-        Current.TimeStep = Save_TimeStep;
-        Current.Time = Save_Time;
-        Current.TimeImag = Save_TimeImag;
-      }
-      else {
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-        Cal_WholeQuantity(Element, QuantityStorage_P0,
-                          WholeQuantity_P->Case.TimeDerivative.WholeQuantity, u,
-                          v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                          ExpressionName);
-        for(k = 0; k < Current.NbrHar; k += 2) {
-          Stack[0][Index + 1].Val[MAX_DIM * k] = 0.;
-          Stack[0][Index + 1].Val[MAX_DIM * (k + 1)] =
-            Current.DofData->Val_Pulsation[k / 2];
-        }
-        Stack[0][Index + 1].Type = SCALAR;
-        Cal_ProductValue(&Stack[0][Index], &Stack[0][Index + 1],
-                         &Stack[0][Index]);
-      }
+      Cal_TimeDerivative(Element, QuantityStorage_P0, WholeQuantity_P, u, v, w,
+                         DofValue, NbrArguments, ExpressionName,
+                         &Stack[0][Index], &Multi[Index]);
       Multi[Index] = 0;
       Index++;
       break;
 
     case WQ_ATANTERIORTIMESTEP:
-      ntime = WholeQuantity_P->Case.AtAnteriorTimeStep.TimeStep;
-
-      for(k = 0; k < Current.NbrSystem; k++) {
-        Solution_P0 = (struct Solution *)List_Pointer(
-          (Current.DofData_P0 + k)->Solutions, 0);
-        if(((Current.DofData_P0 + k)->CurrentSolution - Solution_P0) >= ntime) {
-          ((Current.DofData_P0 + k)->CurrentSolution) -= ntime;
-          if(Flag_InfoForTime_ntime !=
-             List_Nbr((Current.DofData_P0 + k)->Solutions)) {
-            Message::Info("Accessing solution from %d time steps ago", ntime);
-            Message::Info(
-              "  -> System %d/%d: TimeStep = %d, Time = %g + i * %g", k + 1,
-              Current.NbrSystem,
-              (Current.DofData_P0 + k)->CurrentSolution->TimeStep,
-              (Current.DofData_P0 + k)->CurrentSolution->Time,
-              (Current.DofData_P0 + k)->CurrentSolution->TimeImag);
-            Flag_InfoForTime_ntime =
-              List_Nbr((Current.DofData_P0 + k)->Solutions);
-          }
-        }
-        else {
-          if(!Flag_WarningMissSolForTime_ntime) {
-            Message::Warning("Missing solution for time step -%d computation "
-                             "(System #%d/%d)",
-                             ntime, k + 1, Current.NbrSystem);
-            Flag_WarningMissSolForTime_ntime = 1;
-          }
-        }
-      }
-
-      Save_TimeStep = Current.TimeStep;
-      Save_Time = Current.Time;
-      Save_TimeImag = Current.TimeImag;
-      Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-      Current.Time = Current.DofData->CurrentSolution->Time;
-      Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-
-      for(j = 0; j < NbrArguments; j++) {
-        Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-        Multi[Index] = 0;
-        Index++;
-      }
-      Index -= NbrArguments;
-      Cal_WholeQuantity(Element, QuantityStorage_P0,
-                        WholeQuantity_P->Case.AtAnteriorTimeStep.WholeQuantity,
-                        u, v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                        ExpressionName);
-
-      Current.TimeStep = Save_TimeStep;
-      Current.Time = Save_Time;
-      Current.TimeImag = Save_TimeImag;
-
-      for(k = 0; k < Current.NbrSystem; k++) {
-        Solution_PN = (struct Solution *)List_Pointer(
-          (Current.DofData_P0 + k)->Solutions,
-          List_Nbr((Current.DofData_P0 + k)->Solutions) - 1);
-        if((Solution_PN - (Current.DofData_P0 + k)->CurrentSolution) >= ntime)
-          ((Current.DofData_P0 + k)->CurrentSolution) += ntime;
-      }
-
+      Cal_AtAnteriorTimeStep(Element, QuantityStorage_P0, WholeQuantity_P, u, v,
+                             w, DofValue, NbrArguments, ExpressionName,
+                             &Stack[0][Index], &Multi[Index]);
       Multi[Index] = 0;
       Index++;
       break;
 
     case WQ_MAXOVERTIME:
-      if(Current.NbrHar == 1) {
-        double time_init = WholeQuantity_P->Case.MaxOverTime.TimeInit;
-        double time_final = WholeQuantity_P->Case.MaxOverTime.TimeFinal;
-        /*
-        for (k = 0 ; k < Current.NbrSystem ; k++)
-          (Current.DofData_P0+k)->Save_CurrentSolution =
-           (Current.DofData_P0+k)->CurrentSolution;
-        */
-        Save_TimeStep = Current.TimeStep;
-        Save_Time = Current.Time;
-        Save_TimeImag = Current.TimeImag;
-
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-
-        double val_maxInTime = -1.e99;
-
-        for(j = 1; j < List_Nbr((Current.DofData)->Solutions); j++) {
-          Current.DofData->CurrentSolution =
-            (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
-
-          //++++ Add: also for other systems!
-
-          Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-          Current.Time = Current.DofData->CurrentSolution->Time;
-          Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-
-          //++++ test to do more accurately!
-          if(Current.Time >= time_init && Current.Time <= time_final) {
-            Cal_WholeQuantity(Element, QuantityStorage_P0,
-                              WholeQuantity_P->Case.MaxOverTime.WholeQuantity,
-                              u, v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                              ExpressionName);
-
-            if(Stack[0][Index].Type == SCALAR) {
-              if(Stack[0][Index].Val[0] > val_maxInTime) {
-                val_maxInTime = Stack[0][Index].Val[0];
-              }
-            }
-            else {
-              Message::Error(
-                "MaxOverTime can only be applied on scalar values");
-            }
-          }
-        }
-        Stack[0][Index].Val[0] = val_maxInTime;
-        /*
-        for (k = 0 ; k < Current.NbrSystem ; k++)
-          (Current.DofData_P0+k)->CurrentSolution =
-            (Current.DofData_P0+k)->Save_CurrentSolution;
-        */
-        Current.TimeStep = Save_TimeStep;
-        Current.Time = Save_Time;
-        Current.TimeImag = Save_TimeImag;
-
+      if(Cal_MaxOverTime(Element, QuantityStorage_P0, WholeQuantity_P, u, v, w,
+                         DofValue, NbrArguments, ExpressionName,
+                         &Stack[0][Index], &Multi[Index])) {
         Multi[Index] = 0;
         Index++;
-      }
-      else {
-        Message::Error("MaxOverTime can only be used in time domain");
-        break;
       }
       break;
 
     case WQ_FOURIERSTEINMETZ:
-      if(Current.NbrHar == 1) {
-        double time_init = WholeQuantity_P->Case.FourierSteinmetz.TimeInit;
-        double time_final = WholeQuantity_P->Case.FourierSteinmetz.TimeFinal;
-        int nbrFrequencyInFormula =
-          WholeQuantity_P->Case.FourierSteinmetz.NbrFrequency;
-        double exponent_f = WholeQuantity_P->Case.FourierSteinmetz.Exponent_f;
-        double exponent_b = WholeQuantity_P->Case.FourierSteinmetz.Exponent_b;
-
-        /*
-        for (k = 0 ; k < Current.NbrSystem ; k++)
-          (Current.DofData_P0+k)->Save_CurrentSolution =
-           (Current.DofData_P0+k)->CurrentSolution;
-        */
-        Save_TimeStep = Current.TimeStep;
-        Save_Time = Current.Time;
-        Save_TimeImag = Current.TimeImag;
-
-        for(j = 0; j < NbrArguments; j++) {
-          Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-          Multi[Index] = 0;
-          Index++;
-        }
-        Index -= NbrArguments;
-
-        int i_Solution_init = -1, i_Solution_final = -1;
-        int NbrTimeStep, Size = -1;
-
-        for(j = 0; j < List_Nbr((Current.DofData)->Solutions); j++) {
-          Current.DofData->CurrentSolution =
-            (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
-          Current.Time = Current.DofData->CurrentSolution->Time;
-          if(Current.Time >= time_init && i_Solution_init < 0)
-            i_Solution_init = j;
-          if(Current.Time <= time_final) { i_Solution_final = j; }
-          if(Current.Time > time_final) { break; }
-        }
-        NbrTimeStep = i_Solution_final - i_Solution_init + 1;
-        if(NbrTimeStep < 2)
-          Message::Error(
-            "Wrong time interval in Function FourierSteinmetz (%d,%d)",
-            i_Solution_init, i_Solution_final);
-
-        double *Times = (double *)Malloc(NbrTimeStep * sizeof(double));
-        struct Value *TmpValues =
-          (struct Value *)Malloc(NbrTimeStep * sizeof(struct Value));
-
-        for(j = 0; j < NbrTimeStep; j++) {
-          Current.DofData->CurrentSolution = (struct Solution *)List_Pointer(
-            (Current.DofData)->Solutions, i_Solution_init + j);
-
-          //++++ Add: also for other systems!
-
-          Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
-          Current.Time = Current.DofData->CurrentSolution->Time;
-          Current.TimeImag = Current.DofData->CurrentSolution->TimeImag;
-
-          Cal_WholeQuantity(Element, QuantityStorage_P0,
-                            WholeQuantity_P->Case.MaxOverTime.WholeQuantity, u,
-                            v, w, -1, 0, &Stack[0][Index], NbrArguments,
-                            ExpressionName);
-          Times[j] = Current.Time;
-          Cal_CopyValue(&Stack[0][Index], &TmpValues[j]);
-          if(Stack[0][Index].Type == SCALAR)
-            Size = 1;
-          else if(Stack[0][Index].Type == VECTOR)
-            Size = 3;
-          else
-            Message::Error("FourierSteinmetz can only be applied on scalar or "
-                           "vector values");
-        }
-
-        // FourierTransform
-        int NbrFreq;
-        double *Frequencies;
-        struct Value *FourierValues;
-
-#if defined(HAVE_KERNEL)
-        Pos_FourierTransform(NbrTimeStep, 1, Times, TmpValues, Size, 2,
-                             nbrFrequencyInFormula, &NbrFreq, &Frequencies,
-                             &FourierValues);
-#else
-        Message::Error("TODO Pos_FourierTransform");
-#endif
-        /*
-          we calculate the Sum for all frequencies of frequency_i^exponent_f *
-          b_i^exponent_b
-        */
-
-        if(nbrFrequencyInFormula > NbrFreq - 1)
-          Message::Error("FourierSteinmetz: too many frequencies asked "
-                         "(%d asked and only %d available)",
-                         nbrFrequencyInFormula, NbrFreq - 1);
-
-        double val = 0.;
-        for(j = 0; j < nbrFrequencyInFormula; j++) {
-          if(Size == 1) {
-            val += pow(Frequencies[j + 1], exponent_f) *
-                   pow(FourierValues[j + 1].Val[0], exponent_b);
-          }
-          else {
-            val +=
-              pow(Frequencies[j + 1], exponent_f) *
-              pow(
-                sqrt(FourierValues[j + 1].Val[0] * FourierValues[j + 1].Val[0] +
-                     FourierValues[j + 1].Val[1] * FourierValues[j + 1].Val[1] +
-                     FourierValues[j + 1].Val[2] * FourierValues[j + 1].Val[2]),
-                exponent_b);
-          }
-        }
-        Stack[0][Index].Type = SCALAR;
-        Stack[0][Index].Val[0] = val;
-
-        Free(Frequencies);
-        Free(FourierValues);
-
-        Free(Times);
-        Free(TmpValues);
-
-        /*
-        for (k = 0 ; k < Current.NbrSystem ; k++)
-          (Current.DofData_P0+k)->CurrentSolution =
-            (Current.DofData_P0+k)->Save_CurrentSolution;
-        */
-        Current.TimeStep = Save_TimeStep;
-        Current.Time = Save_Time;
-        Current.TimeImag = Save_TimeImag;
-
+      if(Cal_FourierSteinmetz(Element, QuantityStorage_P0, WholeQuantity_P, u,
+                              v, w, DofValue, NbrArguments, ExpressionName,
+                              &Stack[0][Index], &Multi[Index])) {
         Multi[Index] = 0;
         Index++;
-      }
-      else {
-        Message::Error("FourierSteinmetz can only be used in time domain");
-        break;
       }
       break;
 
     case WQ_MHTRANSFORM:
       if(Current.NbrHar == 1) {
         Message::Error(
-          "MHTransform can only be used in complex (multi-harmonic)"
+          "MHFromTime can only be used in complex (multi-harmonic)"
           " calculations");
         break;
       }
 
-      for(j = 0; j < NbrArguments; j++) {
-        Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-        Multi[Index] = 0;
-        Index++;
-      }
-      Index -= NbrArguments;
       {
         int N = List_Nbr(WholeQuantity_P->Case.MHTransform.WholeQuantity_L);
         std::vector<struct Value> MH_Values(N);
         for(int j = 0; j < N; j++) {
           List_T *WQ;
           List_Read(WholeQuantity_P->Case.MHTransform.WholeQuantity_L, j, &WQ);
-          Cal_WholeQuantity(Element, QuantityStorage_P0, WQ, u, v, w, -1, 0,
-                            &MH_Values[j], NbrArguments, ExpressionName);
+          evaluateWithArguments(Element, QuantityStorage_P0, WQ, u, v, w,
+                                DofValue, NbrArguments, ExpressionName,
+                                &Stack[0][Index], &Multi[Index]);
+          MH_Values[j] = Stack[0][Index];
         }
         MHTransform(
           Element, QuantityStorage_P0, u, v, w, MH_Values,
@@ -1191,7 +1074,7 @@ void Cal_WholeQuantity(struct Element *Element,
       break;
 
     case WQ_CAST:
-      /* This should be changed... */
+      // This should be changed...
       Save_NbrHar = Current.NbrHar;
       Save_DofData = Current.DofData;
 
@@ -1208,17 +1091,12 @@ void Cal_WholeQuantity(struct Element *Element,
         Current.NbrHar = WholeQuantity_P->Case.Cast.NbrHar;
       }
 
-      for(j = 0; j < NbrArguments; j++) {
-        Cal_CopyValue(DofValue + j, &Stack[0][Index]);
-        Multi[Index] = 0;
-        Index++;
-      }
-      Index -= NbrArguments;
-      Cal_WholeQuantity(Element, QuantityStorage_P0,
-                        WholeQuantity_P->Case.Cast.WholeQuantity, u, v, w, -1,
-                        0, &Stack[0][Index], NbrArguments, ExpressionName);
+      evaluateWithArguments(Element, QuantityStorage_P0,
+                            WholeQuantity_P->Case.Cast.WholeQuantity, u, v, w,
+                            DofValue, NbrArguments, ExpressionName,
+                            &Stack[0][Index], &Multi[Index]);
 
-      if(Current.NbrHar < Save_NbrHar) /* ne plus a completer ...?? */
+      if(Current.NbrHar < Save_NbrHar) // nothing more to complete ...??
         Cal_SetZeroHarmonicValue(&Stack[0][Index], Save_NbrHar);
 
       Current.NbrHar = Save_NbrHar;
@@ -1236,16 +1114,11 @@ void Cal_WholeQuantity(struct Element *Element,
       Current.y = Stack[0][Index - 1].Val[1];
       Current.z = Stack[0][Index - 1].Val[2];
 
-      for(j = 0; j < NbrArguments; j++) {
-        Cal_CopyValue(DofValue + j, &Stack[0][Index - 1]);
-        Multi[Index - 1] = 0;
-        Index++;
-      }
-      Index -= NbrArguments;
-      Cal_WholeQuantity(
+      evaluateWithArguments(
         Element, QuantityStorage_P0,
-        WholeQuantity_P->Case.ChangeCurrentPosition.WholeQuantity, u, v, w, -1,
-        0, &Stack[0][Index - 1], NbrArguments, ExpressionName);
+        WholeQuantity_P->Case.ChangeCurrentPosition.WholeQuantity, u, v, w,
+        DofValue, NbrArguments, ExpressionName, &Stack[0][Index - 1],
+        &Multi[Index - 1]);
 
       Current.x = Save_x;
       Current.y = Save_y;
@@ -1262,7 +1135,7 @@ void Cal_WholeQuantity(struct Element *Element,
         Cal_CopyValue(&ValueSaved[WholeQuantity_P->Case.ValueSaved.Index],
                       &Stack[0][Index]);
       else {
-        if(TreatmentStatus != STATUS_PRE)
+        if(Run.Status != STATUS_PRE)
           Message::Warning("Empty register %d: assuming zero value",
                            WholeQuantity_P->Case.ValueSaved.Index + 1);
         Cal_ZeroValue(&Stack[0][Index]);
@@ -1282,7 +1155,7 @@ void Cal_WholeQuantity(struct Element *Element,
         Cal_CopyValue(&NamedValueSaved[WholeQuantity_P->Case.NamedValue.Name],
                       &Stack[0][Index]);
       else {
-        if(TreatmentStatus != STATUS_PRE)
+        if(Run.Status != STATUS_PRE)
           Message::Warning("Unknown current value '$%s': assuming zero value",
                            WholeQuantity_P->Case.NamedValue.Name);
         Cal_ZeroValue(&Stack[0][Index]);
@@ -1316,18 +1189,21 @@ void Cal_WholeQuantity(struct Element *Element,
   if(DofIndexInWholeQuantity < 0) Cal_CopyValue(&Stack[0][0], &DofValue[0]);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S t o r e I n R e g i s t e r                                   */
-/* ------------------------------------------------------------------------ */
-
 void Cal_StoreInRegister(struct Value *Value, int RegisterIndex)
 {
   Cal_CopyValue(Value, &ValueSaved[RegisterIndex]);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  C a l _ S t o r e I n V a r i a b l e                                   */
-/* ------------------------------------------------------------------------ */
+void Cal_GetValueSavedInRegister(struct Value *Value, int RegisterIndex)
+{
+  if(ValueSaved.count(RegisterIndex))
+    Cal_CopyValue(&ValueSaved[RegisterIndex], Value);
+  else {
+    Message::Warning("Empty register %d: assuming zero value", RegisterIndex);
+    Cal_ZeroValue(Value);
+    Value->Type = SCALAR;
+  }
+}
 
 void Cal_StoreInVariable(struct Value *Value, const char *name)
 {
@@ -1350,3 +1226,59 @@ std::map<std::string, struct Value> &Get_AllValueSaved()
 {
   return NamedValueSaved;
 }
+
+#if defined(HAVE_MPI)
+void Cal_BroadcastValueInVariable(const char *name, int rootRank)
+{
+  if(!name) return;
+
+  std::map<std::string, struct Value> &values = Get_AllValueSaved();
+  struct Value value;
+  int commrank = Message::GetCommRank();
+
+  if(commrank == rootRank) {
+    value = values[name];
+  }
+  MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
+  MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank,
+            MPI_COMM_WORLD);
+
+  if(commrank != rootRank) {
+    if(value.Type) {
+      Cal_StoreInVariable(&value, name);
+    }
+  }
+}
+
+void Cal_BroadcastValueInRegister(int registerIndex, int rootRank)
+{
+  if(registerIndex < 0) return;
+
+  struct Value value;
+  int commrank = Message::GetCommRank();
+
+  if(commrank == rootRank) {
+    Cal_GetValueSavedInRegister(&value, registerIndex);
+  }
+  MPI_Bcast(&value.Type, 1, MPI_INT, rootRank, MPI_COMM_WORLD);
+  MPI_Bcast(value.Val, NBR_MAX_HARMONIC * MAX_DIM, MPI_DOUBLE, rootRank, MPI_COMM_WORLD);
+
+  if(commrank != rootRank) {
+    if(value.Type) {
+      Cal_StoreInRegister(&value, registerIndex);
+    }
+  }
+}
+#else
+void Cal_BroadcastValueInVariable(const char *name, int rootRank)
+{
+  Message::Error("Cal_BroadcastValueInVariable is only available in MPI mode.");
+  return;
+}
+
+void Cal_BroadcastValueInRegister(int registerIndex, int rootRank)
+{
+  Message::Error("Cal_BroadcastValueInRegister is only available in MPI mode.");
+  return;
+}
+#endif

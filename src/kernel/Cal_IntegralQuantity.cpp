@@ -6,21 +6,11 @@
 #include <math.h>
 #include "ProData.h"
 #include "ProDefine.h"
-#include "BF.h"
 #include "Cal_Quantity.h"
 #include "Cal_Value.h"
 #include "Get_Geometry.h"
 #include "Get_FunctionValue.h"
 #include "Message.h"
-
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-/* -----------------------------------------------------------------------------
- */
-/*  C a l _ I n i t I n t e g r a l Q u a n t i t y */
-/* -----------------------------------------------------------------------------
- */
 
 void Cal_InitIntegralQuantity(struct Element *Element,
                               struct IntegralQuantityActive *IQA,
@@ -32,14 +22,19 @@ void Cal_InitIntegralQuantity(struct Element *Element,
 
   ElementSourceType = Element->ElementSource->Type;
 
-  /* Get integration method */
+  // Get integration method
   IQA->IntegrationCase_P =
     Get_IntegrationCase(Element, IQA->IntegrationCase_L, IQA->CriterionIndex);
 
   switch(IQA->IntegrationCase_P->Type) {
-    /* Numerical Integration */
+    // Numerical Integration
   case GAUSS:
   case GAUSSLEGENDRE:
+    if(IQA->IntegrationCase_P->Auto) {
+      Message::Error("Integration Auto cannot be used for integral "
+                     "quantities: define an Integration method");
+      return;
+    }
     Quadrature_P = (struct Quadrature *)List_PQuery(
       IQA->IntegrationCase_P->Case, &ElementSourceType, fcmp_int);
 
@@ -88,8 +83,8 @@ void Cal_InitIntegralQuantity(struct Element *Element,
     }
     break;
 
-    /* Analytical Integration (the jacobian method is not defined, since we also
-       express the basis functions analytically) */
+    // Analytical Integration (the jacobian method is not defined, since we also
+    // express the basis functions analytically)
 
   case ANALYTIC:
     switch(QuantityStorage_P->DefineQuantity->IntegralQuantity
@@ -122,12 +117,6 @@ void Cal_InitIntegralQuantity(struct Element *Element,
   IQA->Type_ValueDof = Get_ValueFromForm(IQA->Type_FormDof);
 }
 
-/* -----------------------------------------------------------------------------
- */
-/*  A p p l y _ C o n s t a n t F a c t o r */
-/* -----------------------------------------------------------------------------
- */
-
 void Apply_ConstantFactor(struct QuantityStorage *QuantityStorage_P,
                           struct Value *vBFxDof, struct Value *Val)
 {
@@ -156,12 +145,6 @@ void Apply_ConstantFactor(struct QuantityStorage *QuantityStorage_P,
   }
 }
 
-/* -------------------------------------------------------------------------------
- */
-/*  C a l _ N u m e r i c a l I n t e g r a l Q u a n t i t y */
-/* -------------------------------------------------------------------------------
- */
-
 void Cal_NumericalIntegralQuantity(struct Element *Element,
                                    struct IntegralQuantityActive *IQA,
                                    struct QuantityStorage *QuantityStorage_P0,
@@ -170,14 +153,17 @@ void Cal_NumericalIntegralQuantity(struct Element *Element,
                                    void (*xFunctionBF[])(),
                                    struct Value vBFxDof[])
 {
-  struct Value vBFx[NBR_MAX_BASISFUNCTIONS];
+  StackArray<struct Value, NBR_BASISFUNCTIONS_ON_STACK> vBFx;
   int i, j, i_IntPoint;
   double Factor, weight;
-  double vBFu[NBR_MAX_BASISFUNCTIONS][MAX_DIM];
+  StackArray<double[MAX_DIM], NBR_BASISFUNCTIONS_ON_STACK> vBFu;
   struct Element *ES;
 
-  /* This routine is valid for all QUADRATURE cases: GAUSS,
-     GAUSSLEGENDRE */
+  vBFx.resize(Nbr_Dof);
+  vBFu.resize(Nbr_Dof);
+
+  // This routine is valid for all QUADRATURE cases: GAUSS,
+  // GAUSSLEGENDRE
 
   if(Element->Num != NO_ELEMENT) {
     Current.x = Current.y = Current.z = 0.;
@@ -238,7 +224,7 @@ void Cal_NumericalIntegralQuantity(struct Element *Element,
 
     Current.Region = Element->ElementSource->Region;
 
-    /* Il faudrait definir le cas canonique Function[] * Dof  */
+    // The canonical case Function[] * Dof should be defined
 
     Cal_WholeQuantity(
       Element->ElementSource, QuantityStorage_P0,
@@ -256,12 +242,6 @@ void Cal_NumericalIntegralQuantity(struct Element *Element,
     }
   }
 }
-
-/* -------------------------------------------------------------------------------
- */
-/*  C a l _ A n a l y t i c I n t e g r a l Q u a n t i t y */
-/* -------------------------------------------------------------------------------
- */
 
 void Cal_AnalyticIntegralQuantity(struct Element *Element,
                                   struct QuantityStorage *QuantityStorage_P,
@@ -323,9 +303,9 @@ void Cal_AnalyticIntegralQuantity(struct Element *Element,
   }
 
   switch(QuantityStorage_P->DefineQuantity->IntegralQuantity.Symmetry) {
-  case 0: /* No Symmetry */ break;
+  case 0: break; // No Symmetry
 
-  case 1: /* y -> -y */
+  case 1: // y -> -y
     for(i = 0; i < Element->ElementSource->GeoElement->NbrNodes; i++)
       Element->ElementSource->y[i] *= -1.;
 

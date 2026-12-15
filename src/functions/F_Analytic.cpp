@@ -15,6 +15,7 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <vector>
 #include "ProData.h"
 #include "F.h"
 #include "Legendre.h"
@@ -24,7 +25,7 @@
 
 #define SQU(a) ((a) * (a))
 
-/* some utility functions to deal with complex numbers */
+// some utility functions to deal with complex numbers
 
 typedef struct {
   double r;
@@ -123,13 +124,10 @@ static cplx Cprodr(double a, cplx b)
   return (s);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Exact solutions for spheres                                             */
-/* ------------------------------------------------------------------------ */
+// Exact solutions for spheres
 
-/* Scattering by solid PEC sphere. Returns theta-component of surface
-   current */
-
+// Scattering by solid PEC sphere. Returns theta-component of surface
+// current
 void F_JFIE_SphTheta(F_ARG)
 {
   double k0, r, kr, e0, eta, theta, phi, a1, b1, c1, d1, den1, P, P0, dP;
@@ -150,7 +148,7 @@ void F_JFIE_SphTheta(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  if(theta == 0.) theta += 1e-7; /* Warning! This is an approximation. */
+  if(theta == 0.) theta += 1e-7; // Warning! This is an approximation.
   if(theta == M_PI || theta == -M_PI) theta -= 1e-7;
 
   for(i = 1; i <= n; i++) {
@@ -168,7 +166,7 @@ void F_JFIE_SphTheta(F_ARG)
     a1 = cos((1 - i) * M_PI / 2);
     b1 = sin((1 - i) * M_PI / 2);
     c1 = -AltSpherical_j_n(i + 1, kr) +
-         (i + 1) * AltSpherical_j_n(i, kr) / kr; /* Derivative */
+         (i + 1) * AltSpherical_j_n(i, kr) / kr; // Derivative
     d1 =
       -(-AltSpherical_y_n(i + 1, kr) + (i + 1) * AltSpherical_y_n(i, kr) / kr);
 
@@ -192,8 +190,7 @@ void F_JFIE_SphTheta(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by solid PEC sphere. Returns theta-component of RCS */
-
+// Scattering by solid PEC sphere. Returns theta-component of RCS
 void F_RCS_SphTheta(F_ARG)
 {
   double k0, r, kr, e0, rinf, krinf, theta, phi, a1 = 0., b1 = 0., d1, den1, P,
@@ -215,7 +212,7 @@ void F_RCS_SphTheta(F_ARG)
 
   n = 50;
 
-  if(theta == 0.) theta += 1e-7; /* Warning! This is an approximation. */
+  if(theta == 0.) theta += 1e-7; // Warning! This is an approximation.
   if(theta == M_PI || theta == -M_PI) theta -= 1e-7;
 
   for(i = 1; i <= n; i++) {
@@ -255,8 +252,7 @@ void F_RCS_SphTheta(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by solid PEC sphere. Returns phi-component of surface current */
-
+// Scattering by solid PEC sphere. Returns phi-component of surface current
 void F_JFIE_SphPhi(F_ARG)
 {
   double k0, r, kr, e0, eta, theta, phi, a1, b1, c1, d1, den1, P, P0, dP;
@@ -277,7 +273,7 @@ void F_JFIE_SphPhi(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  if(theta == 0.) theta += 1e-7; /* Warning! This is an approximation. */
+  if(theta == 0.) theta += 1e-7; // Warning! This is an approximation.
   if(theta == M_PI || theta == -M_PI) theta -= 1e-7;
 
   for(i = 1; i <= n; i++) {
@@ -288,7 +284,7 @@ void F_JFIE_SphPhi(F_ARG)
     P0 = Legendre(i, 0, ctheta);
 
     dP = (i + 1) * i * P0 / stheta -
-         ctheta / (ctheta * ctheta - 1) * P; /* Derivative */
+         ctheta / (ctheta * ctheta - 1) * P; // Derivative
 
     cteRe1 = (2 * i + 1) * P / i / (i + 1) / stheta;
     cteRe2 = (2 * i + 1) * stheta * dP / i / (i + 1);
@@ -296,7 +292,7 @@ void F_JFIE_SphPhi(F_ARG)
     a1 = cos((1 - i) * M_PI / 2);
     b1 = sin((1 - i) * M_PI / 2);
     c1 = -AltSpherical_j_n(i + 1, kr) +
-         (i + 1) * AltSpherical_j_n(i, kr) / kr; /* Derivative */
+         (i + 1) * AltSpherical_j_n(i, kr) / kr; // Derivative
     d1 =
       -(-AltSpherical_y_n(i + 1, kr) + (i + 1) * AltSpherical_y_n(i, kr) / kr);
 
@@ -320,8 +316,7 @@ void F_JFIE_SphPhi(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by solid PEC sphere. Returns phi-component of RCS */
-
+// Scattering by solid PEC sphere. Returns phi-component of RCS
 void F_RCS_SphPhi(F_ARG)
 {
   double k0, r, kr, e0, rinf, krinf, theta, phi, a1 = 0., b1 = 0., d1, den1, P,
@@ -343,7 +338,7 @@ void F_RCS_SphPhi(F_ARG)
 
   n = 50;
 
-  if(theta == 0.) theta += 1e-7; /* Warning! This is an approximation. */
+  if(theta == 0.) theta += 1e-7; // Warning! This is an approximation.
   if(theta == M_PI || theta == -M_PI) theta -= 1e-7;
 
   for(i = 1; i <= n; i++) {
@@ -382,16 +377,14 @@ void F_RCS_SphPhi(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by a perfectly conducting sphere of radius a, under plane wave
-   incidence pol*e^{ik \alpha\dot\r}, with alpha = (0,0,-1) and pol =
-   (1,0,0). Returns the scattered electric field anywhere outside the sphere
-   (From Balanis, Advanced Engineering Electromagnetics, sec 11.8, p. 660)
+// Scattering by a perfectly conducting sphere of radius a, under plane wave
+// incidence pol*e^{ik \alpha\dot\r}, with alpha = (0,0,-1) and pol =
+// (1,0,0). Returns the scattered electric field anywhere outside the sphere
+// (From Balanis, Advanced Engineering Electromagnetics, sec 11.8, p. 660)
+//
+// Warning: this is probably wrong
 
-   Warning This is probably wring :-)
-
-    */
-
-// diffraction onde plane par une sphere diectrique en -iwt
+// plane wave diffraction by a dielectric sphere, -iwt convention
 void F_ElectricFieldDielectricSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -687,7 +680,7 @@ void F_ElectricFieldDielectricSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// diffraction onde plane par une sphere PEC en -iwt
+// plane wave diffraction by a PEC sphere, -iwt convention
 void F_ElectricFieldPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -829,7 +822,7 @@ void F_ElectricFieldPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// calcul la solution exact de OSRC sur la sphere
+// exact OSRC solution on the sphere
 void F_ExactOsrcSolutionPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -973,7 +966,7 @@ void F_ExactOsrcSolutionPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// returne n /\ H en -iwt
+// returns n /\ H, -iwt convention
 void F_CurrentPerfectlyConductingSphereMwt(F_ARG)
 {
   double x = A->Val[0];
@@ -1089,11 +1082,11 @@ void F_CurrentPerfectlyConductingSphereMwt(F_ARG)
   V->Type = VECTOR;
 }
 
-// version avec +iwt
-/* Scattering by a perfectly conducting sphere of radius R, under plane wave
-   incidence pol*e^{ik \alpha\dot\r}, with alpha = (0,0,-1) and pol =
-   (1,0,0). Returns surface current (From Harrington, Time-harmonic
-   electromagnetic fields, p. 294) */
+// version with the +iwt convention
+// Scattering by a perfectly conducting sphere of radius R, under plane wave
+// incidence pol*e^{ik \alpha\dot\r}, with alpha = (0,0,-1) and pol =
+// (1,0,0). Returns surface current (From Harrington, Time-harmonic
+// electromagnetic fields, p. 294)
 
 void F_CurrentPerfectlyConductingSphere(F_ARG)
 {
@@ -1206,10 +1199,9 @@ void F_CurrentPerfectlyConductingSphere(F_ARG)
   V->Type = VECTOR;
 }
 
-/* Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
-   radius R, under plane wave incidence e^{ikx}. Returns scattered field
-   outside. (Colton and Kress, Inverse Acoustic..., p 51, eq. 3.29) */
-
+// Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
+// radius R, under plane wave incidence e^{ikx}. Returns scattered field
+// outside. (Colton and Kress, Inverse Acoustic..., p 51, eq. 3.29)
 void F_AcousticFieldSoftSphere(F_ARG)
 {
   double x = A->Val[0];
@@ -1246,9 +1238,6 @@ void F_AcousticFieldSoftSphere(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> hnkR(Spherical_j_n(n, kR), Spherical_y_n(n, kR));
     std::complex<double> hnkr(Spherical_j_n(n, kr), Spherical_y_n(n, kr));
@@ -1267,11 +1256,10 @@ cplx Dhn_Spherical(cplx *hntab, int n, double x)
   return Csub(Cprodr((double)n / x, hntab[n]), hntab[n + 1]);
 }
 
-/* Scattering by acoustically soft circular sphere of radius R0,
- under plane wave incidence e^{ikx}, with artificial boundary
- condition at R1. Returns exact solution of the (interior!) problem
- between R0 and R1. */
-
+// Scattering by acoustically soft circular sphere of radius R0,
+// under plane wave incidence e^{ikx}, with artificial boundary
+// condition at R1. Returns exact solution of the (interior!) problem
+// between R0 and R1.
 void F_AcousticFieldSoftSphereABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda;
@@ -1293,7 +1281,7 @@ void F_AcousticFieldSoftSphereABC(F_ARG)
   kR0 = k * R0;
   kR1 = k * R1;
 
-  if(ABCtype == 1) { /* Sommerfeld */
+  if(ABCtype == 1) { // Sommerfeld
     lambda = Cprodr(-k, I);
   }
   else {
@@ -1360,10 +1348,9 @@ void F_AcousticFieldSoftSphereABC(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
-   radius R, under plane wave incidence e^{ikx}. Returns radial derivative of
-   scattered field outside */
-
+// Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
+// radius R, under plane wave incidence e^{ikx}. Returns radial derivative of
+// scattered field outside
 void F_DrAcousticFieldSoftSphere(F_ARG)
 {
   cplx I = {0., 1.}, hnkR, tmp, *hnkrtab;
@@ -1413,10 +1400,9 @@ void F_DrAcousticFieldSoftSphere(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
-   radius R, under plane wave incidence e^{ikx}. Returns RCS.  (Colton and
-   Kress, Inverse Acoustic..., p 52, eq. 3.30) */
-
+// Scattering by an acoustically soft sphere (exterior Dirichlet problem) of
+// radius R, under plane wave incidence e^{ikx}. Returns RCS.  (Colton and
+// Kress, Inverse Acoustic..., p 52, eq. 3.30)
 void F_RCSSoftSphere(F_ARG)
 {
   cplx I = {0., 1.}, hnkR, tmp, res;
@@ -1459,10 +1445,9 @@ void F_RCSSoftSphere(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by an acoustically hard sphere (exterior Neumann problem) of
-   radius R, under plane wave incidence e^{ikx}. Returns scattered field
-   outside */
-
+// Scattering by an acoustically hard sphere (exterior Neumann problem) of
+// radius R, under plane wave incidence e^{ikx}. Returns scattered field
+// outside
 void F_AcousticFieldHardSphere(F_ARG)
 {
   double x = A->Val[0];
@@ -1498,9 +1483,6 @@ void F_AcousticFieldHardSphere(F_ARG)
   }
 
   std::complex<double> *hnkRtab = new std::complex<double>[nEnd + 1];
-#if defined(_OPENMP)
-#pragma omp parallel for
-#endif
   for(int n = nStart; n < nEnd + 1; n++) {
     hnkRtab[n] =
       std::complex<double>(Spherical_j_n(n, kR), Spherical_y_n(n, kR));
@@ -1508,9 +1490,6 @@ void F_AcousticFieldHardSphere(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> hnkr(Spherical_j_n(n, kr), Spherical_y_n(n, kr));
     std::complex<double> DhnkR = ((double)n / kR) * hnkRtab[n] - hnkRtab[n + 1];
@@ -1526,9 +1505,8 @@ void F_AcousticFieldHardSphere(F_ARG)
   delete [] hnkRtab;
 }
 
-/* Scattering by an acoustically hard sphere (exterior Dirichlet problem) of
-   radius R, under plane wave incidence e^{ikx}. Returns RCS */
-
+// Scattering by an acoustically hard sphere (exterior Dirichlet problem) of
+// radius R, under plane wave incidence e^{ikx}. Returns RCS
 void F_RCSHardSphere(F_ARG)
 {
   cplx I = {0., 1.}, DhnkR, tmp, res, *hnkRtab;
@@ -1579,13 +1557,10 @@ void F_RCSHardSphere(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Exact solutions for cylinders                                           */
-/* ------------------------------------------------------------------------ */
+// Exact solutions for cylinders
 
-/* Scattering by solid PEC cylinder, incident wave z-polarized.
-   Returns current on cylinder surface */
-
+// Scattering by solid PEC cylinder, incident wave z-polarized.
+// Returns current on cylinder surface
 void F_JFIE_ZPolCyl(F_ARG)
 {
   double k0, r, kr, e0, eta, phi, a, b, c, d, den;
@@ -1622,9 +1597,8 @@ void F_JFIE_ZPolCyl(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by solid PEC cylinder, incident wave z-polarized.
-   Returns RCS */
-
+// Scattering by solid PEC cylinder, incident wave z-polarized.
+// Returns RCS
 void F_RCS_ZPolCyl(F_ARG)
 {
   double k0, r, kr, rinf, krinf, phi, a, b, d, den;
@@ -1662,9 +1636,8 @@ void F_RCS_ZPolCyl(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by solid PEC cylinder, incident wave polarized
-   transversely to z.  Returns current on cylinder surface */
-
+// Scattering by solid PEC cylinder, incident wave polarized
+// transversely to z.  Returns current on cylinder surface
 void F_JFIE_TransZPolCyl(F_ARG)
 {
   double k0, r, kr, h0, phi, a, b, c, d, den;
@@ -1700,10 +1673,9 @@ void F_JFIE_TransZPolCyl(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically soft circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns scatterered field
-   outside */
-
+// Scattering by acoustically soft circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns scatterered field
+// outside
 void F_AcousticFieldSoftCylinder(F_ARG)
 {
   double theta = atan2(A->Val[1], A->Val[0]);
@@ -1729,9 +1701,6 @@ void F_AcousticFieldSoftCylinder(F_ARG)
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> HnkR(jn(n, kR), yn(n, kR));
     std::complex<double> Hnkr(jn(n, kr), yn(n, kr));
@@ -1754,11 +1723,10 @@ cplx DHn(cplx *Hnkrtab, int n, double x)
   }
 }
 
-/* Scattering by acoustically soft circular cylinder of radius R0,
-   under plane wave incidence e^{ikx}, with artificial boundary
-   condition at R1. Returns exact solution of the (interior!) problem
-   between R0 and R1. */
-
+// Scattering by acoustically soft circular cylinder of radius R0,
+// under plane wave incidence e^{ikx}, with artificial boundary
+// condition at R1. Returns exact solution of the (interior!) problem
+// between R0 and R1.
 void F_AcousticFieldSoftCylinderABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda, coef;
@@ -1779,21 +1747,19 @@ void F_AcousticFieldSoftCylinderABC(F_ARG)
   kR0 = k * R0;
   kR1 = k * R1;
 
-  if(ABCtype == 1) { /* Sommerfeld */
+  if(ABCtype == 1) { // Sommerfeld
     lambda = Cprodr(-k, I);
   }
-  else if(ABCtype == 2) { /* Bayliss-Turkel */
-    /*
-      alphaBT[] = 1/(2*R1) - I[]/(8*k*R1^2*(1+I[]/(k*R1)));
-      betaBT[] = - 1/(2*I[]*k*(1+I[]/(k*R1)));
-    */
+  else if(ABCtype == 2) { // Bayliss-Turkel
+    // alphaBT[] = 1/(2*R1) - I[]/(8*k*R1^2*(1+I[]/(k*R1)));
+    // betaBT[] = - 1/(2*I[]*k*(1+I[]/(k*R1)));
     coef.r = 2 * k;
     coef.i = 2 / R1;
     alphaBT = Csubr(1 / (2 * R1), Cdiv(I, Cprodr(4 * R1 * R1, coef)));
     betaBT = Cdiv(I, coef);
   }
-  else if(ABCtype == 3) { /* Pade */
-    kappa = 1. / R1; /* for circular boundary only! */
+  else if(ABCtype == 3) { // Pade
+    kappa = 1. / R1; // for circular boundary only!
     keps.r = k;
     keps.i = 0.4 * pow(k, 1. / 3.) * pow(kappa, 2. / 3.);
   }
@@ -1871,10 +1837,9 @@ void F_AcousticFieldSoftCylinderABC(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically soft circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns radial derivative of
-   the solution of the Helmholtz equation outside */
-
+// Scattering by acoustically soft circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns radial derivative of
+// the solution of the Helmholtz equation outside
 void F_DrAcousticFieldSoftCylinder(F_ARG)
 {
   cplx I = {0., 1.}, HnkR, tmp, *Hnkrtab;
@@ -1921,9 +1886,8 @@ void F_DrAcousticFieldSoftCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically soft circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns RCS */
-
+// Scattering by acoustically soft circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns RCS
 void F_RCSSoftCylinder(F_ARG)
 {
   cplx I = {0., 1.}, HnkR, Hnkr, res, tmp;
@@ -1946,8 +1910,8 @@ void F_RCSSoftCylinder(F_ARG)
     HnkR.r = jn(n, kR);
     HnkR.i = yn(n, kR);
 
-    /* leaving r in following asymptotic formula for clarity (see
-       Colton and Kress, Inverse Acoustic..., p. 65, eq. 3.59) */
+    // leaving r in following asymptotic formula for clarity (see
+    // Colton and Kress, Inverse Acoustic..., p. 65, eq. 3.59)
     Hnkr.r =
       cos(k * r - n * M_PI / 2. - M_PI / 4.) / sqrt(k * r) * sqrt(2. / M_PI);
     Hnkr.i =
@@ -1975,10 +1939,9 @@ void F_RCSSoftCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically hard circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns scatterered field
-   outside */
-
+// Scattering by acoustically hard circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns scatterered field
+// outside
 void F_AcousticFieldHardCylinder(F_ARG)
 {
   double theta = atan2(A->Val[1], A->Val[0]);
@@ -2003,18 +1966,12 @@ void F_AcousticFieldHardCylinder(F_ARG)
   }
 
   std::complex<double> *HnkRtab = new std::complex<double>[nEnd];
-#if defined(_OPENMP)
-#pragma omp parallel for
-#endif
   for(int n = nStart; n < nEnd; n++) {
     HnkRtab[n] = std::complex<double>(jn(n, kR), yn(n, kR));
   }
 
   std::complex<double> I(0, 1);
   double vr = 0, vi = 0;
-#if defined(_OPENMP)
-#pragma omp parallel for reduction(+ : vr, vi)
-#endif
   for(int n = nStart; n < nEnd; n++) {
     std::complex<double> Hnkr(jn(n, kr), yn(n, kr));
     std::complex<double> dHnkR =
@@ -2033,10 +1990,9 @@ void F_AcousticFieldHardCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically hard circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns the angular derivative
-   of the solution outside */
-
+// Scattering by acoustically hard circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns the angular derivative
+// of the solution outside
 void F_DthetaAcousticFieldHardCylinder(F_ARG)
 {
   cplx I = {0., 1.}, Hnkr, dHnkR, tmp, *HnkRtab;
@@ -2085,11 +2041,10 @@ void F_DthetaAcousticFieldHardCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically hard circular cylinder of radius R0,
-   under plane wave incidence e^{ikx}, with artificial boundary
-   condition at R1. Returns exact solution of the (interior!) problem
-   between R0 and R1. */
-
+// Scattering by acoustically hard circular cylinder of radius R0,
+// under plane wave incidence e^{ikx}, with artificial boundary
+// condition at R1. Returns exact solution of the (interior!) problem
+// between R0 and R1.
 void F_AcousticFieldHardCylinderABC(F_ARG)
 {
   cplx I = {0., 1.}, tmp, alpha1, alpha2, delta, am, bm, lambda, coef;
@@ -2110,14 +2065,12 @@ void F_AcousticFieldHardCylinderABC(F_ARG)
   kR0 = k * R0;
   kR1 = k * R1;
 
-  if(ABCtype == 1) { /* Sommerfeld */
+  if(ABCtype == 1) { // Sommerfeld
     lambda = Cprodr(-k, I);
   }
-  else if(ABCtype == 2) { /* Bayliss-Turkel */
-    /*
-      alphaBT[] = 1/(2*R1) - I[]/(8*k*R1^2*(1+I[]/(k*R1)));
-      betaBT[] = - 1/(2*I[]*k*(1+I[]/(k*R1)));
-    */
+  else if(ABCtype == 2) { // Bayliss-Turkel
+    // alphaBT[] = 1/(2*R1) - I[]/(8*k*R1^2*(1+I[]/(k*R1)));
+    // betaBT[] = - 1/(2*I[]*k*(1+I[]/(k*R1)));
     coef.r = 2 * k;
     coef.i = 2 / R1;
     alphaBT = Csubr(1 / (2 * R1), Cdiv(I, Cprodr(4 * R1 * R1, coef)));
@@ -2201,9 +2154,8 @@ void F_AcousticFieldHardCylinderABC(F_ARG)
   V->Type = SCALAR;
 }
 
-/* Scattering by acoustically hard circular cylinder of radius R,
-   under plane wave incidence e^{ikx}. Returns RCS. */
-
+// Scattering by acoustically hard circular cylinder of radius R,
+// under plane wave incidence e^{ikx}. Returns RCS.
 void F_RCSHardCylinder(F_ARG)
 {
   cplx I = {0., 1.}, Hnkr, dHnkR, res, tmp, *HnkRtab;
@@ -2230,8 +2182,8 @@ void F_RCSHardCylinder(F_ARG)
   }
 
   for(n = 0; n < ns; n++) {
-    /* leaving r in following asymptotic formula for clarity (see
-       Colton and Kress, Inverse Acoustic..., p. 65, eq. 3.59) */
+    // leaving r in following asymptotic formula for clarity (see
+    // Colton and Kress, Inverse Acoustic..., p. 65, eq. 3.59)
     Hnkr.r =
       cos(k * r - n * M_PI / 2. - M_PI / 4.) / sqrt(k * r) * sqrt(2. / M_PI);
     Hnkr.i =
@@ -2263,15 +2215,13 @@ void F_RCSHardCylinder(F_ARG)
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  On Surface Radiation Conditions (OSRC)                                  */
-/* ------------------------------------------------------------------------ */
+// On Surface Radiation Conditions (OSRC)
 
-/* Coefficients C0, Aj and Bj: see papers
-   1) Kechroud, Antoine & Soulaimani, Nuemrical accuracy of a
-   Pade-type non-reflecting..., IJNME 2005
-   2) Antoine, Darbas & Lu, An improved surface radiation condition...
-   CMAME, 2006(?) */
+// Coefficients C0, Aj and Bj: see papers
+// 1) Kechroud, Antoine & Soulaimani, Nuemrical accuracy of a
+// Pade-type non-reflecting..., IJNME 2005
+// 2) Antoine, Darbas & Lu, An improved surface radiation condition...
+// CMAME, 2006(?)
 
 static double aj(int j, int N)
 {
@@ -2397,18 +2347,16 @@ void F_OSRC_Bj(F_ARG)
   V->Type = SCALAR;
 }
 
-/* --------------------------------------------------------------------- */
-/*  Vector spherical harmonics (aka Vector Partial Waves)                */
-/*  time sign : beware!                                                  */
-/*  Implemented following notations and conventions in :                 */
-/*      B. Stout, "Spherical  harmonic  Lattice  Sums  for  Gratings",   */
-/*        Ch. 6 of "Gratings: Theory and Numeric Applications",          */
-/*          (see Eq. (6.200), p.6.37) in Chap. 6 of                      */
-/*            "Gratings: Theory and Numeric Applications",               */
-/*              Ed. E. Popov (Institut Fresnel, CNRS, AMU, 2012)         */
-/*  See also Jackson, 3rd Ed., Chap. 9, p. 431...                        */
-/*  See also Chew, p. 185...                                             */
-/* --------------------------------------------------------------------- */
+// Vector spherical harmonics (aka Vector Partial Waves)
+// time sign : beware!
+// Implemented following notations and conventions in :
+// B. Stout, "Spherical  harmonic  Lattice  Sums  for  Gratings",
+// Ch. 6 of "Gratings: Theory and Numeric Applications",
+// (see Eq. (6.200), p.6.37) in Chap. 6 of
+// "Gratings: Theory and Numeric Applications",
+// Ed. E. Popov (Institut Fresnel, CNRS, AMU, 2012)
+// See also Jackson, 3rd Ed., Chap. 9, p. 431...
+// See also Chew, p. 185...
 
 double sph_pnm(int n, int m, double u)
 {
@@ -2459,138 +2407,75 @@ double sph_pnm(int n, int m, double u)
   return res;
 }
 
+// The normalized functions u_k^m(u) for k = n and k = n - 1 (0 if k < m),
+// with m >= 0, by recurrence on k from the diagonal u_m^m (u_k^0 = 0)
+static void sph_unm_rec(int m, int n, double u, double *un, double *un1)
+{
+  *un = *un1 = 0.;
+  if(m < 1 || m > n) return;
+  const double s = sqrt(1. - u * u), mf = m;
+  double d = -0.25 * sqrt(3. / M_PI);
+  for(int k = 2; k <= m; k++) {
+    double kf = k;
+    d *= -sqrt((kf * (2. * kf + 1.)) / (2. * (kf + 1.) * (kf - 1.))) * s;
+  }
+  double a = 0., b = d; // u_{k-1}^m and u_k^m
+  for(int k = m + 1; k <= n; k++) {
+    double kf = k, c;
+    if(k == m + 1)
+      c = sqrt((2. * kf + 1.) * (kf - 1.) / (kf + 1.)) * u * b;
+    else
+      c = sqrt(((4. * kf * kf - 1.) * (kf - 1.)) /
+               ((kf * kf - mf * mf) * (kf + 1.))) *
+            b * u -
+          sqrt(((2. * kf + 1.) * (kf - 1.) * (kf - 2.) * (kf - mf - 1.) *
+                (kf + mf - 1.)) /
+               ((2. * kf - 3.) * (kf * kf - mf * mf) * kf * (kf + 1.))) *
+            a;
+    a = b;
+    b = c;
+  }
+  *un = b;
+  *un1 = a;
+}
+
+// u_n^m(u) and s_n^m(u), with u_n^-m = (-1)^(m+1) u_n^m and s_n^-m = (-1)^m
+// s_n^m
+static void sph_unm_snm(int n, int m, double u, double *unm, double *snm)
+{
+  if(abs(m) > n) Message::Error("|m|<=n for the normalized unm's and snm's");
+  const int a = abs(m);
+  const double nf = n, mf = a;
+  double un, un1, s;
+  sph_unm_rec(a, n, u, &un, &un1);
+  if(!a) {
+    double u1n, u1n1;
+    sph_unm_rec(1, n, u, &u1n, &u1n1);
+    s = sqrt((nf + 1.) * nf) * sqrt(1. - u * u) * u1n + u * un;
+  }
+  else
+    s = nf / mf * u * un -
+        (mf + nf) / mf *
+          sqrt(((2. * nf + 1.) * (nf - mf) * (nf - 1.)) /
+               ((2. * nf - 1.) * (nf + mf) * (nf + 1.))) *
+          un1;
+  bool odd = (a % 2);
+  if(unm) *unm = (m < 0 && !odd) ? -un : un;
+  if(snm) *snm = (m < 0 && odd) ? -s : s;
+}
+
 double sph_unm(int n, int m, double u)
 {
-  int k, kn, km;
-  double knf, kmf, **umntab;
-
-  if(abs(m) > n) Message::Error("|m|<=n for the normalized unm's");
-  umntab = (double **)Malloc((2 * n + 1) * sizeof(double *));
-  for(k = 0; k <= 2 * n; k++) {
-    umntab[k] = (double *)Malloc((n + 1) * sizeof(double));
-  }
-
-  for(km = 0; km <= 2 * n; km++) {
-    for(kn = 0; kn <= n; kn++) { umntab[km][kn] = 0.; }
-  }
-  // initialize recur.
-  umntab[n][0] = 0.;
-  umntab[n + 1][1] = -0.25 * sqrt(3. / M_PI);
-  // fill diag and first diag
-  for(kn = 2; kn <= n; kn++) {
-    knf = (double)kn;
-    umntab[n + kn][kn] =
-      -sqrt((knf * (2. * knf + 1.)) / (2. * (knf + 1.) * (knf - 1.))) *
-      sqrt(1. - pow(u, 2)) * umntab[n + kn - 1][kn - 1];
-    umntab[n + kn - 1][kn] = sqrt((2. * knf + 1.) * (knf - 1.) / (knf + 1.)) *
-                             u * umntab[n + kn - 1][kn - 1];
-  }
-  for(kn = 2; kn <= n; kn++) {
-    for(km = 0; km <= kn - 2; km++) {
-      knf = (double)kn;
-      kmf = (double)km;
-      umntab[n + km][kn] = sqrt(((4. * pow(knf, 2) - 1.) * (knf - 1.)) /
-                                ((pow(knf, 2) - pow(kmf, 2)) * (knf + 1.))) *
-                             umntab[n + km][kn - 1] * u -
-                           sqrt(((2. * knf + 1.) * (knf - 1.) * (knf - 2.) *
-                                 (knf - kmf - 1.) * (knf + kmf - 1.)) /
-                                ((2. * knf - 3.) * (pow(knf, 2) - pow(kmf, 2)) *
-                                 knf * (knf + 1.))) *
-                             umntab[n + km][kn - 2];
-    }
-  }
-  for(kn = 0; kn <= n; kn++) {
-    for(km = n - 1; km >= 0; km--) {
-      umntab[km][kn] = pow(-1, n - km + 1) * umntab[2 * n - km][kn];
-    }
-  }
-  double res = umntab[n + m][n];
-  for(k = 0; k <= 2 * n; k++) { Free(umntab[k]); }
-  Free(umntab);
-  return res;
+  double unm;
+  sph_unm_snm(n, m, u, &unm, nullptr);
+  return unm;
 }
 
 double sph_snm(int n, int m, double u)
 {
-  int k, kn, km;
-  double knf, kmf, **umntab, **smntab;
-  if(abs(m) > n) Message::Error("|m|<=n for the normalized snm's");
-  umntab = (double **)Malloc((2 * n + 1) * sizeof(double *));
-  smntab = (double **)Malloc((2 * n + 1) * sizeof(double *));
-  for(k = 0; k <= 2 * n; k++) {
-    umntab[k] = (double *)Malloc((n + 1) * sizeof(double));
-    smntab[k] = (double *)Malloc((n + 1) * sizeof(double));
-  }
-  for(km = 0; km <= 2 * n; km++) {
-    for(kn = 0; kn <= n; kn++) {
-      umntab[km][kn] = 0.;
-      smntab[km][kn] = 0.;
-    }
-  }
-
-  // initialize recur.
-  umntab[n][0] = 0.;
-  umntab[n + 1][1] = -0.25 * sqrt(3. / M_PI);
-  // fill diag and first diag
-  for(kn = 2; kn <= n; kn++) {
-    knf = (double)kn;
-    umntab[n + kn][kn] =
-      -sqrt((knf * (2. * knf + 1.)) / (2. * (knf + 1.) * (knf - 1.))) *
-      sqrt(1. - pow(u, 2)) * umntab[n + kn - 1][kn - 1];
-    umntab[n + kn - 1][kn] = sqrt((2. * knf + 1.) * (knf - 1.) / (knf + 1.)) *
-                             u * umntab[n + kn - 1][kn - 1];
-  }
-  for(kn = 2; kn <= n; kn++) {
-    for(km = 0; km <= kn - 2; km++) {
-      knf = (double)kn;
-      kmf = (double)km;
-      umntab[n + km][kn] = sqrt(((4. * pow(knf, 2) - 1.) * (knf - 1.)) /
-                                ((pow(knf, 2) - pow(kmf, 2)) * (knf + 1.))) *
-                             umntab[n + km][kn - 1] * u -
-                           sqrt(((2. * knf + 1.) * (knf - 1.) * (knf - 2.) *
-                                 (knf - kmf - 1.) * (knf + kmf - 1.)) /
-                                ((2. * knf - 3.) * (pow(knf, 2) - pow(kmf, 2)) *
-                                 knf * (knf + 1.))) *
-                             umntab[n + km][kn - 2];
-    }
-  }
-  for(kn = 0; kn <= n; kn++) {
-    for(km = n - 1; km >= 0; km--) {
-      umntab[km][kn] = pow(-1, n - km + 1) * umntab[2 * n - km][kn];
-    }
-  }
-  for(kn = 0; kn <= n; kn++) {
-    km = 0;
-    kmf = 0.;
-    knf = (double)kn;
-    smntab[n + km][kn] = 1. / (kmf + 1) * sqrt((knf + kmf + 1.) * (knf - kmf)) *
-                           sqrt(1. - pow(u, 2)) * umntab[n + km + 1][kn] +
-                         u * umntab[n + km][kn];
-  }
-  for(kn = 1; kn <= n; kn++) {
-    for(km = 1; km <= kn; km++) {
-      knf = (double)kn;
-      kmf = (double)km;
-      smntab[n + km][kn] =
-        knf / kmf * u * umntab[n + km][kn] -
-        (kmf + knf) / kmf *
-          sqrt(((2. * knf + 1.) * (knf - kmf) * (knf - 1.)) /
-               ((2. * knf - 1.) * (knf + kmf) * (knf + 1.))) *
-          umntab[n + km][kn - 1];
-    }
-  }
-  for(kn = 0; kn <= n; kn++) {
-    for(km = n - 1; km >= 0; km--) {
-      smntab[km][kn] = pow(-1, n - km) * smntab[2 * n - km][kn];
-    }
-  }
-  double res = smntab[n + m][n];
-  for(k = 0; k <= 2 * n; k++) {
-    Free(umntab[k]);
-    Free(smntab[k]);
-  }
-  Free(smntab);
-  return res;
+  double snm;
+  sph_unm_snm(n, m, u, nullptr, &snm);
+  return snm;
 }
 
 void F_pnm(F_ARG)
@@ -2650,7 +2535,6 @@ void F_Xnm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Xnm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Xnm's");
@@ -2661,8 +2545,7 @@ void F_Xnm(F_ARG)
   theta = acos(costheta);
   phi = atan2(-y, -x) + M_PI;
 
-  unm_costheta = sph_unm(n, m, costheta);
-  snm_costheta = sph_snm(n, m, costheta);
+  sph_unm_snm(n, m, costheta, &unm_costheta, &snm_costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);
 
@@ -2713,7 +2596,6 @@ void F_Ynm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Ynm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Ynm's");
@@ -2725,8 +2607,6 @@ void F_Ynm(F_ARG)
   phi = atan2(-y, -x) + M_PI;
 
   pnm_costheta = sph_pnm(n, m, costheta);
-  // unm_costheta  = sph_unm(n,m,costheta);
-  // snm_costheta  = sph_snm(n,m,costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);
 
@@ -2776,7 +2656,6 @@ void F_Znm(F_ARG)
   x = (A + 2)->Val[0];
   y = (A + 3)->Val[0];
   z = (A + 4)->Val[0];
-  // k0    = (A+5)->Val[0];
 
   if(n < 0) Message::Error("n should be a positive integer for the Znm's");
   if(abs(m) > n) Message::Error("|m|<=n is required for the Znm's");
@@ -2787,8 +2666,7 @@ void F_Znm(F_ARG)
   theta = acos(costheta);
   phi = atan2(-y, -x) + M_PI;
 
-  unm_costheta = sph_unm(n, m, costheta);
-  snm_costheta = sph_snm(n, m, costheta);
+  sph_unm_snm(n, m, costheta, &unm_costheta, &snm_costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);
 
@@ -2852,9 +2730,7 @@ void F_Mnm(F_ARG)
   theta = acos(costheta);
   phi = atan2(-y, -x) + M_PI;
 
-  // pnm_costheta  = sph_pnm(n,m,costheta);
-  unm_costheta = sph_unm(n, m, costheta);
-  snm_costheta = sph_snm(n, m, costheta);
+  sph_unm_snm(n, m, costheta, &unm_costheta, &snm_costheta);
   exp_jm_phi_re = cos(((double)m) * phi);
   exp_jm_phi_im = sin(((double)m) * phi);
 
@@ -2950,8 +2826,7 @@ void F_Nnm(F_ARG)
   phi = atan2(-y, -x) + M_PI;
 
   pnm_costheta = sph_pnm(n, m, costheta);
-  unm_costheta = sph_unm(n, m, costheta);
-  snm_costheta = sph_snm(n, m, costheta);
+  sph_unm_snm(n, m, costheta, &unm_costheta, &snm_costheta);
   exp_jm_phi_re = cos((double)m * phi);
   exp_jm_phi_im = sin((double)m * phi);
 
@@ -3042,12 +2917,10 @@ void F_Nnm(F_ARG)
   V->Val[MAX_DIM + 2] = Nnm_z_im;
 }
 
-/* ------------------------------------------------------------ */
-/*  Dyadic Green's Function for homogeneous lossless media)     */
-/*  See e.g. Chew, Chap. 7,  p. 375                             */
-/*  Basic usage :                                               */
-/*     Dyad_Green[] = DyadGreenHom[x_p,y_p,z_p,XYZ[],kb,siwt];  */
-/* ------------------------------------------------------------ */
+// Dyadic Green's Function for homogeneous lossless media)
+// See e.g. Chew, Chap. 7,  p. 375
+// Basic usage :
+// Dyad_Green[] = DyadGreenHom[x_p,y_p,z_p,XYZ[],kb,siwt];
 void F_DyadGreenHom(F_ARG)
 {
   double x, y, z;

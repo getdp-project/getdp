@@ -3,12 +3,15 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <math.h>
 #include <clocale>
 #include <stdlib.h>
 #include <stdio.h>
-#include <math.h>
 #include <time.h>
 #include <algorithm>
+#include <string>
+#include <cstring>
+#include <vector>
 #include <sys/stat.h>
 #include "GetDPConfig.h"
 #include "Message.h"
@@ -64,21 +67,24 @@ int Message::_commRank = 0;
 int Message::_commSize = 1;
 int Message::_isCommWorld =
   1; // is the communicator set to WORLD (==1) or SELF (!=1)
+bool Message::_localCpu = false;
 int Message::_errorCount = 0;
 int Message::_lastPETScError = 0;
 int Message::_exitOnError = 0;
-bool Message::_operatingInTimeLoopAdaptive = false;
 int Message::_verbosity = 5;
 int Message::_progressMeterStep = 10;
 int Message::_progressMeterCurrent = 0;
 bool Message::_infoCpu = false;
 double Message::_startTime = 0.;
 std::map<std::string, double> Message::_timers;
+std::map<std::string, double> Message::_cpuOpTime;
+std::map<std::string, double> Message::_wallOpTime;
+std::map<std::string, int> Message::_cpuOpCount;
+std::string Message::_cpuOpLastKey;
+double Message::_cpuOpLastCpu = 0.;
+double Message::_cpuOpLastWall = 0.;
 GmshClient *Message::_client = 0;
 onelab::client *Message::_onelabClient = 0;
-#if !defined(HAVE_ONELAB) // if Gmsh is compiled without onelab
-onelab::server *onelab::server::_server = 0;
-#endif
 
 #if defined(HAVE_NO_VSNPRINTF)
 static int vsnprintf(char *str, size_t size, const char *fmt, va_list ap)
@@ -104,13 +110,17 @@ static void gslErrorHandler(const char *reason, const char *file, int line,
 }
 #endif
 
+// the command line arguments, given to Python when it starts
+static std::vector<std::string> _pythonArgs;
+
 void Message::Initialize(int argc, char **argv)
 {
-  SetNumThreads(1);
   _startTime = GetTimeOfDay();
   _errorCount = 0;
 #if defined(HAVE_PETSC)
-  MPI_Init(&argc, &argv);
+  int initialized;
+  MPI_Initialized(&initialized);
+  if(!initialized) MPI_Init(&argc, &argv);
   MPI_Comm_rank(MPI_COMM_WORLD, &_commRank);
   MPI_Comm_size(MPI_COMM_WORLD, &_commSize);
   MPI_Comm_set_errhandler(MPI_COMM_WORLD, MPI_ERRORS_RETURN);
@@ -124,35 +134,49 @@ void Message::Initialize(int argc, char **argv)
   oargv(1) = "-q";
   octave_main(2, oargv.c_str_vec(), 1);
 #endif
-#if defined(HAVE_PYTHON)
-#if(PY_MAJOR_VERSION < 3)
-  Py_SetProgramName(argv[0]);
-  Py_InitializeEx(0);
-  PySys_SetArgv(argc, argv);
-#else // requires Python 3.5
-  std::vector<wchar_t *> wargv(argc ? argc : 1);
-  for(int i = 0; i < argc; i++) wargv[i] = Py_DecodeLocale(argv[i], NULL);
-  Py_SetProgramName(wargv[0]);
-  Py_InitializeEx(0);
-  PySys_SetArgv(argc, &wargv[0]);
-#endif
-#endif
+  // (the arguments that Python will be given, if it is used)
+  _pythonArgs.assign(argv, argv + argc);
   // make sure to use the "C" locale; in particular this ensures that we will
   // use a dot for for the decimal separator when writing ASCII mesh files
   std::setlocale(LC_ALL, "C");
   std::setlocale(LC_NUMERIC, "C");
 }
 
-void Message::Finalize()
+void Message::InitializePython()
+{
+#if defined(HAVE_PYTHON)
+  // (not if GetDP is itself run from Python)
+  if(Py_IsInitialized()) return;
+  std::vector<std::string> &args = _pythonArgs;
+  if(args.empty()) args.push_back("getdp");
+#if(PY_MAJOR_VERSION < 3)
+  std::vector<char *> argv(args.size());
+  for(std::size_t i = 0; i < args.size(); i++) argv[i] = &args[i][0];
+  Py_SetProgramName(argv[0]);
+  Py_InitializeEx(0);
+  PySys_SetArgv((int)argv.size(), &argv[0]);
+#else // requires Python 3.5
+  // (the program name and the arguments must live while Python runs)
+  static std::vector<wchar_t *> wargv;
+  for(std::size_t i = 0; i < args.size(); i++)
+    wargv.push_back(Py_DecodeLocale(args[i].c_str(), NULL));
+  Py_SetProgramName(wargv[0]);
+  Py_InitializeEx(0);
+  PySys_SetArgv((int)wargv.size(), &wargv[0]);
+#endif
+#endif
+}
+
+void Message::Finalize(bool finalizeMPI)
 {
 #if defined(HAVE_PETSC)
-  // don't call MPI_*() if _commSize == 1: newer PETSc does like it
-  if(_commSize > 1) {
-    int initialized, finalized;
-    MPI_Initialized(&initialized);
-    MPI_Finalized(&finalized);
-    if(initialized && !finalized) MPI_Finalize();
-  }
+  // also on a single rank: mpirun reports an error if a process that called
+  // MPI_Init exits without calling MPI_Finalize; but not if GetDP will run
+  // again in this process (MPI cannot be initialized a second time)
+  int initialized, finalized;
+  MPI_Initialized(&initialized);
+  MPI_Finalized(&finalized);
+  if(finalizeMPI && initialized && !finalized) MPI_Finalize();
 #endif
   FinalizeSocket();
   FinalizeOnelab();
@@ -160,6 +184,9 @@ void Message::Finalize()
   // FIXME: this should be called, but it segfaults if the getdp lib is itself
   // wrapped into python with swig
   // Py_Finalize();
+  // (what Python printed is in its buffers, if its output is not a terminal)
+  if(Py_IsInitialized())
+    PyRun_SimpleString("import sys; sys.stdout.flush(); sys.stderr.flush()");
 #endif
 }
 
@@ -288,6 +315,9 @@ void Message::Fatal(const char *fmt, ...)
     fflush(stderr);
   }
 
+  // within the program that runs the ONELAB server (the mobile and web apps),
+  // which an exit would end
+  if(_exitOnError == 2) throw "GetDP fatal error";
   Exit(1);
 }
 
@@ -519,7 +549,7 @@ void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
   double sum[2] = {val[0], val[1]};
 
 #if defined(HAVE_PETSC)
-  if(_commSize > 1 && _isCommWorld) {
+  if(_commSize > 1 && _isCommWorld && !_localCpu) {
     MPI_Reduce(val, min, 2, MPI_DOUBLE, MPI_MIN, 0, MPI_COMM_WORLD);
     MPI_Reduce(val, max, 2, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
     MPI_Reduce(val, sum, 2, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
@@ -566,7 +596,7 @@ void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
   std::string pcpu = "";
   if(printCpu) {
     char tmp[128];
-    if(_commSize > 1 && _isCommWorld)
+    if(_commSize > 1 && _isCommWorld && !_localCpu)
       sprintf(tmp, "CPU = %gs [%gs,%gs]", sum[0], min[0], max[0]);
     else
       sprintf(tmp, "CPU = %gs", max[0]);
@@ -577,7 +607,7 @@ void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
   std::string pmem = "";
   if(mem && printMem) {
     char tmp[128];
-    if(_commSize > 1 && _isCommWorld)
+    if(_commSize > 1 && _isCommWorld && !_localCpu)
       sprintf(tmp, "Mem = %gMB [%gMB,%gMB]", sum[1], min[1], max[1]);
     else
       sprintf(tmp, "Mem = %gMB", max[1]);
@@ -693,6 +723,67 @@ void Message::PrintTimers()
       fprintf(stdout, "Timers  : %s\n", str.c_str());
     fflush(stdout);
   }
+}
+
+void Message::MarkOperationCpu(const std::string &key)
+{
+  if(!_infoCpu) return; // tracked on every rank, reduced/printed on rank 0
+
+  double s = 0.;
+  std::size_t mem = 0;
+  GetResources(&s, &mem);
+  double w = GetWallClockTime();
+
+  if(_cpuOpLastKey.size()) {
+    _cpuOpTime[_cpuOpLastKey] += s - _cpuOpLastCpu;
+    _wallOpTime[_cpuOpLastKey] += w - _cpuOpLastWall;
+    _cpuOpCount[_cpuOpLastKey]++;
+  }
+  _cpuOpLastKey = key;
+  _cpuOpLastCpu = s;
+  _cpuOpLastWall = w;
+}
+
+void Message::PrintOperationCpuSummary()
+{
+  if(!_infoCpu) return;
+
+  MarkOperationCpu(""); // flush the last pending operation
+
+#if defined(HAVE_PETSC)
+  if(_commSize > 1 && _isCommWorld) {
+    // reduce across ranks (assumes identical keys everywhere): CPU summed
+    // (total work), Wall maxed (critical path)
+    for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
+        it != _cpuOpTime.end(); it++) {
+      double cpuIn = it->second, wallIn = _wallOpTime[it->first];
+      double cpuOut = 0., wallOut = 0.;
+      MPI_Reduce(&cpuIn, &cpuOut, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+      MPI_Reduce(&wallIn, &wallOut, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+      it->second = cpuOut;
+      _wallOpTime[it->first] = wallOut;
+    }
+  }
+#endif
+
+  if(_commRank && _isCommWorld) { // only rank 0 prints
+    _cpuOpTime.clear();
+    _wallOpTime.clear();
+    _cpuOpCount.clear();
+    return;
+  }
+
+  if(_cpuOpTime.empty()) return;
+
+  Direct("Cumulative performance summary:");
+  for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
+      it != _cpuOpTime.end(); it++)
+    Direct("  %-24s %d calls, CPU = %gs, Wall = %gs", it->first.c_str(),
+        _cpuOpCount[it->first], it->second, _wallOpTime[it->first]);
+
+  _cpuOpTime.clear();
+  _wallOpTime.clear();
+  _cpuOpCount.clear();
 }
 
 void Message::PrintErrorCounter(const char *title)
@@ -837,11 +928,6 @@ void Message::AddOnelabNumberChoice(std::string name,
                                     const char *label, bool visible,
                                     bool closed)
 {
-#if 0 // debug
-  printf("add number choice %s: ", name.c_str());
-  for(auto v : value) printf("%g ", v);
-  printf("\n");
-#endif
   if(_onelabClient) {
     std::vector<onelab::number> ps;
     // optimized exchange (without growing choice vector)
@@ -1306,20 +1392,168 @@ void Message::Barrier()
 #endif
 }
 
-#if defined(_OPENMP)
 
-#include <omp.h>
+// Writes the sections of all the ranks in the file, after what the first rank
+// has already written in it (stream is only used on the first rank), and
+// empties them. If positions is given, it gets the position in the file of the
+// section of each rank, followed by the position of the end of the last one.
+// The ranks write their sections themselves, at the same time, each one at its
+// own position in the file (MPI-IO): nothing goes through the first rank.
+//
+// If the file cannot be opened by all the ranks (e.g. it is not on a file
+// system they share), the sections are sent to the first rank instead, which
+// writes them one after the other.
+void Message::WriteParallelSections(FILE *stream, const char *fileName,
+                                    std::string &section,
+                                    std::vector<long long> *positions)
+{
+  if(positions) positions->clear();
+  long long n = section.size();
+  if(GetCommSize() == 1) {
+    if(stream && positions) {
+      positions->push_back(ftell(stream));
+      positions->push_back(positions->back() + n);
+    }
+    if(stream && n) fwrite(&section[0], 1, n, stream);
+    std::string().swap(section);
+    return;
+  }
+#if defined(HAVE_MPI)
+  const int me = GetCommRank(), np = GetCommSize();
+  const long long chunk = 1 << 30; // an MPI count is an int
+  std::vector<long long> sizes(np);
+  MPI_Allgather(&n, 1, MPI_LONG_LONG, &sizes[0], 1, MPI_LONG_LONG,
+                MPI_COMM_WORLD);
 
-int Message::GetNumThreads() { return omp_get_num_threads(); }
-void Message::SetNumThreads(int num) { omp_set_num_threads(num); }
-int Message::GetMaxThreads() { return omp_get_max_threads(); }
-int Message::GetThreadNum() { return omp_get_thread_num(); }
+  // where the first rank stopped, and thus where each section starts
+  long long start = -1;
+  if(!me && stream && stream != stdout) {
+    fflush(stream);
+    fseek(stream, 0, SEEK_END);
+    start = ftell(stream);
+  }
+  MPI_Bcast(&start, 1, MPI_LONG_LONG, 0, MPI_COMM_WORLD);
+  long long mine = start, largest = 0;
+  for(int rank = 0; rank < np; rank++) {
+    if(rank < me) mine += sizes[rank];
+    largest = std::max(largest, sizes[rank]);
+  }
+  if(positions && start >= 0) {
+    positions->push_back(start);
+    for(int rank = 0; rank < np; rank++)
+      positions->push_back(positions->back() + sizes[rank]);
+  }
 
-#else
-
-int Message::GetNumThreads() { return 1; }
-void Message::SetNumThreads(int num) {}
-int Message::GetMaxThreads() { return 1; }
-int Message::GetThreadNum() { return 0; }
-
+  MPI_File file;
+  bool shared = start >= 0 &&
+                MPI_File_open(MPI_COMM_WORLD, fileName, MPI_MODE_WRONLY,
+                              MPI_INFO_NULL, &file) == MPI_SUCCESS;
+  Debug("Writing the sections of %d ranks in '%s' (%s)", np,
+                 fileName, shared ? "MPI-IO" : "through the first rank");
+  if(shared) {
+    // collective writes: all the ranks make the same number of calls
+    int failed = 0;
+    for(long long done = 0; done < largest; done += chunk) {
+      int count = (int)std::max(0LL, std::min(chunk, n - done));
+      if(MPI_File_write_at_all(file, mine + done,
+                               count ? &section[done] : NULL, count,
+                               MPI_BYTE, MPI_STATUS_IGNORE) != MPI_SUCCESS)
+        failed = 1;
+    }
+    MPI_File_close(&file);
+    MPI_Allreduce(MPI_IN_PLACE, &failed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    if(failed) Error("Could not write '%s'", fileName);
+    // the first rank goes on after the sections
+    if(!me) fseek(stream, 0, SEEK_END);
+  }
+  else if(me) {
+    for(long long sent = 0; sent < n; sent += chunk)
+      MPI_Send(&section[sent], (int)std::min(chunk, n - sent), MPI_BYTE, 0,
+               0, MPI_COMM_WORLD);
+  }
+  else {
+    if(stream && n) fwrite(&section[0], 1, n, stream);
+    for(int rank = 1; rank < np; rank++) {
+      section.resize(std::min(chunk, sizes[rank]));
+      for(long long got = 0; got < sizes[rank]; got += chunk) {
+        int count = (int)std::min(chunk, sizes[rank] - got);
+        MPI_Recv(&section[0], count, MPI_BYTE, rank, 0, MPI_COMM_WORLD,
+                 MPI_STATUS_IGNORE);
+        if(stream) fwrite(&section[0], 1, count, stream);
+      }
+    }
+  }
 #endif
+  std::string().swap(section);
+}
+
+// Sends to each rank r the scounts[r] items of size bytes that follow those of
+// the previous ranks in mine, gets in rcounts[r] the number of items that rank
+// r sends to this one, and these items, one rank after the other, in the space
+// for their total number that space(total) returns (the items are sent as
+// bytes); see Exchange.
+void Message::_exchange(const void *mine, const std::vector<int> &scounts,
+                        int size, std::vector<int> &rcounts,
+                        const std::function<void *(int)> &space)
+{
+#if defined(HAVE_MPI)
+  int np = GetCommSize(), stotal = 0, rtotal = 0;
+  std::vector<int> sdispls(np), rdispls(np);
+  rcounts.resize(np);
+  MPI_Alltoall(scounts.data(), 1, MPI_INT, rcounts.data(), 1, MPI_INT,
+               MPI_COMM_WORLD);
+  for(int r = 0; r < np; r++) {
+    sdispls[r] = stotal;
+    stotal += scounts[r];
+    rdispls[r] = rtotal;
+    rtotal += rcounts[r];
+  }
+  void *all = space(rtotal);
+  MPI_Datatype type;
+  MPI_Type_contiguous(size, MPI_BYTE, &type);
+  MPI_Type_commit(&type);
+  MPI_Alltoallv(mine, scounts.data(), sdispls.data(), type, all,
+                rcounts.data(), rdispls.data(), type, MPI_COMM_WORLD);
+  MPI_Type_free(&type);
+#else
+  rcounts = scounts;
+  void *all = space(scounts[0]);
+  if(scounts[0]) memcpy(all, mine, (std::size_t)scounts[0] * size);
+#endif
+}
+
+// Gathers the n items of size bytes of each rank (mine) on all the ranks, or
+// on the first one, in the space for the total number of items that
+// space(total) returns (the items are sent as bytes); see Gather.
+int Message::_gather(const void *mine, int n, int size, bool allRanks,
+                     const std::function<void *(int)> &space)
+{
+#if defined(HAVE_MPI)
+  int np = GetCommSize(), total = 0;
+  std::vector<int> counts(np), displs(np);
+  if(allRanks)
+    MPI_Allgather(&n, 1, MPI_INT, counts.data(), 1, MPI_INT, MPI_COMM_WORLD);
+  else
+    MPI_Gather(&n, 1, MPI_INT, counts.data(), 1, MPI_INT, 0, MPI_COMM_WORLD);
+  for(int r = 0; r < np; r++) {
+    displs[r] = total;
+    total += counts[r];
+  }
+  void *all = space(total);
+  MPI_Datatype type;
+  MPI_Type_contiguous(size, MPI_BYTE, &type);
+  MPI_Type_commit(&type);
+  if(allRanks)
+    MPI_Allgatherv(mine, n, type, all, counts.data(), displs.data(), type,
+                   MPI_COMM_WORLD);
+  else
+    MPI_Gatherv(mine, n, type, all, counts.data(), displs.data(), type, 0,
+                MPI_COMM_WORLD);
+  MPI_Type_free(&type);
+  return displs[GetCommRank()];
+#else
+  void *all = space(n);
+  if(n) memcpy(all, mine, (std::size_t)n * size);
+  return 0;
+#endif
+}

@@ -15,9 +15,7 @@
 #define ARGS                                                                   \
   struct Element *Element, int NumNode, double u, double v, double w, double s[]
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ N o d e X ,  Y ,  Z                                               */
-/* ------------------------------------------------------------------------ */
+// BF_NodeX, Y, Z
 
 #define BF(BF_NodeX_, BF_Node_, use_, dum1_, dum2_)                            \
   s[dum1_] = s[dum2_] = 0.;                                                    \
@@ -49,9 +47,7 @@ void BF_NodeZ_3V(ARGS) { BF("BF_NodeZ_3V", BF_Node_3V, 2, 0, 1); }
 
 #undef BF
 
-/* ------------------------------------------------------------------------ */
-/*  B F _ N o d e X ,  Y ,  Z _ D . . .                                     */
-/* ------------------------------------------------------------------------ */
+// BF_NodeX, Y, Z_D...
 
 #if !defined(HAVE_KERNEL)
 #define ChangeOfCoord_Form1(Element, su, s)                                    \
@@ -127,8 +123,6 @@ void BF_GradNodeRealCoord(struct Element *Element, int NumNode, double u,
   ChangeOfCoord_Form1(Element, su, s);
 }
 
-/* ------------------------------------------------------------------------ */
-
 #define BF(BF_NodeX_D1_, BF_GradNode_, zero1_, zero2_)                         \
   double su[3];                                                                \
   (BF_GradNode_)(Element, NumNode, u, v, w, su);                               \
@@ -160,8 +154,6 @@ void BF_NodeZ_D1_3F(ARGS) { BF("BF_NodeZ_D1_3F", BF_GradNode_3F, 0, 1); }
 void BF_NodeZ_D1_3V(ARGS) { BF("BF_NodeZ_D1_3V", BF_GradNode_3V, 0, 1); }
 
 #undef BF
-
-/* ------------------------------------------------------------------------ */
 
 #define BF(BF_NodeX_D2_, BF_GradNode_, idx1_, idx2_)                           \
   double su[3];                                                                \

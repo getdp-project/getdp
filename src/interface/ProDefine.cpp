@@ -6,32 +6,31 @@
 #include <string.h>
 #include "ProData.h"
 #include "ProDefine.h"
+#include "ProParser.h"
 #include "Message.h"
 
-/* ---------------------------------------------------------------------------
- */
-/*  G e t   S t r i n g ,   D e f i n e ,   F u n c t i o n ,   P o i n t e r */
-/* ---------------------------------------------------------------------------
- */
+// Get String, Define, Function, Pointer
 
-int Get_DefineForString(struct StringXDefine SXD[], const char *string,
+int Get_DefineForString(const struct StringXDefine SXD[], const char *string,
                         int *FlagError)
 {
   int i = 0, define;
 
   while((SXD[i].string != NULL) && (strcmp(SXD[i].string, string))) i++;
+  if(SXD[i].string) Pro_NoteOlderName(SXD, string); // (see OlderNames)
   define = SXD[i].define;
   *FlagError = (SXD[i].string == NULL) ? 1 : 0;
 
   return (define);
 }
 
-int Get_Define1NbrForString(struct StringXDefine1Nbr SXD[], const char *string,
-                            int *FlagError, int *Nbr1)
+int Get_Define1NbrForString(const struct StringXDefine1Nbr SXD[],
+                            const char *string, int *FlagError, int *Nbr1)
 {
   int i = 0, define;
 
   while((SXD[i].string != NULL) && (strcmp(SXD[i].string, string))) i++;
+  if(SXD[i].string) Pro_NoteOlderName(SXD, string); // (see OlderNames)
   define = SXD[i].define;
   *Nbr1 = SXD[i].Nbr1;
   *FlagError = (SXD[i].string == NULL) ? 1 : 0;
@@ -39,17 +38,18 @@ int Get_Define1NbrForString(struct StringXDefine1Nbr SXD[], const char *string,
   return (define);
 }
 
-void Get_PointerForString(struct StringXPointer SXF[], const char *string,
+void Get_PointerForString(const struct StringXPointer SXF[], const char *string,
                           int *FlagError, void **Pointer)
 {
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Pointer = SXF[i].Pointer;
   *FlagError = (SXF[i].string == NULL) ? 1 : 0;
 }
 
-void Get_3Function3NbrForString(struct StringX3Function3Nbr SXF[],
+void Get_3Function3NbrForString(const struct StringX3Function3Nbr SXF[],
                                 const char *string, int *FlagError,
                                 void (**Function1)(), void (**Function2)(),
                                 void (**Function3)(), double *Nbr1, int *Nbr2,
@@ -58,6 +58,7 @@ void Get_3Function3NbrForString(struct StringX3Function3Nbr SXF[],
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Function1 = SXF[i].Function1;
   *Function2 = SXF[i].Function2;
   *Function3 = SXF[i].Function3;
@@ -67,20 +68,21 @@ void Get_3Function3NbrForString(struct StringX3Function3Nbr SXF[],
   *FlagError = (SXF[i].string == NULL) ? 1 : 0;
 }
 
-void Get_Function2NbrForString(struct StringXFunction2Nbr SXF[],
+void Get_Function2NbrForString(const struct StringXFunction2Nbr SXF[],
                                const char *string, int *FlagError,
                                void (**Function)(), int *Nbr1, int *Nbr2)
 {
   int i = 0;
 
   while((SXF[i].string != NULL) && (strcmp(SXF[i].string, string))) i++;
+  if(SXF[i].string) Pro_NoteOlderName(SXF, string); // (see OlderNames)
   *Function = SXF[i].Function;
   *Nbr1 = SXF[i].Nbr1;
   *Nbr2 = SXF[i].Nbr2;
   *FlagError = (SXF[i].string == NULL) ? 1 : 0;
 }
 
-void Get_FunctionForFunction(struct FunctionXFunction FXF[],
+void Get_FunctionForFunction(const struct FunctionXFunction FXF[],
                              void (*Function1)(), int *FlagError,
                              void (**Function2)())
 {
@@ -91,7 +93,7 @@ void Get_FunctionForFunction(struct FunctionXFunction FXF[],
   *FlagError = (FXF[i].Function1 == NULL) ? 1 : 0;
 }
 
-void Get_FunctionForDefine(struct DefineXFunction DXF[], int define,
+void Get_FunctionForDefine(const struct DefineXFunction DXF[], int define,
                            int *FlagError, void (**Function)())
 {
   int i = 0;
@@ -101,7 +103,7 @@ void Get_FunctionForDefine(struct DefineXFunction DXF[], int define,
   *FlagError = (DXF[i].define == 0) ? 1 : 0;
 }
 
-const char *Get_StringForDefine(struct StringXDefine SXD[], int define)
+const char *Get_StringForDefine(const struct StringXDefine SXD[], int define)
 {
   int i = 0;
   const char *string;
@@ -115,7 +117,8 @@ const char *Get_StringForDefine(struct StringXDefine SXD[], int define)
   return (string);
 }
 
-const char *Get_StringForDefine1Nbr(struct StringXDefine1Nbr SXD[], int define)
+const char *Get_StringForDefine1Nbr(const struct StringXDefine1Nbr SXD[],
+                                    int define)
 {
   int i = 0;
   const char *string;
@@ -129,7 +132,8 @@ const char *Get_StringForDefine1Nbr(struct StringXDefine1Nbr SXD[], int define)
   return (string);
 }
 
-const char *Get_StringForPointer(struct StringXPointer SXF[], void *Pointer)
+const char *Get_StringForPointer(const struct StringXPointer SXF[],
+                                 void *Pointer)
 {
   int i = 0;
   const char *string;
@@ -143,7 +147,7 @@ const char *Get_StringForPointer(struct StringXPointer SXF[], void *Pointer)
   return (string);
 }
 
-const char *Get_StringFor3Function3Nbr(struct StringX3Function3Nbr SXF[],
+const char *Get_StringFor3Function3Nbr(const struct StringX3Function3Nbr SXF[],
                                        void (*Function1)())
 {
   int i = 0;
@@ -158,7 +162,7 @@ const char *Get_StringFor3Function3Nbr(struct StringX3Function3Nbr SXF[],
   return (string);
 }
 
-const char *Get_StringForFunction2Nbr(struct StringXFunction2Nbr SXF[],
+const char *Get_StringForFunction2Nbr(const struct StringXFunction2Nbr SXF[],
                                       void (*Function)())
 {
   int i = 0;
@@ -173,9 +177,7 @@ const char *Get_StringForFunction2Nbr(struct StringXFunction2Nbr SXF[],
   return (string);
 }
 
-/* ------------------------------------------------------------------------
-    Get_Valid_XXX
-   ------------------------------------------------------------------------ */
+// Get_Valid_XXX
 
 static char Valid[5000];
 
@@ -194,32 +196,30 @@ static char Valid[5000];
   }                                                                            \
   Message::Direct("  %s", Valid);
 
-void Get_Valid_SXD(const char *value, struct StringXDefine V[])
+void Get_Valid_SXD(const char *value, const struct StringXDefine V[])
 {
   GV(value, "Get_Valid_SXD");
 }
-void Get_Valid_SXD1N(const char *value, struct StringXDefine1Nbr V[])
+void Get_Valid_SXD1N(const char *value, const struct StringXDefine1Nbr V[])
 {
   GV(value, "Get_Valid_SXD1N");
 }
-void Get_Valid_SXP(const char *value, struct StringXPointer V[])
+void Get_Valid_SXP(const char *value, const struct StringXPointer V[])
 {
   GV(value, "Get_Valid_SXP");
 }
-void Get_Valid_SX3F3N(const char *value, struct StringX3Function3Nbr V[])
+void Get_Valid_SX3F3N(const char *value, const struct StringX3Function3Nbr V[])
 {
   GV(value, "Get_Valid_SX3F3N");
 }
-void Get_Valid_SXF2N(const char *value, struct StringXFunction2Nbr V[])
+void Get_Valid_SXF2N(const char *value, const struct StringXFunction2Nbr V[])
 {
   GV(value, "Get_Valid_SXF2N");
 }
 
 #undef GV
 
-/* ------------------------------------------------------------------------
-    Gmsh/GetDP element types
-   ------------------------------------------------------------------------ */
+// Gmsh/GetDP element types
 
 int Gmsh2GetDP(int Type)
 {
@@ -262,7 +262,6 @@ int Gmsh2GetDP(int Type)
   case 93: return HEXAHEDRON_4;
   case 91:
     return PRISM_4;
-    // case 119 : return PYRAMID_4;
 
   default: Message::Error("Unknown Gmsh element type %d", Type); return -1;
   }
@@ -309,7 +308,6 @@ int GetDP2Gmsh(int Type)
   case HEXAHEDRON_4: return 93;
   case PRISM_4:
     return 91;
-    // case PYRAMID_4     : return 119;
 
   default: Message::Error("Unknown GetDP element type %d", Type); return -1;
   }

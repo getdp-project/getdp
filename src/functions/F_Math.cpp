@@ -8,19 +8,17 @@
 #undef __STRICT_ANSI__
 #endif
 
+#include <algorithm>
 #include <math.h>
 #include <complex>
 #include "ProData.h"
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#include "Cal_Value.h"
 #include "Bessel.h"
 
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  C math functions (scalar, 1 argument, imaginary part set to zero)       */
-/* ------------------------------------------------------------------------ */
+// C math functions (scalar, 1 argument, imaginary part set to zero)
 
 #define scalar_real_1_arg(func, string)                                        \
   int k;                                                                       \
@@ -32,8 +30,10 @@ extern struct CurrentData Current;
   V->Val[0] = func(A->Val[0]);                                                 \
   if(Current.NbrHar > 1) {                                                     \
     V->Val[MAX_DIM] = 0.;                                                      \
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)         \
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;                    \
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
+      V->Val[MAX_DIM * k] = V->Val[0];                                         \
+      V->Val[MAX_DIM * (k + 1)] = 0.;                                          \
+    }                                                                          \
   }                                                                            \
   V->Type = SCALAR;
 
@@ -48,9 +48,7 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
 
 #undef scalar_real_1_arg
 
-/* ------------------------------------------------------------------------ */
-/*  C math functions (complex scalar, 1 argument)                           */
-/* ------------------------------------------------------------------------ */
+// C math functions (complex scalar, 1 argument)
 
 #define scalar_cmplx_1_arg(func, string)                                       \
   int k;                                                                       \
@@ -96,9 +94,7 @@ void F_Abs(F_ARG) { scalar_cmplx_1_arg(std::abs, "Abs") }
 
 #undef scalar_cmplx_1_arg
 
-/* ------------------------------------------------------------------------ */
-/*  C math functions (scalar, 2 arguments, imaginary part set to zero)      */
-/* ------------------------------------------------------------------------ */
+// C math functions (scalar, 2 arguments, imaginary part set to zero)
 
 #define scalar_real_2_arg(func, string)                                        \
   int k;                                                                       \
@@ -113,7 +109,7 @@ void F_Abs(F_ARG) { scalar_cmplx_1_arg(std::abs, "Abs") }
   if(Current.NbrHar > 1) {                                                     \
     V->Val[MAX_DIM] = 0.;                                                      \
     for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
-      V->Val[MAX_DIM * k] = func(A->Val[0], (A + 1)->Val[0]);                  \
+      V->Val[MAX_DIM * k] = V->Val[0];                                         \
       V->Val[MAX_DIM * (k + 1)] = 0.;                                          \
     }                                                                          \
   }                                                                            \
@@ -124,9 +120,7 @@ void F_Fmod(F_ARG) { scalar_real_2_arg(fmod, "Fmod") }
 
 #undef scalar_real_2_arg
 
-/* ------------------------------------------------------------------------ */
-/*  Sign function                                                           */
-/* ------------------------------------------------------------------------ */
+// Sign function
 
 void F_Sign(F_ARG)
 {
@@ -146,15 +140,15 @@ void F_Sign(F_ARG)
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Min, Max                                                                */
-/* ------------------------------------------------------------------------ */
+// Min, Max
 
 void F_Min(F_ARG)
 {
@@ -166,8 +160,10 @@ void F_Min(F_ARG)
   V->Val[0] = (A->Val[0] < (A + 1)->Val[0]) ? A->Val[0] : (A + 1)->Val[0];
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -182,15 +178,15 @@ void F_Max(F_ARG)
   V->Val[0] = (A->Val[0] > (A + 1)->Val[0]) ? A->Val[0] : (A + 1)->Val[0];
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Bessel functions jn, yn and their derivatives                           */
-/* ------------------------------------------------------------------------ */
+// Bessel functions jn, yn and their derivatives
 
 void F_Jn(F_ARG)
 {
@@ -207,8 +203,10 @@ void F_Jn(F_ARG)
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -229,8 +227,10 @@ void F_JnComplex(F_ARG)
   V->Val[MAX_DIM] = vali;
 
   if(Current.NbrHar > 1) {
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -251,8 +251,10 @@ void F_KnComplex(F_ARG)
   V->Val[MAX_DIM] = vali;
 
   if(Current.NbrHar > 1) {
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -272,8 +274,10 @@ void F_Yn(F_ARG)
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -304,8 +308,10 @@ void F_dJn(F_ARG)
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
@@ -328,15 +334,15 @@ void F_dYn(F_ARG)
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2)
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * (k + 1)] = 0.;
+    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+      V->Val[MAX_DIM * k] = V->Val[0];
+      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
+    }
   }
   V->Type = SCALAR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Spherical Bessel functions jn, yn and their derivatives                 */
-/* ------------------------------------------------------------------------ */
+// Spherical Bessel functions jn, yn and their derivatives
 
 void F_JnSph(F_ARG)
 {
@@ -349,6 +355,7 @@ void F_JnSph(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Spherical_j_n(n, x);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_YnSph(F_ARG)
@@ -362,6 +369,7 @@ void F_YnSph(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Spherical_y_n(n, x);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dJnSph(F_ARG)
@@ -375,6 +383,7 @@ void F_dJnSph(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = (n / x) * Spherical_j_n(n, x) - Spherical_j_n(n + 1, x);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dYnSph(F_ARG)
@@ -388,4 +397,5 @@ void F_dYnSph(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = (n / x) * Spherical_y_n(n, x) - Spherical_y_n(n + 1, x);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }

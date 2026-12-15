@@ -2,15 +2,7 @@
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
-//
-// Contributor(s):
-//   Johan Gyselinck
-//   Ruth Sabariego
-//
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <math.h>
 #include "ProData.h"
 #include "DofData.h"
 #include "GeoData.h"
@@ -19,14 +11,8 @@
 #include "Cal_Quantity.h"
 #include "ExtendedGroup.h"
 #include "BF.h"
+#include "Get_ElementSource.h"
 #include "Message.h"
-
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ C h a n g e O f C o o r d i n a t e s               */
-/* ------------------------------------------------------------------------ */
 
 void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
                                    struct Operation *Operation_P,
@@ -96,12 +82,9 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
 
   Current.Element = old;
 
-  Free_SearchGrid(&Current.GeoData->Grid);
+  Free_ElementSearch(Current.GeoData);
+  Free_ElementTraceSearch();
 }
-
-/* ------------------------------------------------------------------------ */
-/*  O p e r a t i o n _ D e f o r m e M e s h                               */
-/* ------------------------------------------------------------------------ */
 
 void Operation_DeformMesh(struct Resolution *Resolution_P,
                           struct Operation *Operation_P,
@@ -174,55 +157,32 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
     FunctionSpace3_P = (struct FunctionSpace *)List_Pointer(
       Problem_S.FunctionSpace, DQ3_P->FunctionSpaceIndex);
 
+  // the numbers of the basis functions of the nodal components x, y and z of
+  // the displacement: those of BF_NodeX, BF_NodeY and BF_NodeZ in the first
+  // space, or those of BF_Node in the three spaces
   for(i = 0; i < List_Nbr(FunctionSpace_P->BasisFunction); i++) {
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeX)
-      NumBF_X = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeY)
-      NumBF_Y = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_NodeZ)
-      NumBF_Z = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
-
-    if((void (*)())((struct BasisFunction *)List_Pointer(
-                      FunctionSpace_P->BasisFunction, i))
-         ->Function == (void (*)())BF_Node)
-      NumBF_X = ((struct BasisFunction *)List_Pointer(
-                   FunctionSpace_P->BasisFunction, i))
-                  ->Num;
+    struct BasisFunction *BF_P =
+      (struct BasisFunction *)List_Pointer(FunctionSpace_P->BasisFunction, i);
+    if(BF_P->Function == (void (*)())BF_NodeX ||
+       BF_P->Function == (void (*)())BF_Node)
+      NumBF_X = BF_P->Num;
+    if(BF_P->Function == (void (*)())BF_NodeY) NumBF_Y = BF_P->Num;
+    if(BF_P->Function == (void (*)())BF_NodeZ) NumBF_Z = BF_P->Num;
   }
 
   if(FunctionSpace2_P) {
     for(i = 0; i < List_Nbr(FunctionSpace2_P->BasisFunction); i++) {
-      if((void (*)())((struct BasisFunction *)List_Pointer(
-                        FunctionSpace2_P->BasisFunction, i))
-           ->Function == (void (*)())BF_Node)
-        NumBF_Y = ((struct BasisFunction *)List_Pointer(
-                     FunctionSpace2_P->BasisFunction, i))
-                    ->Num;
+      struct BasisFunction *BF_P = (struct BasisFunction *)List_Pointer(
+        FunctionSpace2_P->BasisFunction, i);
+      if(BF_P->Function == (void (*)())BF_Node) NumBF_Y = BF_P->Num;
     }
   }
 
   if(FunctionSpace3_P) {
     for(i = 0; i < List_Nbr(FunctionSpace3_P->BasisFunction); i++) {
-      if((void (*)())((struct BasisFunction *)List_Pointer(
-                        FunctionSpace3_P->BasisFunction, i))
-           ->Function == (void (*)())BF_Node)
-        NumBF_Z = ((struct BasisFunction *)List_Pointer(
-                     FunctionSpace3_P->BasisFunction, i))
-                    ->Num;
+      struct BasisFunction *BF_P = (struct BasisFunction *)List_Pointer(
+        FunctionSpace3_P->BasisFunction, i);
+      if(BF_P->Function == (void (*)())BF_Node) NumBF_Z = BF_P->Num;
     }
   }
 
@@ -243,17 +203,15 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
           ((struct Dof *)List_Pointer(FunctionSpace_P->DofData->DofList, i)),
           &Value);
 
-        /* Reference mesh */
-        Geo_SetCurrentGeoData(Current.GeoData =
-                                GeoData_P0 +
-                                Operation_P->Case.DeformMesh.GeoDataIndex);
+        // Reference mesh
+        Current.GeoData =
+          GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex;
         Geo_GetNodesCoordinates(1, &Num_Node, &un_x, &un_y, &un_z);
 
-        /* Mesh associated to the electromechanical system */
+        // Mesh associated to the electromechanical system
         if(GeoData_P0 + DofData_P->GeoDataIndex !=
            GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex)
-          Geo_SetCurrentGeoData(Current.GeoData =
-                                  GeoData_P0 + DofData_P->GeoDataIndex);
+          Current.GeoData = GeoData_P0 + DofData_P->GeoDataIndex;
 
         if(((struct Dof *)List_Pointer(FunctionSpace_P->DofData->DofList, i))
              ->NumType == NumBF_X) {
@@ -276,6 +234,9 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
     }
   }
 
+  // the nodes that have moved are those of the mesh of the system (the
+  // reference mesh, if it is another one, is unchanged)
+  Free_ElementSearch(GeoData_P0 + DofData_P->GeoDataIndex);
   Current.GeoData = GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex;
-  Free_SearchGrid(&Current.GeoData->Grid);
+  Free_ElementTraceSearch();
 }

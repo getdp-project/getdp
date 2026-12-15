@@ -12,13 +12,10 @@
 #if defined(HAVE_KERNEL)
 #include "GeoData.h"
 #include "Get_Geometry.h"
+#include "Cal_GalerkinTermOfFemEquation.h"
 #endif
 
-extern struct CurrentData Current;
-
-/* ------------------------------------------------------------------------ */
-/*  Get a Vector containing the current coordinates                         */
-/* ------------------------------------------------------------------------ */
+// Get a Vector containing the current coordinates
 
 void F_CoordXYZ(F_ARG)
 {
@@ -32,6 +29,10 @@ void F_CoordXYZ(F_ARG)
     X = Current.x;
     Y = Current.y;
     Z = Current.z;
+  }
+  else if(Cal_GetReferencePointCoordinates(Current.Element, Current.u,
+                                           Current.v, Current.w, &X, &Y, &Z)) {
+    // (known at the integration points)
   }
   else {
     Get_NodesCoordinatesOfElement(Current.Element);
@@ -90,17 +91,21 @@ void F_CoordXYZS(F_ARG)
   V->Type = VECTOR;
 }
 
-/* ------------------------------------------------------------------------ */
-/*  Get the X, Y or Z coordinate                                            */
-/* ------------------------------------------------------------------------ */
+// Get the X, Y or Z coordinate
 
 #if defined(HAVE_KERNEL)
 #define get_1_coord(name, coord)                                               \
   int i, k;                                                                    \
   double tmp;                                                                  \
                                                                                \
+  double xyz_x, xyz_y, xyz_z;                                                  \
   if(!Current.Element || Current.Element->Num == NO_ELEMENT) {                 \
     tmp = Current.coord;                                                       \
+  }                                                                            \
+  else if(Cal_GetReferencePointCoordinates(Current.Element, Current.u,         \
+                                           Current.v, Current.w, &xyz_x,       \
+                                           &xyz_y, &xyz_z)) {                  \
+    tmp = xyz_##coord;                                                         \
   }                                                                            \
   else {                                                                       \
     Get_NodesCoordinatesOfElement(Current.Element);                            \
@@ -148,9 +153,7 @@ void F_CoordZS(F_ARG) { get_1_coord_source("F_CoordZS", zs) }
 
 #undef get_1_coord_source
 
-/* ------------------------------------------------------------------------ */
-/*  a*X + b*Y + c*Z                                                         */
-/* ------------------------------------------------------------------------ */
+// a*X + b*Y + c*Z
 
 void F_aX_bY_cZ(F_ARG)
 {
@@ -176,16 +179,15 @@ void F_aX_bY_cZ(F_ARG)
 #endif
 }
 
-/* ------------------------------------------------------------------------ */
-/*  a*(X2-X1) + b*(Y2-Y1) + c*(Z2-Z1)                                       */
-/* ------------------------------------------------------------------------ */
+// a*(X2-X1) + b*(Y2-Y1) + c*(Z2-Z1)
 
 void F_aX21_bY21_cZ21(F_ARG)
 {
 #if !defined(HAVE_KERNEL)
   Message::Error("F_aX21_bY21_cZ21 requires Kernel");
 #else
-  int k, *NumNodes;
+  int k;
+  const int *NumNodes;
   double X1, Y1, Z1, X2, Y2, Z2, tmp;
 
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)

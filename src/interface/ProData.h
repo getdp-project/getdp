@@ -6,12 +6,15 @@
 #ifndef PRO_DATA_H
 #define PRO_DATA_H
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string>
 #include <map>
 #include <unordered_map>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ListUtils.h"
+#include "TreeUtils.h"
 
 #define DIM_0D 0
 #define DIM_1D 1
@@ -19,9 +22,6 @@
 #define DIM_3D 3
 #define DIM_ALL 4
 #define DIM_AXI 5
-
-#define NBR_MAX_RES 2500
-#define NBR_MAX_POS 10
 
 #define STATUS_PRE 1 // pre-processing
 #define STATUS_CAL 2 // processing
@@ -35,13 +35,10 @@
 
 #define ASSEMBLY_AGGREGATE 1
 #define ASSEMBLY_SEPARATE 2
-#define ASSEMBLY_SPARSITY_PATTERN 3
 
-/* ------------------------------------------------------------------------ */
-/*  V a l u e                                                               */
-/* ------------------------------------------------------------------------ */
+// Value
 
-#define MAX_DIM 9 /* second-rank tensor of order 3 : 3^2 = 9  */
+#define MAX_DIM 9 // second-rank tensor of order 3 : 3^2 = 9
 
 // - NBR_MAX_HARMONIC controls the size of a 'Value' ; keep this small by
 // default for efficient operations in recursive expression evaluation and
@@ -74,6 +71,16 @@
 // cases) #define NBR_MAX_HARMONIC  202 #define MAX_STACK_SIZE0     2 #define
 // MAX_STACK_SIZE    202
 
+// A value: its components (1 for a scalar, 3 for a vector, ... 9 for a
+// tensor) for each harmonic of the current system (Current.NbrHar), the
+// component c of the harmonic h being Val[MAX_DIM * h + c]. A real system has
+// one harmonic; a harmonic system has the real (h = 2 m) and imaginary (h = 2 m
+// + 1) parts of each frequency m (pulsation Current.DofData->Val_Pulsation[m]),
+// the value in time being the sum over m of Re[(Val_2m + j Val_2m+1) exp(j w_m
+// t)]. A real constant is the same at each frequency (see
+// Cal_SetHarmonicValue), and the operators act on each frequency (products of
+// phasors): the functions of the time signals of multi-harmonic values are
+// computed with MHFromTime and MHCouplingFromTime (see F_MultiHar.cpp).
 struct Value {
   int Type;
   double Val[NBR_MAX_HARMONIC * MAX_DIM];
@@ -83,9 +90,7 @@ struct TwoInt {
   int Int1, Int2;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  P r o b l e m                                                           */
-/* ------------------------------------------------------------------------ */
+// Problem
 
 struct Problem {
   List_T *Group, *Expression;
@@ -93,13 +98,17 @@ struct Problem {
   List_T *JacobianMethod, *IntegrationMethod;
   List_T *Resolution, *PostProcessing, *PostOperation;
 
+  // is a discrete quantity evaluated at given coordinates ({u}[x, y, z])?
+  bool HasQuantityAtCoordinates;
+
   // maps used only in the parser, to speed up queries by name
   std::map<std::string, int> GroupIndices, ExpressionIndices;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  G r o u p                                                               */
-/* ------------------------------------------------------------------------ */
+// The problem that is read from the .pro file
+extern struct Problem Problem_S;
+
+// Group
 
 class GeoElementRTree;
 
@@ -126,12 +135,12 @@ struct MovingBand2D {
   int *b1_p1, *b1_p2, *b1_p3, *b2_p1, *b2_p2, *b2_p3;
 };
 
-/* Group.Type */
+// Group.Type
 #define REGIONLIST 1
 #define ELEMENTLIST 2
 #define MOVINGBAND2D 3
 
-/* Group.FunctionType */
+// Group.FunctionType
 #define REGION 1
 
 #define NODESOF 2
@@ -160,7 +169,10 @@ struct MovingBand2D {
 #define BOUNDARYOFDUALEDGESOF 41
 #define BOUNDARYOFDUALFACETSOF 42
 
-/* Group.SuppListType */
+// the boundary of the subdomains of the overlapping domain decomposition
+#define OVERLAPBOUNDARY 50
+
+// Group.SuppListType
 #define SUPPLIST_NONE 0
 #define SUPPLIST_NOT 1
 #define SUPPLIST_STARTINGON 2
@@ -171,9 +183,7 @@ struct MovingBand2D {
 #define SUPPLIST_CONNECTEDTO 7
 #define SUPPLIST_DISJOINTOF 8
 
-/* ------------------------------------------------------------------------ */
-/*  E x p r e s s i o n                                                     */
-/* ------------------------------------------------------------------------ */
+// Expression
 
 struct Expression {
   char *Name;
@@ -204,16 +214,14 @@ struct ExpressionPerRegion2 {
   int RegionIndex[2], ExpressionIndex;
 };
 
-/* Expression.Type */
+// Expression.Type
 #define UNDEFINED_EXP 0
 #define CONSTANT 1
 #define WHOLEQUANTITY 2
 #define PIECEWISEFUNCTION 3
 #define PIECEWISEFUNCTION2 4
 
-/* ------------------------------------------------------------------------ */
-/*  C o n s t r a i n t                                                     */
-/* ------------------------------------------------------------------------ */
+// Constraint
 
 struct Constraint {
   char *Name;
@@ -262,7 +270,7 @@ struct ConstraintActive {
   } Case;
 };
 
-/* Constraint.Type & ConstraintPerRegion.Type */
+// Constraint.Type & ConstraintPerRegion.Type
 #define NONE 0
 #define ASSIGN 1
 #define INIT 2
@@ -272,9 +280,7 @@ struct ConstraintActive {
 #define CST_LINK 6
 #define CST_LINKCPLX 7
 
-/* ------------------------------------------------------------------------ */
-/*  J a c o b i a n M e t h o d                                             */
-/* ------------------------------------------------------------------------ */
+// JacobianMethod
 
 struct JacobianMethod {
   char *Name;
@@ -288,13 +294,16 @@ struct JacobianCase {
   int CoefficientIndex;
 };
 
-/* JacobianCase.TypeJacobian */
-/* WARNING! The numbering is important (boundary operator -> -1) */
+// JacobianCase.TypeJacobian
+// WARNING! The numbering is important (boundary operator -> -1)
 
 #define JACOBIAN_PNT 0
 #define JACOBIAN_LIN 1
 #define JACOBIAN_SUR 2
 #define JACOBIAN_VOL 3
+// Vol, Sur or Lin according to the dimension of the element and of the mesh
+// (Jacobian Auto)
+#define JACOBIAN_AUTO 200
 
 #define JACOBIAN_SUR_AXI 10
 #define JACOBIAN_VOL_AXI 11
@@ -327,13 +336,11 @@ struct JacobianCase {
 
 #define JACOBIAN_VOL_AXI_PLPD_X 100
 
-/* type of transformation */
+// type of transformation
 #define JACOBIAN_SPH 0
 #define JACOBIAN_RECT 1
 
-/* ------------------------------------------------------------------------ */
-/*  I n t e g r a t i o n   M e t h o d                                     */
-/* ------------------------------------------------------------------------ */
+// Integration Method
 
 struct IntegrationMethod {
   char *Name;
@@ -344,15 +351,18 @@ struct IntegrationMethod {
 struct IntegrationCase {
   int Type, SubType;
   List_T *Case;
+  // the quadrature is chosen for each element from the degree of the
+  // integrand (Integration Auto), plus AutoExtra
+  int Auto, AutoExtra;
 };
 
-/* IntegrationCase.Type */
+// IntegrationCase.Type
 #define ANALYTIC 1
 #define GAUSS 2
 #define GAUSSLEGENDRE 3
 #define COLLOCATION 4
 
-/* IntegrationCase.SubType */
+// IntegrationCase.SubType
 #define STANDARD 1
 #define SINGULAR 2
 #define ADAPTATIVE 3
@@ -365,9 +375,7 @@ struct Quadrature {
   void (*Function)();
 };
 
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n   S p a c e                                             */
-/* ------------------------------------------------------------------------ */
+// Function Space
 
 struct FunctionSpace {
   char *Name;
@@ -375,6 +383,10 @@ struct FunctionSpace {
   List_T *BasisFunction, *SubSpace, *GlobalQuantity, *Constraint;
 
   struct DofData *DofData, *MainDofData;
+
+  // the mesh for which the periodic nodes of the links of the constraints
+  // have been generated (see Generate_PeriodicNodes)
+  struct GeoData *PeriodicNodesGeoData;
 };
 
 struct BasisFunction {
@@ -390,16 +402,41 @@ struct BasisFunction {
   double Order;
   int ElementType;
   int Orient;
+  // the entities of an element bearing the function, among those of the type
+  // of the function (ENTITYFILTER_)
+  int EntityFilter;
+  // for the basis functions standing for all the functions of a space of a
+  // given order (the Legendre functions): the index of the first one (-1 for
+  // the other basis functions), and whether the function is not one of the
+  // functions of lowest order of the space
+  int Parent, HigherOrder;
+  // for a Legendre function: its index (plus one; 0 for the other basis
+  // functions) and whether it is the derivative. Its Function, dFunction and
+  // dInvFunction are only set when it is first borne by an element (see
+  // BF_SetLegendreFunction)
+  int Legendre = 0, LegendreDerivative = 0;
+  // whether the support of the function is not limited to the elements
+  // around one entity: the functions of a region, of a global quantity or of
+  // a group of entities (their Dofs belong to no partition of the mesh)
+  bool ExtendedSupport = false;
 };
 
+// BasisFunction.EntityFilter: all the entities, the vertices of the element
+// (not its high order nodes) for a function of the nodes, or the triangular or
+// quadrangular facets for a function of the facets
+#define ENTITYFILTER_NONE 0
+#define ENTITYFILTER_VERTICES 1
+#define ENTITYFILTER_TRIANGLES 3
+#define ENTITYFILTER_QUADRANGLES 4
+
 struct GlobalBasisFunction {
-  int EntityIndex; /* Must be the first element of the structure */
+  int EntityIndex; // Must be the first element of the structure
   int FormulationIndex, DefineQuantityIndex, ResolutionIndex;
   struct QuantityStorage *QuantityStorage;
 };
 
-/* BasisFunction.Type */
-/* WARNING! The numbering is important (exterior derivative -> +1) */
+// BasisFunction.Type
+// WARNING! The numbering is important (exterior derivative -> +1)
 #define FORM0 0
 #define FORM1 1
 #define FORM2 2
@@ -417,16 +454,16 @@ struct GlobalBasisFunction {
 
 #define SCALAR 20
 #define VECTOR 21
-#define TENSOR 22 /* second-rank tensor of order 3 */
+#define TENSOR 22 // second-rank tensor of order 3
 #define TENSOR_SYM 23
 #define TENSOR_DIAG 24
 
 #define TENSOR_MH 25
 
-/*  VECTOR  TENSOR_DIAG  TENSOR_SYM  TENSOR
-    |0|     |0    |      |0 1 2|     |0 1 2|
-    |1|     |  1  |      |s 3 4|     |3 4 5|
-    |2|     |    2|      |s s 5|     |6 7 8| */
+// VECTOR  TENSOR_DIAG  TENSOR_SYM  TENSOR
+// |0|     |0    |      |0 1 2|     |0 1 2|
+// |1|     |  1  |      |s 3 4|     |3 4 5|
+// |2|     |    2|      |s s 5|     |6 7 8|
 
 #define VECTORP 31
 
@@ -440,32 +477,33 @@ struct GlobalQuantity {
   int Num, Type, ReferenceIndex;
 };
 
-/* GlobalQuantity.Type */
+// GlobalQuantity.Type
 #define ALIASOF 1
 #define ASSOCIATEDWITH 2
 
 struct ConstraintInFS {
   int QuantityType, ReferenceIndex, EntityIndex;
+  // the value of an Assign or Init constraint is replaced by zero (for the
+  // higher order functions of a space)
+  int ZeroValue;
   struct ConstraintPerRegion *ConstraintPerRegion;
   struct {
     int ResolutionIndex;
     struct ConstraintActive *Active;
-  } Active; /* a deplacer lorsque sera necessaire */
+  } Active; // to be moved when necessary
 };
 
-/* ConstraintInFS.QuantityType */
+// ConstraintInFS.QuantityType
 #define LOCALQUANTITY 1
 #define GLOBALQUANTITY 2
 #define INTEGRALQUANTITY 3
 #define NODOF 4
 
-/* ------------------------------------------------------------------------ */
-/*  F u n c t i o n                                                         */
-/* ------------------------------------------------------------------------ */
+// Function
 
 struct Function {
-  void (*Fct)(); /* ANSI C++ forbids data member `Function' with
-         same name as enclosing class */
+  void (*Fct)(); // ANSI C++ forbids data member `Function' with
+                 // same name as enclosing class
   int TypeOfValue, NbrArguments, NbrParameters;
   double *Para;
   char *String;
@@ -477,16 +515,12 @@ struct FunctionActive {
     struct {
       int NbrPoint;
       double *x, *y, *xc, *yc;
-      double *mi, *bi, *ci, *di; /* Akima */
+      double *mi, *bi, *ci, *di; // Akima
     } Interpolation;
     struct {
-      List_T *RegionList;
       int RegionCurrent;
       double Value;
-    } SurfaceArea;
-    struct {
-      double Value;
-    } GetVolume;
+    } Measure; // SurfaceArea and GetVolume
     struct {
       int Value;
     } GetNumElements;
@@ -506,9 +540,7 @@ struct FunctionActive {
   } Case;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  F o r m u l a t i o n                                                   */
-/* ------------------------------------------------------------------------ */
+// Formulation
 
 struct Formulation {
   char *Name;
@@ -522,7 +554,7 @@ struct Formulation {
   int ElementListEquationTermIDsIsInit = 0;
 };
 
-/* Formulation.Type */
+// Formulation.Type
 #define FEMEQUATION 1
 #define BEMEQUATION 2
 #define GLOBALEQUATION 3
@@ -560,65 +592,137 @@ struct IntegralQuantityActive {
   void (*xChangeOfCoordinates)();
 };
 
-struct FirstElement {
-  struct Dof *Equ;
-  struct Dof *Dof;
-  double Value;
-};
-
 struct DefineQuantity {
   char *Name;
   int Type;
   int FunctionSpaceIndex;
 
-  /* for subspaces */
+  // for subspaces
   List_T *IndexInFunctionSpace;
 
-  /* for MH calculation - possibly reduced frequency spectrum for some
-   * quantities*/
+  // for MH calculation - possibly reduced frequency spectrum for some
+  // quantities
   List_T *FrequencySpectrum;
 
-  /* for multiple DofData vs. one FunctionSpace */
+  // for multiple DofData vs. one FunctionSpace
   int DofDataIndex;
   struct DofData *DofData;
 
-  /* for integral quantities */
+  // for integral quantities
   struct IntegralQuantity IntegralQuantity;
 };
 
-// second order hex with 3 BFs per node for elasticity
-#define NBR_MAX_BASISFUNCTIONS 81
+// The number of basis functions of a quantity in an element is not limited:
+// the tables indexed by these functions are on the stack up to this number of
+// functions (the usual elements), and on the heap beyond
+#define NBR_BASISFUNCTIONS_ON_STACK 32
+
+// A table of n values of type T, on the stack as long as n is at most N and
+// on the heap beyond; the values are not initialized
+template <class T, int N> class StackArray {
+public:
+  StackArray() : _data(_stack) {}
+  StackArray(const StackArray &) = delete;
+  StackArray &operator=(const StackArray &) = delete;
+  ~StackArray()
+  {
+    if(_data != _stack) delete[] _data;
+  }
+  // get room for n values; the values are lost
+  void resize(int n)
+  {
+    if(n <= _size) return;
+    if(_data != _stack) delete[] _data;
+    _data = new T[n];
+    _size = n;
+  }
+  T *data() { return _data; }
+  operator T *() { return _data; }
+
+private:
+  T _stack[N];
+  T *_data;
+  int _size = N;
+};
+
+// the data of a basis function of a quantity in an element
+struct QuantityStorageBasisFunction {
+  struct Dof *Dof;
+  int NumEntityInElement;
+  int CodeBasisFunction, CodeEntity;
+  int CodeAssociateBasisFunction;
+  int Constraint;
+  double Value[NBR_MAX_HARMONIC];
+  double Value2[NBR_MAX_HARMONIC]; // for two-step INIT
+  int TimeFunctionIndex;
+  int CodeEntity_Link;
+  struct BasisFunction *BasisFunction;
+};
 
 struct QuantityStorage {
   struct DefineQuantity *DefineQuantity;
 
-  int NumLastElementForFunctionSpace;
-  int NumLastElementForDofDefinition;
-  int NumLastElementForEquDefinition;
+  // What is computed once for all the terms on an element, and for which
+  // element it was computed (its number): the basis functions below (for a
+  // global quantity, those of a region, and the number of the region), and,
+  // in the pre-processing, the Dofs and the equations of the quantity (see
+  // Pre_TermOfFemEquation.cpp); 0 if nothing was computed
+  int BasisFunctionsFor;
+  int DofsDefinedFor;
+  int EquationsDefinedFor;
 
   struct FunctionSpace *FunctionSpace;
 
   int NbrElementaryBasisFunction;
   int TypeQuantity;
-  struct {
-    struct Dof *Dof;
-    int NumEntityInElement;
-    int CodeBasisFunction, CodeEntity;
-    int CodeAssociateBasisFunction;
-    int Constraint;
-    int Constraint_Index;
-    double Value[NBR_MAX_HARMONIC];
-    double Value2[NBR_MAX_HARMONIC]; // for two-step INIT
-    int TimeFunctionIndex;
-    int CodeEntity_Link;
-    struct BasisFunction *BasisFunction;
-  } BasisFunction[NBR_MAX_BASISFUNCTIONS];
+
+  // The basis functions of the quantity in the element: a table that grows
+  // with QuantityStorage_Reserve(), and that the structure owns. The structure
+  // cannot be copied; the lists of QuantityStorage (copied byte by byte from a
+  // structure without table, and not destroyed) free the tables of their items
+  // with QuantityStorage_Free(), and a structure got with Malloc() sets
+  // BasisFunction and NbrMaxBasisFunction to zero.
+  struct QuantityStorageBasisFunction *BasisFunction = nullptr;
+  int NbrMaxBasisFunction = 0;
+
+  QuantityStorage() = default;
+  QuantityStorage(const QuantityStorage &) = delete;
+  QuantityStorage &operator=(const QuantityStorage &) = delete;
+  ~QuantityStorage()
+  {
+    if(BasisFunction) free(BasisFunction);
+  }
 };
 
-/* DefineQuantity.Type */
-/* LOCALQUANTITY
-   GLOBALQUANTITY
-   INTEGRALQUANTITY */
+// get room for n basis functions, keeping those already there
+inline void QuantityStorage_Reserve(struct QuantityStorage *QuantityStorage_P,
+                                    int n)
+{
+  if(n <= QuantityStorage_P->NbrMaxBasisFunction) return;
+  int max = 2 * QuantityStorage_P->NbrMaxBasisFunction;
+  if(max < 8) max = 8;
+  if(max < n) max = n;
+  QuantityStorage_P->BasisFunction = (struct QuantityStorageBasisFunction *)
+    realloc(QuantityStorage_P->BasisFunction,
+            max * sizeof(struct QuantityStorageBasisFunction));
+  if(!QuantityStorage_P->BasisFunction) {
+    fprintf(stderr, "Out of memory for %d basis functions\n", max);
+    exit(1);
+  }
+  QuantityStorage_P->NbrMaxBasisFunction = max;
+}
+
+inline void QuantityStorage_Free(struct QuantityStorage *QuantityStorage_P)
+{
+  if(QuantityStorage_P->BasisFunction) free(QuantityStorage_P->BasisFunction);
+  QuantityStorage_P->BasisFunction = nullptr;
+  QuantityStorage_P->NbrMaxBasisFunction = 0;
+}
+
+// DefineQuantity.Type
+// LOCALQUANTITY
+// GLOBALQUANTITY
+// INTEGRALQUANTITY
 
 struct EquationTerm {
   int Type;
@@ -650,7 +754,7 @@ struct EquationTerm {
 
       int ExpressionIndexForMetricTensor;
 
-      int MatrixIndex;
+      int MatrixIndex; // block of the system (-1 if not given, see GenerateOnly)
       struct FemLocalTermActive *Active;
     } LocalTerm;
 
@@ -681,7 +785,6 @@ struct EquationTerm {
       int Type, ConstraintIndex;
       List_T *GlobalEquationTerm;
     } GlobalEquation;
-
   } Case;
 };
 
@@ -700,23 +803,22 @@ struct FemLocalTermActive {
   int NbrJacobianCase, Flag_ChangeCoord, Flag_InvJac;
   double CoefJac;
 
-  void (*xChangeOfCoordinatesEqu)();
-  void (*xChangeOfCoordinatesDof)();
+  void (*xChangeOfCoordinatesEqu)(struct Element *, double *, double *);
+  void (*xChangeOfCoordinatesDof)(struct Element *, double *, double *);
+  // the same changes of coordinates, as CHANGEOFCOORD_ values
+  int Type_ChangeOfCoordinatesEqu, Type_ChangeOfCoordinatesDof;
   double (*Cal_Productx)();
-  void (*Function_AssembleTerm)();
+  // the components of the functions that Cal_Productx multiplies: NbrComp
+  // components from FirstComp
+  int FirstCompProduct, NbrCompProduct;
+  void (*Function_AssembleTerm)(struct Dof *, struct Dof *, double *);
 
   struct IntegralQuantityActive IntegralQuantityActive;
 
   int MHBilinear, MHBilinear_Index, MHBilinear_NbrPointsX, MHBilinear_HarOffSet;
   int MHBilinear_JacNL;
   List_T *MHBilinear_WholeQuantity_L;
-  double **MHBilinear_H, ***MHBilinear_HH, *MHBilinear_t, *MHBilinear_w;
-
-  int Full_Matrix;
-  int NbrEqu, NbrHar, *NumEqu, *NumDof;
-  struct Dof *Equ, *Dof;
-  List_T *FirstElements;
-  double **Matrix;
+  double **MHBilinear_H, *MHBilinear_t, *MHBilinear_w;
 };
 
 struct FemGlobalTermActive {
@@ -743,18 +845,18 @@ struct GlobalEquationTerm {
   int InIndex;
 };
 
-/* EquationTerm.Type */
+// EquationTerm.Type
 #define GALERKIN 1
 #define GLOBALTERM 2
 #define GLOBALEQUATION 3
 #define DERHAM 4
 
-/* EquationTerm.SubType */
+// EquationTerm.SubType
 #define EQ_ST_SELF 1
 #define EQ_ST_MUTUAL 2
 #define EQ_ST_SELFANDMUTUAL 3
 
-/* Term.TypeOfTimeDerivative */
+// Term.TypeOfTimeDerivative
 #define NODT_ 0
 #define DT_ 1
 #define DTDOF_ 2
@@ -775,7 +877,7 @@ struct GlobalEquationTerm {
 #define NLEIG5DOF_ 24
 #define NLEIG6DOF_ 25
 
-/* Term.TypeOperator */
+// Term.TypeOperator
 #define NOOP 0
 
 #define EXTDER 1
@@ -788,11 +890,9 @@ struct GlobalEquationTerm {
 #define CURLINV 7
 #define DIVINV 8
 
-/* Tous ces operateurs de trace ne servent a RIEN pour le moment
-   De plus, les 'x' sont ambigus. Il faut penser a definir des
-   operateurs de trace (T ou T*), qui doivent avoir, outre
-   \Gamma=\partial\Omega, l'info concernant \Omega.
- */
+// None of these trace operators is used for the moment. Moreover, the 'x' are
+// ambiguous. Trace operators (T or T*) should be defined, which must carry,
+// besides \Gamma=\partial\Omega, the information about \Omega.
 #define NPx 9
 #define NPxEXTDER 10
 #define NPxGRAD 11
@@ -809,7 +909,7 @@ struct GlobalEquationTerm {
 #define OP_D2 22
 #define OP_D3 23
 
-/* CanonicalWholeQuantity */
+// CanonicalWholeQuantity
 #define CWQ_NONE 0
 #define CWQ_DOF 1
 #define CWQ_EXP_TIME_DOF 2
@@ -834,9 +934,7 @@ struct GlobalEquationTerm {
 #define CWQ_FCT_PVEC_GF_PSCA_DOF 18
 #define CWQ_FCT_PVEC_GF_PVEC_DOF 19
 
-/* ------------------------------------------------------------------------ */
-/*  W h o l e Q u a n t i t y                                               */
-/* ------------------------------------------------------------------------ */
+// WholeQuantity
 
 struct WholeQuantity {
   int Type;
@@ -895,7 +993,7 @@ struct WholeQuantity {
     struct {
       int TypeOperator;
       void (*Function)();
-    } Operator; /* binary or unary */
+    } Operator; // binary or unary
     struct {
       List_T *WholeQuantity;
       int FunctionSpaceIndexForType, NbrHar;
@@ -923,7 +1021,7 @@ struct WholeQuantity {
   } Case;
 };
 
-/* WholeQuantity.Type */
+// WholeQuantity.Type
 #define WQ_OPERATORANDQUANTITY 1
 #define WQ_OPERATORANDQUANTITYEVAL 2
 #define WQ_BINARYOPERATOR 3
@@ -954,7 +1052,7 @@ struct WholeQuantity {
 #define WQ_SAVENAMEDVALUE 29
 #define WQ_NAMEDVALUESAVED 30
 
-/* TypeOperator */
+// TypeOperator
 #define OP_PLUS 1
 #define OP_MINUS 2
 #define OP_TIME 3
@@ -974,16 +1072,14 @@ struct WholeQuantity {
 #define OP_NEG 17
 #define OP_NOT 18
 
-/* OperatorAndQuantity.TypeQuantity */
+// OperatorAndQuantity.TypeQuantity
 
 #define QUANTITY_SIMPLE 1
 #define QUANTITY_DOF 2
 #define QUANTITY_NODOF 3
 #define QUANTITY_BF 4
 
-/* ------------------------------------------------------------------------ */
-/*  R e s o l u t i o n                                                     */
-/* ------------------------------------------------------------------------ */
+// Resolution
 
 struct Resolution {
   char *Name;
@@ -1003,7 +1099,7 @@ struct DefineSystem {
   int DestinationSystemIndex;
 };
 
-/* DefineSystem.Type */
+// DefineSystem.Type
 #define VAL_REAL 1
 #define VAL_COMPLEX 2
 
@@ -1107,8 +1203,14 @@ struct Operation {
     struct {
       double Time0, TimeMax;
       int DTimeIndex, ThetaIndex;
+      int Midpoint; // (TimeLoopMidpoint: the generalised midpoint rule)
       List_T *Operation;
     } TimeLoopTheta;
+    struct {
+      double Time0, TimeMax;
+      int DTimeIndex, Order;
+      List_T *Operation;
+    } TimeLoopBDF;
     struct {
       double Time0, TimeMax, Beta, Gamma;
       int DTimeIndex;
@@ -1134,6 +1236,14 @@ struct Operation {
       List_T *IterativeLoopSystems_L;
       List_T *IterativeLoopPOs_L;
       List_T *Operation;
+      // IterativeLoopAdvanced: the relative tolerance of the iterative linear
+      // solvers (LinearSolverTolerance), fixed (1 value) or adaptive between a
+      // maximum and a minimum (2 values), or none (0 values)
+      int NbrLinearSolverTolerance;
+      double LinearSolverTolerance[2];
+      // IterativeLoopAdvanced: the smallest factor of the Newton increment of
+      // the line search of SolveJac (LineSearch), or 0 (no line search)
+      double LineSearch;
     } IterativeLoop;
     struct {
       double Criterion, DivisionCoefficient;
@@ -1223,7 +1333,10 @@ struct Operation {
     } DeformMesh;
     struct {
       char *String;
-    } SetGlobalSolverOptions;
+    } SetSolverOptions;
+    struct {
+      int MatrixIndex, Role;
+    } SetSolverMatrix;
     struct {
       List_T *ViewTags;
     } BroadcastFields;
@@ -1314,7 +1427,7 @@ struct IterativeLoopSystem {
   char *NormOfString;
 };
 
-/* Operation.Type */
+// Operation.Type
 #define OPERATION_NONE 0
 
 #define OPERATION_ADDCORRECTION 1
@@ -1325,7 +1438,6 @@ struct IterativeLoopSystem {
 #define OPERATION_BREAK 6
 #define OPERATION_BROADCASTFIELDS 7
 #define OPERATION_CHANGEOFCOORDINATES 8
-#define OPERATION_CHANGEOFCOORDINATES2 9
 #define OPERATION_CREATEDIR 10
 #define OPERATION_DEFORMMESH 11
 #define OPERATION_DELETEFILE 12
@@ -1357,15 +1469,13 @@ struct IterativeLoopSystem {
 #define OPERATION_INIT_MOVINGBAND2D 38
 #define OPERATION_ITERATIVELINEARSOLVER 39
 #define OPERATION_ITERATIVELOOP 40
-#define OPERATION_ITERATIVELOOPN 41
+#define OPERATION_ITERATIVELOOPADVANCED 41
 #define OPERATION_ITERATIVETIMEREDUCTION 42
 #define OPERATION_LANCZOS 43
 #define OPERATION_MESH_MOVINGBAND2D 44
 #define OPERATION_MULTIPLYSOLUTION 45
-#define OPERATION_PERTURBATION 46
 #define OPERATION_POSTOPERATION 47
 #define OPERATION_PRINT 48
-#define OPERATION_READ 49
 #define OPERATION_READSOLUTION 50
 #define OPERATION_SAVEMESH 51
 #define OPERATION_SAVESOLUTION 52
@@ -1373,13 +1483,12 @@ struct IterativeLoopSystem {
 #define OPERATION_SAVESOLUTIONMHTOTIME 54
 #define OPERATION_SAVESOLUTIONS 55
 #define OPERATION_SAVESOLUTION_WITH_ENTITY_NUM 56
-#define OPERATION_SCAN 57
 #define OPERATION_SELECTCORRECTION 58
 #define OPERATION_SETCOMMSELF 59
 #define OPERATION_SETCOMMWORLD 60
 #define OPERATION_SETCURRENTSYSTEM 61
 #define OPERATION_SETFREQUENCY 62
-#define OPERATION_SETGLOBALSOLVEROPTIONS 63
+#define OPERATION_SETSOLVEROPTIONS 63
 #define OPERATION_SETRHSASSOLUTION 64
 #define OPERATION_SETSOLUTIONASRHS 65
 #define OPERATION_SETTIME 66
@@ -1436,42 +1545,44 @@ struct IterativeLoopSystem {
 #define OPERATION_EXIT 118
 #define OPERATION_GENERATELISTOFRHS 119
 #define OPERATION_READTABLE 120
+#define OPERATION_SETSOLVERMATRIX 121
+#define OPERATION_TIMELOOPBDF 122
 
-/* ChangeOfState.Type */
+// The roles of the blocks of a system given by SetSolverMatrix
+#define SOLVERMATRIX_GENEO 1 // right-hand side of the GenEO eigenproblems
+#define SOLVERMATRIX_NEUMANN 2 // left-hand side (local Neumann matrices)
+
+// ChangeOfState.Type
 #define CHANGEOFSTATE_NOCHANGE 0
 #define CHANGEOFSTATE_CHANGESIGN 1
 #define CHANGEOFSTATE_CHANGELEVEL 2
 #define CHANGEOFSTATE_CHANGEREFERENCE 3
 #define CHANGEOFSTATE_CHANGEREFERENCE2 4
 
-/* TimeLoopAdaptiveSystem.NormType */
+// TimeLoopAdaptiveSystem.NormType
 #define LINFNORM 1
 #define L1NORM 2
 #define MEANL1NORM 3
 #define L2NORM 4
 #define MEANL2NORM 5
 
-/* IterativeLoopSystem.NormOf */
+// IterativeLoopSystem.NormOf
 #define SOLUTION 1
 #define RESIDUAL 2
 #define RECALCRESIDUAL 3
 
-/* ------------------------------------------------------------------------ */
-/*  P r e R e s o l u t i o n I n f o                                       */
-/* ------------------------------------------------------------------------ */
+// PreResolutionInfo
 
 struct PreResolutionInfo {
   int Index, Type;
 };
 
-/* Type PreResolution */
+// Type PreResolution
 
 #define PR_CONSTRAINT 1
 #define PR_GLOBALBASISFUNCTION 2
 
-/* ------------------------------------------------------------------------ */
-/*  P o s t P r o c e s s i n g                                             */
-/* ------------------------------------------------------------------------ */
+// PostProcessing
 
 struct PostProcessing {
   char *Name;
@@ -1497,18 +1608,16 @@ struct PostQuantityTerm {
   int InIndex, SubRegion, JacobianMethodIndex, IntegrationMethodIndex;
 };
 
-/* PostQuantityTerm.Type */
-/* LOCALQUANTITY
-   GLOBALQUANTITY
-   INTEGRALQUANTITY      */
+// PostQuantityTerm.Type
+// LOCALQUANTITY
+// GLOBALQUANTITY
+// INTEGRALQUANTITY
 
-/* PostQuantityTerm.EvaluationType */
+// PostQuantityTerm.EvaluationType
 #define LOCAL 1
 #define INTEGRAL 2
 
-/* ------------------------------------------------------------------------ */
-/*  P o s t O p e r a t i o n                                               */
-/* ------------------------------------------------------------------------ */
+// PostOperation
 
 struct PostOperation {
   char *Name, *AppendString, *Comma;
@@ -1521,20 +1630,35 @@ struct PostOperation {
   List_T *TimeValue_L, *TimeImagValue_L;
   int LastTimeStepOnly, OverrideTimeStepValue, NoMesh, CatFile;
   int AppendTimeStepToFileName;
+  bool SingleProcess;
 };
 
 struct PostSubOperation {
-  int PostQuantityIndex[2], PostQuantitySupport[2];
-  int Type, SubType, CombinationType;
+  // the quantity of a Print, and the group on which it is integrated (-1 for
+  // a quantity that is not integrated over a support)
+  int PostQuantityIndex, PostQuantitySupport;
+  int Type, SubType;
   int Depth, Skin, Smoothing, Dimension, HarmonicToTime, CatFile;
+  // the order of the elements on which the field is exported, as given by
+  // the Order option (0 if not given, -1 for Auto), and the one that is used
+  // for the current Print (0 for none, see Pos_SetExportOrder)
+  int RequestedExportOrder, ExportOrder;
+  // whether the field is exported on the elements of the mesh with the values
+  // at the nodes of the Lagrange elements of that order and their shape
+  // functions (an interpolation scheme), instead of on new elements with new
+  // nodes
+  int InterpolationScheme;
   char *Comma;
   int TimeToHarmonic;
   int FourierTransform;
-  int Format, Adapt, Sort, Iso, NoNewLine, NoTitle, DecomposeInSimplex;
+  int Format, Sort, Iso, NoNewLine, NoTitle, DecomposeInSimplex;
   int NewCoordinates;
   char *NewCoordinatesFile;
   int ValueIndex;
   int ChangeOfCoordinates[3], LastTimeStepOnly, AppendTimeStepToFileName;
+  // done by a single process; -1 while parsing if not given, for the value of
+  // the post-operation
+  int SingleProcess;
   int AppendExpressionToFileName;
   char *AppendStringToFileName, *AppendExpressionFormat;
   int OverrideTimeStepValue, NoMesh;
@@ -1548,10 +1672,9 @@ struct PostSubOperation {
   int StoreInField, StoreInMeshBasedField;
   int Legend, FrozenTimeStepList;
   double LegendPosition[3];
-  double Target;
   char *ValueName, *Label;
   char *FileOut;
-  List_T *TimeStep_L, *Value_L, *Iso_L, *Frequency_L;
+  List_T *TimeStep_L, *Iso_L, *Frequency_L;
   List_T *TimeValue_L, *TimeImagValue_L;
   int TimeInterval_Flag;
   double TimeInterval[2];
@@ -1594,7 +1717,7 @@ struct PostOpSolutions {
   List_T *Solutions_L;
 };
 
-/* PostOperation.Type */
+// PostOperation.Type
 #define POP_NONE 0
 #define POP_PRINT 1
 #define POP_GROUP 2
@@ -1603,10 +1726,9 @@ struct PostOpSolutions {
 #define POP_DELETEFILE 6
 #define POP_CREATEDIR 7
 
-/* PostOperation.SubType */
+// PostOperation.SubType
 #define PRINT_ONREGION 1
 #define PRINT_ONELEMENTSOF 2
-#define PRINT_ONSECTION_1D 3
 #define PRINT_ONSECTION_2D 4
 #define PRINT_ONGRID 5
 #define PRINT_ONGRID_0D 6
@@ -1616,18 +1738,11 @@ struct PostOpSolutions {
 #define PRINT_ONGRID_PARAM 10
 #define PRINT_WITHARGUMENT 11
 
-/* PostOperation.CombinationType */
-#define ADDITION 1
-#define SOUSTRACTION 2
-#define MULTIPLICATION 3
-#define DIVISION 4
-
-/* Unsuccessful search results */
-#define NO_BRICK -999
+// Unsuccessful search results
 #define NO_ELEMENT -999
 #define NO_REGION -999
 
-/* PostSubOperation Tags */
+// PostSubOperation Tags
 #define TAG_TIME 1
 #define TAG_TIMESTEP 2
 #define TAG_VALUE 3
@@ -1645,13 +1760,12 @@ struct PostOpSolutions {
 #define TAG_NORMAL 15
 #define TAG_COMMAND 16
 
-/* PostSubOperation.Format */
+// PostSubOperation.Format
 #define FORMAT_SPACE_TABLE 1
 #define FORMAT_TIME_TABLE 2
 #define FORMAT_SIMPLE_SPACE_TABLE 3
 #define FORMAT_FREQUENCY_TABLE 4
 #define FORMAT_VALUE_ONLY 5
-#define FORMAT_ADAPT 9
 #define FORMAT_GMSH 10
 #define FORMAT_GMSH_PARSED 11
 #define FORMAT_GNUPLOT 15
@@ -1665,93 +1779,429 @@ struct PostOpSolutions {
 #define FORMAT_ELEMENT_TABLE 23
 #define FORMAT_NODE_VTU 24
 #define FORMAT_NODE_VTU_COMPONENT 25
+#define FORMAT_ELEMENT_VTU 26
 
-/* PostSubOperation.Sort */
+// PostSubOperation.Sort
 #define SORT_BY_POSITION 1
 #define SORT_BY_CONNECTIVITY 2
 
-/* PostSubOperation.Legend */
+// PostSubOperation.Legend
 #define LEGEND_NONE 0
 #define LEGEND_TIME 1
 #define LEGEND_FREQUENCY 2
 #define LEGEND_EIGENVALUES 3
 
-/* ------------------------------------------------------------------------ */
-/*  C u r r e n t D a t a                                                   */
-/* ------------------------------------------------------------------------ */
+// Options
 
-struct CurrentData {
-  char *Name;
+// What the user asked for on the command line. These are global variables,
+// gathered in this single structure, Opt: they are set when the command line
+// is read (Get_Options in MainKernel.cpp) and do not change afterwards; what
+// the run derives from them and then modifies is in Run. They are reset at the
+// end of each run.
+struct Options {
+  // --- Names
 
-  int NbrSystem;
-  struct DefineSystem *DefineSystem_P;
-  struct DofData *DofData_P0;
+  // the generic name of the files of the run (-name; by default the name of
+  // the .pro file without its extension) and its directory, with the final
+  // separator
+  std::string Name, Path;
 
-  struct DofData *DofData;
-  struct GeoData *GeoData;
+  // --- What to do
 
-  // PostOperation based solutions for TimeLoopAdaptive, IterativeLoopN
-  List_T *PostOpData_L;
-  int PostOpDataIndex;
+  // the stages to perform (-pre, -cal, -pos; -solve is -pre and -cal)
+  bool Pre = false, Cal = false, Pos = false;
+  // the name of the resolution (-pre, -solve) and of the post-operations
+  // (-pos)
+  std::string Resolution;
+  std::vector<std::string> PostOperations;
+  // whether the processing resumes from the solutions of the .res files
+  // (-restart)
+  bool Restart = false;
 
-  int NbrHar;
-  int Region, SubRegion;
-  int NumEntity, NumEntityInElement;
-  int NumEntities[NBR_MAX_BASISFUNCTIONS];
+  // --- Input
 
-  struct Element *Element;
-  int IntegrationSupportIndex;
+  // the mesh (-msh; by default the generic name with the extension .msh), the
+  // factor by which its coordinates are multiplied (-msh_scaling) and the file
+  // of the adaptation constraints (-adapt)
+  std::string MshFile, AdaptFile;
+  double MshScaling = 1.;
+  // the files of solutions to read (-res; by default the generic name with
+  // the extension .res)
+  std::vector<std::string> ResFiles;
+  // the Gmsh post-processing files to merge (-gmshread), and the tags given
+  // to their views (-gmshtag)
+  std::vector<std::string> GmshReadFiles;
+  std::vector<int> GmshReadTags;
 
-  struct Element *ElementSource;
+  // --- Discretization and solvers
 
-  int SourceIntegrationSupportIndex;
+  // the maximum interpolation order of the basis functions (-order; negative
+  // if it is not restricted)
+  double Order = -1.;
+  // in parallel, whether each rank defines the Dofs of its mesh partition
+  // only (the default) or all the Dofs (-all-dofs)
+  bool LocalDofs = true;
+  // whether Arpack is used as eigensolver instead of SLEPc, when both are
+  // available (-arpack)
+  bool Arpack = false;
+  // whether the network computations are cached to disk (-cache)
+  bool NetworkCache = false;
+  // whether the overlap of the mesh partitions (gmsh -part n -overlap k) is
+  // read, to extend the partitions of the ranks to it (PETSc option
+  // -getdp_mesh_overlap, see LinAlg_InitializeSolver)
+  bool MeshOverlap = false;
 
-  int TypeTime, TypeAssembly;
-  int SubTimeStep;
+  // --- Output
 
-  int flagAssDiag;
+  // whether the output files are binary (-bin)
+  bool Binary = false;
+  // whether each solution is saved in a separate .res file (-split)
+  bool Split = false;
+  // whether the Gmsh output files are list-based instead of mesh-based
+  // (-list-based)
+  bool GmshListBased = false;
+  // whether the edges and the facets of the mesh are saved in the .pre file
+  // (-xdata)
+  bool XData = false;
 
-  // All values below must be double
+  // --- Embedding
 
-  double x, y, z;
-  double u, v, w;
-
-  double xs, ys, zs;
-  double us, vs, ws;
-
-  double a, b, c;
-  double xp, yp, zp;
-  double ut, vt, wt;
-
-  double Val[NBR_MAX_HARMONIC * MAX_DIM];
-
-  double QuadraturePointIndex;
-
-  // For TimeLoopTheta and TimeLoopNewmark
-  double Time, TimeImag, TimeStep, DTime;
-  double Theta, Beta, Gamma;
-
-  // For TimeLoopAdaptive
-  int PredOrder, CorrOrder;
-  double aPredCoeff[7], aCorrCoeff[6], bCorrCoeff, PredErrorConst,
-    CorrErrorConst;
-  double Breakpoint;
-
-  // For IterativeLoop
-  double Iteration, RelativeDifference, RelativeDifferenceOld;
-  double RelaxationFactor, Residual, ResidualN, Residual_Iter1; //+++
-  double RelaxFac, NbrTestedFac, SolveJacAdaptFailed; //+++
-
-  // Iterative linear system solvers
-  double KSPIterations, KSPIteration, KSPResidual, KSPSystemSize;
-  double KSPConvergedReason;
+  // set when GetDP is called as a library by a program that runs the ONELAB
+  // server (the mobile and web apps); unlike the other options it is kept from
+  // one run to the next
+  bool CalledWithOnelabServer = false;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  E l e m e n t                                                           */
-/* ------------------------------------------------------------------------ */
+extern struct Options Opt;
 
-#define NBR_MAX_NODES_IN_ELEMENT 60
+// RunState
+
+// The state of a run: the stage it has reached, the meshes, and what the
+// operations of a resolution share with each other and with the assembly.
+// These are global variables: they are gathered in this single structure, Run,
+// so that each of them is declared and described in one place, and so that
+// every use of shared state is visible in the code as "Run.". It is reset at
+// the beginning and at the end of each run (Init_ProblemStructure).
+//
+// Run complements the two other shared structures: Opt, what the user asked
+// for on the command line, which does not change during a run; and Current,
+// the context in which expressions are evaluated (the system, the element,
+// the point, and the values of the language like $Time).
+struct RunState {
+  // --- Stages and meshes
+
+  // the stage of the run: the pre-processing (STATUS_PRE), which defines the
+  // Dofs, the processing (STATUS_CAL), the post-processing (STATUS_POS) or the
+  // update of the constraints during the processing (STATUS_CST); 0 before
+  int Status = 0;
+  // the meshes of the run (struct GeoData)
+  List_T *GeoData_L = NULL;
+  // whether the processing still has to resume from the solutions that were
+  // read (Opt.Restart, until the time loop has caught up with them)
+  bool Restart = false;
+  // in parallel, whether each rank defines the Dofs of its mesh partition
+  // only (Opt.LocalDofs, unless the problem needs all the Dofs on all the
+  // ranks)
+  bool LocalDofs = true;
+  // in parallel with rank-local Dofs: whether the first rank gets the Dofs of
+  // all the ranks at the end of the pre-processing (the problem has something
+  // that needs them there; see WhatNeedsAllDofsOnFirstRank), whether the
+  // post-processing is done by the first rank alone, with the Dofs of all the
+  // ranks, and whether the Dofs of the system being pre-processed that are
+  // computed by a previous resolution are unknowns of that resolution
+  bool AllDofsOnFirstRank = true, PostOnRootOnly = false;
+  bool SolveDofsAreUnknowns = false;
+  // the maximum interpolation order of the basis functions (Opt.Order, or
+  // the largest order of the adaptation file; negative if it is not
+  // restricted)
+  double MaxOrder = -1.;
+  // the resolutions that must be pre-processed before the one that is asked
+  // for, because its constraints are computed by them (struct
+  // PreResolutionInfo)
+  List_T *PreResolutionIndex_L = NULL;
+
+  // --- Time stepping
+
+  // the time scheme of the terms that are assembled (TIME_STATIC, TIME_THETA,
+  // TIME_NEWMARK, TIME_GEAR)
+  int TypeTime = 0;
+  // the sub-step of IterativeTimeReduction
+  int SubTimeStep = 0;
+  // the order and the coefficients of the predictor and of the corrector of
+  // TimeLoopAdaptive
+  int PredOrder = 0, CorrOrder = 0;
+  double aPredCoeff[7] = {0.}, aCorrCoeff[6] = {0.}, bCorrCoeff = 0.;
+  double PredErrorConst = 0., CorrErrorConst = 0.;
+  // set while the operations of a TimeLoopAdaptive are performed
+  bool InTimeLoopAdaptive = false;
+  // set by IterativeTimeReduction for the next step of TimeLoopTheta: 1 if
+  // Theta is fixed, 2 if the time step is fixed as well
+  int NextThetaFixed = 0;
+  // the order of the polynomial extrapolation of the previous solutions that
+  // gives the initial guess of a new time step (SetExtrapolationOrder; 0 for
+  // the previous solution)
+  int ExtrapolationOrder = 0;
+
+  // --- Loops
+
+  // set by the operation Break: the innermost loop that is running
+  // (TimeLoopTheta, IterativeLoop, While, ...) stops and resets it
+  int Break = 0;
+  // the Flag given to IterativeLoop (experimental: a non-zero value selects
+  // another way of accepting the iterates in SolveJac)
+  int IterativeLoopFlag = 0;
+  // whether the last IterativeLoop (or IterativeLoopN, or SolveNL) has
+  // converged; read by
+  // TimeLoopAdaptive to accept or reject a time step
+  int IterativeLoopConverged = 1;
+  // set while the operations of an IterativeLoopN are performed: SolveJac
+  // then leaves the measure of the error to the loop
+  int IterativeLoopAdvanced = 0;
+  // the LinearSolverTolerance of the running IterativeLoopAdvanced (see
+  // struct Operation), and the number of the loops started so far (each solve
+  // of a new loop starts again from the maximum tolerance)
+  int NbrLinearSolverTolerance = 0;
+  double LinearSolverTolerance[2] = {0., 0.};
+  int LinearSolverToleranceLoop = 0;
+  // the LineSearch of the running IterativeLoopAdvanced (0 if none), and the
+  // number of the loops with a line search started so far (the line search of
+  // SolveJac only goes back to the increment of the previous iteration of the
+  // same loop)
+  double LineSearch = 0.;
+  int LineSearchLoop = 0;
+  // set by SolveJac when the line search finds no decrease of the residual
+  // down to the smallest factor: the loop then stops, as not converged
+  int LineSearchFailed = 0;
+  // the solutions of the post-operations that measure the error of
+  // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
+  // index of the one that is being computed (-1 if none)
+  List_T *PostOpData_L = NULL;
+  int PostOpDataIndex = 0;
+
+  // --- Generation of the systems
+
+  // whether the terms are assembled in the matrix and the right-hand side of
+  // the system (ASSEMBLY_AGGREGATE) or in separate matrices and vectors, one
+  // per time derivative (ASSEMBLY_SEPARATE)
+  int TypeAssembly = 0;
+  // in parallel, whether all the entries are added to the matrices and the
+  // vectors, whoever owns their row (in the element loop, where each element
+  // is assembled by a single rank), or only those of the rows owned by the rank
+  bool AddAllRows = false;
+  // the group to which the current Generate is restricted (the elements of
+  // the other regions are skipped by the assembly), or NULL
+  struct Group *GenerateGroup = NULL;
+  // a group whose elements are skipped by the assembly, or NULL: the moving
+  // band of a multi-harmonic system that is generated again (see
+  // ReGenerate_System)
+  struct Group *ExcludeGroup = NULL;
+  // whether Update has made the copies of the matrix and of the right-hand
+  // side that it updates (reset by GenerateSeparate)
+  int UpdateInitialized = 0;
+  // set while SolveJacAdaptRelax generates the system again for its residual
+  // only: the JacNL terms, which only go in the Jacobian matrix, which does not
+  // change, are then skipped
+  int OnlyRHS = 0;
+  // the past time step whose terms the assembly is adding to the right-hand
+  // side of the theta or Newmark scheme (see Assemble_PastSteps): 1 for the
+  // previous time step, 2 for the one before, 0 when the current time step is
+  // assembled; and the weights of its terms without time derivative and of
+  // its Dt terms
+  int PastStep = 0;
+  double PastStepWeight = 0., PastStepDtWeight = 0.;
+  // incremented when a solution is created and when a time loop starts: the
+  // vectors of the past time steps that the systems keep are then assembled
+  // again
+  int PastStepsEpoch = 0;
+  // set by TimeLoopMidpoint: the theta scheme is the generalised midpoint
+  // rule; and set while the terms of its current time step are assembled
+  // (AtMidpoint, with the time of the step in StepTime): the quantities and
+  // the time are then those of the point of the scheme (see MidpointRule)
+  int Midpoint = 0, AtMidpoint = 0;
+  double StepTime = 0.;
+  // the solutions of the past time steps in the right-hand side of the terms
+  // of the blocks of GenerateOnly, which is kept from one generation to the
+  // next: 1 while they are left out (the terms of the blocks are assembled in
+  // their matrices), 2 while they are assembled alone, at each time step, in
+  // the vector of the past time steps (see Assemble_PastSteps)
+  int BlockPastSolutions = 0;
+  // set while the rows of the equations with a time derivative are marked,
+  // before the terms of a time step are assembled (see Assemble_PastSteps)
+  int MarkDtRows = 0;
+  // the maximum order of TimeLoopBDF (0 outside it): the coefficients of the
+  // backward differentiation formula (aCorrCoeff, bCorrCoeff, CorrOrder) are
+  // then those of the solutions of the system that is generated (see
+  // Cal_BDFCoefficients)
+  int BDF = 0;
+
+  // --- Files
+
+  // the time step for which the header of the .res file was last written
+  // (-1 if it was never written)
+  int ResHeaderStep = -1;
+
+  // --- Multi-harmonic moving band
+
+  // how the terms of the moving band are assembled by GenerateMHMoving and
+  // GenerateMHMovingSeparate (0 otherwise): 1 in the system (A, b), 2 in the
+  // matrix of the moving band (A_MH_moving)
+  int MHMovingAssemblyType = 0;
+  // the matrix that couples the harmonics for the current position of the
+  // moving band
+  double **MHMovingMatrix = NULL;
+};
+
+extern struct RunState Run;
+
+// CurrentData
+
+// The context in which the expressions are evaluated: the system, the element
+// and the point, and the values that the language gives access to ($Time, $X,
+// ...). These are global variables, gathered in this single structure,
+// Current: the functions that evaluate a term, a quantity or a function read
+// it, and those that loop on the systems, the elements and the points set it.
+// It is reset at the beginning and at the end of each run
+// (Init_ProblemStructure). See also Opt (the options of the command line) and
+// Run (the state of the run).
+struct CurrentData {
+  // --- The system
+
+  // the systems of the resolution and their number
+  struct DofData *DofData_P0 = NULL;
+  int NbrSystem = 0;
+  // the system of the operation, the formulation or the quantity that is
+  // treated: its definition, its Dofs and its mesh
+  struct DefineSystem *DefineSystem_P = NULL;
+  struct DofData *DofData = NULL;
+  struct GeoData *GeoData = NULL;
+  // its number of harmonics (1, or 2 for a complex-valued system)
+  int NbrHar = 0;
+
+  // --- The element
+
+  // the element in which the expressions are evaluated, and the source
+  // element of an integral quantity (NULL if none)
+  struct Element *Element = NULL;
+  struct Element *ElementSource = NULL;
+  // the region of the element, and a second region for the functions defined
+  // on pairs of regions and for the global quantities (-1 if none)
+  int Region = 0, SubRegion = 0;
+  // the index of the groups on which the term and the integral quantity that
+  // are treated are integrated
+  int IntegrationSupportIndex = 0, SourceIntegrationSupportIndex = 0;
+  // the entity (node, edge, facet, region) whose constraint or value is
+  // computed, and its index in the element
+  int NumEntity = 0, NumEntityInElement = 0;
+  // the quantity whose basis functions are the arguments of a function of
+  // the Dof (for NumEntity)
+  struct QuantityStorage *QuantityStorageDof = NULL;
+  // Set while a Galerkin term is evaluated by the functions that ask for only
+  // a part of its elementary matrix to be assembled: 1 for its diagonal
+  // (VirtualWork[], NodeForceDensity[], Felec[], AssDiag[1]), 2 for ones on
+  // the diagonal (AssDiag[]); 0 otherwise (see Cal_GalerkinTermOfFemEquation)
+  int flagAssDiag = 0;
+
+  // --- The values of the language (all the values below must be double)
+
+  // the point: its coordinates ($X, $Y, $Z) and its coordinates in the
+  // reference element
+  double x = 0., y = 0., z = 0.;
+  double u = 0., v = 0., w = 0.;
+  // the source point of an integral quantity ($XS, $YS, $ZS), and its
+  // coordinates in the reference source element
+  double xs = 0., ys = 0., zs = 0.;
+  double us = 0., vs = 0., ws = 0.;
+  // the parameters of a Print OnGrid ($A, $B, $C) and the point of the grid
+  // ($XP, $YP, $ZP)
+  double a = 0., b = 0., c = 0.;
+  double xp = 0., yp = 0., zp = 0.;
+  // the reference coordinates of the point in the element of the trace of a
+  // quantity
+  double ut = 0., vt = 0., wt = 0.;
+  // the value that is being printed ($Val0, ..., $Val8)
+  double Val[NBR_MAX_HARMONIC * MAX_DIM] = {0.};
+  // the index of the integration point ($QuadraturePointIndex)
+  double QuadraturePointIndex = 0.;
+
+  // the time ($Time), the index of the time step ($TimeStep) and its length
+  // ($DTime)
+  double Time = 0., TimeStep = 0., DTime = 0.;
+  // the eigenvalue of the current eigenvector ($EigenvalueReal,
+  // $EigenvalueImag)
+  double EigenvalueReal = 0., EigenvalueImag = 0.;
+  // the parameters of TimeLoopTheta ($Theta) and TimeLoopNewmark
+  double Theta = 0., Beta = 0., Gamma = 0.;
+  // the index of the breakpoint that TimeLoopAdaptive has reached
+  // ($Breakpoint; -1 if none)
+  double Breakpoint = 0.;
+
+  // IterativeLoop: the index of the iteration ($Iteration), the relative
+  // difference between two iterates, the relaxation factor, the residual
+  // ($Residual), and what SolveJacAdaptRelax reports
+  double Iteration = 0., RelativeDifference = 0., RelativeDifferenceOld = 0.;
+  double RelaxationFactor = 0., Residual = 0., ResidualN = 0.;
+  double Residual_Iter1 = 1.; // (never set: $Residual_Iter1 is always 1)
+  double RelaxFac = 0., NbrTestedFac = 0., SolveJacAdaptFailed = 0.;
+  // whether the last nonlinear loop that ended (IterativeLoop, IterativeLoopN
+  // or SolveNL) has converged ($NonlinearConverged: 1 or 0; 0 before any)
+  double NonlinearConverged = 0.;
+
+  // the iterative linear solvers ($KSPIterations, ...)
+  double KSPIterations = 0., KSPIteration = 0., KSPResidual = 0.;
+  double KSPSystemSize = 0., KSPConvergedReason = 0.;
+};
+
+extern struct CurrentData Current;
+
+// The generalised midpoint rule (TimeLoopMidpoint) evaluates the terms of a
+// time step at the point of the scheme: while they are assembled (MidpointRule)
+// the time is t_n - (1 - theta) dt and the values of the Dofs are theta x_n +
+// (1 - theta) x_n-1 (see Dof_GetDofValue). The evaluations that are those of
+// a time step itself (the terms that the scheme does not weight, the values at
+// the previous time steps, the time derivatives) are done with AtTimeStep.
+struct MidpointRule {
+  bool on = false;
+  double time = Current.Time;
+  MidpointRule(int Flag_Separate)
+  {
+    if(Flag_Separate || Current.NbrHar != 1 || Run.TypeTime != TIME_THETA ||
+       !Run.Midpoint || Current.Theta == 1.)
+      return;
+    on = true;
+    Run.AtMidpoint = 1;
+    Run.StepTime = time;
+    Current.Time = time - (1. - Current.Theta) * Current.DTime;
+  }
+  ~MidpointRule()
+  {
+    if(!on) return;
+    Run.AtMidpoint = 0;
+    Current.Time = time;
+  }
+};
+
+struct AtTimeStep {
+  bool on;
+  double time = 0.;
+  AtTimeStep(bool atStep = true) : on(atStep && Run.AtMidpoint)
+  {
+    if(!on) return;
+    time = Current.Time;
+    Current.Time = Run.StepTime;
+    Run.AtMidpoint = 0;
+  }
+  ~AtTimeStep()
+  {
+    if(!on) return;
+    Current.Time = time;
+    Run.AtMidpoint = 1;
+  }
+};
+
+// Element
+
+// (the number of nodes of a hexahedron of order 4)
+#define NBR_MAX_NODES_IN_ELEMENT 125
 #define NBR_MAX_ENTITIES_IN_ELEMENT 60
 #define NBR_MAX_SUBENTITIES_IN_ELEMENT 5
 
@@ -1784,15 +2234,18 @@ struct Element {
 
   std::vector<Element *> ElementTraceCandidates;
 
-  int NumLastElementForNodesCoordinates;
+  // The data below are computed when they are first needed for the element,
+  // and the ...For members give the number of the element they were computed
+  // for (they are reset to -1 by Get_InitDofOfElement)
+  int NodesCoordinatesFor;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
   double z[NBR_MAX_NODES_IN_ELEMENT];
 
-  int NumLastElementForSolidAngle;
+  int SolidAngleFor;
   double angle[NBR_MAX_NODES_IN_ELEMENT];
 
-  int NumLastElementForSortedNodesByFacet;
+  int SortedNodesByFacetFor;
   struct TwoInt SortedNodesByFacet[6][NBR_MAX_SUBENTITIES_IN_ELEMENT];
 
   double n[NBR_MAX_NODES_IN_ELEMENT];
@@ -1803,18 +2256,24 @@ struct Element {
   double DetJac;
   MATRIX3x3 InvJac;
 
-  int NumLastElementForGroupsOfEntities;
+  int GroupsOfEntitiesFor;
   int NbrGroupsOfEntities;
   int NumGroupsOfEntities[NBR_MAX_GROUPS_IN_ELEMENT];
   int NbrEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT];
   int NumEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT]
                          [NBR_MAX_ENTITIES_IN_ELEMENT];
+  // signed multiplicity of each entity in NumEntitiesInGroups: an entity may be
+  // listed several times by the group generator (cohomology cuts encode the
+  // cochain coefficient as duplicated Line elements), and it is accumulated
+  // here rather than taking one array slot per occurrence
+  int CoefEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT]
+                          [NBR_MAX_ENTITIES_IN_ELEMENT];
   int NumSubFunction[3][NBR_MAX_GROUPS_IN_ELEMENT];
 
   struct GlobalBasisFunction *GlobalBasisFunction[NBR_MAX_GROUPS_IN_ELEMENT];
 };
 
-/* Element.Type */
+// Element.Type
 #define POINT_ELEMENT (1 << 0) // POINT is used in the Windows API
 
 #define LINE (1 << 1)
@@ -1852,13 +2311,6 @@ struct Element {
 #define TETRAHEDRON_4 (1 << 29)
 #define HEXAHEDRON_4 (1 << 30)
 #define PRISM_4 (1 << 31)
-// #define PYRAMID_4        (1<<32)
-
-/* Adapt.Type */
-#define ADAPT_P1 1
-#define ADAPT_P2 2
-#define ADAPT_H1 3
-#define ADAPT_H2 4
 
 struct Geo_Node {
   int Num;
@@ -1887,9 +2339,7 @@ struct EntityInTree {
   int Num, Index;
 };
 
-/* ------------------------------------------------------------------------ */
-/*  I n t e r f a c e   F u n c t i o n s                                   */
-/* ------------------------------------------------------------------------ */
+// Interface Functions
 
 int fcmp_Integer(const void *a, const void *b);
 int fcmp_Integer2(const void *a, const void *b);
@@ -1922,8 +2372,8 @@ void Free_ProblemStructure();
 
 std::string Fix_RelativePath(const char *fileName, const char *reference = 0);
 
-void Print_ListResolution(int choice, int flag_lres, char **name);
+void Print_ListResolution(int choice, int flag_lres, std::string &name);
 void Print_ListPostOperation(int choice, int flag_lpos,
-                             char *name[NBR_MAX_POS]);
+                             std::vector<std::string> &names);
 
 #endif

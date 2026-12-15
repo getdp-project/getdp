@@ -11,16 +11,9 @@
 #include "MallocUtils.h"
 #include "GeoElementRTree.h"
 
-extern struct Problem Problem_S;
-extern struct CurrentData Current;
-
 static int Nbr_ElementSource, i_ElementSource;
 static List_T *RegionSource_L;
 static struct Element ElementSource;
-
-/* ------------------------------------------------------------------------ */
-/*  G e t _ I n i t E l e m e n t S o u r c e                               */
-/* ------------------------------------------------------------------------ */
 
 void Get_InitElementSource(struct Element *Element, int InIndex)
 {
@@ -39,10 +32,6 @@ void Get_InitElementSource(struct Element *Element, int InIndex)
   }
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ N e x t E l e m e n t S o u r c e                               */
-/* ------------------------------------------------------------------------ */
-
 int Get_NextElementSource(struct Element *ElementSource)
 {
   while(++i_ElementSource < Nbr_ElementSource) {
@@ -58,9 +47,7 @@ int Get_NextElementSource(struct Element *ElementSource)
   return (0);
 }
 
-/* ------------------------------------------------------------------------ */
-/*  G e t _ E l e m e n t T r a c e                                         */
-/* ------------------------------------------------------------------------ */
+// Get_ElementTrace
 
 static int i_ElementTrace = -1;
 
@@ -98,8 +85,6 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
     }
     if(!Group_P->ElementRTree) {
       // TODO: make this tolerance a parameter
-      // TODO: invalidate the RTree in Operation_ChangeOfCoordinates and
-      // Operation_DeformMesh
       double tol = Current.GeoData->CharacteristicLength * 1.e-8;
       Group_P->ElementRTree = new GeoElementRTree(tol);
       for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
@@ -151,4 +136,15 @@ int Get_NextElementTrace(Element *Element)
   Message::Debug("Next element trace: %d -> %d", Element->Num,
                  Element->ElementTrace->Num);
   return 1;
+}
+
+// Forgets the search trees of the elements of the groups used by Trace, to be
+// called when nodes have moved: they are built again when they are needed
+void Free_ElementTraceSearch()
+{
+  for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
+    struct Group *Group_P = (struct Group *)List_Pointer(Problem_S.Group, i);
+    delete Group_P->ElementRTree;
+    Group_P->ElementRTree = NULL;
+  }
 }
