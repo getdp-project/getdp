@@ -367,29 +367,16 @@ void F_AnisotropicDEDJTensorPowerLaw(F_ARG)
 static bool FoilWindingPosition(struct Function *Fct, const char *Name,
                                 double *t)
 {
-  double u0 = Fct->Para[1];
-  double u1 = Fct->Para[2];
-  int coord_type = (int)Fct->Para[3];
-
-  // (X[], Y[] or Z[], and not Current.x, y or z, which are not set in the
-  // integrals of local quantities in a PostProcessing)
-  struct Value u;
-  switch(coord_type) {
-  case 0: F_CoordX(Fct, NULL, &u); break;
-  case 1: F_CoordY(Fct, NULL, &u); break;
-  case 2: F_CoordZ(Fct, NULL, &u); break;
+  double u;
+  switch((int)Fct->Para[3]) {
+  case 0: u = Current.x; break;
+  case 1: u = Current.y; break;
+  case 2: u = Current.z; break;
   default:
     Message::Error("%s: Wrong coordinate type! Should be 0, 1, 2.", Name);
     return false;
   }
-
-  if(u0 == u1) {
-    Message::Error("%s: The foil winding has no width: it starts and ends at "
-                   "%g", Name, u0);
-    return false;
-  }
-
-  *t = (u.Val[0] - u0) / (u1 - u0);
+  *t = (u - Fct->Para[1]) / (Fct->Para[2] - Fct->Para[1]);
   return true;
 }
 
