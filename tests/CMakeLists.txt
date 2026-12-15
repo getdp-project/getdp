@@ -741,9 +741,8 @@ endforeach()
 
 # values, functions and AssDiag at several frequencies: each is that of a real
 # constant, or the inverse of a tensor, at every frequency (see mh_values.pro;
-# not in parallel: AssDiag[] puts a one per rank on the nodes that the ranks
-# share)
-getdp_test(NAME mh_values GMSH "line_search.geo -1" NO_MPI
+# in parallel, AssDiag[] puts a single one on the nodes that the ranks share)
+getdp_test(NAME mh_values GMSH "line_search.geo -1"
            GETDP "mh_values.pro -msh line_search.msh -solve R"
            REQUIRES "Multi-Harmonic")
 
@@ -975,6 +974,30 @@ if(HAVE_PETSC)
   getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
+
+# the coordinates of the integration points in the Integrals of local
+# quantities of a PostProcessing (post_integral_xyz.pro)
+getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"
+           GETDP "post_integral_xyz.pro -msh post_integral_xyz.msh -solve R")
+
+# a post-processing without NameOfSystem takes the system generated last when
+# several systems share its function space (post_shared_space.pro)
+getdp_test(NAME post_shared_space GMSH "line_search.geo -1"
+           GETDP "post_shared_space.pro -msh line_search.msh -solve Shared")
+
+# Newton's method with the system generated region by region
+# (GenerateJacGroupCumulative): the same iterations as with the whole system
+# (cumulative_jacobian.pro)
+getdp_test(NAME cumulative_jacobian GMSH "cumulative_jacobian.geo -1"
+           GETDP "cumulative_jacobian.pro -msh cumulative_jacobian.msh -solve Newton")
+
+# the residual of RecalcResidual and of the line search for a system generated
+# on overlapping groups: generated again on the same groups
+# (regenerate_groups.pro)
+getdp_test(NAME regenerate_groups GMSH "cumulative_jacobian.geo -1"
+           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -solve Newton")
+getdp_test(NAME regenerate_groups_line_search GMSH "cumulative_jacobian.geo -1"
+           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -setnumber UseLineSearch 1 -solve Newton")
 
 # the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
 # (RecalcResidual) when another system of the same formulation is generated

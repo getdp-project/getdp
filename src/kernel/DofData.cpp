@@ -192,6 +192,8 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->SolverDataFileName = Name_SolverDataFile;
   DofData_P->HasSubdomain = false;
   DofData_P->Flag_RHS = 0;
+  DofData_P->Flag_JacWithA = 0;
+  DofData_P->GenerateGroups = NULL;
   DofData_P->Flag_ListOfRHS = 0;
   DofData_P->CounterOfRHS = 0;
   DofData_P->TotalNumberOfRHS = 0;
@@ -255,6 +257,7 @@ void Dof_FreeDofData(struct DofData *DofData_P)
   }
 
   List_Delete(DofData_P->OnlyTheseMatrices);
+  List_Delete(DofData_P->GenerateGroups);
 
   if(DofData_P->Flag_MHMoving) {
     LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);

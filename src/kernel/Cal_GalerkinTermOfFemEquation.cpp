@@ -1396,7 +1396,11 @@ namespace {
         for(int i = 0; i < Nbr_Equ; i++) Assemble(equ(i), dof(i), EK(i, i));
       }
       else if(Current.flagAssDiag == 2) {
-        // ones on the diagonal, once per unknown
+        // ones on the diagonal, once per unknown: in parallel, by the rank
+        // that owns its row only (the unknowns of the nodes, edges... on the
+        // boundaries of the partitions are in the elements of several ranks)
+        const bool addAllRows = Run.AddAllRows;
+        Run.AddAllRows = false;
         for(int i = 0; i < Nbr_Equ; i++) {
           if(equ(i)->Type != DOF_UNKNOWN) continue;
           int num = equ(i)->Case.Unknown.NumDof - 1;
@@ -1406,6 +1410,7 @@ namespace {
           for(int k = 0; k < NbrHar; k++) EK(i, i)[k] = (k % 2) ? 0. : 1.;
           Assemble(equ(i), dof(i), EK(i, i));
         }
+        Run.AddAllRows = addAllRows;
       }
     }
   };

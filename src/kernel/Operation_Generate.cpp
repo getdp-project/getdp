@@ -20,6 +20,7 @@
 #include "MallocUtils.h"
 #include "Message.h"
 #include <string.h>
+#include <vector>
 
 // The operations that generate (assemble) the systems.
 
@@ -739,6 +740,9 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
 
   Init_CurrentSolution(DofData_P, Flag_Separate);
 
+  // (Jac no longer holds A + JacNL once A changes, see Operation_Generate)
+  if(!Flag_Separate && !DofData_P->Flag_RHS) DofData_P->Flag_JacWithA = 0;
+
   // the solution may have been changed by arithmetic vector operations since
   // the start of the current operation (e.g. the trial solutions of a line
   // search, the stages of a Runge-Kutta scheme, or the solution of a new time
@@ -791,8 +795,10 @@ static void Add_MHMoving(struct DofData *DofData_P, bool matrix)
 
 // Generates the system (A, b) of DofData_P again, for the current solution,
 // and the Jacobian matrix with Flag_Jac (e.g. for the residual of a nonlinear
-// iteration), on all the elements. In a multi-harmonic system with a moving
-// band, the elements of the band are left out: their terms are those of
+// iteration), as its matrix was last generated: on all the elements, or on the
+// groups of a GenerateGroup and of the cumulative generations that followed
+// it, in the same order. In a multi-harmonic system with a moving band, the
+// elements of the band are left out: their terms are those of
 // GenerateMHMovingSeparate, which are added (those that GenerateMHMoving added
 // to the system cannot be generated again).
 void ReGenerate_System(struct DefineSystem *DefineSystem_P,
@@ -803,6 +809,7 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   // another system with the same function spaces may have been generated since
   Init_DofDataInFunctionSpace(1, DofData_P);
   LinAlg_UpdateGhosts();
+  DofData_P->Flag_JacWithA = 0;
 
   if(DofData_P->Flag_MHMovingInSystem) {
     Message::Error("The moving band of GenerateMHMoving cannot be generated "
@@ -814,6 +821,20 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   if(DofData_P->Flag_MHMoving && !DofData_P->Flag_Only)
     Run.ExcludeGroup = DofData_P->MHMovingGroup;
 
+  // the groups (all the elements if one of them is NULL)
+  std::vector<struct Group *> groups;
+  for(int i = 0; i < List_Nbr(DofData_P->GenerateGroups); i++) {
+    struct Group *g;
+    List_Read(DofData_P->GenerateGroups, i, &g);
+    if(!g) {
+      groups.clear();
+      break;
+    }
+    groups.push_back(g);
+  }
+  if(groups.empty()) groups.push_back(NULL);
+  struct Group *Save_GenerateGroup = Run.GenerateGroup;
+
   // with GenerateOnly, block 0 is rebuilt and the other blocks are kept
   if(DofData_P->Flag_Only) Set_RebuiltBlocks(DofData_P, NULL);
 
@@ -821,21 +842,25 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
   LinAlg_ZeroVector(&DofData_P->b);
   if(Flag_Jac) ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
   Cal_BDFCoefficients(DofData_P);
-  const bool past =
-    Assemble_PastSteps(DefineSystem_P, DofData_P, DofData_P0, 0, 0);
 
-  // (see Generate_System)
-  const bool whole = !Run.ExcludeGroup;
-  LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
-                              Flag_Jac ? &DofData_P->Jac : NULL,
-                              Has_TransmissionTerms(DefineSystem_P));
-  {
-    MidpointRule midpoint(0);
-    Assemble_System(DefineSystem_P, DofData_P0);
+  for(std::size_t i = 0; i < groups.size(); i++) {
+    // (see Generate_System)
+    Run.GenerateGroup = groups[i];
+    const bool past = Assemble_PastSteps(DefineSystem_P, DofData_P,
+                                         DofData_P0, 0, i > 0);
+    const bool whole = !Run.ExcludeGroup && !Run.GenerateGroup;
+    LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
+                                Flag_Jac ? &DofData_P->Jac : NULL,
+                                Has_TransmissionTerms(DefineSystem_P));
+    {
+      MidpointRule midpoint(0);
+      Assemble_System(DefineSystem_P, DofData_P0);
+    }
+    LinAlg_EndSubdomainMatrix();
+    Add_PastSteps(DofData_P, past);
   }
-  LinAlg_EndSubdomainMatrix();
+  Run.GenerateGroup = Save_GenerateGroup;
   Run.ExcludeGroup = Save_ExcludeGroup;
-  Add_PastSteps(DofData_P, past);
 
   LinAlg_AssembleMatrix(&DofData_P->A);
   LinAlg_AssembleVector(&DofData_P->b);
@@ -906,6 +931,7 @@ void Generate_FullJacobian(gVector *x, gMatrix *Jac)
   // SNES computes the Jacobian at the point of its last evaluation of the
   // residual, where the system was generated
   LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+  DofData_P->Flag_JacWithA = 1;
 
   *Jac = DofData_P->Jac;
   LinAlg_AssembleMatrix(Jac);
@@ -975,6 +1001,7 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
 static void Generate_FullJacobianAndResidual(struct DofData *DofData_P)
 {
   LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->Jac, &DofData_P->Jac);
+  DofData_P->Flag_JacWithA = 1;
   LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
                           &DofData_P->res);
   LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
@@ -1017,6 +1044,27 @@ void Operation_Generate(struct Resolution *Resolution_P,
   if(Operation_P->Case.Generate.GroupIndex >= 0) {
     Run.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
+  }
+
+  // (see ReGenerate_System)
+  if(!DofData_P->Flag_RHS) {
+    if(!DofData_P->GenerateGroups)
+      DofData_P->GenerateGroups = List_Create(4, 4, sizeof(struct Group *));
+    if(!cumulative) List_Reset(DofData_P->GenerateGroups);
+    List_Add(DofData_P->GenerateGroups, &Run.GenerateGroup);
+  }
+
+  // a cumulative generation adds its JacNL terms to the Jacobian, and its
+  // matrix to A, which is added to the Jacobian afterwards: the A that the
+  // last generation with the Jacobian added to it is taken out first (else
+  // it would count twice); a Jacobian that does not hold the current A (the
+  // system was generated without it since) is started again
+  if(cumulative && Flag_Jac) {
+    if(DofData_P->Flag_JacWithA)
+      LinAlg_AddMatrixProdMatrixDouble(&DofData_P->Jac, &DofData_P->A, -1.,
+                                       &DofData_P->Jac);
+    else
+      ZeroMatrix(&DofData_P->Jac, DofData_P->NbrDof);
   }
 
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0,
@@ -1076,6 +1124,8 @@ void Operation_GenerateOnly(struct Resolution *Resolution_P,
     Resolution2_P);
 
   Set_RebuiltBlocks(DofData_P, Operation_P->Case.GenerateOnly.MatrixIndex_L);
+  // (on all the elements, see ReGenerate_System)
+  List_Reset(DofData_P->GenerateGroups);
 
   Run.TypeAssembly = ASSEMBLY_AGGREGATE;
 
