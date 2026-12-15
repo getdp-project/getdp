@@ -843,6 +843,14 @@ getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
            GETDP "post_time_value.pro -solve Run"
                  "post_time_value.pro -solve Check -restart")
 
+# InitSolution called again with Init constraints (#238): a transient computed
+# twice, Init values updated by UpdateConstraint, InitSolution then
+# InitSolution1 (see init_solution_again.pro)
+getdp_test(NAME init_solution_again GMSH "init_solution_again.geo -1"
+           GETDP "init_solution_again.pro -solve Again"
+                 "init_solution_again.pro -solve Updated"
+                 "init_solution_again.pro -setnumber Two 1 -solve Both")
+
 # StoreInVariable and StoreInRegister with Format RegionValue, with and
 # without a file (#234), checked by all the ranks (see store_region_value.pro)
 getdp_test(NAME store_region_value GMSH "store_region_value.geo -1"

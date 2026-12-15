@@ -481,10 +481,7 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       return;
     }
 
-    for(int i = 0; i < DofData_P->NbrAnyDof; i++) {
-      Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, i);
-      if(Dof_P->Type == DOF_UNKNOWN_INIT) Dof_P->Type = DOF_UNKNOWN;
-    }
+    Dof_FixInitialDofs(DofData_P);
 
     // The solutions read before the last one with its time step are
     // superseded by it (e.g. a multi-harmonic computation restarted from a file
@@ -540,19 +537,14 @@ void Operation_InitSolution(struct Resolution *Resolution_P,
       LinAlg_ZeroVector(&Solution_S.x);
     }
 
-    for(int i = 0; i < DofData_P->NbrAnyDof; i++) {
+    // Init values loaded (at each InitSolution, not only at the first one)
+    Dof_FixInitialDofs(DofData_P);
+    for(int i : DofData_P->InitialDofs) {
       Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, i);
-      if(Dof_P->Type == DOF_UNKNOWN_INIT) { // Init values loaded
-        if(Operation_P->Type == OPERATION_INITSOLUTION) {
-          Dof_P->Type = DOF_UNKNOWN;
-          LinAlg_SetScalarInVector(&Dof_P->Val, &Solution_S.x,
-                                   Dof_P->Case.Unknown.NumDof - 1);
-        }
-        else {
-          LinAlg_SetScalarInVector(&Dof_P->Val2, &Solution_S.x,
-                                   Dof_P->Case.Unknown.NumDof - 1);
-        }
-      }
+      LinAlg_SetScalarInVector(
+        (Operation_P->Type == OPERATION_INITSOLUTION) ? &Dof_P->Val :
+                                                        &Dof_P->Val2,
+        &Solution_S.x, Dof_P->Case.Unknown.NumDof - 1);
     }
     LinAlg_AssembleVector(&Solution_S.x);
     List_Add(DofData_P->Solutions, &Solution_S);

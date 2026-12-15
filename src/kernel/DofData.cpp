@@ -1902,6 +1902,20 @@ void Dof_InitDofType(struct DofData *DofData_P)
   }
 }
 
+// Makes plain unknowns of the Dofs with an initial value, as the generation of
+// the system needs, and records them in InitialDofs: their initial value stays
+// in Val (and Val2), for the next InitSolution
+void Dof_FixInitialDofs(struct DofData *DofData_P)
+{
+  for(int i = 0; i < DofData_P->NbrAnyDof; i++) {
+    struct Dof *Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, i);
+    if(Dof_P->Type == DOF_UNKNOWN_INIT) {
+      Dof_P->Type = DOF_UNKNOWN;
+      DofData_P->InitialDofs.push_back(i);
+    }
+  }
+}
+
 // PREPROCESSING (Codes in Tree)
 
 void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace)

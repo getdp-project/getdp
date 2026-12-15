@@ -250,6 +250,10 @@ struct DofData {
   // Dof_ShareNonLocalFixedDofs
   std::vector<struct Dof> NonLocalFixedDofs;
 
+  // the Dofs with an initial value (their positions in DofList), filled when
+  // InitSolution makes plain unknowns of them, see Dof_FixInitialDofs
+  std::vector<int> InitialDofs;
+
   // in parallel with the overlap of the mesh partitions (Opt.MeshOverlap), the
   // Dofs (basis function, entity) of the elements of the partition of this
   // rank and of its overlap, its subdomain (see Dof_GetSubdomainEquations)
@@ -313,6 +317,7 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
 
 void Dof_TransferDofTreeToList(struct DofData *DofData_P);
 void Dof_InitDofType(struct DofData *DofData_P);
+void Dof_FixInitialDofs(struct DofData *DofData_P);
 void Dof_DeleteDofTree(struct DofData *DofData_P);
 
 void Dof_AddFunctionSpaceIndex(int Index_FunctionSpace);

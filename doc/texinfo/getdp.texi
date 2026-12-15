@@ -4777,7 +4777,9 @@ Create a new solution vector, add it to the solution vector list for
 @var{system-id}, and initialize the solution. The values in the vector
 are initialized to the values given in a @code{Constraint} of
 @code{Init} type (if two values are given in @code{Init}, the second
-value is used). If no constraint is provided, the values are initialized
+value is used), at each @code{InitSolution}: these values are evaluated at
+the pre-processing, and again by @code{UpdateConstraint} of @code{Init}
+type. If no constraint is provided, the values are initialized
 to zero if the solution vector is the first in the solution list;
 otherwise the values are initialized using the previous solution in the
 list.
