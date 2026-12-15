@@ -741,9 +741,8 @@ endforeach()
 
 # values, functions and AssDiag at several frequencies: each is that of a real
 # constant, or the inverse of a tensor, at every frequency (see mh_values.pro;
-# not in parallel: AssDiag[] puts a one per rank on the nodes that the ranks
-# share)
-getdp_test(NAME mh_values GMSH "line_search.geo -1" NO_MPI
+# in parallel, AssDiag[] puts a single one on the nodes that the ranks share)
+getdp_test(NAME mh_values GMSH "line_search.geo -1"
            GETDP "mh_values.pro -msh line_search.msh -solve R"
            REQUIRES "Multi-Harmonic")
 
