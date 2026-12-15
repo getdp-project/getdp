@@ -848,6 +848,27 @@ getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
 getdp_test(NAME store_region_value GMSH "store_region_value.geo -1"
            GETDP "store_region_value.pro -msh store_region_value.msh -solve Check")
 
+# a UTF-8 byte order mark at the start of the .pro file and of a file that it
+# includes, which is skipped (#236, see utf8_bom.pro); as an editor can remove
+# the marks without notice, the test fails if they are not there
+set(utf8_bom_marks TRUE)
+foreach(f utf8_bom.pro utf8_bom_include.pro)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f})
+  file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${f} start LIMIT 3 HEX)
+  if(NOT start STREQUAL "efbbbf")
+    message(WARNING "tests/${f} must start with a UTF-8 byte order mark")
+    set(utf8_bom_marks FALSE)
+  endif()
+endforeach()
+if(utf8_bom_marks)
+  getdp_test(NAME utf8_bom GMSH "utf8_bom.geo -1"
+             GETDP "utf8_bom.pro -msh utf8_bom.msh -solve Check")
+else()
+  add_test(NAME utf8_bom COMMAND ${CMAKE_COMMAND} -E echo
+           "utf8_bom.pro or utf8_bom_include.pro lost its byte order mark")
+  set_tests_properties(utf8_bom PROPERTIES WILL_FAIL TRUE)
+endif()
+
 # Fourier transforms of a time history: the FourierTransform operation (into a
 # complex system), and the FourierTransform and CosineTransform options of
 # Print, checked against the exact transform of the imposed field (see

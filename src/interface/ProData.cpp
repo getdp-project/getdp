@@ -336,6 +336,11 @@ void Read_ProblemStructure(const char *name)
   getdp_yyincludenum = 0;
   getdp_yyname = std::string(AbsPath);
 
+  // skip the byte order mark that some editors put at the start of UTF-8 files
+  if(getc(getdp_yyin) != 0xEF || getc(getdp_yyin) != 0xBB ||
+     getc(getdp_yyin) != 0xBF)
+    rewind(getdp_yyin);
+
   getdp_yyrestart(getdp_yyin);
   getdp_yyparse();
   // don't close the file here: we'll need it if there is a Macro in it:

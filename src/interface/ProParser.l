@@ -540,7 +540,7 @@ Write                        return tWrite;
 
 {string}                     { getdp_yylval.c = strSave(yytext); return tSTRING; }
 
-.                            return yytext[0];
+.                            return (unsigned char)yytext[0];
 
 %%
 

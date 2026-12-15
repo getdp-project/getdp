@@ -5012,7 +5012,7 @@ YY_RULE_SETUP
 case 452:
 YY_RULE_SETUP
 #line 543 "ProParser.l"
-return yytext[0];
+return (unsigned char)yytext[0];
 	YY_BREAK
 case 453:
 YY_RULE_SETUP
