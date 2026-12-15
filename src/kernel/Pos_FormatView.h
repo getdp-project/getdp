@@ -69,6 +69,7 @@ void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
                      int NbrHarmonics, int Size, struct Value *Value,
                      double &NXUnv_UnitFactor);
 void VTU_PrintHeader(const char *name, double Time);
+void VTU_FillTensors(struct PostElement *PE, int NbrHarmonics);
 void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                       int HarmonicToTime, struct PostElement *PE,
                       bool byElement);

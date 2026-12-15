@@ -4,7 +4,7 @@
    Depth 2 (in 2D), and with a complex system and HarmonicToTime (Complex = 1):
    the files are checked by their numbers, which include the numbers of points
    and cells, the points, the connectivity and the types of the cells (with
-   Shape 1, prisms, whose nodes are ordered for VTK)
+   Shape 1, prisms)
 
    getdp vtu.pro -msh vtu.msh -solve R -pos Map */
 

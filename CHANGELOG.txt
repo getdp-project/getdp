@@ -14,7 +14,8 @@ TimeLoopBDF; faster multi-harmonic analysis, on the common period of the
 frequencies (e.g. 100 and 150 Hz), which can start a time stepping and read
 solutions with fewer or more frequencies; field maps on high-order elements,
 mesh-based in MSH 4.2 by default; VTU output for ParaView (NodeVTU, new
-ElementVTU); FourierTransform of each region; output files relative to the main
+ElementVTU, prisms as Lagrange wedges);
+FourierTransform of each region; output files relative to the main
 file (MainDirectory); quantities without Dof{} terms get their degrees of
 freedom; new ReadTable, SingleProcess, ValueFromMap, ...; SurfaceArea and
 GetVolume of curved elements and of lists of regions; SLEPc is the default

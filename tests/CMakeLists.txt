@@ -791,6 +791,10 @@ getdp_test(NAME vtu_1 GMSH "vtu.geo -2"
            GETDP "vtu.pro -msh vtu.msh -setnumber Complex 1 -solve R -pos Map")
 getdp_test(NAME vtu_2 GMSH "vtu.geo -3 -setnumber Shape 1"
            GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
+# ... on a grid, with a quantity defined in a part of the region, points that
+# are not nodes, tensors, and a single time step (#245, see vtu_cases.pro)
+getdp_test(NAME vtu_cases GMSH "vtu_cases.geo -2"
+           GETDP "vtu_cases.pro -msh vtu_cases.msh -solve R -pos Cases")
 
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
 # the instants of each view span a period of its own frequency; and with a real

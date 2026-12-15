@@ -3,16 +3,19 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <algorithm>
 #include <map>
 #include <string.h>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProDefine.h"
+#include "Cal_Value.h"
 #include "ProParser.h"
 #include "GeoData.h"
 #include "DofData.h"
 #include "Pos_Iso.h"
 #include "Pos_FormatView.h"
+#include "Pos_Formulation.h"
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
@@ -388,6 +391,29 @@ void VTU_PrintHeader(const char *name, double Time)
   View.VTU.Time = Time;
 }
 
+// Symmetric and diagonal tensors are given all their 9 components
+void VTU_FillTensors(struct PostElement *PE, int NbrHarmonics)
+{
+  for(int i = 0; i < PE->NbrNodes; i++) {
+    struct Value &V = PE->Value[i];
+    if(V.Type != TENSOR_SYM && V.Type != TENSOR_DIAG) continue;
+    for(int k = 0; k < NbrHarmonics; k++) {
+      double *v = &V.Val[MAX_DIM * k];
+      const double a = v[0], b = v[1], c = v[2];
+      if(V.Type == TENSOR_SYM) {
+        const double d = v[3], e = v[4], f = v[5];
+        const double full[9] = {a, b, c, b, d, e, c, e, f};
+        std::copy(full, full + 9, v);
+      }
+      else {
+        const double full[9] = {a, 0., 0., 0., b, 0., 0., 0., c};
+        std::copy(full, full + 9, v);
+      }
+    }
+    V.Type = TENSOR;
+  }
+}
+
 // the VTK type and number of nodes of the cell of a post element (0 if none)
 static int VTU_CellType(int Type, int &NbrNodes)
 {
@@ -398,10 +424,23 @@ static int VTU_CellType(int Type, int &NbrNodes)
   case QUADRANGLE: NbrNodes = 4; return 9; // VTK_QUAD
   case TETRAHEDRON: NbrNodes = 4; return 10; // VTK_TETRA
   case HEXAHEDRON: NbrNodes = 8; return 12; // VTK_HEXAHEDRON
-  case PRISM: NbrNodes = 6; return 13; // VTK_WEDGE
+  // (VTK_LAGRANGE_WEDGE, of order 1, whose nodes are in the order of Gmsh: VTK
+  // 9.7 reversed that of VTK_WEDGE (13), whose volume is thus negative either
+  // in ParaView 6.2 or in the older versions)
+  case PRISM: NbrNodes = 6; return 73;
   case PYRAMID: NbrNodes = 5; return 14; // VTK_PYRAMID
   default: NbrNodes = 0; return 0;
   }
+}
+
+// whether a value is a scalar zero: that of a quantity, of any type, where it
+// is not defined
+static bool VTU_IsScalarZero(const struct Value *V, int NbrHarmonics)
+{
+  if(V->Type != SCALAR) return false;
+  for(int k = 0; k < NbrHarmonics; k++)
+    if(V->Val[MAX_DIM * k] != 0.) return false;
+  return true;
 }
 
 void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
@@ -409,22 +448,41 @@ void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                       bool byElement)
 {
   struct VTUData &D = View.VTU;
-  const int Size = Size_OfValue(PE->Value[0].Type);
-  if(!Size || D.Error) return;
+  if(!Size_OfValue(PE->Value[0].Type) || D.Error) return;
   const bool toTime = (HarmonicToTime > 1 && NbrHarmonics > 1);
   if(!D.Size) {
-    D.Size = Size;
+    D.Size = 1;
     D.NbrTimeSteps = toTime ? NbTimeStep * HarmonicToTime : NbTimeStep;
     D.NbrHarmonics = toTime ? 1 : NbrHarmonics;
   }
-  else if(Size != D.Size) {
-    Message::Error("VTU export of values of different types");
-    D.Error = true;
-    return;
+  // the number of components is that of the values that are not scalar zeros
+  // (the zeros written before the first of them are zeros of that type)
+  for(int i = 0; i < PE->NbrNodes; i++) {
+    if(VTU_IsScalarZero(&PE->Value[i], NbrHarmonics)) {
+      if(D.Size > 1) {
+        PE->Value[i].Type = (D.Size == 3) ? VECTOR : TENSOR;
+        Cal_ZeroValue(&PE->Value[i]);
+      }
+      continue;
+    }
+    const int Size = Size_OfValue(PE->Value[i].Type);
+    if(!D.SizeKnown && Size != D.Size) {
+      D.Size = Size;
+      D.Values.assign(D.xyz.size() / 3 * D.NbrTimeSteps * D.NbrHarmonics * Size,
+                      0.);
+    }
+    D.SizeKnown = true;
+    if(Size != D.Size) {
+      Message::Error("VTU export of values of different types");
+      D.Error = true;
+      return;
+    }
   }
   const int nv = D.NbrTimeSteps * D.NbrHarmonics * D.Size;
   // the cell and its points, at the first time step of the element
   if(TimeStep == 0) {
+    // (the time of the step that is printed, not known yet by the header)
+    View.VTU.Time = Pos_StepValue();
     int NbrNodes;
     const int type = VTU_CellType(PE->Type, NbrNodes);
     if(!type || NbrNodes != PE->NbrNodes) {
@@ -434,11 +492,7 @@ void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
       return;
     }
     D.LastPoints.clear();
-    // (the triangle of nodes 0 1 2 of a wedge of VTK has its normal pointing
-    // away from the other one, that of a prism of Gmsh towards it)
-    static const int prism[6] = {0, 2, 1, 3, 5, 4};
-    for(int ii = 0; ii < PE->NbrNodes; ii++) {
-      const int i = (PE->Type == PRISM) ? prism[ii] : ii;
+    for(int i = 0; i < PE->NbrNodes; i++) {
       const int num = PE->NumNodes[i];
       int p = -1;
       if(!byElement && num > 0) {
@@ -458,16 +512,14 @@ void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
     D.Types.push_back((unsigned char)type);
   }
   if((int)D.LastPoints.size() != PE->NbrNodes) return;
-  for(int ii = 0; ii < PE->NbrNodes; ii++) {
-    static const int prism[6] = {0, 2, 1, 3, 5, 4};
-    const int i = (PE->Type == PRISM) ? prism[ii] : ii;
-    double *v = &D.Values[(std::size_t)D.LastPoints[ii] * nv];
+  for(int i = 0; i < PE->NbrNodes; i++) {
+    double *v = &D.Values[(std::size_t)D.LastPoints[i] * nv];
     if(toTime) {
       // (the real values at the instants of a period, as steps)
       for(int k = 0; k < HarmonicToTime; k++) {
         struct Value V;
         double t;
-        F_MHToTime0(k + ii, &PE->Value[i], &V, k, HarmonicToTime, &t);
+        F_MHToTime0(k + i, &PE->Value[i], &V, k, HarmonicToTime, &t);
         for(int j = 0; j < D.Size; j++)
           v[(TimeStep * HarmonicToTime + k) * D.Size + j] = V.Val[j];
       }

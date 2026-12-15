@@ -600,9 +600,7 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
       View.Stream = NULL;
     }
     else if(!PostSubOperation_P->CatFile ||
-            PostSubOperation_P->Format == FORMAT_NODE_VTU ||
-            PostSubOperation_P->Format == FORMAT_NODE_VTU_COMPONENT ||
-            PostSubOperation_P->Format == FORMAT_ELEMENT_VTU) {
+            Format_IsVTU(PostSubOperation_P->Format)) {
       // (a VTU file holds a single grid: it is not appended to)
       if(PostSubOperation_P->CatFile)
         Message::Warning("A VTU file cannot be appended to: '%s' is "
@@ -843,7 +841,8 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
   Pos_OpenFile(PostSubOperation_P);
   Pos_CheckOptions(PostSubOperation_P, mode);
 
-  if(View.Stream && PostSubOperation_P->CatFile == 2)
+  if(View.Stream && PostSubOperation_P->CatFile == 2 &&
+     !Format_IsVTU(PostSubOperation_P->Format))
     fprintf(View.Stream, "\n\n");
   // two blanks lines for -index in gnuplot
 

@@ -285,6 +285,9 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   const int nbVal = Current.NbrHar * MAX_DIM; // numbers stored for a value
   int pass = 0, point = 0; // index of the current point
   bool print = false; // whether the points are printed in this pass
+  // (the blank lines between the lines of the grid are for the text formats: a
+  // VTU file, written at the end, must begin with its XML declaration)
+  const bool blankLines = !Format_IsVTU(PSO_P->Format);
   // what this rank evaluated, then (on the first rank) what they all did: for
   // each point evaluated by a rank, its index, the number, the region and the
   // dimension of the element found, and its values (their type and numbers,
@@ -424,7 +427,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
           NbTimeStep * Current.NbrHar *
           ((PSO_P->Case.OnGrid.n[0] + 1) * (PSO_P->Case.OnGrid.n[1] + 1)) *
           sizeof(float));
-      Pos_PrintOnPlane(PSO_P, print, printPoint);
+      Pos_PrintOnPlane(PSO_P, print && blankLines, printPoint);
       if(PSO_P->Depth > 1 && print) {
         Pos_PrintOnPlaneTriangles(PSO_P, NbTimeStep, Array, Normal);
         Free(Array);
@@ -433,11 +436,11 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
       break;
 
     case PRINT_ONGRID_3D:
-      Pos_PrintOnBox(PSO_P, print, Normal, printPoint);
+      Pos_PrintOnBox(PSO_P, print && blankLines, Normal, printPoint);
       break;
 
     case PRINT_ONGRID_PARAM:
-      Pos_PrintOnParamGrid(PSO_P, print, Normal, printPoint);
+      Pos_PrintOnParamGrid(PSO_P, print && blankLines, Normal, printPoint);
       break;
     }
   }

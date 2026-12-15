@@ -33,6 +33,7 @@ struct VTUData {
   std::string Name;
   double Time = 0.;
   int Size = 0, NbrTimeSteps = 0, NbrHarmonics = 0; // the values of a point
+  bool SizeKnown = false; // (not yet if all the values are scalar zeros)
   std::vector<double> xyz, Values;
   std::map<int, int> PointOfNode;
   std::vector<int> Connectivity, Offsets;
@@ -109,6 +110,9 @@ extern struct ViewState View;
 
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P);
 bool Format_CanGmshParallel(struct PostSubOperation *PSO_P);
+// whether a format is one of those of ParaView (NodeVTU, NodeVTUComponent,
+// ElementVTU)
+bool Format_IsVTU(int Format);
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,

@@ -45,6 +45,12 @@ int Size_OfValue(int Type)
 // Pos_Format.h)
 struct ViewState View;
 
+bool Format_IsVTU(int Format)
+{
+  return Format == FORMAT_NODE_VTU || Format == FORMAT_NODE_VTU_COMPONENT ||
+         Format == FORMAT_ELEMENT_VTU;
+}
+
 void Format_PostFormat(struct PostSubOperation *PSO_P)
 {
   // in parallel the mesh of a mesh-based view is written by all the ranks
@@ -325,9 +331,11 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
   case FORMAT_NODE_VTU:
   case FORMAT_NODE_VTU_COMPONENT:
   case FORMAT_ELEMENT_VTU:
-    if(View.Stream)
+    if(View.Stream) {
+      VTU_FillTensors(PE, NbrHarmonics);
       VTU_PrintElement(TimeStep, NbTimeStep, NbrHarmonics, HarmonicToTime, PE,
                        PSO_P->Format == FORMAT_ELEMENT_VTU);
+    }
     break;
   case FORMAT_GMSH:
     if(PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) {
