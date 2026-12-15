@@ -11603,7 +11603,7 @@ double Treat_Struct_FullName_Float
         else {
           out = val_default;
           if (type_treat == 0)
-            vyyerror(0, "Single value Constant needed: %s", struct_name.c_str());
+            vyyerror(0, "Single value Constant needed: %s", c2);
         }
       }
       else if (type_var == 2) {
@@ -11619,7 +11619,7 @@ double Treat_Struct_FullName_Float
         else {
           out = val_default;
           if (type_treat == 0)
-            vyyerror(0, "Multi value Constant needed: %s", struct_name.c_str());
+            vyyerror(0, "Multi value Constant needed: %s", c2);
         }
       }
       else {

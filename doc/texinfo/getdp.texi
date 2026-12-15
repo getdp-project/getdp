@@ -1072,6 +1072,13 @@ x_2 = 2;
 x_3 = 3;
 @end example
 @item
+@code{@var{constant-id} = @{@dots{}@}} with a single value defines a number, and
+not a list: after @code{I = @{2.5@};}, @code{I + 1} can be used, but not
+@code{I(0)}. @code{@var{constant-id}() = @{@dots{}@}} always defines a list,
+whatever its number of values: after @code{I() = @{2.5@};}, @code{I(0)} can be
+used, but not @code{I + 1}. Use this second form for the lists whose values are
+read with an index, e.g. in a loop, and that can have a single value.
+@item
 The assignment in @code{DefineConstant} (zero if no @var{expression-cst}
 is given) is performed only if @var{constant-id} has not yet been
 defined. This kind of explicit default definition mechanism is most
