@@ -970,6 +970,11 @@ if(HAVE_PETSC)
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
 
+# a post-processing without NameOfSystem takes the system generated last when
+# several systems share its function space (post_shared_space.pro)
+getdp_test(NAME post_shared_space GMSH "line_search.geo -1"
+           GETDP "post_shared_space.pro -msh line_search.msh -solve Shared")
+
 # Newton's method with the system generated region by region
 # (GenerateJacGroupCumulative): the same iterations as with the whole system
 # (cumulative_jacobian.pro)

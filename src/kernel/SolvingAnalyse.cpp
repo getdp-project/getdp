@@ -248,10 +248,7 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
   }
 
   // the system of the post-processing: the one given (NameOfSystem), or that
-  // of the first quantity of its formulation whose function space has one;
-  // when that system does not solve the formulation (a function space used by
-  // several systems is linked to the last one), the first system that solves
-  // it
+  // of the first quantity of its formulation whose function space has one
   Current.DofData = 0;
   if(PostProcessing_P->NameOfSystem) {
     if((i = List_ISearchSeq(Resolution_P->DefineSystem,
@@ -276,22 +273,6 @@ void Treatment_PostOperation(struct Resolution *Resolution_P,
                                       ->FunctionSpaceIndex))
           ->DofData;
       if(Current.DofData) break;
-    }
-    auto solves = [&](int k) {
-      List_T *l = (DefineSystem_P0 + k)->FormulationIndex;
-      for(int j = 0; j < List_Nbr(l); j++)
-        if(*(int *)List_Pointer(l, j) == PostProcessing_P->FormulationIndex)
-          return true;
-      return false;
-    };
-    if(Current.DofData && !solves(Current.DofData->Num)) {
-      for(i = 0; i < List_Nbr(Resolution_P->DefineSystem); i++) {
-        if(solves(i)) {
-          Current.DofData = DofData_P0 + i;
-          Init_DofDataInFunctionSpace(1, Current.DofData);
-          break;
-        }
-      }
     }
     if(Current.DofData)
       Message::Info("NameOfSystem not set in PostProcessing: selected '%s'",

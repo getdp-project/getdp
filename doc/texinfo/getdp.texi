@@ -5791,7 +5791,11 @@ possibly with a support @code{@var{post-quantity-id}[@var{group-def}]}): see
 @item
 If @code{NameOfSystem @var{system-id}} is not given, the system is
 automatically selected as the one to which the first quantity listed in
-the @code{Quantity} field of @var{formulation-id} is associated.
+the @code{Quantity} field of @var{formulation-id} is associated. If its
+function space is used by several systems, this is the system generated last
+(the last one in the @code{System} field of the resolution before any
+generation), even if it solves another formulation: give
+@code{NameOfSystem} to post-process a given system.
 @item
 The quantities of the other systems are evaluated with their solution at the
 same time step as the solution of @var{system-id} that is post-processed, or,
