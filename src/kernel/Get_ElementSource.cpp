@@ -85,8 +85,6 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
     }
     if(!Group_P->ElementRTree) {
       // TODO: make this tolerance a parameter
-      // TODO: invalidate the RTree in Operation_ChangeOfCoordinates and
-      // Operation_DeformMesh
       double tol = Current.GeoData->CharacteristicLength * 1.e-8;
       Group_P->ElementRTree = new GeoElementRTree(tol);
       for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
@@ -138,4 +136,15 @@ int Get_NextElementTrace(Element *Element)
   Message::Debug("Next element trace: %d -> %d", Element->Num,
                  Element->ElementTrace->Num);
   return 1;
+}
+
+// Forgets the search trees of the elements of the groups used by Trace, to be
+// called when nodes have moved: they are built again when they are needed
+void Free_ElementTraceSearch()
+{
+  for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
+    struct Group *Group_P = (struct Group *)List_Pointer(Problem_S.Group, i);
+    delete Group_P->ElementRTree;
+    Group_P->ElementRTree = NULL;
+  }
 }

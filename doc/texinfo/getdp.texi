@@ -624,7 +624,10 @@ electrode that touches the partition.
 Some features need all the degrees of freedom on all the processes: GetDP
 then defines them all, as with the @code{-all-dofs} option, and says so in an
 information message. This is the case for a moving band, integral quantities,
-quantities evaluated at given coordinates or on another mesh, the
+a @code{Trace} on a group other than the elements on one side of a surface
+(@code{ElementsOf} with @code{OnOneSideOf}, @code{OnPositiveSideOf},
+@code{OnNegativeSideOf} or @code{ConnectedTo}), e.g. between non-matching
+meshes, quantities evaluated at given coordinates or on another mesh, the
 @code{CopyDegreesOfFreedom}, @code{FourierTransform}, @code{DeformMesh} and
 @code{MPI_SetCommSelf} operations, and, in the post-operations that are run, the
 @code{SingleProcess} option and the @code{Print} operations that store their

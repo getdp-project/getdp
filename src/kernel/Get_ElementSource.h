@@ -12,5 +12,6 @@ void Get_InitElementSource(struct Element *Element, int InIndex);
 int Get_NextElementSource(struct Element *ElementSource);
 int Get_InitElementTrace(struct Element *Element, int InIndex);
 int Get_NextElementTrace(struct Element *ElementTrace);
+void Free_ElementTraceSearch();
 
 #endif

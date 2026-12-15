@@ -11,6 +11,7 @@
 #include "Cal_Quantity.h"
 #include "ExtendedGroup.h"
 #include "BF.h"
+#include "Get_ElementSource.h"
 #include "Message.h"
 
 void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
@@ -82,6 +83,7 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
   Current.Element = old;
 
   Free_ElementSearch(Current.GeoData);
+  Free_ElementTraceSearch();
 }
 
 void Operation_DeformMesh(struct Resolution *Resolution_P,
@@ -232,6 +234,9 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
     }
   }
 
+  // the nodes that have moved are those of the mesh of the system (the
+  // reference mesh, if it is another one, is unchanged)
+  Free_ElementSearch(GeoData_P0 + DofData_P->GeoDataIndex);
   Current.GeoData = GeoData_P0 + Operation_P->Case.DeformMesh.GeoDataIndex;
-  Free_ElementSearch(Current.GeoData);
+  Free_ElementTraceSearch();
 }

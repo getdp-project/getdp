@@ -625,6 +625,26 @@ static const char *WhatNeedsAllDofs()
       if(((struct DefineQuantity *)List_Pointer(f->DefineQuantity, j))->Type ==
          INTEGRALQUANTITY)
         return "an integral quantity";
+    // the elements of a Trace are searched in its group, where the element is
+    // (Get_InitElementTrace), on non-matching meshes anywhere in the mesh,
+    // unless the group only has elements on one side of a surface of the mesh,
+    // which contain the elements where the Trace is evaluated (see
+    // Geo_ForEachElementContaining)
+    for(int j = 0; j < List_Nbr(f->Equation); j++) {
+      struct EquationTerm *t =
+        (struct EquationTerm *)List_Pointer(f->Equation, j);
+      if(t->Type != GALERKIN && t->Type != DERHAM) continue;
+      for(int k = 0; k < t->Case.LocalTerm.Term.NbrQuantityIndex; k++) {
+        int g = t->Case.LocalTerm.Term.QuantityTraceGroupIndexTable[k];
+        if(g < 0) continue;
+        struct Group *G = (struct Group *)List_Pointer(Problem_S.Group, g);
+        int s = G->SuppListType;
+        if(G->Type != ELEMENTLIST ||
+           (s != SUPPLIST_CONNECTEDTO && s != SUPPLIST_ONONESIDEOF &&
+            s != SUPPLIST_ONPOSITIVESIDEOF && s != SUPPLIST_ONNEGATIVESIDEOF))
+          return "a Trace on a group that is not on one side of a surface";
+      }
+    }
   }
 
   for(int i = 0; i < List_Nbr(Problem_S.Resolution); i++) {

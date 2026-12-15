@@ -13,6 +13,7 @@
 #include "ListUtils.h"
 #include "TreeUtils.h"
 #include "MallocUtils.h"
+#include "Get_ElementSource.h"
 #include "Message.h"
 #include "Pos_Search.h"
 
@@ -482,6 +483,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
   Message::Debug("Moving band meshed (area = %e)", MB->Area);
 
   Free_ElementSearch(Current.GeoData);
+  Free_ElementTraceSearch();
 }
 
 int Delauny_1234_MB(double x1, double y1, double x2, double y2, double x3,

@@ -598,6 +598,18 @@ getdp_test(NAME strands_from_resolution GMSH "strands.geo -2"
            GETDP "strands_from_resolution.pro -msh strands.msh -solve Cut \
                   -pos Cut")
 
+# Trace on a group whose elements are moved by ChangeOfCoordinates (#231): the
+# elements are searched at their new positions (see trace_moved_mesh.pro; in
+# parallel, all the ranks define all the Dofs for this non-conforming Trace)
+getdp_test(NAME trace_moved_mesh GMSH "trace_moved_mesh.geo -1"
+           GETDP "trace_moved_mesh.pro -msh trace_moved_mesh.msh -solve Run")
+
+# DeformMesh with a reference mesh in another file: the elements are searched
+# at their new positions (see deform_mesh.pro)
+getdp_test(NAME deform_mesh GMSH "deform_mesh.geo -2"
+           "deform_mesh.geo -2 -o deform_mesh_ref.msh"
+           GETDP "deform_mesh.pro -msh deform_mesh.msh -solve Check")
+
 if(HAVE_GMSH_HIERARCHICAL)
   # the Legendre basis functions of Gmsh, in H1, H(curl), H(div) and L2, on
   # meshes with several shapes of elements, with and without periodicity (see
