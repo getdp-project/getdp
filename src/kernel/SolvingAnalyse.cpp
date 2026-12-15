@@ -1093,7 +1093,10 @@ static bool PreProcessing(struct Analysis &A)
 }
 
 // The solutions of the .res files given on the command line (-res); with
-// Restart, the current time is that of the last one
+// Restart, the current time is that of the last one, the current solution of
+// each system is its last one, and each solution has the values of the time
+// functions at its time (for the constraints, e.g. in a PostOperation, and for
+// the past time steps of a time scheme)
 static void Read_ResFiles(struct Analysis &A, bool Restart)
 {
   for(const std::string &name : Opt.ResFiles) {
@@ -1106,6 +1109,29 @@ static void Read_ResFiles(struct Analysis &A, bool Restart)
       Dof_ReadFileRES(A.DofData_L, NULL, -1, &d, &d);
     Dof_CloseFile(DOF_RES);
   }
+  if(!Restart) return;
+
+  const double Save_Time = Current.Time, Save_TimeStep = Current.TimeStep;
+  struct DofData *Save_DofData = Current.DofData;
+  for(int i = 0; i < List_Nbr(A.DofData_L); i++) {
+    struct DofData *DofData_P = (struct DofData *)List_Pointer(A.DofData_L, i);
+    int n = List_Nbr(DofData_P->Solutions);
+    if(!n) continue;
+    Current.DofData = DofData_P;
+    for(int j = 0; j < n; j++) {
+      struct Solution *Solution_P =
+        (struct Solution *)List_Pointer(DofData_P->Solutions, j);
+      Current.Time = Solution_P->Time;
+      Current.TimeStep = Solution_P->TimeStep;
+      Free(Solution_P->TimeFunctionValues);
+      Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+    }
+    DofData_P->CurrentSolution =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, n - 1);
+  }
+  Current.Time = Save_Time;
+  Current.TimeStep = Save_TimeStep;
+  Current.DofData = Save_DofData;
 }
 
 static bool Processing(struct Analysis &A)

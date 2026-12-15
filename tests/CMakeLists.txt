@@ -843,6 +843,14 @@ getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
            GETDP "post_time_value.pro -solve Run"
                  "post_time_value.pro -solve Check -restart")
 
+# the solutions read with -restart for a constraint with a time function: in a
+# PostOperation and in the time loop without InitSolution
+# (see restart_time_function.pro)
+getdp_test(NAME restart_time_function GMSH "restart_time_function.geo -1"
+           GETDP "restart_time_function.pro -solve Run"
+                 "restart_time_function.pro -solve Check -restart"
+                 "restart_time_function.pro -solve Continue -restart")
+
 # InitSolution called again with Init constraints (#238): a transient computed
 # twice, Init values updated by UpdateConstraint, InitSolution then
 # InitSolution1 (see init_solution_again.pro)

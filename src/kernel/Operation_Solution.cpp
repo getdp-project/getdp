@@ -442,13 +442,17 @@ void Operation_CreateSolution(struct Resolution *Resolution_P,
     int ts = Operation_P->Case.CreateSolution.CopyFromTimeStep;
     if(ts >= 0) { // FIXME: maybe better to search for the actual
                   // timestep instead of assuming we provide an index
-      if(ts < List_Nbr(DofData_P->Solutions)) {
-        LinAlg_CopyVector(
-          &((struct Solution *)List_Pointer(DofData_P->Solutions, ts))->x,
-          &Solution_S.x);
+      struct Solution *From_P =
+        (ts < List_Nbr(DofData_P->Solutions)) ?
+          (struct Solution *)List_Pointer(DofData_P->Solutions, ts) :
+          NULL;
+      if(!From_P) { Message::Error("Solution at step %d does not exist", ts); }
+      else if(!From_P->SolutionExist) {
+        // (the old solutions of a time loop are freed)
+        Message::Error("Solution at step %d is no longer in memory", ts);
       }
       else {
-        Message::Error("Solution at step %d does not exist", ts);
+        LinAlg_CopyVector(&From_P->x, &Solution_S.x);
       }
     }
   }
