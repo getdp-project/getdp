@@ -488,6 +488,16 @@ Specifies the maximum interpolation order.
 
 Caches lump element circuit computations to disk.
 
+@item -no-integral-cache
+
+Computes the integral quantities completely at each point where they are
+evaluated. By default, what only depends on their source (its integration
+points, and the values at these points of the parts of the expression that do
+not depend on the point of the field) is computed once and kept during each
+operation, which is much faster. The results should be the same, up to rounding
+errors: use this option to check it if they look suspicious. (With @code{-v 99},
+messages tell which integral quantities are computed from such tables.)
+
 @item -all-dofs
 
 In parallel (with MPI), defines all the degrees of freedom on all the

@@ -15,6 +15,7 @@
 #include "Get_FunctionValue.h"
 #include "BF.h"
 #include "Cal_Quantity.h"
+#include "Cal_IntegralQuantity.h"
 #include "Pos_Print.h"
 #include "Pos_Parallel.h"
 #include "Pos_Format.h"
@@ -53,6 +54,8 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   int i;
 
   Get_InitDofOfElement(&Element);
+  // (what is kept for the integral quantities: in this operation only)
+  IntegralQuantitiesScope integralQuantities;
 
   DefineQuantity_P0 =
     (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);

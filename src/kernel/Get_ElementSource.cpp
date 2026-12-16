@@ -10,41 +10,125 @@
 #include "Message.h"
 #include "MallocUtils.h"
 #include "GeoElementRTree.h"
+#include "Get_ElementSource.h"
+#include <deque>
+#include <map>
+#include <vector>
 
-static int Nbr_ElementSource, i_ElementSource;
-static List_T *RegionSource_L;
-static struct Element ElementSource;
+// The positions of the elements of the support of an integral quantity in the
+// mesh, listed once for a mesh (an integral quantity goes through them at each
+// point where it is evaluated), and again when its geometry changes (see
+// Geo_GeometryChanged) or at the start of each operation (see
+// Get_ResetElementSource)
+namespace {
+  struct ElementsOfSupport {
+    std::size_t GeometryVersion = 0;
+    int NbrElements = -1;
+    std::vector<int> Positions;
+  };
+} // namespace
+static std::map<std::pair<struct GeoData *, int>, ElementsOfSupport>
+  ElementsOfSupports;
+
+// The loops on the elements of a source, each one with its own element: an
+// integral quantity can be evaluated in the loop of another one (e.g. in the
+// coefficient of a term with the Dof of an integral quantity), see
+// ElementSourceScope
+namespace {
+  struct SourceLoop {
+    const std::vector<int> *Positions = nullptr;
+    std::size_t i = 0;
+    struct Element Element = {};
+  };
+} // namespace
+static std::deque<SourceLoop> SourceLoops(1);
+static std::size_t SourceLoopDepth = 0;
+
+void Get_ResetElementSource()
+{
+  for(auto &L : SourceLoops) L.Positions = nullptr;
+  ElementsOfSupports.clear();
+}
+
+ElementSourceScope::ElementSourceScope(struct Element *Element)
+  : _element(Element), _elementSource(Element->ElementSource),
+    _currentElementSource(Current.ElementSource),
+    _supportIndex(Current.SourceIntegrationSupportIndex), _us(Current.us),
+    _vs(Current.vs), _ws(Current.ws), _xs(Current.xs), _ys(Current.ys),
+    _zs(Current.zs)
+{
+  if(++SourceLoopDepth >= SourceLoops.size()) SourceLoops.emplace_back();
+}
+
+ElementSourceScope::~ElementSourceScope()
+{
+  SourceLoopDepth--;
+  _element->ElementSource = _elementSource;
+  Current.ElementSource = _currentElementSource;
+  Current.SourceIntegrationSupportIndex = _supportIndex;
+  Current.us = _us;
+  Current.vs = _vs;
+  Current.ws = _ws;
+  Current.xs = _xs;
+  Current.ys = _ys;
+  Current.zs = _zs;
+}
 
 void Get_InitElementSource(struct Element *Element, int InIndex)
 {
-  Element->ElementSource = &ElementSource;
+  SourceLoop &L = SourceLoops[SourceLoopDepth];
+  Element->ElementSource = &L.Element;
+  // (the coordinates of the nodes are read again: the mesh may have moved)
+  L.Element.NodesCoordinatesFor = -1;
 
-  Nbr_ElementSource = Geo_GetNbrGeoElements();
-  i_ElementSource = -1;
+  L.Positions = nullptr;
+  L.i = 0;
 
   if(InIndex < 0) {
     Message::Error("Missing support (Region Group) in Integral Quantity");
+    return;
   }
-  else {
-    RegionSource_L =
+  Current.SourceIntegrationSupportIndex = InIndex;
+
+  struct GeoData *G = Current.GeoData;
+  const int n = Geo_GetNbrGeoElements();
+  ElementsOfSupport &E = ElementsOfSupports[std::make_pair(G, InIndex)];
+  if(E.GeometryVersion != G->GeometryVersion || E.NbrElements != n) {
+    List_T *Regions_L =
       ((struct Group *)List_Pointer(Problem_S.Group, InIndex))->InitialList;
-    Current.SourceIntegrationSupportIndex = InIndex;
+    E.Positions.clear();
+    for(int i = 0; i < n; i++) {
+      int Region = Geo_GetGeoElement(i)->Region;
+      if(List_Search(Regions_L, &Region, fcmp_int)) E.Positions.push_back(i);
+    }
+    E.GeometryVersion = G->GeometryVersion;
+    E.NbrElements = n;
   }
+  L.Positions = &E.Positions;
 }
 
 int Get_NextElementSource(struct Element *ElementSource)
 {
-  while(++i_ElementSource < Nbr_ElementSource) {
-    ElementSource->GeoElement = Geo_GetGeoElement(i_ElementSource);
-    ElementSource->Region = ElementSource->GeoElement->Region;
+  SourceLoop &L = SourceLoops[SourceLoopDepth];
+  if(!L.Positions || L.i >= L.Positions->size()) return 0;
+  ElementSource->GeoElement = Geo_GetGeoElement((*L.Positions)[L.i++]);
+  ElementSource->Region = ElementSource->GeoElement->Region;
+  ElementSource->Num = ElementSource->GeoElement->Num;
+  ElementSource->Type = ElementSource->GeoElement->Type;
+  return 1;
+}
 
-    if(List_Search(RegionSource_L, &ElementSource->Region, fcmp_int)) {
-      ElementSource->Num = ElementSource->GeoElement->Num;
-      ElementSource->Type = ElementSource->GeoElement->Type;
-      return (1);
-    }
-  }
-  return (0);
+// The position of the current element of the source among the elements of the
+// support (0 for the first one), and their number
+int Get_ElementSourcePosition()
+{
+  return (int)SourceLoops[SourceLoopDepth].i - 1;
+}
+
+int Get_NbrElementSource()
+{
+  const SourceLoop &L = SourceLoops[SourceLoopDepth];
+  return L.Positions ? (int)L.Positions->size() : 0;
 }
 
 // Get_ElementTrace

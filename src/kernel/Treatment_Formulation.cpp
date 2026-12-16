@@ -19,6 +19,7 @@
 #include "Cal_GalerkinTermOfFemEquation.h"
 #include "Cal_GlobalTermOfFemEquation.h"
 #include "Cal_AssembleTerm.h"
+#include "Cal_IntegralQuantity.h"
 #include "Generate_Network.h"
 #include "ExtendedGroup.h"
 #include "Message.h"
@@ -311,6 +312,7 @@ static List_T *Init_QuantityStorage(struct Formulation *Formulation_P,
 
 static void Free_QuantityStorage(List_T *QuantityStorage_L)
 {
+  Current.QuantityStorageDof = NULL; // (one of these)
   for(int i = 0; i < List_Nbr(QuantityStorage_L); i++)
     QuantityStorage_Free(
       (struct QuantityStorage *)List_Pointer(QuantityStorage_L, i));
@@ -1196,6 +1198,9 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
   // of a pre-resolution) are only printed by the ranks having the relevant
   // elements
   MessageLocalCpu localCpu(Dof_UseLocalDofs());
+
+  // (what is kept for the integral quantities: in this operation only)
+  IntegralQuantitiesScope integralQuantities;
 
   // the QuantityStorage and the Dof of the terms without Dof (the terms of
   // the right-hand side), which the terms point to during the treatment

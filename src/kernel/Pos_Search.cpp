@@ -348,6 +348,8 @@ static void Init_ElementSearch(struct GeoData *GeoData)
 
 void Free_ElementSearch(struct GeoData *GeoData)
 {
+  // (called when the geometry of the mesh changes)
+  Geo_GeometryChanged(GeoData);
   LastGeoElement = NULL;
   if(!GeoData->ElementSearch) return;
   delete GeoData->ElementSearch;

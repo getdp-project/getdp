@@ -90,6 +90,7 @@ The options of `getdp_test` are:
 | `LOOSE_TOLERANCE <value>` | the same on other meshes than those of the reference (default: none, the differences are only printed) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
 | `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |
+| `EXPECT "<text>" ...` | what the run without MPI must print, e.g. a message of `-v 99` that tells that a fast algorithm was used |
 
 For a tutorial, `tutorial_test(<name> <directory> <file> "<parameters>")` runs
 its first resolution and post-operation with the given parameters (e.g.

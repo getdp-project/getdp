@@ -1278,6 +1278,11 @@ namespace {
                           &FI->Type_FormDof);
         break;
       case INTEGRALQUANTITY:
+        if(Cal_HasLocalQuantityWithDof(
+             &QuantityStorageDof_P->DefineQuantity->IntegralQuantity))
+          Message::Error("Integral quantity '%s' has a quantity with and "
+                         "without Dof: not available in an equation",
+                         QuantityStorageDof_P->DefineQuantity->Name);
         Get_InitElementSource(
           Element,
           QuantityStorageDof_P->DefineQuantity->IntegralQuantity.InIndex);

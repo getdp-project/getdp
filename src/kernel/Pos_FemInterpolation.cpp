@@ -350,7 +350,8 @@ Pos_IntegralInterpolation(struct Element *Element,
   if(Type_Operator != NOOP)
     Message::Error("Operator acting on Integral Quantity");
 
-  Get_InitElementSource(Element, IQ_P->InIndex);
+  // (this can be in the loop on the source of another integral quantity)
+  ElementSourceScope sourceScope(Element);
 
   struct IntegralQuantityActive IQA;
   struct IntegrationMethod *IntegrationMethod_P =
@@ -364,7 +365,27 @@ Pos_IntegralInterpolation(struct Element *Element,
 
   for(int k = 0; k < Current.NbrHar * MAX_DIM; k++) Val[k] = 0.;
 
+  // the integral from the table of the values of the parts of the expression
+  // at the points of the source, if it has one (with a Dof, its field with the
+  // solution), see Cal_IntegralQuantityTable.cpp
+  {
+    const int Type = Cal_IntegralQuantityFromTable(
+      Element, &IQA, QuantityStorage_P0, QuantityStorage_P, Val);
+    if(Type >= 0) {
+      *Type_Value = Get_TypeOfValueOfForm(Type);
+      return;
+    }
+    for(int k = 0; k < Current.NbrHar * MAX_DIM; k++) Val[k] = 0.;
+  }
+
+  // the local quantities of the expression: without Dof, or of the same
+  // quantity as the Dof (e.g. [ {j} * Dof{j} * Laplace[]{3} ])
+  const bool LocalQuantities =
+    NoDof || Cal_HasLocalQuantityWithDof(IQ_P);
+
   // the loop on the elements of the source
+  Get_InitElementSource(Element, IQ_P->InIndex);
+  int Type = -1; // (of the values of the expression)
   while(Get_NextElementSource(Element->ElementSource)) {
     Get_NodesCoordinatesOfElement(Element->ElementSource);
 
@@ -384,14 +405,15 @@ Pos_IntegralInterpolation(struct Element *Element,
       Nbr_Dof = 1;
       xFunctionBF[0] = NULL; // for analytic integration tests
       IQA.Type_FormDof = VECTOR; // form type unknown
-      // the quantities of the expression, in the element of the source
+    }
+    // the quantities of the expression, in the element of the source
+    if(LocalQuantities)
       for(int j = 0; j < IQ_P->NbrQuantityIndex; j++) {
         struct QuantityStorage *QS_P =
           QuantityStorage_P0 + IQ_P->QuantityIndexTable[j];
         Get_DofOfElement(Element->ElementSource, QS_P->FunctionSpace, QS_P,
                          QS_P->DefineQuantity->IndexInFunctionSpace);
       }
-    }
 
     Cal_InitIntegralQuantity(Element, &IQA, QuantityStorage_P);
 
@@ -406,6 +428,7 @@ Pos_IntegralInterpolation(struct Element *Element,
                                     NoDof ? NODOF : INTEGRALQUANTITY, Nbr_Dof,
                                     (void (**)())xFunctionBF.data(), vBFxDof);
 
+    Type = vBFxDof[0].Type;
     *Type_Value = Get_TypeOfValueOfForm(vBFxDof[0].Type);
     if(*Type_Value == NONE) {
       Message::Error("Unknown Form type in 'Pos_FemInterpolation'");
@@ -427,6 +450,16 @@ Pos_IntegralInterpolation(struct Element *Element,
       }
     }
   }
+
+  // (the table is checked against this integral before it is used)
+  if(Type >= 0) Cal_KeepIntegralQuantity(QuantityStorage_P, Val, Type);
+
+  // the quantities of the expression now hold the basis functions of the last
+  // element of the source
+  if(LocalQuantities)
+    for(int j = 0; j < IQ_P->NbrQuantityIndex; j++)
+      Cal_RestoreQuantityOfElement(
+        Element, QuantityStorage_P0 + IQ_P->QuantityIndexTable[j]);
 }
 
 // The interpolation of a quantity

@@ -362,12 +362,19 @@ static bool Geo_CanDistributeMesh(const char *Name_AdaptFile)
          !Name_AdaptFile;
 }
 
+// The nodes or the elements of the mesh have changed (see GeometryVersion)
+void Geo_GeometryChanged(struct GeoData *GeoData_P)
+{
+  if(GeoData_P) GeoData_P->GeometryVersion++;
+}
+
 // Leaves on the first rank the elements of its part of the mesh (those that
 // Geo_SendParts found for it), with their nodes, edges and facets, if it still
 // has the whole mesh until the trees are built (see Geo_SetFirstRankPart).
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
 {
   if(!GeoData_P->HasParts || !GeoData_P->FirstRankPart) return;
+  Geo_GeometryChanged(GeoData_P);
   const int nElements = List_Nbr(GeoData_P->Elements);
   const int nNodes = List_Nbr(GeoData_P->Nodes);
   struct Geo_Node *node0 =
@@ -1026,6 +1033,7 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
 
   GeoData_P->Nodes = NULL;
   GeoData_P->Elements = NULL;
+  GeoData_P->GeometryVersion = 0;
 
   GeoData_P->NbrElementsWithEdges = GeoData_P->NbrElementsWithFacets = 0;
   GeoData_P->NumCurrentEdge = GeoData_P->NumCurrentFacet = 0;
@@ -2354,6 +2362,7 @@ void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
 void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)
 {
+  Geo_GeometryChanged(Current.GeoData);
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2371,6 +2380,7 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
 
 void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 {
+  Geo_GeometryChanged(Current.GeoData);
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2386,6 +2396,7 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 
 void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 {
+  Geo_GeometryChanged(Current.GeoData);
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2401,6 +2412,7 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
 {
+  Geo_GeometryChanged(Current.GeoData);
   int i;
   struct Geo_Node *Geo_Node_P;
 

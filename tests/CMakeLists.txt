@@ -58,6 +58,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 #            [REQUIRES "<text>" ...]  what "getdp -info" must print for the
 #                                     test to run, e.g. "real arithmetic" (the
 #                                     test is otherwise reported as skipped)
+#            [EXPECT "<text>" ...]    what the run without MPI must print
 #
 # adds the test <name> (unless MPI_ONLY) and, in a build with MPI, the test
 # <name>_mpi (unless NO_MPI). The parallel runs write text files, which are
@@ -67,7 +68,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
                         "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE"
-                        "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES" ${ARGN})
+                        "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES;EXPECT" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
   endif()
@@ -80,6 +81,9 @@ function(getdp_test)
   endforeach()
   foreach(r ${T_REQUIRES})
     list(APPEND args --requires "${r}")
+  endforeach()
+  foreach(e ${T_EXPECT})
+    list(APPEND args --expect "${e}")
   endforeach()
   foreach(c ${T_GETDP})
     list(APPEND args --getdp-options "${c}")
@@ -978,6 +982,49 @@ if(HAVE_PETSC)
   getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
              GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
 endif()
+
+# a local quantity used again after an integral quantity that depends on it
+# (#240, see integral_local_quantity.pro)
+getdp_test(NAME integral_local_quantity GMSH "integral_local_quantity.geo -2"
+           GETDP "integral_local_quantity.pro -msh integral_local_quantity.msh -solve Run")
+
+# integral quantities of a given source computed from the table of the values
+# of their expression at the points of the source, and with the geometry of
+# the source kept, against the general way (#241, see
+# integral_quantity_table.pro and biot_savart_coil.pro); the messages tell that
+# the tables are used
+set(expect)
+foreach(q hT hK aT sT gT qT h hC hL)
+  list(APPEND expect "Integral quantity '${q}': computed from the table")
+endforeach()
+getdp_test(NAME integral_quantity_table GMSH "integral_quantity_table.geo -2"
+           GETDP "integral_quantity_table.pro -msh integral_quantity_table.msh -solve Run -v 99"
+           EXPECT ${expect})
+getdp_test(NAME integral_quantity_table_complex
+           GMSH "integral_quantity_table.geo -2"
+           GETDP "integral_quantity_table.pro -msh integral_quantity_table.msh -setnumber Cplx 1 -solve Run -v 99"
+           EXPECT ${expect})
+getdp_test(NAME biot_savart_coil GMSH "biot_savart_coil.geo -3"
+           GETDP "biot_savart_coil.pro -msh biot_savart_coil.msh -solve Run -v 99"
+           EXPECT "Integral quantity 'hT': computed from the table")
+
+# ... of a source that changes and moves in time, against integrals computed
+# without integral quantity, then all the time steps in one Print; the same
+# quantity with and without Dof; nested integral quantities
+# (integral_quantity_steps.pro)
+foreach(c 0 1)
+  getdp_test(NAME integral_quantity_steps_${c}
+             GMSH "integral_quantity_table.geo -2"
+             GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -setnumber Cplx ${c} -solve Run -v 99"
+                   "integral_quantity_steps.pro -msh integral_quantity_table.msh -setnumber Cplx ${c} -solve Steps -v 99"
+             EXPECT "Integral quantity 'a': computed from the table")
+endforeach()
+
+# ... and without keeping anything from one point to the next
+getdp_test(NAME integral_quantity_steps_general
+           GMSH "integral_quantity_table.geo -2"
+           GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Run -no-integral-cache"
+                 "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Steps -no-integral-cache")
 
 # the coordinates of the integration points in the Integrals of local
 # quantities of a PostProcessing (post_integral_xyz.pro)

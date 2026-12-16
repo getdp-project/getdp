@@ -75,17 +75,19 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
           QuantityStorage_P->FunctionSpace =
             (struct FunctionSpace *)List_Pointer(
               Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
-        // Get the function space for the associated local quantities
-        for(j = 0; j < DefineQuantity_P->IntegralQuantity.NbrQuantityIndex;
-            j++) {
-          Index_DefineQuantity =
-            DefineQuantity_P->IntegralQuantity.QuantityIndexTable[j];
-          DefineQuantity_P = DefineQuantity_P0 + Index_DefineQuantity;
-          QuantityStorage_P = QuantityStorage_P0 + Index_DefineQuantity;
-          QuantityStorage_P->FunctionSpace =
+        // Get the function space for the associated local quantities (the one
+        // of the Dof included)
+        const struct IntegralQuantity &IQ = DefineQuantity_P->IntegralQuantity;
+        auto setFunctionSpace = [&](int Index) {
+          (QuantityStorage_P0 + Index)->FunctionSpace =
             (struct FunctionSpace *)List_Pointer(
-              Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
-        }
+              Problem_S.FunctionSpace,
+              (DefineQuantity_P0 + Index)->FunctionSpaceIndex);
+        };
+        for(j = 0; j < IQ.NbrQuantityIndex; j++)
+          setFunctionSpace(IQ.QuantityIndexTable[j]);
+        if(IQ.DefineQuantityIndexDof >= 0)
+          setFunctionSpace(IQ.DefineQuantityIndexDof);
       }
     }
   }

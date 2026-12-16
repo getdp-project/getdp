@@ -1844,6 +1844,9 @@ struct Options {
   // whether Arpack is used as eigensolver instead of SLEPc, when both are
   // available (-arpack)
   bool Arpack = false;
+  // whether nothing is kept from one point to the next for the integral
+  // quantities: no table, no geometry of the source (-no-integral-cache)
+  bool NoIntegralCache = false;
   // whether the network computations are cached to disk (-cache)
   bool NetworkCache = false;
   // whether the overlap of the mesh partitions (gmsh -part n -overlap k) is

@@ -49,6 +49,10 @@ GETDP_TEST_UPDATE) writes the reference instead.
 A test that only makes sense with some builds of getdp gives, with
 --requires, a text that "getdp -info" must print (e.g. "real arithmetic");
 otherwise the test is skipped (exit code 77, see SKIP_RETURN_CODE in CMake).
+
+A text that the run without MPI must print (e.g. with "-v 99", to check that a
+fast algorithm is used and not its fallback, which gives the same results) is
+given with --expect.
 """
 
 import argparse
@@ -627,12 +631,13 @@ def getdp_info(getdp):
             os.remove(path)
 
 
-def run_step(label, executable, args, workdir, env=None):
+def run_step(label, executable, args, workdir, env=None, output=None):
     """Run one external command (gmsh or getdp). Returns its exit code.
 
     stdout and stderr are inherited from the parent, so output appears
     directly in the CTest log. A clearly formatted header makes the log
-    easy to scan when several tests run back-to-back.
+    easy to scan when several tests run back-to-back. With a list output, they
+    are added to it instead, and printed without the debug messages.
     """
     cmd = [executable] + args
     print('-' * 70, flush=True)
@@ -643,8 +648,18 @@ def run_step(label, executable, args, workdir, env=None):
         # (no standard input: a program that prompts, e.g. Arpack for its
         # parameters, gets end-of-file instead of waiting)
         proc = subprocess.run(cmd, cwd=workdir, check=False, env=env,
-                              stdin=subprocess.DEVNULL)
+                              stdin=subprocess.DEVNULL,
+                              stdout=None if output is None
+                              else subprocess.PIPE,
+                              stderr=None if output is None
+                              else subprocess.STDOUT)
         rc = proc.returncode
+        if output is not None:
+            text = proc.stdout.decode('utf-8', 'replace').replace('\r', '\n')
+            output.append(text)
+            print('\n'.join(l for l in text.splitlines()
+                            if not l.lstrip().startswith('Debug')),
+                  flush=True)
     except FileNotFoundError:
         print('[{}] ERROR: executable not found: {}'.format(
             label, executable), flush=True)
@@ -743,6 +758,10 @@ def main(argv=None):
         help='Text that "getdp -info" must print for the test to run (e.g. '
              '"real arithmetic"); the test is otherwise skipped (exit code '
              '77). May be given multiple times.')
+    parser.add_argument(
+        '--expect', metavar='TEXT', action='append', default=[],
+        help='Text that the getdp commands must print in the run without MPI '
+             '(all of them together). May be given multiple times.')
     args = parser.parse_args(argv)
     ranks = [int(n) for n in args.ranks.split(',') if n.strip()]
     update = bool(args.reference) and (
@@ -827,15 +846,25 @@ def main(argv=None):
                 parallel_dirs.append(
                     (n, os.path.join(copy, os.path.basename(run_dir))))
 
+        output = []
         for command in getdp_commands:
             if rc != 0:
                 break
             if args.binary and not ranks and not update:
                 command = command + ['-bin']
             rc = run_step('getdp', args.getdp, command, run_dir,
-                          test_environment())
+                          test_environment(),
+                          output if args.expect else None)
             if rc != 0:
                 failing_step = 'getdp'
+
+        if rc == 0:
+            for text in args.expect:
+                if not any(text in o for o in output):
+                    print('[expect] not printed by getdp: {}'.format(text),
+                          flush=True)
+                    rc = 1
+                    failing_step = 'expected output'
 
         if rc == 0 and args.reference:
             rc = check_reference(args.reference, run_dir, meshes, args.gmsh,

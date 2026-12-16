@@ -131,6 +131,7 @@ void GF_GradHelmholtz(GF_ARG)
       V->Val[MAX_DIM] = xxs * ci;
       V->Val[1] = yys * cr;
       V->Val[MAX_DIM + 1] = yys * ci;
+      V->Val[2] = V->Val[MAX_DIM + 2] = 0.;
     }
     break;
 

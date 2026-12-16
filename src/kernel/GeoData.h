@@ -108,6 +108,12 @@ struct GeoData {
   // order in which the systems are assembled (see Geo_GetElementOrder)
   std::vector<int> *ElementOrder;
 
+  // incremented when the geometry changes: the coordinates of nodes, or the
+  // elements (e.g. those of a moving band), so that what is kept from the
+  // geometry (e.g. the points of the sources of integral quantities, see
+  // Cal_IntegralQuantity.cpp) is computed again
+  std::size_t GeometryVersion;
+
   // In parallel, with rank-local Dofs, each rank only has the part of the mesh
   // it needs: the first rank reads the mesh and sends their part to the other
   // ranks (Geo_SendParts, Geo_ReceivePart), or each rank reads the mesh file of
@@ -160,6 +166,7 @@ void Geo_SetMeshInGmsh(bool needed);
 
 void Geo_GetLinkRegions(std::unordered_set<int> &regions);
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P);
+void Geo_GeometryChanged(struct GeoData *GeoData_P);
 int Geo_RankOfPartition(int partition);
 int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
                    const char *Name_DefaultMshFile, const char *Name_AdaptFile,

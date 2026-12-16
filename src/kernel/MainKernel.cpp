@@ -52,6 +52,8 @@ static void Info(int level, char *arg0)
       "  -adapt file               read adaptation constraints from file\n"
       "  -order num                restrict maximum interpolation order\n"
       "  -cache                    cache network computations to disk\n"
+      "  -no-integral-cache        compute integral quantities again at each "
+      "point\n"
 #if defined(HAVE_PETSC)
       "  -all-dofs                 define all the Dofs on all the ranks, instead "
       "of those of the mesh partition of each rank\n"
@@ -149,6 +151,10 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       }
       else if(!strcmp(argv[i] + 1, "xdata")) {
         Opt.XData = true;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "no-integral-cache")) {
+        Opt.NoIntegralCache = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "cache")) {
