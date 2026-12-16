@@ -32,6 +32,59 @@
 #include "BF.h"
 #include "Message.h"
 
+// Computes the elementary matrix of a Galerkin term, e.g.
+//
+//   Integral { [ nu[] * Dof{d a}, {d a} ]; In Omega; Jacobian Vol; ... }
+//
+// with a row per test function i and a column per shape function j:
+//
+//   Ek(i, j) = sum over the integration points p of
+//              weight_p |det J_p| test_i(p) . (nu(p) shape_j(p))
+//
+// and assembles it in the matrix, or in the right-hand side for the fixed Dofs
+// (and for the terms without Dof, which have a single column). The steps, for
+// an element (class GalerkinTerm):
+//
+//   init()         test and shape functions, integration method, Jacobian
+//   compute()      Ek, usually with quadrature(); at each integration point:
+//                    setIntegrationPoint()   coordinates, weight, Jacobian
+//                    testFunctions()         values of the test functions
+//                    shapeFunctionsDirect()  values of the shape functions
+//                    or Cal_vBFxDof()        times the rest of the term
+//                  then their products (Cal_AddTransposeProduct)
+//   assemble()     assembly, with the factors of the time derivative and of the
+//                  time scheme (see Cal_AssembleTerm.cpp)
+//
+// The functions are evaluated in the reference element, then mapped to the
+// element according to their form; for a 0-form times a 3-form, the mapping and
+// |det J| cancel out and are left out (Flag_ChangeCoord).
+//
+// Names:
+//
+//   Equ, Dof         test functions (equations), shape functions (unknowns)
+//   xFunctionBF      basis functions
+//   vBFu, vBFx       their values in the reference element, in the element
+//   EK(i, j)         entry of Ek (NbrHar values)
+//   FI               how the term is computed (struct FemLocalTermActive)
+//   QuantityStorage  basis functions and Dofs of a quantity in the element
+//   NbrHar           number of harmonics: 1 (real), 2 (complex) or more
+//
+// Optimizations:
+//
+//   - the values of the Legendre functions in the reference element are kept
+//     from one element to the next (ReferenceValues)
+//   - the products are computed for many points at once
+//   - 'Dof{}' and 'expression[] * Dof{}' do not use general values (struct
+//     Value), see shapeFunctionsDirect
+//   - shape functions that are the test functions are evaluated once
+//     (SameFunctions)
+//   - the Jacobian of a straight simplex is computed once
+//
+// Special terms: integral quantities (nextSource), analytic integration
+// (analytic), coupling of the harmonics (quadratureMH), diagonal terms such as
+// AssDiag[] (assemble), metric tensors (Cal_applyMetricTensor).
+
+// the unknowns whose diagonal entry was already set by AssDiag[] in this term
 static std::map<int, bool> assDiag_done;
 
 // Reference values
@@ -274,6 +327,11 @@ static void Cal_AddTransposeProduct(int numRows, int numA, int numB, double *A,
   }
 }
 
+// Initialization of a term
+
+// How the term is computed (FI), for all the elements: according to its test
+// and shape functions, its integration and Jacobian methods, and its time
+// derivative
 void Cal_InitGalerkinTermOfFemEquation(
   struct EquationTerm *EquationTerm_P,
   struct QuantityStorage *QuantityStorage_P0,
@@ -307,11 +365,12 @@ void Cal_InitGalerkinTermOfFemEquation(
 
   assDiag_done.clear();
 
-  // The test and the shape functions are the same functions. This is only
-  // used by the analytic integration (and by the MHBilinear terms): with a
-  // numerical quadrature the shape functions and the whole elementary matrix
-  // are always computed, which costs next to nothing compared to the rest
-  // and avoids having to find out whether the term is symmetric.
+  // The test and the shape functions are the same functions. This is used by
+  // the analytic integration and the MHBilinear terms, and not to evaluate the
+  // same functions twice in a numerical quadrature (see SameFunctions), where
+  // the whole elementary matrix is always computed: this costs next to nothing
+  // compared to the rest, and avoids having to find out whether the term is
+  // symmetric.
   FI->SymmetricalMatrix =
     (EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexEqu ==
      EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexDof) &&
@@ -479,6 +538,12 @@ void Cal_InitGalerkinTermOfFemEquation(
 
 void Cal_EndGalerkinTermOfFemEquation() { assDiag_done.clear(); }
 
+// Values at an integration point
+
+// Applies the metric tensor S of the term to the values of its shape functions,
+// if it has one: they are multiplied, according to their form, by sqrt|det S|
+// (0-forms), sqrt|det S| S^-1 (1-forms), S / sqrt|det S| (2-forms) or
+// 1 / sqrt|det S| (3-forms)
 void Cal_applyMetricTensor(struct EquationTerm *EquationTerm_P,
                            struct FemLocalTermActive *FI,
                            struct QuantityStorage *QuantityStorage_P0,
@@ -573,6 +638,10 @@ static void Get_ReferenceValues(const double *Ref, int n,
                    u, v, w, vBFu[i]);
 }
 
+// The values of the shape functions with the rest of the term at the current
+// point (vBFxDof), as general values (struct Value): for any expression, with
+// a Trace, a metric tensor or an integral quantity. Returns 0 if there is no
+// contribution (a Trace whose element does not contain the point), 1 otherwise.
 static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
                 struct FemLocalTermActive *FI,
                 struct QuantityStorage *QuantityStorage_P0,
@@ -689,6 +758,8 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
 
   return 1;
 }
+
+// The term in an element
 
 typedef double (*Jacobian_Pointer)(struct Element *, MATRIX3x3 *);
 
@@ -999,6 +1070,7 @@ namespace {
       return weight;
     }
 
+    // The elementary matrix of a term by a numerical quadrature: the usual case
     void quadrature()
     {
       auto &Term = EquationTerm_P->Case.LocalTerm.Term;
@@ -1184,8 +1256,10 @@ namespace {
       if(!nested) quadratureBusy = false;
     }
 
-    // Analytic
+    // Analytic integration
 
+    // The elementary matrix of a term by an analytic integration, for the few
+    // terms and elements that have one
     void analytic()
     {
       auto &Term = EquationTerm_P->Case.LocalTerm.Term;
@@ -1226,6 +1300,7 @@ namespace {
       }
     }
 
+    // Prints the elementary matrix (-v 10)
     void print()
     {
       printf("Galerkin = ");
@@ -1254,6 +1329,8 @@ namespace {
         QuantityStorageDof_P(FI->QuantityStorageDof_P), NbrHar(Current.NbrHar)
     {
     }
+
+    // The steps, see the top of the file
 
     // The test and shape functions of the element, its integration method and
     // its Jacobian; returns false if there is nothing to compute
@@ -1421,6 +1498,8 @@ namespace {
   };
 } // namespace
 
+// Computes a Galerkin term in an element and assembles it: see the top of the
+// file
 void Cal_GalerkinTermOfFemEquation(struct Element *Element,
                                    struct EquationTerm *EquationTerm_P,
                                    struct QuantityStorage *QuantityStorage_P0)
