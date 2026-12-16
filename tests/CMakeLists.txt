@@ -1026,6 +1026,11 @@ getdp_test(NAME integral_quantity_steps_general
            GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Run -no-integral-cache"
                  "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Steps -no-integral-cache")
 
+# Integrals of integral quantities in a PostProcessing, printed OnGlobal and
+# OnRegion (post_integral_quantity.pro)
+getdp_test(NAME post_integral_quantity GMSH "integral_local_quantity.geo -2"
+           GETDP "post_integral_quantity.pro -msh integral_local_quantity.msh -solve Run")
+
 # the coordinates of the integration points in the Integrals of local
 # quantities of a PostProcessing (post_integral_xyz.pro)
 getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"

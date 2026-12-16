@@ -62,7 +62,7 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
     if(QuantityStorage_P->BasisFunctionsFor != Element->Num) {
       QuantityStorage_P->BasisFunctionsFor = Element->Num;
 
-      if(Type_Quantity != INTEGRALQUANTITY) {
+      if(DefineQuantity_P->Type != INTEGRALQUANTITY) {
         QuantityStorage_P->FunctionSpace = FunctionSpace_P =
           (struct FunctionSpace *)List_Pointer(
             Problem_S.FunctionSpace, DefineQuantity_P->FunctionSpaceIndex);
@@ -671,11 +671,11 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     // A value per region (Print OnRegion, OnGlobal, or a quantity integrated
     // over a support): the term is computed over its regions (see
-    // Pos_TermOverRegions). Not for the integral quantities, nor for a Term on
-    // elements given one by one (In ElementsOf).
-    if(PerRegion && PostQuantityTerm.Type != INTEGRALQUANTITY &&
-       !(PostQuantityTerm.EvaluationType == LOCAL &&
-         Type_InRegion == ELEMENTSOF)) {
+    // Pos_TermOverRegions). Not for a Term of an integral quantity, nor for a
+    // Term on elements given one by one (In ElementsOf).
+    if(PerRegion && !(PostQuantityTerm.EvaluationType == LOCAL &&
+                      (PostQuantityTerm.Type == INTEGRALQUANTITY ||
+                       Type_InRegion == ELEMENTSOF))) {
       Pos_TermOverRegions(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                           &PostQuantityTerm, Element, InRegion_L, Support_L,
                           Type_InRegion, partitioned, Value);
