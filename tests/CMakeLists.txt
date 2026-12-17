@@ -415,6 +415,18 @@ getdp_test(NAME moving_band_coarse
                        ../tutorials/16-Movement/machine.pro
                        ../tutorials/16-Movement/machine_common.pro
            IGNORE b.pos az.pos)
+# the same machine with functions of second order: the same results at an angle
+# reached directly or after other ones (see moving_band_order2.pro)
+foreach(d 0 1)
+  getdp_test(NAME moving_band_order2_${d}
+             GMSH "../tutorials/16-Movement/machine.geo -2 -setnumber Method 0 \
+                   -o moving_band_order2.msh"
+             GETDP "moving_band_order2.pro -msh moving_band_order2.msh \
+                    -solve Order2 -setnumber Method 0 -setnumber Direct ${d}"
+             EXTRA_FILES ../tutorials/16-Movement/machine.geo
+                         ../tutorials/16-Movement/machine.pro
+                         ../tutorials/16-Movement/machine_common.pro)
+endforeach()
 
 # (the harmonic balance of tutorial 17, which needs a multi-harmonic build: with
 # 3 harmonics, and with 2 harmonics from the solution with 1 harmonic, as in the
