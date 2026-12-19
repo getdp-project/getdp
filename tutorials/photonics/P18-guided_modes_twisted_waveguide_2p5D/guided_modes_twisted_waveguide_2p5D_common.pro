@@ -30,7 +30,7 @@ DefineConstant[
   // studies the weak twists, from 0 to 3 rad/mm (a period of 2.1 mm at 3
   // rad/mm):
   alpha_mm = {50, Min 0, Max 50, Step 0.25,
-    Name StrCat[pp1, "3Twist rate alpha [rad per mm]"], Highlight "PeachPuff"}
+    Name StrCat[pp1, "3Twist rate alpha [rad mm^-1]"], Highlight "PeachPuff"}
 
   lambda0 = {1550, Min 400, Max 2000, Step 10,
     Name StrCat[pp2, "0Wavelength in vacuum [nm]"], Highlight "Khaki"}

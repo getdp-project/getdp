@@ -376,7 +376,7 @@ PostOperation {
           SendToServer Sprintf("7Eigenmodes/Mode %02g/1Effective index, imaginary part",
             i + 1){1}, Color "LightGreen" ];
         Print[ loss_dB_cm[PtGlobal], OnGlobal, TimeStep i, Format Table, File "",
-          SendToServer Sprintf("7Eigenmodes/Mode %02g/2Attenuation [dB per cm]",
+          SendToServer Sprintf("7Eigenmodes/Mode %02g/2Attenuation [dB cm^-1]",
             i + 1){0}, Color "LightGreen" ];
       EndFor
 

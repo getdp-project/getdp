@@ -402,11 +402,11 @@ PostOperation {
       Print[ b, OnElementsOf Vol_Mag, File "b.pos" ];
       Print[ gamma, OnElementsOf Eggshell, File "gamma.pos" ];
       Print[ F[Eggshell], OnGlobal, Format Table, File "F.txt",
-        SendToServer "Output/0Force [N/m]", Color "Ivory" ];
+        SendToServer "Output/0Force [N m^-1]", Color "Ivory" ];
       Print[ T[Eggshell], OnGlobal, Format Table, File "T.txt",
-        SendToServer "Output/1Torque [Nm/m]", Color "Ivory" ];
+        SendToServer "Output/1Torque [N m m^-1]", Color "Ivory" ];
       Print[ Coenergy[Vol_Mag], OnGlobal, Format Table, File "Coenergy.txt",
-        SendToServer "Output/2Coenergy [J/m]", Color "Ivory" ];
+        SendToServer "Output/2Coenergy [J m^-1]", Color "Ivory" ];
     }
   }
   { Name NodalForces; NameOfPostProcessing NodalForces;
