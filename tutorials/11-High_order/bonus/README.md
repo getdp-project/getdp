@@ -23,13 +23,13 @@ Gmsh.
 
 ## Running the tutorial
 
-On the command line (2D, H1, basis functions of order 2 on a mesh of order 1,
-then on a mesh of order 2):
+On the command line (2D, H1, basis functions of order 2 on a mesh of order 2,
+then on a mesh of order 1):
 ```
 > gmsh ball.geo -2
 > getdp ball.pro -solve Sol -pos Map
-> gmsh ball.geo -2 -setnumber order 2
-> getdp ball.pro -solve Sol -pos Map -setnumber order 2
+> gmsh ball.geo -2 -setnumber order 1
+> getdp ball.pro -solve Sol -pos Map -setnumber order 1
 ```
 
 The relative error is written in `error.txt`. The order of the basis functions

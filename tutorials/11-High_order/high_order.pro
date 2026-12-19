@@ -392,11 +392,19 @@ PostOperation {
       // Lagrange elements of that order, which are written in the file as a
       // mesh of their own, made on the fly: this is exact if the order is that
       // of the field. "Order Auto" takes the highest order of the basis
-      // functions of the field (and at least the order of the mesh). In Gmsh,
-      // select "Adapt visualization grid" in the options of the view
-      // ("View.AdaptVisualizationGrid") to see more than the values at the
-      // vertices.
+      // functions of the field (and at least the order of the mesh).
       Print [ e, OnElementsOf Vol_Wav, Order Auto, File "e.pos" ];
+      // Gmsh only shows the values at the vertices of these elements, unless
+      // it adapts the view: it then divides the elements recursively where the
+      // field is not well represented, up to "MaxRecursionLevel" times (more
+      // for a higher order; once in 3D, where each level can multiply the
+      // number of arrows by 8). The options are written in a file that Gmsh
+      // merges after the view ("View[-1]" is the last view):
+      Echo[ StrCat["View[-1].AdaptVisualizationGrid = 1; ",
+                   Sprintf["View[-1].MaxRecursionLevel = %g;",
+                           (dim == 3) ? 1 :
+                             Ceil[Log[Max[p, 1]] / Log[2]] + 1]],
+            File "e.opt" ];
       // The other way is to divide each element recursively before the field
       // is evaluated, with "Depth": the field is then linear on each of the
       // 4^(Depth-1) (2D) or 8^(Depth-1) (3D) parts of an element. This costs

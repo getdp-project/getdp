@@ -206,9 +206,16 @@ PostProcessing {
 PostOperation {
   { Name Map; NameOfPostProcessing Mag;
     Operation {
-      // The fields, on elements of their order (see tutorial 11):
+      // The fields, on elements of their order, with the views adapted (see
+      // tutorial 11):
       Print [ a, OnElementsOf Vol_Mag, Order Auto, File "a.pos" ];
+      Echo[ StrCat["View[-1].AdaptVisualizationGrid = 1; ",
+                   "View[-1].MaxRecursionLevel = 1;"],
+            File "a.opt" ];
       Print [ b, OnElementsOf Vol_Mag, Order Auto, File "b.pos" ];
+      Echo[ StrCat["View[-1].AdaptVisualizationGrid = 1; ",
+                   "View[-1].MaxRecursionLevel = 1;"],
+            File "b.opt" ];
       Print [ error2_b[Vol_Mag], OnGlobal, Format Table,
         StoreInVariable $error2_b, File "error.txt" ];
       Print [ norm2_b[Vol_Mag], OnGlobal, Format Table,

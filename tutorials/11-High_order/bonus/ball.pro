@@ -203,16 +203,16 @@ PostOperation {
         StoreInVariable $error2, File > "error.txt" ];
       Print [ norm2[Vol], OnGlobal, Format Table,
         StoreInVariable $norm2, File > "error.txt" ];
-      // The relative error on "u". With the default 2D mesh and the "H1"
+      // The relative error on "u". With the default 2D mesh size and the "H1"
       // formulation, on a mesh of order 1 the error stays around 9% whatever
       // the order of the basis functions: this is the error due to the
-      // polygonal boundary. On a mesh of order 2 it falls to 0.3% for "p =
-      // 2" and 0.03% for "p = 4", where it stalls in turn; a mesh of order 3
-      // or 4 is needed to benefit from higher orders. The mixed formulation
-      // in 3D behaves in the same way. The projection in "L2" is not affected
-      // by the order of the mesh: it involves no boundary condition, and the
-      // exact solution is simply approximated on the domain covered by the
-      // mesh.
+      // polygonal boundary. On a mesh of order 2 (the default) it falls to
+      // 0.3% for "p = 2" and 0.03% for "p = 4", where it stalls in turn; a mesh
+      // of order 3 or 4 is needed to benefit from higher orders. The mixed
+      // formulation in 3D behaves in the same way. The projection in "L2" is
+      // not affected by the order of the mesh: it involves no boundary
+      // condition, and the exact solution is simply approximated on the domain
+      // covered by the mesh.
       Print [ error, OnRegion Vol, Format Table,
         SendToServer "Output/Relative L2 error on u", File "error.txt" ];
     }
