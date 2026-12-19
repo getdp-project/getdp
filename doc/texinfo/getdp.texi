@@ -1416,8 +1416,8 @@ GetDP variable. Their names are reserved: they are looked for before the
 run-time variables (@pxref{Run-time variables and registers}), so that a
 run-time variable with one of these names (e.g., @code{$V} or @code{$A},
 given to @code{Evaluate} or @code{StoreInVariable}) can be set but not read,
-the name giving the current value. This is the complete list (the names are
-case sensitive):
+the name giving the current value (GetDP prints a warning when it is set).
+This is the complete list (the names are case sensitive):
 
 @table @code
 @item $Time

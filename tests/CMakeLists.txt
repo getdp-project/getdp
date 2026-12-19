@@ -1043,6 +1043,14 @@ getdp_test(NAME integral_quantity_steps_general
 getdp_test(NAME post_integral_quantity GMSH "integral_local_quantity.geo -2"
            GETDP "post_integral_quantity.pro -msh integral_local_quantity.msh -solve Run")
 
+# run-time variables stored with the name of a built-in value: a warning (#246,
+# see builtin_variable_names.pro)
+getdp_test(NAME builtin_variable_names GMSH "integral_local_quantity.geo -2"
+           GETDP "builtin_variable_names.pro -msh integral_local_quantity.msh -solve Run"
+           EXPECT "'$Z' is the name of a built-in value"
+                  "'$V' is the name of a built-in value"
+                  "'$B' is the name of a built-in value")
+
 # the coordinates of the integration points in the Integrals of local
 # quantities of a PostProcessing (post_integral_xyz.pro)
 getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"

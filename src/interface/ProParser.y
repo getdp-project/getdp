@@ -131,6 +131,7 @@ static int Flag_EntityType = 0;
 static void Add_LegendreBasisFunctions();
 static int Get_AutoJacobianMethod();
 static void Set_AutoMethodsOfLocalTerm();
+static void Warn_BuiltInVariable(const char *name);
 static int Get_AutoIntegrationMethod(int extra);
 static void Add_BasisFunctionIndex(List_T *list, int i);
 static struct Formulation            Formulation_S;
@@ -1394,6 +1395,7 @@ WholeQuantity :
 
   | '$' String__Index tDEF WholeQuantity
     {
+      Warn_BuiltInVariable($2);
       WholeQuantity_S.Type = WQ_SAVENAMEDVALUE;
       WholeQuantity_S.Case.NamedValue.Name = $2;
       List_Add(Current_WholeQuantity_L, &WholeQuantity_S);
@@ -5335,6 +5337,7 @@ OperationTerm :
 	vyyerror(0, "Unknown System: %s", $3);
       Free($3);
       Operation_P->DefineSystemIndex = i;
+      Warn_BuiltInVariable($6);
       Operation_P->Case.GetNorm.VariableName = $6;
       Operation_P->Case.GetNorm.NormType = L2NORM;
     }
@@ -5349,6 +5352,7 @@ OperationTerm :
 	vyyerror(0, "Unknown System: %s", $3);
       Free($3);
       Operation_P->DefineSystemIndex = i;
+      Warn_BuiltInVariable($6);
       Operation_P->Case.GetNorm.VariableName = $6;
       Operation_P->Case.GetNorm.NormType =
         Get_DefineForString(ErrorNorm_Type, $8, &FlagError);
@@ -6529,6 +6533,7 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1) ;
       Operation_P->Type = OPERATION_OPTIMIZER_UPDATE;
+      Warn_BuiltInVariable($4);
       Operation_P->Case.OptimizerUpdate.residual = $4;
     }
 
@@ -8292,6 +8297,7 @@ PrintOption :
     }
   | ',' tStoreInVariable '$' String__Index
     {
+      Warn_BuiltInVariable($4);
       PostSubOperation_S.StoreInVariable = $4;
     }
   | ',' tAtGaussPoints FExpr
@@ -11104,6 +11110,18 @@ static int Get_AutoIntegrationMethod(int extra)
   List_Add(M.IntegrationCase, &C);
   List_Add(Problem_S.IntegrationMethod, &M);
   return List_Nbr(Problem_S.IntegrationMethod) - 1;
+}
+
+// A run-time variable set with the name of a current value (e.g. $Z) cannot be
+// read in the expressions, where the name gives the current value (#246)
+static void Warn_BuiltInVariable(const char *name)
+{
+  static std::set<std::string> warned; // (once per name)
+  for(int i = 0; Current_Value[i].string; i++)
+    if(!strcmp(Current_Value[i].string, name) && warned.insert(name).second)
+      vyyerror(1, "'$%s' is the name of a built-in value: the variable stored "
+               "with this name cannot be read in expressions (use another "
+               "name)", name);
 }
 
 // Jacobian Auto and Integration Auto are the default for the local terms
