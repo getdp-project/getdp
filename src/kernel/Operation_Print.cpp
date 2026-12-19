@@ -100,7 +100,7 @@ static void Print_Expressions(struct Operation *Operation_P, FILE *fp)
     for(double v : values) List_Add(list, &v);
     std::string buffer;
     Print_ListOfDouble(Print.FormatString, list, buffer);
-    Message::Direct(3, buffer.c_str());
+    Message::Direct(3, "%s", buffer.c_str());
     if(fp != stdout && root) fprintf(fp, "%s\n", buffer.c_str());
     List_Delete(list);
   }

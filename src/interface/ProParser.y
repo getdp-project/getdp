@@ -2280,7 +2280,7 @@ ConstraintTerm :
       Constraint_S.ConstraintPerRegion = $3;
     }
 
-  | tCase tSTRING '{' ConstraintCases '}'
+  | tCase String__Index '{' ConstraintCases '}'
     {
       if (Constraint_S.Type != NETWORK)
         vyyerror(0, "Named Case incompatible with Type (only with Network type)");
@@ -8683,7 +8683,7 @@ ParserCommands :
     ParserCommandsWithoutOperations
   | tError LP CharExpr RP tEND
     {
-      Message::Error($3);
+      Message::Error("%s", Print_String($3).c_str());
       Free($3);
     }
   | GmshOperation '[' CharExpr ']' tEND
@@ -9073,7 +9073,7 @@ Affectation :
 
   | Printf LP CharExprNoVar RP tEND
     {
-      Message::Direct($1, $3);
+      Message::Direct($1, "%s", Print_String($3).c_str());
     }
 
   | Printf LP CharExprNoVar RP SendToFile CharExpr tEND
@@ -9123,7 +9123,7 @@ Affectation :
       else if(i > 0)
 	vyyerror(0, "Too many arguments (%d) in Printf", i);
       else
-	Message::Direct($1, tmpstr.c_str());
+	Message::Direct($1, "%s", tmpstr.c_str());
       Free($3);
       List_Delete($5);
     }
@@ -11459,19 +11459,91 @@ int  Check_NameOfStructExist(const char *Struct, List_T *List_L, void *data,
 
 // Print_Constant
 
+// The end of the conversion of a printf format that starts at the '%' format[i]
+// (flags, width, precision, length and type), or i if there is none: the '%' is
+// then an ordinary character. spec gets the conversion without its length (the
+// values are always doubles) and type its type.
+static std::size_t End_OfConversion(const std::string &format, std::size_t i,
+                                    std::string &spec, char &type)
+{
+  auto skip = [&](std::size_t j, const char *chars) {
+    j = format.find_first_not_of(chars, j);
+    return (j == std::string::npos) ? format.size() : j;
+  };
+  std::size_t j = skip(i + 1, "-+ #0");
+  j = skip(j, "0123456789");
+  if(j < format.size() && format[j] == '.') j = skip(j + 1, "0123456789");
+  spec = format.substr(i, j - i);
+  j = skip(j, "hlLqjzt");
+  if(j >= format.size() || !strchr("aAeEfFgGdiouxX", format[j])) return i;
+  type = format[j];
+  return j + 1;
+}
+
+// A string printed alone, without values: "%%" gives "%", as in a format, and
+// the other '%' are ordinary characters
+std::string Print_String(const char *format)
+{
+  std::string s;
+  for(const char *c = format; *c; c++) {
+    s += *c;
+    if(c[0] == '%' && c[1] == '%') c++;
+  }
+  return s;
+}
+
+// The values of the list with a printf format: each conversion takes the next
+// value, and "%%" gives "%". Returns 0, or the number of values left if there
+// are too many, or -1 if there are too few (the conversions without value are
+// then kept as they are).
 int Print_ListOfDouble(const char *format, List_T *list, std::string &buffer)
 {
-  buffer = format;
-
-  int numFormats = 0;
-  for(std::size_t i = 0; i < strlen(format); i++) {
-    if(format[i] == '%') numFormats++;
+  const std::string f(format);
+  buffer.clear();
+  int numFormats = 0, numValues = 0;
+  for(std::size_t i = 0; i < f.size();) {
+    if(f[i] != '%') {
+      buffer += f[i++];
+      continue;
+    }
+    if(i + 1 < f.size() && f[i + 1] == '%') {
+      buffer += '%';
+      i += 2;
+      continue;
+    }
+    std::string spec;
+    char type = 0;
+    const std::size_t end = End_OfConversion(f, i, spec, type);
+    if(end == i) {
+      buffer += f[i++];
+      continue;
+    }
+    numFormats++;
+    if(numValues < List_Nbr(list)) {
+      double d;
+      List_Read(list, numValues++, &d);
+      const bool integer = strchr("diouxX", type);
+      spec += integer ? std::string("ll") + type : std::string(1, type);
+      auto print = [&](char *str, std::size_t size) {
+        return integer ? snprintf(str, size, spec.c_str(), (long long)d) :
+                         snprintf(str, size, spec.c_str(), d);
+      };
+      const int n = print(NULL, 0);
+      if(n > 0) {
+        std::vector<char> str(n + 1);
+        print(str.data(), str.size());
+        buffer += str.data();
+      }
+    }
+    else
+      buffer += f.substr(i, end - i);
+    i = end;
   }
 
-  // if format does not contain formatting characters, dump the list (useful for
-  // quick debugging of lists)
-  if(!numFormats){
-    for(int i = 0; i < List_Nbr(list); i++){
+  // if format does not contain conversions, dump the list (useful for quick
+  // debugging of lists)
+  if(!numFormats) {
+    for(int i = 0; i < List_Nbr(list); i++) {
       double d;
       List_Read(list, i, &d);
       char tmp[256];
@@ -11480,35 +11552,8 @@ int Print_ListOfDouble(const char *format, List_T *list, std::string &buffer)
     }
     return 0;
   }
-
-  char tmp1[256], tmp2[256];
-  int j = 0, k = 0;
-
-  while(j < (int)strlen(format) && format[j] != '%') j++;
-  buffer.resize(j);
-
-  for(int i = 0; i < List_Nbr(list); i++){
-    k = j;
-    j++;
-    if(j < (int)strlen(format)){
-      if(format[j] == '%'){
-	buffer += "%";
-	j++;
-      }
-      while(j < (int)strlen(format) && format[j] != '%') j++;
-      if(k != j){
-	strncpy(tmp1, &(format[k]), j-k);
-	tmp1[j-k] = '\0';
-	sprintf(tmp2, tmp1, *(double*)List_Pointer(list, i));
-	buffer += tmp2;
-      }
-    }
-    else
-      return List_Nbr(list) - i;
-  }
-  if(j != (int)strlen(format))
-    return -1;
-  return 0;
+  if(numFormats > numValues) return -1;
+  return List_Nbr(list) - numValues;
 }
 
 void Print_Constants()
@@ -11538,7 +11583,7 @@ void Print_Constants()
           str += tmp;
         }
         str += "};\n";
-        Message::Check(str.c_str());
+        Message::Check("%s", str.c_str());
       }
       break;
     case VAR_CHAR:
@@ -11555,7 +11600,7 @@ void Print_Constants()
           str += std::string("\"") + s + std::string("\"");
         }
         str += "}];\n";
-        Message::Check(str.c_str());
+        Message::Check("%s", str.c_str());
       }
       break;
     }
@@ -11570,7 +11615,7 @@ void Print_Struct()
   std::vector<std::string> strs;
   nameSpaces.sprint(strs);
   for(unsigned int i = 0; i < strs.size(); i++)
-    Message::Check(strs[i].c_str());
+    Message::Check("%s", strs[i].c_str());
 }
 
 Constant *Get_ParserConstant(char *name)
@@ -11591,10 +11636,10 @@ void yyerror(const char *s)
 
 void vyyerror(int level, const char *fmt, ...)
 {
-  char str[256];
+  char str[1024];
   va_list args;
   va_start(args, fmt);
-  vsprintf(str, fmt, args);
+  vsnprintf(str, sizeof(str), fmt, args);
   va_end(args);
   if(level == 0){
     Message::Error("'%s', line %ld : %s", getdp_yyname.c_str(),

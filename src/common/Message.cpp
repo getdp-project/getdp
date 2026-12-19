@@ -392,7 +392,7 @@ void Message::Info(const char *fmt, ...)
   vsnprintf(str, sizeof(str), fmt, args);
   va_end(args);
 
-  Info(4, str);
+  Info(4, "%s", str);
 }
 
 void Message::Info(int level, const char *fmt, ...)
@@ -408,7 +408,7 @@ void Message::Info(int level, const char *fmt, ...)
   va_end(args);
 
   if(_infoCpu) {
-    Cpu(level, false, true, true, true, true, str);
+    Cpu(level, false, true, true, true, true, "%s", str);
     return;
   }
 
@@ -434,7 +434,7 @@ void Message::Direct(const char *fmt, ...)
   vsnprintf(str, sizeof(str), fmt, args);
   va_end(args);
 
-  Direct(3, str);
+  Direct(3, "%s", str);
 }
 
 void Message::Direct(int level, const char *fmt, ...)
@@ -532,7 +532,7 @@ void Message::Cpu(const char *fmt, ...)
   vsnprintf(str, sizeof(str), fmt, args);
   va_end(args);
 
-  Cpu(5, false, true, true, true, true, str);
+  Cpu(5, false, true, true, true, true, "%s", str);
 }
 
 void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
@@ -569,12 +569,13 @@ void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
     printTraffic = false;
   }
 
-  char str[1024];
+  char buffer[1024];
   va_list args;
   va_start(args, fmt);
-  vsnprintf(str, sizeof(str), fmt, args);
+  vsnprintf(buffer, sizeof(buffer), fmt, args);
   va_end(args);
-  if(strlen(fmt)) strcat(str, " ");
+  std::string str(buffer);
+  if(str.size()) str += " ";
 
   std::string pdate = "";
   if(printDate) {
@@ -626,22 +627,19 @@ void Message::Cpu(int level, bool printDate, bool printWallTime, bool printCpu,
     ptraffic = tmp;
   }
 
-  char str2[256] = "";
   if(pdate.size() || pwall.size() || pcpu.size() || pmem.size() ||
      ptraffic.size())
-    sprintf(str2, "(%s%s%s%s%s)", pdate.c_str(), pwall.c_str(), pcpu.c_str(),
-            pmem.c_str(), ptraffic.c_str());
-  strcat(str, str2);
+    str += "(" + pdate + pwall + pcpu + pmem + ptraffic + ")";
 
-  if(_client) { _client->Info(str); }
+  if(_client) { _client->Info(str.c_str()); }
   else if(_onelabClient && _onelabClient->getName() != "GetDPServer") {
     _onelabClient->sendInfo(str);
   }
   else {
     if(_isCommWorld && (_commSize == 1 || level > 0))
-      fprintf(stdout, "Info    : %s\n", str);
+      fprintf(stdout, "Info    : %s\n", str.c_str());
     else
-      fprintf(stdout, "Info    : [rank %3d] %s\n", _commRank, str);
+      fprintf(stdout, "Info    : [rank %3d] %s\n", _commRank, str.c_str());
     fflush(stdout);
   }
 }

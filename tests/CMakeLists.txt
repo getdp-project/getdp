@@ -1051,6 +1051,19 @@ getdp_test(NAME builtin_variable_names GMSH "integral_local_quantity.geo -2"
                   "'$V' is the name of a built-in value"
                   "'$B' is the name of a built-in value")
 
+# the '%' of the formats and of the messages (#249, #250, see
+# printf_percent.pro), with a '%' in the command line; and a command line longer
+# than the messages, with -cpu
+set(numbers)
+foreach(i RANGE 1 60)
+  string(APPEND numbers " -setnumber parameter_${i} ${i}")
+endforeach()
+getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
+           GETDP "printf_percent.pro -msh integral_local_quantity.msh -solve Run -setstring Name case%d%s%s%s"
+                 "printf_percent.pro -msh integral_local_quantity.msh -solve Run -cpu ${numbers}"
+           EXPECT "case%d%s%s%s" "Load = 150 %" "Done: 100%" "Share = 60 %"
+                  "Done: 50% of the steps")
+
 # the coordinates of the integration points in the Integrals of local
 # quantities of a PostProcessing (post_integral_xyz.pro)
 getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"

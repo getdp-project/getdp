@@ -448,7 +448,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
       }
     }
     if(View.Stream == stdout || View.Stream == stderr)
-      Message::Direct(sstream.str().c_str());
+      Message::Direct("%s", sstream.str().c_str());
     else if(View.Stream)
       fprintf(View.Stream, "%s\n", sstream.str().c_str());
   }
@@ -473,7 +473,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     if(NbrHarmonics >= 2 || Size > 1) sstream << " };";
 
     if(View.Stream == stdout || View.Stream == stderr)
-      Message::Direct(sstream.str().c_str());
+      Message::Direct("%s", sstream.str().c_str());
     else if(View.Stream)
       fprintf(View.Stream, "%s\n", sstream.str().c_str());
   }

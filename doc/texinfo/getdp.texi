@@ -1147,8 +1147,9 @@ end of the string (whichever comes first; or always if the second
 @var{expression-char} to upper case. @code{Sprintf} is equivalent to the
 @code{sprintf} C function (where @var{expression-char} is a format
 string that can contain floating point formatting characters: @code{%e},
-@code{%g}, etc.).  @code{NameToString} converts a variable name into a
-string.  @code{GetString} retrieves the value of a ONELAB string
+@code{%g}, etc., and @code{%%} for a percent sign).
+@code{NameToString} converts a variable name into a string.
+@code{GetString} retrieves the value of a ONELAB string
 variable (the optional second argument specifies the default value
 returned if the variable does not exist).  @code{Date} returns the
 current date. @code{CurrentDirectory} returns the

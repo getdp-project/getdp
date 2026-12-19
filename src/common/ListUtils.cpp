@@ -285,9 +285,9 @@ static int safe_fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream)
   size_t result = fwrite(ptr, size, nmemb, stream);
 
   if(result < nmemb) {
-    Message::Error(strerror(errno));
+    Message::Error("%s", strerror(errno));
     if(fflush(stream) < 0) Message::Error("EOF reached");
-    if(fclose(stream) < 0) Message::Error(strerror(errno));
+    if(fclose(stream) < 0) Message::Error("%s", strerror(errno));
     return 1;
   }
   return 0;

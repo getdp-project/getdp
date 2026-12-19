@@ -6,6 +6,7 @@
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
+#include "ProParser.h"
 #include "ProDefine.h"
 #include "GeoData.h"
 #include "DofData.h"
@@ -133,7 +134,10 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
     case OPERATION_SYSTEMCOMMAND:
       BlockingSystemCall(Operation_P->Case.SystemCommand.String);
       break;
-    case OPERATION_ERROR: Message::Error(Operation_P->Case.Error.String); break;
+    case OPERATION_ERROR:
+      Message::Error("%s",
+                     Print_String(Operation_P->Case.Error.String).c_str());
+      break;
     case OPERATION_GENERATELISTOFRHS:
       Operation_GenerateListOfRHS(Resolution_P, Operation_P, DofData_P0,
                                   GeoData_P0, Resolution2_P, DofData2_P0);

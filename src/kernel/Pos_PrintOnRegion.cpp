@@ -128,7 +128,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
           sstream << " " << Num_Region;
         }
         if(View.Stream == stdout || View.Stream == stderr)
-          Message::Direct(sstream.str().c_str());
+          Message::Direct("%s", sstream.str().c_str());
         else if(View.Stream)
           fprintf(View.Stream, "%s\n", sstream.str().c_str());
       }
