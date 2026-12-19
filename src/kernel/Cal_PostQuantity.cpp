@@ -488,10 +488,17 @@ static void Pos_TermOverRegions(struct PostQuantity *PostQuantity_P,
   // a Term of a field (a local quantity) has no value in a region
   if(PostQuantityTerm_P->Type == LOCALQUANTITY &&
      PostQuantityTerm_P->NbrQuantityIndex > 0) {
-    Message::Error("PostProcessing Quantity '%s' has a Term of a local "
-                   "quantity, which has no value per region: print it "
-                   "OnElementsOf or OnPoint, or integrate it (Integral)",
-                   PostQuantity_P->Name);
+    if(Support_L)
+      Message::Error("PostProcessing Quantity '%s' has a Term of a local "
+                     "quantity, which is not integrated over a region "
+                     "(%s[group]): print it without [group], OnElementsOf or "
+                     "OnPoint, or define it with an Integral",
+                     PostQuantity_P->Name, PostQuantity_P->Name);
+    else
+      Message::Error("PostProcessing Quantity '%s' has a Term of a local "
+                     "quantity, which has no value per region: print it "
+                     "OnElementsOf or OnPoint, or integrate it (Integral)",
+                     PostQuantity_P->Name);
     return;
   }
 
