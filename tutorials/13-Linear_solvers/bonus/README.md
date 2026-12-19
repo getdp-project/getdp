@@ -58,7 +58,8 @@ On the command line:
 > gmsh plate.geo -3
 > getdp plate.pro -solve Analysis -pos Results
 ```
-Add `-setnumber Problem 1` for eddy currents, and `-setnumber LinearSolver 0`
-for the direct solver. AMS and PRESB need PETSc built with real numbers and
-hypre: otherwise GetDP warns and uses MUMPS, which needs the tree gauge in
-magnetostatics (`-setnumber LinearSolver 0`).
+Add `-setnumber Problem 1` for eddy currents, and `-setnumber LinearSolver 2`
+for the automatic solver (the direct solver is used by default). AMS and PRESB
+need PETSc built with real numbers and hypre: otherwise GetDP warns and uses
+the direct solver without the tree gauge, whose results are wrong in
+magnetostatics.

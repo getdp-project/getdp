@@ -35,7 +35,7 @@ Include "plate_common.pro";
 DefineConstant[
   Problem = {0, Choices{0 = "Magnetostatics", 1 = "Eddy currents"},
     Name "Parameters/0Problem"},
-  LinearSolver = {2, Choices{0 = "Direct (MUMPS)",
+  LinearSolver = {0, Choices{0 = "Direct (MUMPS)",
                              1 = "GMRES + ILU",
                              2 = "Automatic (AMS, PRESB)"},
     Name "Parameters/1Linear solver"},
@@ -46,9 +46,10 @@ DefineConstant[
   Freq = {1000, Name "Parameters/2Frequency [Hz]"},
   sigmaAir = {1e-2, Name "Parameters/2Conductivity of the air [S m^-1]"},
   // a tree gauge for the direct solver, which does not handle the singular
-  // matrix of magnetostatics without gauge (see below)
+  // matrix of magnetostatics without gauge (see below); read-only, so that it
+  // follows the choice of the solver
   TreeGauge = {(LinearSolver == 0), Choices{0, 1},
-    Name "Parameters/3Tree gauge in magnetostatics"},
+    Name "Parameters/3Tree gauge in magnetostatics", ReadOnly 1},
   R_ = {"Analysis", Name "GetDP/1ResolutionChoices", Visible 0},
   P_ = {"Results", Name "GetDP/2PostOperationChoices", Visible 0}
 ];
