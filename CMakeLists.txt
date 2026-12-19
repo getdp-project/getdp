@@ -1061,9 +1061,9 @@ install(FILES ${CREDITS_FILE} DESTINATION ${GETDP_DOC})
 install(FILES ${TEMPLATE_FILES} DESTINATION ${GETDP_DOC}/templates)
 install(FILES ${TUTORIALS_README} DESTINATION ${GETDP_DOC}/tutorials)
 foreach(DIR ${TUTORIALS_DIRS})
-  get_filename_component(TUTORIALS_DIR_NAME ${DIR} NAME)
-  file(GLOB TUTORIALS_FILES ${DIR}/?*.*)
-  install(FILES ${TUTORIALS_FILES} DESTINATION ${GETDP_DOC}/tutorials/${TUTORIALS_DIR_NAME})
+  install(DIRECTORY ${DIR} DESTINATION ${GETDP_DOC}/tutorials
+          FILES_MATCHING PATTERN "*.pro" PATTERN "*.geo"
+                         PATTERN "*.md" PATTERN "*.py")
 endforeach()
 if(UNIX AND NOT CYGWIN)
   install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/doc/getdp.1 DESTINATION ${GETDP_MAN})
