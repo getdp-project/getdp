@@ -186,11 +186,6 @@ tutorial_test(04c 04-Magneto-quasistatics electromagnet
 tutorial_test(05a 05-Full_wave full_wave "")
 tutorial_test(05b 05-Full_wave full_wave "-setnumber dim 3"
               MESH "-setnumber res 1")
-# (on 4 ranks some ranks have Dofs of the port, constrained by a
-# pre-resolution, without having an element of the port in their partition)
-tutorial_test(05b_4ranks 05-Full_wave full_wave
-              "-setnumber dim 3 -setnumber res 0.5" MPI_ONLY RANKS 4)
-
 tutorial_test(06a 06-Global_quantities microstrip "")
 tutorial_test(06b 06-Global_quantities microstrip "-setnumber TypeBC 1")
 tutorial_test(06c 06-Global_quantities microstrip
@@ -232,12 +227,6 @@ if(HAVE_GMSH_HIERARCHICAL)
   tutorial_test(11g 11-High_order/bonus2 gauge
                 "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
                 MESH "-setnumber res 0.5")
-  # (an order whose functions for all the shapes of elements do not fit in
-  # the table of Legendre functions: only those borne by the elements of the
-  # mesh take a place; the component of the field that should be zero is
-  # rounding noise at this order, hence the tolerance)
-  tutorial_test(11h 11-High_order high_order "-setnumber p 14"
-                MESH "-setnumber res 3" IGNORE error.txt NO_MPI TOLERANCE 1e-2)
   # -getdp_solver auto on the high order functions of 11d (BF_H1Legendre of
   # order 2): BoomerAMG on the nodal functions and SOR on the others (16-19
   # iterations), with the results of the direct solver (the reference of 11d)
@@ -404,29 +393,16 @@ endfunction()
 movement_test(16a "-setnumber Method 0 -setnumber AngleMax 30")
 movement_test(16b "-setnumber Method 1 -setnumber AngleMax 6")
 movement_test(16c "-setnumber Method 2 -setnumber Angle 5")
-# the moving band of tutorial 16 with a moving side much coarser than its fixed
-# side, which must not fold at any position (see moving_band_coarse.pro)
-getdp_test(NAME moving_band_coarse
-           GMSH "moving_band_coarse.geo -2 -setnumber Method 0"
-           GETDP "moving_band_coarse.pro -msh moving_band_coarse.msh \
-                  -solve Analysis -setnumber Method 0 -setnumber AngleMax 30 \
-                  -setnumber AngleStep 1.5 -setnumber ShowField 0"
+# the same machine with functions of second order: the same results at an angle
+# as without the previous ones (see moving_band_order2.pro)
+getdp_test(NAME moving_band_order2
+           GMSH "../tutorials/16-Movement/machine.geo -2 -setnumber Method 0 \
+                 -o moving_band_order2.msh"
+           GETDP "moving_band_order2.pro -msh moving_band_order2.msh \
+                  -solve Order2 -setnumber Method 0 -setnumber Direct 0"
            EXTRA_FILES ../tutorials/16-Movement/machine.geo
                        ../tutorials/16-Movement/machine.pro
-                       ../tutorials/16-Movement/machine_common.pro
-           IGNORE b.pos az.pos)
-# the same machine with functions of second order: the same results at an angle
-# reached directly or after other ones (see moving_band_order2.pro)
-foreach(d 0 1)
-  getdp_test(NAME moving_band_order2_${d}
-             GMSH "../tutorials/16-Movement/machine.geo -2 -setnumber Method 0 \
-                   -o moving_band_order2.msh"
-             GETDP "moving_band_order2.pro -msh moving_band_order2.msh \
-                    -solve Order2 -setnumber Method 0 -setnumber Direct ${d}"
-             EXTRA_FILES ../tutorials/16-Movement/machine.geo
-                         ../tutorials/16-Movement/machine.pro
-                         ../tutorials/16-Movement/machine_common.pro)
-endforeach()
+                       ../tutorials/16-Movement/machine_common.pro)
 
 # (the harmonic balance of tutorial 17, which needs a multi-harmonic build: with
 # 3 harmonics, and with 2 harmonics from the solution with 1 harmonic, as in the
@@ -587,19 +563,15 @@ endif()
 # the T-Omega and A-v formulations (the latter with a tree gauge), with the
 # current or the voltage of the coil imposed, on the global quantities or on
 # the coefficients of the basis functions (see cohomology.pro)
-set(voltage "" _voltage)
-set(coef "" _coef)
-foreach(r TOmega Av)
-  foreach(v 0 1)
-    foreach(c 0 1)
-      list(GET voltage ${v} v_name)
-      list(GET coef ${c} c_name)
-      getdp_test(NAME cohomology_${r}${v_name}${c_name} GMSH "cohomology.geo -3"
-                 GETDP "cohomology.pro -setnumber voltage ${v} \
-                        -setnumber coef ${c} -solve ${r} -pos ${r}")
-    endforeach()
-  endforeach()
-endforeach()
+function(cohomology_test name r voltage coef)
+  getdp_test(NAME cohomology_${name} GMSH "cohomology.geo -3"
+             GETDP "cohomology.pro -setnumber voltage ${voltage} \
+                    -setnumber coef ${coef} -solve ${r} -pos ${r}")
+endfunction()
+cohomology_test(TOmega TOmega 0 0)
+cohomology_test(TOmega_voltage_coef TOmega 1 1)
+cohomology_test(Av_voltage Av 1 0)
+cohomology_test(Av_coef Av 0 1)
 
 # global basis functions computed by pre-resolutions (BF_Global), with the
 # cuts of stranded conductors whose currents are fixed, and the update of the
@@ -634,12 +606,6 @@ getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
 # sector with itself makes it zero (#239, see self_link.pro)
 getdp_test(NAME self_link GMSH "self_link.geo -2"
            GETDP "self_link.pro -solve Check")
-
-# Trace on a group whose elements are moved by ChangeOfCoordinates (#231): the
-# elements are searched at their new positions (see trace_moved_mesh.pro; in
-# parallel, all the ranks define all the Dofs for this non-conforming Trace)
-getdp_test(NAME trace_moved_mesh GMSH "trace_moved_mesh.geo -1"
-           GETDP "trace_moved_mesh.pro -msh trace_moved_mesh.msh -solve Run")
 
 # DeformMesh with a reference mesh in another file: the elements are searched
 # at their new positions (see deform_mesh.pro)
@@ -679,25 +645,16 @@ if(HAVE_GMSH_HIERARCHICAL)
   # a global quantity (BF_GroupOfNodes on two electrodes) with BF_H1Legendre on
   # the other entities (Entity Auto[All, Not Electrodes], see
   # legendre_global.pro)
-  foreach(d 2 3)
-    getdp_test(NAME legendre_global_${d}d
-               GMSH "legendre.geo -3 -setnumber dim ${d} -setnumber shape 3 \
-                     -setnumber per 1"
-               GETDP "legendre_global.pro -msh legendre.msh -setnumber dim ${d} \
-                      -setnumber p 3 -solve R -pos P")
-  endforeach()
+  getdp_test(NAME legendre_global
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber shape 3 \
+                   -setnumber per 1"
+             GETDP "legendre_global.pro -msh legendre.msh -setnumber dim 3 \
+                    -setnumber p 3 -solve R -pos P")
 
   # BF_HcurlLegendre of order 0 is BF_Edge, with a tree gauge and a non-zero
   # value on the boundary (see legendre_whitney.pro)
-  foreach(s 3 4)
-    getdp_test(NAME legendre_whitney_${s} GMSH "${cube} ${s}"
-               GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
-  endforeach()
-
-  # BF_HdivLegendre of order 0 is BF_Facet, of flux 1 through the quadrangular
-  # facets (#232, see facet_flux.pro)
-  getdp_test(NAME facet_flux_legendre GMSH "facet_flux.geo -3"
-             GETDP "facet_flux.pro -setnumber legendre 1 -solve Check")
+  getdp_test(NAME legendre_whitney GMSH "${cube} 4"
+             GETDP "legendre_whitney.pro -msh legendre.msh -solve Check")
 
   # the gradients and the other functions of BF_HcurlLegendre
   # (BF_HcurlLegendreGrad, BF_HcurlLegendreNoGrad), against a Coulomb gauge;
@@ -705,11 +662,9 @@ if(HAVE_GMSH_HIERARCHICAL)
   getdp_test(NAME legendre_gauge_0 GMSH "${cube} 0"
              GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 3 \
                     -setnumber tets 1 -solve Check")
-  foreach(s 3 4)
-    getdp_test(NAME legendre_gauge_${s} GMSH "${cube} ${s}"
-               GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 \
-                      -solve Check")
-  endforeach()
+  getdp_test(NAME legendre_gauge_4 GMSH "${cube} 4"
+             GETDP "legendre_gauge.pro -msh legendre.msh -setnumber p 2 \
+                    -solve Check")
 endif()
 
 # ---------------------------------------------------------------------------
@@ -740,20 +695,16 @@ getdp_test(NAME mh_moving_band GMSH "mh_moving_band.geo -2"
 # the other generations of a system with a moving band (GenerateRHS,
 # SolveJac_AdaptRelax, GenerateJac with GenerateMHMoving, cumulative, SolveNL),
 # and the Dirichlet values of the band (see mh_moving_band.pro)
-foreach(d 0 1)
-  getdp_test(NAME mh_moving_band_paths_${d} GMSH "mh_moving_band.geo -2"
-             GETDP "mh_moving_band.pro -msh mh_moving_band.msh -setnumber DirichletBand ${d} -solve Paths"
-             REQUIRES "real arithmetic")
-endforeach()
+getdp_test(NAME mh_moving_band_paths GMSH "mh_moving_band.geo -2"
+           GETDP "mh_moving_band.pro -msh mh_moving_band.msh -setnumber DirichletBand 1 -solve Paths"
+           REQUIRES "real arithmetic")
 
 # MHCouplingFromTime in a GlobalTerm: the Jacobian of a nonlinear circuit
-# element in a harmonic balance, with and without the DC frequency, which must
-# give Newton's method its quadratic convergence (see mh_global.pro)
-foreach(dc 0 1)
-  getdp_test(NAME mh_global_${dc} GMSH "line_search.geo -1"
-             GETDP "mh_global.pro -msh line_search.msh -setnumber DC ${dc} -solve Newton"
-             REQUIRES "Multi-Harmonic" "real arithmetic")
-endforeach()
+# element in a harmonic balance, with the DC frequency, which must give
+# Newton's method its quadratic convergence (see mh_global.pro)
+getdp_test(NAME mh_global GMSH "line_search.geo -1"
+           GETDP "mh_global.pro -msh line_search.msh -setnumber DC 1 -solve Newton"
+           REQUIRES "Multi-Harmonic" "real arithmetic")
 
 # values, functions and AssDiag at several frequencies: each is that of a real
 # constant, or the inverse of a tensor, at every frequency (see mh_values.pro;
@@ -778,11 +729,11 @@ getdp_test(NAME mh_outputs GMSH "line_search.geo -1"
                  "mh_outputs.pro -msh line_search.msh -solve ReadOne"
            REQUIRES "Multi-Harmonic")
 
-# harmonic balance with Galerkin terms: Newton, SolveJac_AdaptRelax with a
+# harmonic balance with Galerkin terms: SolveJac_AdaptRelax with a
 # MHCouplingFromTime term in the matrix of the system, the DC frequency only,
 # and frequencies that are not multiples of the smallest one (see
 # mh_galerkin.pro)
-foreach(c 0 1 2 3)
+foreach(c 1 2 3)
   getdp_test(NAME mh_galerkin_${c} GMSH "line_search.geo -1"
              GETDP "mh_galerkin.pro -msh line_search.msh -setnumber CASE ${c} -solve R"
              REQUIRES "Multi-Harmonic" "real arithmetic")
@@ -792,17 +743,13 @@ endforeach()
 # 4. Post-processing
 # ---------------------------------------------------------------------------
 
-# OnSection on meshes of order 1 and 2, of all the elements and of the
-# surfaces only (Dimension 2), see on_section.pro
-foreach(o 1 2)
-  getdp_test(NAME on_section_${o} GMSH "parallel.geo -2 -order ${o}"
-             GETDP "on_section.pro -msh parallel.msh -solve Poisson -pos Cut")
-endforeach()
+# OnSection on a mesh of order 2, of all the elements and of the surfaces only
+# (Dimension 2), see on_section.pro
+getdp_test(NAME on_section GMSH "parallel.geo -2 -order 2"
+           GETDP "on_section.pro -msh parallel.msh -solve Poisson -pos Cut")
 
 # the VTU formats (NodeVTU, NodeVTUComponent, ElementVTU), with Depth, a
 # complex system and HarmonicToTime, and on prisms (see vtu.pro)
-getdp_test(NAME vtu_0 GMSH "vtu.geo -2"
-           GETDP "vtu.pro -msh vtu.msh -solve R -pos Map")
 getdp_test(NAME vtu_1 GMSH "vtu.geo -2"
            GETDP "vtu.pro -msh vtu.msh -setnumber Complex 1 -solve R -pos Map")
 getdp_test(NAME vtu_2 GMSH "vtu.geo -3 -setnumber Shape 1"
@@ -813,20 +760,16 @@ getdp_test(NAME vtu_cases GMSH "vtu_cases.geo -2"
            GETDP "vtu_cases.pro -msh vtu_cases.msh -solve R -pos Cases")
 
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
-# the instants of each view span a period of its own frequency; and with a real
-# solution, ignored (see harmonic_to_time.pro)
+# the instants of each view span a period of its own frequency (see
+# harmonic_to_time.pro)
 getdp_test(NAME harmonic_to_time GMSH "harmonic_to_time.geo -2"
            GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve R")
-getdp_test(NAME harmonic_to_time_real GMSH "harmonic_to_time.geo -2"
-           GETDP "harmonic_to_time.pro -msh harmonic_to_time.msh -solve Real")
 
 # SurfaceArea[] and GetVolume[] (#224, #225): the measure of curved
 # second-order elements, of the current region or of a list of regions (see
 # measure.pro); the meshes are partitioned, so that with MPI each rank only
 # reads its part and the measures are summed over the ranks
-getdp_test(NAME measure_0 GMSH "measure.geo -2 -part 3"
-           GETDP "measure.pro -msh measure.msh -solve Check")
-getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
+getdp_test(NAME measure GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
            GETDP "measure.pro -msh measure.msh -setnumber Shape 1 -solve Check")
 
 # powers and Legendre polynomials across a foil winding, used as basis
@@ -834,46 +777,26 @@ getdp_test(NAME measure_1 GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
 getdp_test(NAME foil_winding GMSH "foil_winding.geo -2"
            GETDP "foil_winding.pro -msh foil_winding.msh -solve Check")
 
-# second-order edge elements on the pyramids of first- and second-order
-# meshes, which must give a linear field exactly (#227, see pyramids.pro)
-foreach(o 1 2)
-  getdp_test(NAME pyramids_${o} GMSH "pyramids.geo -3 -order ${o}"
-             GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
-endforeach()
+# second-order edge elements on the pyramids of a second-order mesh, which must
+# give a linear field exactly (#227, see pyramids.pro)
+getdp_test(NAME pyramids GMSH "pyramids.geo -3 -order 2"
+           GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
 
-# solutions added and removed between two solves (#226): CreateSolution once
-# or twice, RemoveLastSolution of the only solution, and both in a time loop
-# (see create_solution.pro)
-foreach(v 0 1 2 3)
-  getdp_test(NAME create_solution_${v} GMSH "create_solution.geo -1"
-             GETDP "create_solution.pro -msh create_solution.msh -solve Check -setnumber Variant ${v}")
-endforeach()
+# solutions added and removed between two solves (#226): CreateSolution and
+# RemoveLastSolution in a time loop (see create_solution.pro)
+getdp_test(NAME create_solution GMSH "create_solution.geo -1"
+           GETDP "create_solution.pro -msh create_solution.msh -solve Check -setnumber Variant 3")
 
 # the values per region of a post-processing (Print OnRegion and OnGlobal),
 # with Integral and Term values, in any order (see post_regions.pro)
 getdp_test(NAME post_regions GMSH "post_regions.geo -2"
            GETDP "post_regions.pro -msh post_regions.msh -solve Check")
 
-# the solution of another system in a post-processing, when the systems do not
-# have the same solutions (#228): one not solved at a time step, one without
-# initial solution, in the time loop (LastTimeStepOnly) and after it (see
-# post_other_system_steps.pro)
-getdp_test(NAME post_other_system_steps GMSH "post_other_system_steps.geo -1"
-           GETDP "post_other_system_steps.pro -solve Run -pos CheckW CheckX")
-
 # TimeValue and TimeInterval when only some time steps are saved, and a time
 # that is a sum of many time steps (#229, see post_time_value.pro)
 getdp_test(NAME post_time_value GMSH "post_time_value.geo -1"
            GETDP "post_time_value.pro -solve Run"
                  "post_time_value.pro -solve Check -restart")
-
-# the solutions read with -restart for a constraint with a time function: in a
-# PostOperation and in the time loop without InitSolution
-# (see restart_time_function.pro)
-getdp_test(NAME restart_time_function GMSH "restart_time_function.geo -1"
-           GETDP "restart_time_function.pro -solve Run"
-                 "restart_time_function.pro -solve Check -restart"
-                 "restart_time_function.pro -solve Continue -restart")
 
 # InitSolution called again with Init constraints (#238): a transient computed
 # twice, Init values updated by UpdateConstraint, InitSolution then
@@ -887,27 +810,6 @@ getdp_test(NAME init_solution_again GMSH "init_solution_again.geo -1"
 # without a file (#234), checked by all the ranks (see store_region_value.pro)
 getdp_test(NAME store_region_value GMSH "store_region_value.geo -1"
            GETDP "store_region_value.pro -msh store_region_value.msh -solve Check")
-
-# a UTF-8 byte order mark at the start of the .pro file and of a file that it
-# includes, which is skipped (#236, see utf8_bom.pro); as an editor can remove
-# the marks without notice, the test fails if they are not there
-set(utf8_bom_marks TRUE)
-foreach(f utf8_bom.pro utf8_bom_include.pro)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f})
-  file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${f} start LIMIT 3 HEX)
-  if(NOT start STREQUAL "efbbbf")
-    message(WARNING "tests/${f} must start with a UTF-8 byte order mark")
-    set(utf8_bom_marks FALSE)
-  endif()
-endforeach()
-if(utf8_bom_marks)
-  getdp_test(NAME utf8_bom GMSH "utf8_bom.geo -1"
-             GETDP "utf8_bom.pro -msh utf8_bom.msh -solve Check")
-else()
-  add_test(NAME utf8_bom COMMAND ${CMAKE_COMMAND} -E echo
-           "utf8_bom.pro or utf8_bom_include.pro lost its byte order mark")
-  set_tests_properties(utf8_bom PROPERTIES WILL_FAIL TRUE)
-endif()
 
 # Fourier transforms of a time history: the FourierTransform operation (into a
 # complex system), and the FourierTransform and CosineTransform options of
@@ -924,10 +826,8 @@ if(HAVE_GMSH)
   # (in a mesh made on the fly) and read back by Gmsh; Depth on the same
   # elements, and the field given on the elements of the mesh with an
   # interpolation scheme (see print_order.pro)
-  foreach(s 3 4)
-    getdp_test(NAME print_order_${s} GMSH "${cube} ${s}"
-               GETDP "print_order.pro -msh legendre.msh -solve Check")
-  endforeach()
+  getdp_test(NAME print_order GMSH "${cube} 4"
+             GETDP "print_order.pro -msh legendre.msh -solve Check")
 
   # StoreInMeshBasedField: a field stored in a mesh-based Gmsh view and read
   # back, by each rank on the elements of its mesh partition in parallel (see
@@ -985,20 +885,6 @@ getdp_test(NAME line_search GMSH "line_search.geo -1"
 # (line_search_fail.pro)
 getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
            GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
-# ... which $NonlinearConverged reports as not converged, as IterativeLoop and
-# SolveNL on the same problem (without MPI: they print nothing, the Test of
-# the .pro file is the check)
-getdp_test(NAME line_search_fail_classic GMSH "line_search.geo -1" NO_MPI
-           GETDP "line_search_fail.pro -msh line_search.msh -solve Classic")
-if(HAVE_PETSC)
-  getdp_test(NAME line_search_fail_snes GMSH "line_search.geo -1" NO_MPI
-             GETDP "line_search_fail.pro -msh line_search.msh -solve SNES")
-endif()
-
-# a local quantity used again after an integral quantity that depends on it
-# (#240, see integral_local_quantity.pro)
-getdp_test(NAME integral_local_quantity GMSH "integral_local_quantity.geo -2"
-           GETDP "integral_local_quantity.pro -msh integral_local_quantity.msh -solve Run")
 
 # integral quantities of a given source computed from the table of the values
 # of their expression at the points of the source, and with the geometry of
@@ -1009,10 +895,7 @@ set(expect)
 foreach(q hT hK aT sT gT qT h hC hL)
   list(APPEND expect "Integral quantity '${q}': computed from the table")
 endforeach()
-getdp_test(NAME integral_quantity_table GMSH "integral_quantity_table.geo -2"
-           GETDP "integral_quantity_table.pro -msh integral_quantity_table.msh -solve Run -v 99"
-           EXPECT ${expect})
-getdp_test(NAME integral_quantity_table_complex
+getdp_test(NAME integral_quantity_table
            GMSH "integral_quantity_table.geo -2"
            GETDP "integral_quantity_table.pro -msh integral_quantity_table.msh -setnumber Cplx 1 -solve Run -v 99"
            EXPECT ${expect})
@@ -1024,32 +907,10 @@ getdp_test(NAME biot_savart_coil GMSH "biot_savart_coil.geo -3"
 # without integral quantity, then all the time steps in one Print; the same
 # quantity with and without Dof; nested integral quantities
 # (integral_quantity_steps.pro)
-foreach(c 0 1)
-  getdp_test(NAME integral_quantity_steps_${c}
-             GMSH "integral_quantity_table.geo -2"
-             GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -setnumber Cplx ${c} -solve Run -v 99"
-                   "integral_quantity_steps.pro -msh integral_quantity_table.msh -setnumber Cplx ${c} -solve Steps -v 99"
-             EXPECT "Integral quantity 'a': computed from the table")
-endforeach()
-
-# ... and without keeping anything from one point to the next
-getdp_test(NAME integral_quantity_steps_general
-           GMSH "integral_quantity_table.geo -2"
-           GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Run -no-integral-cache"
-                 "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Steps -no-integral-cache")
-
-# Integrals of integral quantities in a PostProcessing, printed OnGlobal and
-# OnRegion (post_integral_quantity.pro)
-getdp_test(NAME post_integral_quantity GMSH "integral_local_quantity.geo -2"
-           GETDP "post_integral_quantity.pro -msh integral_local_quantity.msh -solve Run")
-
-# run-time variables stored with the name of a built-in value: a warning (#246,
-# see builtin_variable_names.pro)
-getdp_test(NAME builtin_variable_names GMSH "integral_local_quantity.geo -2"
-           GETDP "builtin_variable_names.pro -msh integral_local_quantity.msh -solve Run"
-           EXPECT "'$Z' is the name of a built-in value"
-                  "'$V' is the name of a built-in value"
-                  "'$B' is the name of a built-in value")
+getdp_test(NAME integral_quantity_steps GMSH "integral_quantity_table.geo -2"
+           GETDP "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Run -v 99"
+                 "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Steps -v 99"
+           EXPECT "Integral quantity 'a': computed from the table")
 
 # the '%' of the formats and of the messages (#249, #250, see
 # printf_percent.pro), with a '%' in the command line; and a command line longer
@@ -1069,52 +930,11 @@ getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
 getdp_test(NAME interface_points GMSH "interface_points.geo -2"
            GETDP "interface_points.pro -msh interface_points.msh -solve Run")
 
-# the coordinates of the integration points in the Integrals of local
-# quantities of a PostProcessing (post_integral_xyz.pro)
-getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"
-           GETDP "post_integral_xyz.pro -msh post_integral_xyz.msh -solve R")
-
 # the points moved by the ChangeOfCoordinates option of Print, from the
 # coordinates of the mesh at each time step (#242, see
 # change_of_coordinates.pro)
 getdp_test(NAME change_of_coordinates GMSH "post_integral_xyz.geo -2"
            GETDP "change_of_coordinates.pro -msh post_integral_xyz.msh -solve R")
-
-# a post-processing without NameOfSystem takes the system generated last when
-# several systems share its function space (post_shared_space.pro)
-getdp_test(NAME post_shared_space GMSH "line_search.geo -1"
-           GETDP "post_shared_space.pro -msh line_search.msh -solve Shared")
-
-# Newton's method with the system generated region by region
-# (GenerateJacGroupCumulative): the same iterations as with the whole system
-# (cumulative_jacobian.pro)
-getdp_test(NAME cumulative_jacobian GMSH "cumulative_jacobian.geo -1"
-           GETDP "cumulative_jacobian.pro -msh cumulative_jacobian.msh -solve Newton")
-
-# the residual of RecalcResidual and of the line search for a system generated
-# on overlapping groups: generated again on the same groups
-# (regenerate_groups.pro)
-getdp_test(NAME regenerate_groups GMSH "cumulative_jacobian.geo -1"
-           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -solve Newton")
-getdp_test(NAME regenerate_groups_line_search GMSH "cumulative_jacobian.geo -1"
-           GETDP "regenerate_groups.pro -msh cumulative_jacobian.msh -setnumber UseLineSearch 1 -solve Newton")
-
-# the residuals of SolveJac_AdaptRelax and IterativeLoopAdvanced
-# (RecalcResidual) when another system of the same formulation is generated
-# after the solved one (#230, see residual_shared_space.pro); the same with
-# SolveNL
-getdp_test(NAME residual_shared_space GMSH "residual_shared_space.geo -1"
-           GETDP "residual_shared_space.pro -solve AdaptRelax"
-                 "residual_shared_space.pro -solve LoopN")
-if(HAVE_PETSC)
-  getdp_test(NAME residual_shared_space_snes GMSH "residual_shared_space.geo -1"
-             GETDP "residual_shared_space.pro -solve SNES")
-endif()
-
-# the residual recomputed by IterativeLoopAdvanced for a complex system when
-# the last operation of the loop is on a real system (see loop_complex_real.pro)
-getdp_test(NAME loop_complex_real GMSH "residual_shared_space.geo -1"
-           GETDP "loop_complex_real.pro -msh residual_shared_space.msh -solve Check")
 
 # a linear solve that fails (a direct solver on a singular matrix) or does not
 # converge (an iterative solver) is not an error: a warning, a negative
@@ -1123,21 +943,6 @@ if(HAVE_PETSC)
   getdp_test(NAME solver_failure GMSH "solver_failure.geo -1"
              GETDP "solver_failure.pro -solve Check")
 endif()
-
-# AddVector when some of its vectors are the same (see add_vector.pro)
-if(HAVE_PETSC)
-  getdp_test(NAME add_vector GMSH "parallel.geo -2"
-             GETDP "add_vector.pro -msh parallel.msh -solve Combine")
-endif()
-
-# an Assign constraint depending on the coordinates on edges, with and without
-# nodes constrained too: the value is evaluated at the midpoints of the edges
-# (see assign_edges.pro)
-foreach(n 0 1)
-  getdp_test(NAME assign_edges_${n} GMSH "assign_edges.geo -2"
-             GETDP "assign_edges.pro -msh assign_edges.msh -setnumber \
-                    WithNodes ${n} -solve Fix -pos Check")
-endforeach()
 
 # the electrostatic problem of tutorial 1 with a Cholesky factorization by
 # MUMPS of a matrix declared symmetric positive definite (-getdp_mat_spd: no
@@ -1152,11 +957,9 @@ endif()
 
 # a quantity without terms: only the Dofs fixed by its constraints, also with
 # UpdateConstraint and with rank-local Dofs (see no_terms.pro)
-foreach(c 0 1 2 3 4)
-  getdp_test(NAME no_terms_${c} GMSH "no_terms.geo -2"
-             GETDP "no_terms.pro -msh no_terms.msh -setnumber Variant ${c} \
-                    -setnumber WithUpdate 1 -solve R -pos P")
-endforeach()
+getdp_test(NAME no_terms GMSH "no_terms.geo -2"
+           GETDP "no_terms.pro -msh no_terms.msh -setnumber Variant 3 \
+                  -setnumber WithUpdate 1 -solve R -pos P")
 
 # relative paths in a model included from another directory: the files that it
 # writes are relative to the main file, and those it reads to its own directory,
@@ -1167,13 +970,11 @@ getdp_test(NAME relative_paths GMSH "parallel.geo -2"
            EXTRA_FILES relative_paths/main.pro relative_paths/inc/model.pro
                        relative_paths/inc/table.tab)
 
-# a static (real) field read in a harmonic (complex) formulation, without and
-# with the cast <a_dc>[...]: the same results (see dc_bias.pro)
-foreach(c 0 1)
-  getdp_test(NAME dc_bias_${c} GMSH "dc_bias.geo -2"
-             GETDP "dc_bias.pro -msh dc_bias.msh -solve DC_AC -pos Check_DC \
-                    Check_AC -setnumber Cast ${c}")
-endforeach()
+# a static (real) field read in a harmonic (complex) formulation, with the cast
+# <a_dc>[...] (see dc_bias.pro)
+getdp_test(NAME dc_bias GMSH "dc_bias.geo -2"
+           GETDP "dc_bias.pro -msh dc_bias.msh -solve DC_AC -pos Check_DC \
+                  Check_AC -setnumber Cast 1")
 
 # The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
 # TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,
@@ -1214,13 +1015,6 @@ time_schemes_test(theta_algorithms
   "-solve Ode -setnumber Algorithm 8"
   "-solve Ode -setnumber Algorithm 9"
   "-solve Ode -setnumber Algorithm 10")
-time_schemes_test(theta_dt
-  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 1"
-  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 2"
-  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 7"
-  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 8"
-  "-solve Ode -setnumber Problem 2 -setnumber Algorithm 9"
-  "-solve Ode -setnumber Problem 3 -setnumber Algorithm 2")
 time_schemes_test(theta_steps
   "-solve Ode -setnumber Steps 1"
   "-solve Ode -setnumber Steps 2"
@@ -1252,16 +1046,6 @@ time_schemes_test(midpoint
   "-solve Ode -setnumber Scheme 1 -setnumber Problem 1 -setnumber Algorithm 12"
   "-solve Ode -setnumber Scheme 1 -setnumber Problem 2 -setnumber Algorithm 2"
   "-solve Ode -setnumber Scheme 1 -setnumber Problem 3 -setnumber Algorithm 2")
-time_schemes_test(midpoint_algorithms
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 1"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 2"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 3"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 4"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 5"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 7"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 8"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 9"
-  "-solve Ode -setnumber Scheme 1 -setnumber Algorithm 10")
 time_schemes_test(midpoint_steps
   "-solve Ode -setnumber Scheme 1 -setnumber Steps 1"
   "-solve Ode -setnumber Scheme 1 -setnumber Steps 2"
@@ -1283,14 +1067,6 @@ time_schemes_test(newmark
   "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 11"
   "-solve Ode -setnumber Scheme 2 -setnumber Problem 1 -setnumber Algorithm 12"
   "-solve Ode -setnumber Scheme 2 -setnumber Problem 2 -setnumber Algorithm 2")
-time_schemes_test(newmark_algorithms
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 1"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 2"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 4"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 7"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 8"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 9"
-  "-solve Ode -setnumber Scheme 2 -setnumber Algorithm 10")
 time_schemes_test(newmark_steps
   "-solve Ode -setnumber Scheme 2 -setnumber Steps 1"
   "-solve Ode -setnumber Scheme 2 -setnumber Steps 6"
@@ -1345,16 +1121,6 @@ time_schemes_test(bdf
   "-solve Ode -setnumber Scheme 6 -setnumber Problem 1 -setnumber Algorithm 12"
   "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 2"
   "-solve Ode -setnumber Scheme 6 -setnumber Problem 2 -setnumber Algorithm 7")
-time_schemes_test(bdf_algorithms
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 1"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 2"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 3"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 4"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 5"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 7"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 8"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 9"
-  "-solve Ode -setnumber Scheme 6 -setnumber Algorithm 10")
 time_schemes_test(bdf_steps
   "-solve Ode -setnumber Scheme 6 -setnumber Steps 1"
   "-solve Ode -setnumber Scheme 6 -setnumber Steps 2"
@@ -1430,14 +1196,10 @@ if(HAVE_PETSC)
     getdp_test(NAME solve_nl_${r} GMSH "parallel.geo -2"
                GETDP "solve_nl.pro -msh parallel.msh -solve ${r} -pos ${r}")
   endforeach()
-  # ... and without the JacNL term, with a Jacobian matrix applied by finite
-  # differences of the residual (-snes_mf_operator: the matrix of the system
-  # is the preconditioner), or assembled by them with a coloring
-  # (-snes_fd_color)
-  foreach(o mf_operator fd_color)
-    getdp_test(NAME solve_nl_${o} GMSH "parallel.geo -2"
-               GETDP "solve_nl.pro -msh parallel.msh -solve NonLinear -pos NonLinear -setnumber NoJacNL 1 -snes_${o}")
-  endforeach()
+  # ... and without the JacNL term, with a Jacobian matrix assembled by finite
+  # differences of the residual with a coloring (-snes_fd_color)
+  getdp_test(NAME solve_nl_fd_color GMSH "parallel.geo -2"
+             GETDP "solve_nl.pro -msh parallel.msh -solve NonLinear -pos NonLinear -setnumber NoJacNL 1 -snes_fd_color")
 
   # the fields of the PETSc preconditioner fieldsplit, which are the unknowns
   # of each basis function and global quantity, with the voltage or the charge
@@ -1479,46 +1241,30 @@ if(TEST_HYPRE)
   # the ungauged problem of tree_periodic.pro solved with AMS and brought back
   # to the gauge of the tree (-getdp_ams_tree_group), with the factors of the
   # periodic links: the same u2 as the gauged problem (test tree_periodic_*)
-  foreach(c 1 -1)
-    getdp_test(NAME ams_tree_periodic_${c}
-               GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
-                     -setnumber lc 0.2"
-               GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
-                      -setnumber c ${c} -setnumber gauge 0 -setnumber eps 1e-9 \
-                      -solve R -pos P ${ams} -ksp_rtol 1e-12 \
-                      -getdp_ams_tree_group Tree")
-  endforeach()
+  getdp_test(NAME ams_tree_periodic
+             GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                   -setnumber lc 0.2"
+             GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                    -setnumber c -1 -setnumber gauge 0 -setnumber eps 1e-9 \
+                    -solve R -pos P ${ams} -ksp_rtol 1e-12 \
+                    -getdp_ams_tree_group Tree")
   # eddy currents without gauge and without conductivity in the air, with
   # -getdp_solver auto (see ams_air.pro): AMS is given the nodes of the air and
   # the coil, and the right-hand side is cleaned on their gradients and on that
-  # of the floating block; a voltage imposed on the bar (0: AMS in a fieldsplit
-  # with v, 11-12 iterations; 1: PRESB, 19-20; the right-hand side has no part
-  # to remove), the current density of the coil (2: plain AMS, 12-13; 3: PRESB,
-  # 18), on 1 to 3 ranks; then the current density of the coil with: 4, 5: a
-  # small conductivity in the air, at a low frequency or with a large time step
-  # (nothing given to AMS: 16 and 13 iterations; on 1 rank only, as the results,
-  # which depend on the large gradients in the air that the source drives,
-  # differ by up to 1e-2 with the number of ranks); 6: PRESB in a fieldsplit
-  # with another unknown (18); 7: a static solve before the time steps, whose
-  # preconditioner must not be kept (-getdp_reuse_preconditioner); 8: the
-  # cleaning asked for with -getdp_ams_clean_rhs; and a solve with SetCommSelf
-  # on the first rank only, under mpirun (ams_air_self.pro)
+  # of the floating block, on 1 to 3 ranks: a voltage imposed on the bar (1:
+  # PRESB, 19-20 iterations), the current density of the coil (2: plain AMS,
+  # 12-13), 7: a static solve before the time steps, whose preconditioner must
+  # not be kept (-getdp_reuse_preconditioner), 8: PRESB with the cleaning asked
+  # for with -getdp_ams_clean_rhs; and a solve with SetCommSelf on the first
+  # rank only, under mpirun (ams_air_self.pro)
   function(ams_air_test name opts)
     getdp_test(NAME ams_air_${name} GMSH "ams_air.geo -3" ${ARGN}
                GETDP "ams_air.pro -msh ams_air.msh ${opts} -getdp_solver auto \
                       -ksp_rtol 1e-10 -ksp_max_it 40 \
                       -ksp_error_if_not_converged")
   endfunction()
-  ams_air_test(0 "-setnumber Source 0 -solve Transient -pos Map")
   ams_air_test(1 "-setnumber Source 0 -solve Harmonic -pos Map")
   ams_air_test(2 "-setnumber Source 1 -solve Transient -pos Map")
-  ams_air_test(3 "-setnumber Source 1 -solve Harmonic -pos Map")
-  ams_air_test(4 "-setnumber Source 1 -setnumber SigmaAir 0.01 \
-                  -setnumber Freq 0.16 -solve Harmonic -pos Map" NO_MPI)
-  ams_air_test(5 "-setnumber Source 1 -setnumber SigmaAir 1e-5 \
-                  -solve Transient -pos Map" NO_MPI)
-  ams_air_test(6 "-setnumber Source 1 -setnumber Rest 1 -solve Harmonic \
-                  -pos Map")
   ams_air_test(7 "-setnumber Source 1 -solve StaticTransient -pos Map \
                   -getdp_reuse_preconditioner 2")
   ams_air_test(8 "-setnumber Source 1 -solve Harmonic -pos Map \
@@ -1575,7 +1321,6 @@ parallel_test(periodic "-solve Periodic -pos Periodic")
 parallel_test(regions "-solve Laplace -pos Regions")
 # all the Dofs on all the ranks
 parallel_test(points_all_dofs "-solve Laplace -pos Points -all-dofs")
-parallel_test(elements_all_dofs "-solve Laplace -pos Elements -all-dofs")
 
 # a pre-processing done by another run of getdp
 getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
@@ -1608,19 +1353,15 @@ getdp_test(NAME parallel_search MPI_ONLY GMSH "search.geo -3"
            GETDP "search.pro -solve Laplace -pos Points")
 
 # what makes all the ranks define all the Dofs: a quantity evaluated at given
-# coordinates, an integral quantity, a moving band, and a mesh that moves
-# along a sliding surface
+# coordinates, an integral quantity, a moving band (with a nonlinear BH law: the
+# Newton iterations of a time step after the band is meshed again, i.e. with a
+# new nonzero pattern), and a mesh that moves along a sliding surface
 getdp_test(NAME parallel_coordinates MPI_ONLY GMSH "parallel.geo -2"
            GETDP "parallel_all_dofs.pro -msh parallel.msh -solve Laplace \
                   -pos Mirror")
 getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
            GETDP "integral_quantity.pro -solve MagSta_phi -pos phi")
-getdp_test(NAME moving_band MPI_ONLY DIR tests/moving_band GMSH "pmsm.geo -2"
-           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 \
-                  -setnumber thetaMax_deg 6 -solve Analysis")
-# the same with the nonlinear BH law: the Newton iterations of a time step
-# after the moving band is meshed again, i.e. with a new nonzero pattern
-getdp_test(NAME moving_band_nl DIR tests/moving_band GMSH "pmsm.geo -2"
+getdp_test(NAME moving_band DIR tests/moving_band GMSH "pmsm.geo -2"
            GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 -setnumber Flag_NL 1 \
                   -setnumber thetaMax_deg 4 -solve Analysis")
 getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface

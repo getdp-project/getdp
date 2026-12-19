@@ -1,4 +1,4 @@
-// a square conductor of side 1 (see integral_local_quantity.pro)
+// a square of side 1 (see printf_percent.pro)
 Point(1) = {0, 0, 0, 0.25};
 Point(2) = {1, 0, 0, 0.25};
 Point(3) = {1, 1, 0, 0.25};
