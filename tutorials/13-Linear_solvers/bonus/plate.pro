@@ -223,11 +223,27 @@ PostProcessing {
   }
 }
 
+// Hide the mesh, which would hide the fields, and look at the plate from
+// closer, unless the view has already been zoomed (see tutorial 6 for the
+// options merged by Gmsh):
+Macro ShowResults
+  Echo[ Str["Mesh.SurfaceEdges = 0; Mesh.VolumeEdges = 0;",
+      "If(General.ScaleX == 1)",
+      "  General.ScaleX = 3; General.ScaleY = 3; General.ScaleZ = 3;",
+      "  General.TrackballQuaternion0 = 0.483;",
+      "  General.TrackballQuaternion1 = 0.129;",
+      "  General.TrackballQuaternion2 = 0.224;",
+      "  General.TrackballQuaternion3 = 0.837;",
+      "EndIf"],
+    File "view.opt" ];
+Return
+
 PostOperation {
   If(Problem == 0)
     { Name Results; NameOfPostProcessing Magnetostatics;
       Operation {
         Print[ b, OnElementsOf Plate, File "b.pos" ];
+        Call ShowResults;
         Print[ W[Domain], OnGlobal, Format Table, File "W.txt",
           SendToServer "Output/Magnetic energy [J]" ];
       }
@@ -236,6 +252,7 @@ PostOperation {
     { Name Results; NameOfPostProcessing EddyCurrents;
       Operation {
         Print[ j, OnElementsOf Conductors, File "j.pos" ];
+        Call ShowResults;
         Print[ P[Plate], OnGlobal, Format Table, File "P_plate.txt",
           SendToServer "Output/Joule losses in the plate [W]" ];
         Print[ P[Rods], OnGlobal, Format Table, File "P_rods.txt",

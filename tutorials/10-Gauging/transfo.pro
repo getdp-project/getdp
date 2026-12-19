@@ -578,6 +578,25 @@ PostOperation {
       Print[ js, OnElementsOf Vol_S_Mag, Format Gmsh, File "js.pos" ];
       Print[ a, OnElementsOf Vol_Mag, Format Gmsh, File "a.pos" ];
       Print[ b, OnElementsOf Vol_Mag, Format Gmsh, File "b.pos" ];
+      // Show the electric scalar potential in the coils and the magnetic flux
+      // density, at the instant when the latter is the largest in the core
+      // (the imaginary part), without the mesh, which would hide them; and
+      // look at the transformer from closer, unless the view has already been
+      // zoomed (see tutorial 6 for the options merged by Gmsh):
+      Echo[ Str["Mesh.SurfaceEdges = 0; Mesh.VolumeEdges = 0;",
+            "For i In {0 : PostProcessing.NbViews - 1}",
+            "  If(!StrCmp(View[i].Name, 'vs') || !StrCmp(View[i].Name, 'b'))",
+            "    View[i].Visible = 1; View[i].TimeStep = 1;",
+            "  EndIf",
+            "EndFor",
+            "If(General.ScaleX == 1)",
+            "  General.ScaleX = 3; General.ScaleY = 3; General.ScaleZ = 3;",
+            "  General.TrackballQuaternion0 = 0.483;",
+            "  General.TrackballQuaternion1 = 0.129;",
+            "  General.TrackballQuaternion2 = 0.224;",
+            "  General.TrackballQuaternion3 = 0.837;",
+            "EndIf"],
+        File "view.opt" ];
       Echo[ "E_in", Format Table, File "UI.txt" ];
       Print[ U, OnRegion E_in, Format FrequencyTable, File > "UI.txt"];
       Print[ I, OnRegion E_in, Format FrequencyTable, File > "UI.txt"];
