@@ -6130,7 +6130,12 @@ z=0 plane, and centered on the origin.
 @{ @var{expression-cst-list} @}
 
 To compute a quantity at a point. The @var{expression-cst-list} must contain
-exactly three elements (the coordinates of the point).
+exactly three elements (the coordinates of the point). A point between several
+regions is taken in an element of a region where the quantity is defined (the
+@code{In} groups of its terms), if there is one; the same holds for
+@code{OnLine}, @code{OnPlane}, @code{OnBox} and @code{OnGrid}. The elements of
+the highest dimension at the point come first (see @code{Dimension} to evaluate
+a quantity defined on a surface or on a curve).
 
 @item OnLine
 @{ @{ @var{expression-cst-list} @} @{ @var{expression-cst-list} @} @} @{ @var{expression-cst} @}

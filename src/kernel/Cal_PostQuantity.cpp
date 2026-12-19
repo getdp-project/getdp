@@ -553,6 +553,29 @@ static List_T *Pos_InRegionsOfTerm(struct PostQuantityTerm *PostQuantityTerm_P,
   return Group_P ? Group_P->InitialList : NULL;
 }
 
+// The regions of the In groups of the terms of a quantity (a new list), where
+// it has a value, or NULL if a term has no In group (or In All) or one given by
+// elements
+List_T *Cal_RegionsOfPostQuantity(struct PostQuantity *PostQuantity_P)
+{
+  List_T *Region_L = List_Create(10, 10, sizeof(int));
+  for(int i = 0; i < List_Nbr(PostQuantity_P->PostQuantityTerm); i++) {
+    const int index = ((struct PostQuantityTerm *)List_Pointer(
+                         PostQuantity_P->PostQuantityTerm, i))
+                        ->InIndex;
+    struct Group *Group_P =
+      (index < 0) ? NULL : (struct Group *)List_Pointer(Problem_S.Group, index);
+    if(!Group_P || !Group_P->InitialList || Group_P->Type == ELEMENTLIST ||
+       Group_P->FunctionType == ELEMENTSOF) {
+      List_Delete(Region_L);
+      return NULL;
+    }
+    for(int j = 0; j < List_Nbr(Group_P->InitialList); j++)
+      List_Insert(Region_L, List_Pointer(Group_P->InitialList, j), fcmp_int);
+  }
+  return Region_L;
+}
+
 // An Integral of Type Global is a single value, the integral over its whole In
 // group, also when the quantity is evaluated element by element (a field
 // Print). It is computed for each time step of the Print before the Print

@@ -359,11 +359,15 @@ void Free_ElementSearch(struct GeoData *GeoData)
 // Find the element of the mesh that contains the point (x, y, z), among the
 // elements of dimension Dim (DIM_1D, DIM_2D, DIM_3D, or DIM_ALL: a volume if
 // there is one, otherwise a surface, otherwise a curve) that are not in
-// ExcludeRegion_L. On return the element and the coordinates (u, v, w) of the
-// point in it are set, or Element->Num is NO_ELEMENT if there is none.
+// ExcludeRegion_L. A point on the boundary of several elements of the same
+// dimension is taken in the first one that is in PreferredRegion_L (if given),
+// otherwise in the first one. On return the element and the coordinates
+// (u, v, w) of the point in it are set, or Element->Num is NO_ELEMENT if there
+// is none.
 void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
                     struct Element *Element, int Dim, double x, double y,
-                    double z, double *u, double *v, double *w)
+                    double z, double *u, double *v, double *w,
+                    List_T *PreferredRegion_L)
 {
   // Note: on return, the geometric shape functions are guaranteed to be
   // initialized at u,v,w
@@ -410,13 +414,34 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   // numbers of the elements of each dimension)
   static std::vector<int> found;
   S->Tree.search(x, y, z, found);
+  // the first element that contains the point, if it is not in a preferred
+  // region: only a point on its boundary can also be in an element of such a
+  // region, the others need no further test
+  struct Geo_Element *other = NULL;
   for(std::size_t i = 0; i < found.size(); i++) {
     if(found[i] < first || found[i] >= last) continue;
     Element->GeoElement = S->Elements[found[i]];
-    if(PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w)) {
-      LastGeoElement = Element->GeoElement;
-      return;
+    const bool preferred =
+      !PreferredRegion_L ||
+      List_Search(PreferredRegion_L, &Element->GeoElement->Region, fcmp_int);
+    if(other) {
+      if(DimensionOfElementType(Element->GeoElement->Type) !=
+         DimensionOfElementType(other->Type))
+        break;
+      if(!preferred) continue;
     }
+    if(PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w)) {
+      if(preferred || PointInRefElement(Element, *u, *v, *w, -1.e-3)) {
+        LastGeoElement = Element->GeoElement;
+        return;
+      }
+      other = Element->GeoElement;
+    }
+  }
+  if(other) {
+    Element->GeoElement = LastGeoElement = other;
+    PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w);
+    return;
   }
 
   Element->Num = NO_ELEMENT;

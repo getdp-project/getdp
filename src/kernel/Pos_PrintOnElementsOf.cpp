@@ -392,6 +392,12 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   Region_L = Group_P->InitialList;
   Get_InitDofOfElement(&Element);
 
+  // the regions where the quantity has a value: a node of a grid between
+  // several regions is taken in one of them
+  List_T *InRegion_L = (Integrated || PSO_P->SubType != PRINT_ONGRID) ?
+                         NULL :
+                         Cal_RegionsOfPostQuantity(PQ_P);
+
   // Compute the quantity integrated over a support (q[Support]), if any
 
   if(Integrated) {
@@ -521,7 +527,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
               InWhichElement(Current.GeoData, Region_L, &Element,
                              PSO_P->Dimension, PE->x[iNode], PE->y[iNode],
                              PE->z[iNode], &PE->u[iNode], &PE->v[iNode],
-                             &PE->w[iNode]);
+                             &PE->w[iNode], InRegion_L);
               Current.Region = Element.Region;
               Current.x = PE->x[iNode];
               Current.y = PE->y[iNode];
@@ -594,6 +600,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     Message::ProgressMeter(iGeo + 1, NbrGeo, "Post-processing (Compute)");
     if(Message::GetErrorCount()) break;
   } // for iGeo
+
+  if(InRegion_L) List_Delete(InRegion_L);
 
   if(gather) {
     List_Reset(PostElement_L); // (the elements of the loop are destroyed)

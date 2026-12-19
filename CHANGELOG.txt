@@ -22,7 +22,8 @@ InitSolution; other systems post-processed at the same time step;
 ChangeOfCoordinates in Print starts from the mesh coordinates at each time step;
 fixes that change results: flux 1 for BF_Facet on quadrangles, BF_Node_2F on
 prisms, self-Links with coefficient != 1 (give 0), derivatives of local
-quantities in integral quantities; renamed IterativeLoopAdvanced,
+quantities in integral quantities, Print at a point between two regions
+(evaluated where the quantity is defined); renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated

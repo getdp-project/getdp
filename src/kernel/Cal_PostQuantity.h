@@ -30,6 +30,8 @@ void Cal_PrepareGlobalIntegrals(struct PostQuantity *PostQuantity_P,
                                 bool singleProcess, List_T *TimeStep_L);
 void Cal_ClearGlobalIntegrals();
 
+List_T *Cal_RegionsOfPostQuantity(struct PostQuantity *PostQuantity_P);
+
 void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 List_T *TimeStep_L,
                                 struct PostQuantity *PostQuantity_P,

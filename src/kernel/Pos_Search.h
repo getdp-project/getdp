@@ -22,7 +22,8 @@ int DimensionOfElementType(int Type);
 
 void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion,
                     struct Element *Element, int Dim, double x, double y,
-                    double z, double *u, double *v, double *w);
+                    double z, double *u, double *v, double *w,
+                    List_T *PreferredRegion_L = NULL);
 
 int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
                    double y, double z, double *u, double *v, double *w);

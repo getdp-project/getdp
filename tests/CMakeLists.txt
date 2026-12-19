@@ -1064,6 +1064,11 @@ getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
            EXPECT "case%d%s%s%s" "Load = 150 %" "Done: 100%" "Share = 60 %"
                   "Done: 50% of the steps")
 
+# Prints at points on the interface between two regions, of quantities defined
+# in one of them (#247, see interface_points.pro)
+getdp_test(NAME interface_points GMSH "interface_points.geo -2"
+           GETDP "interface_points.pro -msh interface_points.msh -solve Run")
+
 # the coordinates of the integration points in the Integrals of local
 # quantities of a PostProcessing (post_integral_xyz.pro)
 getdp_test(NAME post_integral_xyz GMSH "post_integral_xyz.geo -2"
