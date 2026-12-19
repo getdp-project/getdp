@@ -967,6 +967,11 @@ if(UNIX)
   add_custom_target(purge
                     COMMAND rm -f `find . -name *~ -o -name *~~`
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+  # the files that running the tutorials leaves: those git ignores, so that new
+  # files of the tutorials are kept
+  add_custom_target(clean_tutorials
+                    COMMAND git clean -fdX tutorials
+                    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
   add_custom_target(etags
                     COMMAND etags `find . -name *.cpp -o -name *.h -o -name *.y`
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

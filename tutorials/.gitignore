@@ -1,0 +1,4 @@
+# written by the tutorials, with the meshes, the results and the databases
+# ignored everywhere ("make clean_tutorials" removes them all)
+*.txt
+*.opt
