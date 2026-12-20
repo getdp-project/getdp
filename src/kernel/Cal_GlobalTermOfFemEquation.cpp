@@ -69,6 +69,16 @@ void Cal_GlobalTermOfFemEquation(int Num_Region,
   // the quantities of the equation and of the unknowns are those of the term
   QuantityStorageEqu_P = FI->QuantityStorageEqu_P;
   QuantityStorageDof_P = FI->QuantityStorageDof_P;
+
+  // a region of the term without the global quantity of its equation or of
+  // its unknown (the term is given on more regions than they are): there is
+  // nothing to assemble, as in the pre-processing, which defines no Dof for
+  // it (the first basis function is then still that of another region)
+  if(QuantityStorageEqu_P->NbrElementaryBasisFunction != 1 ||
+     (QuantityStorageDof_P &&
+      QuantityStorageDof_P->NbrElementaryBasisFunction != 1))
+    return;
+
   if(!QuantityStorageDof_P) {
     QuantityStorageDof_P = QuantityStorageNoDof;
     Dof_InitDofForNoDof(DofForNoDof_P, Current.NbrHar);
