@@ -188,21 +188,46 @@ static void Pos_GlobalInterpolation(struct QuantityStorage *QuantityStorage_P,
 // At the points of a set given for the element (the nodes of the element on
 // which a field is exported, the points of a quadrature) the values of the
 // Dofs of a quantity are those of the first point: they are kept (for a few
-// quantities), and returned here; NULL if the point is not one of a set
-static const double *
+// quantities), and returned here; NULL if the point is not one of a set.
+//
+// The values are in use until the KeptDofValues returned is destroyed: the
+// interpolation of a quantity can interpolate others before it is done (a
+// BF_Global function is the field of another quantity), which must not take
+// the place of values in use. If all the places are in use the values are
+// not kept (NULL).
+struct DofValuesOfElement {
+  struct QuantityStorage *Quantity = NULL;
+  struct Solution *Solution = NULL;
+  unsigned long long Pass = 0;
+  int NbrDof = 0, NbrHar = 0, Users = 0;
+  std::vector<double> Values;
+};
+
+class KeptDofValues {
+public:
+  KeptDofValues(DofValuesOfElement *d) : _d(d)
+  {
+    if(_d) _d->Users++;
+  }
+  KeptDofValues(const KeptDofValues &) = delete;
+  KeptDofValues &operator=(const KeptDofValues &) = delete;
+  ~KeptDofValues()
+  {
+    if(_d) _d->Users--;
+  }
+  const double *data() const { return _d ? _d->Values.data() : NULL; }
+
+private:
+  DofValuesOfElement *_d;
+};
+
+static DofValuesOfElement *
 Get_KeptDofValuesOfElement(struct Element *Element,
                            struct QuantityStorage *QuantityStorage_P)
 {
   const unsigned long long pass = Cal_GetReferencePointPass(Element);
   if(!pass) return NULL;
 
-  struct DofValuesOfElement {
-    struct QuantityStorage *Quantity;
-    struct Solution *Solution;
-    unsigned long long Pass;
-    int NbrDof, NbrHar;
-    std::vector<double> Values;
-  };
   static std::vector<DofValuesOfElement> Kept(4);
   static int Next = 0;
 
@@ -212,20 +237,28 @@ Get_KeptDofValuesOfElement(struct Element *Element,
     if(d.Pass == pass && d.Quantity == QuantityStorage_P &&
        d.Solution == DofData_P->CurrentSolution && d.NbrDof == Nbr_Dof &&
        d.NbrHar == Current.NbrHar)
-      return d.Values.data();
+      return &d;
 
-  DofValuesOfElement *D = &Kept[Next];
-  Next = (Next + 1) % Kept.size();
-  D->Pass = pass;
+  // the next place that is not in use
+  DofValuesOfElement *D = NULL;
+  for(std::size_t i = 0; i < Kept.size() && !D; i++) {
+    if(!Kept[Next].Users) D = &Kept[Next];
+    Next = (Next + 1) % Kept.size();
+  }
+  if(!D) return NULL;
+
+  D->Pass = 0; // (not valid until all the values are set)
   D->Quantity = QuantityStorage_P;
   D->Solution = DofData_P->CurrentSolution;
   D->NbrDof = Nbr_Dof;
   D->NbrHar = Current.NbrHar;
   D->Values.resize((std::size_t)Nbr_Dof * Current.NbrHar);
+  KeptDofValues InUse(D);
   for(int j = 0; j < Nbr_Dof; j++)
     Get_DofValueOfBasisFunction(QuantityStorage_P, j, QUANTITY_SIMPLE,
                                 &D->Values[(std::size_t)j * Current.NbrHar]);
-  return D->Values.data();
+  D->Pass = pass;
+  return D;
 }
 
 static void Pos_LocalInterpolation(struct Element *Element,
@@ -269,10 +302,11 @@ static void Pos_LocalInterpolation(struct Element *Element,
   const int NbrComp = (*Type_Value == SCALAR) ? 1 : 3;
 
   // the values of the Dofs can be at hand
-  const double *DofValues =
-    (Type_Quantity != QUANTITY_BF) ?
-      Get_KeptDofValuesOfElement(Element, QuantityStorage_P) :
-      NULL;
+  // (in use until the end of the interpolation)
+  KeptDofValues Kept((Type_Quantity != QUANTITY_BF) ?
+                       Get_KeptDofValuesOfElement(Element, QuantityStorage_P) :
+                       NULL);
+  const double *DofValues = Kept.data();
 
   // and so can the values of the functions in the reference element, at an
   // integration point of a Galerkin term

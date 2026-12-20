@@ -17,7 +17,16 @@
    through the air and the other strands, where hs_i is also used. With
    rank-local Dofs, a rank with elements of a cut but none of its strand (the
    strands are small, in the middle of a large box) thus needs the fixed Dof
-   of the cut from the other ranks, and its value after each update. */
+   of the cut from the other ranks, and its value after each update.
+
+   getdp strands.pro -solve Strands -pos Strands -setnumber GlobalFirst 1
+     the same with the global functions before the nodal ones in the function
+     space, and source fields with second order functions (fixed to zero):
+     h does not depend on the order of the functions (while h is interpolated
+     in an element, the source fields of the four strands are: the values
+     kept for h must not be replaced by theirs) */
+
+DefineConstant[ GlobalFirst = 0 ];
 
 N = 4;
 
@@ -55,6 +64,9 @@ Constraint {
   For i In {1:N}
     { Name Gauge~{i}; Case { { Region Strand~{i}; SubRegion StrandBnd~{i}; Value 0; } } }
   EndFor
+  For i In {1:N}
+    { Name Zero~{i}; Case { { Region Strand~{i}; Value 0; } } }
+  EndFor
   { Name CutCurrent; Case { { Region Cuts; Value I[]; } } }
   { Name StrandCurrent; Case { For i In {1:N} { Region Strand~{i}; Value i; } EndFor } }
   { Name Potential; Case { { Region Outer; Value 0; } } }
@@ -66,12 +78,19 @@ For i In {1:N}
       BasisFunction {
         { Name se; NameOfCoef he; Function BF_Edge;
           Support Strand~{i}; Entity EdgesOf[All, Not StrandBnd~{i}]; }
+        If(GlobalFirst)
+          { Name s2; NameOfCoef h2; Function BF_Edge_2E;
+            Support Strand~{i}; Entity EdgesOf[All, Not StrandBnd~{i}]; }
+        EndIf
         { Name sc; NameOfCoef Ii; Function BF_GroupOfEdges;
           Support Omega; Entity GroupsOfEdgesOf[Cut~{i}]; }
       }
       Constraint {
         { NameOfCoef he; EntityType EdgesOfTreeIn; EntitySubType StartingOn;
           NameOfConstraint Gauge~{i}; }
+        If(GlobalFirst)
+          { NameOfCoef h2; EntityType EdgesOf; NameOfConstraint Zero~{i}; }
+        EndIf
         { NameOfCoef Ii; EntityType GroupsOfEdgesOf; NameOfConstraint CutCurrent; }
       }
     }
@@ -97,12 +116,18 @@ EndFor
 FunctionSpace {
   { Name h_space; Type Form1;
     BasisFunction {
-      { Name sn; NameOfCoef phi; Function BF_GradNode;
-        Support Omega; Entity NodesOf[All]; }
+      If(!GlobalFirst)
+        { Name sn; NameOfCoef phi; Function BF_GradNode;
+          Support Omega; Entity NodesOf[All]; }
+      EndIf
       { Name sb; NameOfCoef Is;
         Function BF_Global { Quantity hs; Formulation js_to_hs {N};
           Group Strands; Resolution js_to_hs {N}; };
         Support Omega; Entity Global[Strands]; }
+      If(GlobalFirst)
+        { Name sn; NameOfCoef phi; Function BF_GradNode;
+          Support Omega; Entity NodesOf[All]; }
+      EndIf
     }
     GlobalQuantity {
       { Name Is; Type AliasOf; NameOfCoef Is; }

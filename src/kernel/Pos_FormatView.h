@@ -35,7 +35,8 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
                        struct PostSubOperation *PSO_P, int Store);
 void Gmsh_PostFormat(struct PostSubOperation *PSO_P);
 void Gmsh_PrintLegend(struct PostSubOperation *PSO_P, int NbTimeStep);
-void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep);
+void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
+                     int FirstTimeStep = 0);
 
 // Tables and other formats (Pos_FormatTable.cpp)
 void Gnuplot_PrintElement(int Format, double Time, int TimeStep,

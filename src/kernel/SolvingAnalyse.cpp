@@ -752,9 +752,9 @@ static const char *WhatNeedsAllDofsOnFirstRank()
 
 // With rank-local Dofs, what the first rank does alone on the whole mesh, which
 // it then keeps instead of its own part only (see Geo_SendParts): the Prints
-// for which it also keeps all the Dofs, and SaveMesh. It only needs it in the
-// pre-processing (*untilTrees) to build the trees that are not built over the
-// ranks (Group_IsTreeOverRanks), which it sends to the other ranks.
+// for which it also keeps all the Dofs, SaveMesh and PrintGroup. It only needs
+// it in the pre-processing (*untilTrees) to build the trees that are not built
+// over the ranks (Group_IsTreeOverRanks), which it sends to the other ranks.
 static const char *WhatNeedsWholeMeshOnFirstRank(bool *untilTrees)
 {
   *untilTrees = false;
@@ -767,6 +767,16 @@ static const char *WhatNeedsWholeMeshOnFirstRank(bool *untilTrees)
          return o->Type == OPERATION_SAVEMESH;
        }))
       return "SaveMesh";
+  }
+  // (the first rank writes the entities of the whole group)
+  for(int i = 0; i < List_Nbr(Problem_S.PostOperation); i++) {
+    struct PostOperation *po =
+      (struct PostOperation *)List_Pointer(Problem_S.PostOperation, i);
+    if(!PostOperationNames.count(po->Name)) continue;
+    for(int j = 0; j < List_Nbr(po->PostSubOperation); j++)
+      if(((struct PostSubOperation *)List_Pointer(po->PostSubOperation, j))
+           ->Type == POP_GROUP)
+        return "PrintGroup";
   }
   for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
     struct Group *Group_P = (struct Group *)List_Pointer(Problem_S.Group, i);

@@ -11,6 +11,7 @@
 #include <math.h>
 #include "ProData.h"
 #include "GeoData.h"
+#include "DofData.h"
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
 #include "Cal_Quantity.h"
@@ -1404,7 +1405,7 @@ void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P)
 // constraints are treated, in the pre-processing; the basis functions that
 // depend on the periodic nodes need them whenever they are evaluated, also when
 // the processing or the post-processing is run on its own.
-void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P)
+static void Generate_PeriodicNodesOfSpace(struct FunctionSpace *FunctionSpace_P)
 {
   if(FunctionSpace_P->PeriodicNodesGeoData == Current.GeoData) return;
   FunctionSpace_P->PeriodicNodesGeoData = Current.GeoData;
@@ -1441,6 +1442,33 @@ void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P)
     Keep_PeriodicNodes(Constraint_P, Group_P, RegionRef_P);
   }
   Current.Element = old;
+}
+
+// The periodic nodes belong to the mesh: they order the nodes in all the
+// function spaces on it, also in those without links. With the periodic
+// nodes of a function space, those of the other function spaces of the
+// systems on the same mesh are thus generated as well. Otherwise the
+// functions of a space without links would be oriented in one way until a
+// space with links is first used, and in another way after that: e.g. in a
+// post-processing run on its own that only uses the first space, whose
+// solution was computed after a pre-processing that used them all. (During
+// the pre-processing the function spaces of the systems are not all known
+// yet: it goes through all of them before anything is evaluated.)
+void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P)
+{
+  if(FunctionSpace_P->PeriodicNodesGeoData == Current.GeoData) return;
+  Generate_PeriodicNodesOfSpace(FunctionSpace_P);
+  if(Run.Status == STATUS_PRE || !Current.DofData_P0) return;
+  for(int i = 0; i < Current.NbrSystem; i++) {
+    struct DofData *DofData_P = Current.DofData_P0 + i;
+    if((struct GeoData *)List_Pointer(Run.GeoData_L, DofData_P->GeoDataIndex) !=
+       Current.GeoData)
+      continue;
+    for(int j = 0; j < List_Nbr(DofData_P->FunctionSpaceIndex); j++)
+      Generate_PeriodicNodesOfSpace((struct FunctionSpace *)List_Pointer(
+        Problem_S.FunctionSpace,
+        *(int *)List_Pointer(DofData_P->FunctionSpaceIndex, j)));
+  }
 }
 
 void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)

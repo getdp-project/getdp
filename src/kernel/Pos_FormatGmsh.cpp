@@ -274,9 +274,12 @@ static void Gmsh_WriteInterpolationScheme(struct PostSubOperation *PSO_P)
 // and then their values. The real tags of a section are the time value of its
 // step (with HarmonicToTime, the instant), or for an eigenvector the real and
 // imaginary parts of its eigenvalue, followed for a complex one by the part of
-// it the section holds (0 for the real part, 1 for the imaginary part).
+// it the section holds (0 for the real part, 1 for the imaginary part). The
+// time steps are those from firstStep to numTimeStep - 1 (the last one alone
+// for the elements that were stored, see Format_PostFooter).
 static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
-                                      int numTimeStep, int numComp,
+                                      int firstStep, int numTimeStep,
+                                      int numComp,
                                       int Nb[GmshNumShapes],
                                       std::vector<double> *L[GmshNumShapes])
 {
@@ -299,7 +302,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
   const bool toTime = (PSO_P->HarmonicToTime > 1);
   const int numParts = toTime ? PSO_P->HarmonicToTime : Current.NbrHar;
   int step = 0;
-  for(int ts = 0; ts < numTimeStep; ts++) {
+  for(int ts = firstStep; ts < numTimeStep; ts++) {
     Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
     for(int har = 0; har < numParts; har++) {
       Gmsh_Printf("$ElementNodeData\n");
@@ -341,7 +344,8 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       for(int i = 0; i < GmshNumShapes; i++) {
         if(!Nb[i]) continue;
         int stride = (*L[i]).size() / Nb[i];
-        int mult = (stride - 1) / numTimeStep / numParts / numComp;
+        int mult =
+          (stride - 1) / (numTimeStep - firstStep) / numParts / numComp;
         // (the element is in the mesh of the rank that evaluated it)
         struct Geo_Element *GE = Geo_GetGeoElementOfNum((int)(*L[i])[0]);
         int type[2] = {GetDP2Gmsh(GE->Type), mult};
@@ -1104,7 +1108,8 @@ void Gmsh_PrintLegend(struct PostSubOperation *PSO_P, int NbTimeStep)
 // The end of a Gmsh view: the time values of a list-based view, or the
 // values of a mesh-based view ($ElementNodeData), or the field in which the
 // view is stored (StoreInField, StoreInMeshBasedField)
-void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
+void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
+                     int FirstTimeStep)
 {
   int iTime, One = 1;
   if(PSO_P->Format == FORMAT_GMSH_PARSED) {
@@ -1163,7 +1168,8 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep)
         N[shape] = View.GmshNb[shape][kind];
         L[shape] = &View.GmshList[shape][kind];
       }
-      Gmsh_PrintElementNodeData(PSO_P, NbTimeStep, GmshNumComp[kind], N, L);
+      Gmsh_PrintElementNodeData(PSO_P, FirstTimeStep, NbTimeStep,
+                                GmshNumComp[kind], N, L);
     }
     if(GmshParallel())
       Message::WriteParallelSections(View.Stream, View.FileName,

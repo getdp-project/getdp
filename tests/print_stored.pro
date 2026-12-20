@@ -1,0 +1,90 @@
+/* Prints whose elements are stored before they are written (Smoothing, Sort)
+   with several time steps, and PrintGroup, on the mesh of
+   on_positive_side.geo:
+
+   gmsh on_positive_side.geo -2
+   getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Stored
+   getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Edges
+
+   Stored: the elements that are stored have the values of the last time step,
+   and the view has that step alone, in a mesh-based view as in a list-based
+   one (-list-based): a mesh-based view had a section for each time step, with
+   a part of the values of the last one in each.
+
+   Edges: on several ranks the first rank writes the edges of the whole group
+   (it only wrote those of its part of the mesh, when nothing else made it
+   keep the whole mesh). */
+
+Group {
+  Omega = Region[{1, 2}];
+  EdgesOfOmega = EdgesOf[Omega];
+}
+
+Function {
+  f[] = X[] * (1 + $Time);
+}
+
+Jacobian {
+  { Name Vol; Case { { Region All; Jacobian Vol; } } }
+}
+
+Integration {
+  { Name Int;
+    Case { { Type Gauss; Case { { GeoElement Triangle; NumberOfPoints 3; } } } }
+  }
+}
+
+FunctionSpace {
+  { Name H; Type Form0;
+    BasisFunction {
+      { Name s; NameOfCoef u; Function BF_Node;
+        Support Omega; Entity NodesOf[All]; }
+    }
+  }
+}
+
+Formulation {
+  { Name F; Type FemEquation;
+    Quantity { { Name u; Type Local; NameOfSpace H; } }
+    Equation {
+      Integral { [ Dof{u}, {u} ]; In Omega; Jacobian Vol; Integration Int; }
+      Integral { [ -f[], {u} ]; In Omega; Jacobian Vol; Integration Int; }
+    }
+  }
+}
+
+Resolution {
+  { Name Steps;
+    System { { Name A; NameOfFormulation F; } }
+    Operation {
+      InitSolution[A]; SaveSolution[A];
+      TimeLoopTheta[0, 3, 1, 1] {
+        Generate[A]; Solve[A]; SaveSolution[A];
+      }
+    }
+  }
+}
+
+PostProcessing {
+  { Name P; NameOfFormulation F;
+    Quantity {
+      { Name u; Value { Term { [ {u} ]; In Omega; Jacobian Vol; } } }
+      { Name gradu; Value { Term { [ {d u} ]; In Omega; Jacobian Vol; } } }
+    }
+  }
+}
+
+PostOperation {
+  { Name Stored; NameOfPostProcessing P;
+    Operation {
+      Print[ gradu, OnElementsOf Omega, Smoothing, File "smoothing.pos" ];
+      Print[ u, OnElementsOf Omega, Sort Position, File "sort.pos" ];
+      Print[ u, OnElementsOf Omega, File "all_steps.pos" ];
+    }
+  }
+  { Name Edges; NameOfPostProcessing P;
+    Operation {
+      PrintGroup[ EdgesOfOmega, In Omega, File "edges.pos" ];
+    }
+  }
+}

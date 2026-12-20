@@ -54,6 +54,9 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 #                                     the same on other meshes than those of
 #                                     the reference (default: none, the
 #                                     differences are only printed)
+#            [MPI_TOLERANCE <value>]  the largest relative difference between
+#                                     a parallel run and the run without MPI
+#                                     (default: 1e-5)
 #            [EXTRA_FILES <path> ...] files outside DIR that the test needs
 #            [REQUIRES "<text>" ...]  what "getdp -info" must print for the
 #                                     test to run, e.g. "real arithmetic" (the
@@ -67,7 +70,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 # by <name>_mpi if there is no test <name> or if it writes binary files.
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
-                        "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE"
+                        "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE;MPI_TOLERANCE"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES;EXPECT" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -91,6 +94,9 @@ function(getdp_test)
   foreach(f ${T_IGNORE})
     list(APPEND args --ignore ${f})
   endforeach()
+  if(T_MPI_TOLERANCE)
+    list(APPEND args --tolerance ${T_MPI_TOLERANCE})
+  endif()
   set(reference --reference ${CMAKE_CURRENT_SOURCE_DIR}/ref/${T_NAME}.json)
   if(T_TOLERANCE)
     list(APPEND reference --reference-tolerance ${T_TOLERANCE})
@@ -578,6 +584,12 @@ cohomology_test(Av_coef Av 0 1)
 # fixed current of a cut in a time loop (see strands.pro)
 getdp_test(NAME strands GMSH "strands.geo -2"
            GETDP "strands.pro -solve Strands -pos Strands")
+# ... with the global functions before the nodal ones, and second order
+# source fields: the Dof values kept for the interpolation of h are not
+# replaced by those of the source fields
+getdp_test(NAME strands_global_first GMSH "strands.geo -2"
+           GETDP "strands.pro -solve Strands -pos Strands \
+                  -setnumber GlobalFirst 1")
 getdp_test(NAME strands_cut GMSH "strands.geo -2"
            GETDP "strands.pro -solve Cut")
 # the same cut, with its current given by a pre-resolution
@@ -606,6 +618,18 @@ getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
 # sector with itself makes it zero (#239, see self_link.pro)
 getdp_test(NAME self_link GMSH "self_link.geo -2"
            GETDP "self_link.pro -solve Check")
+
+# a function space without links is oriented in the same way in the
+# resolution and in a post-processing run on its own, on a mesh where another
+# function space has a Link (see link_orientation.pro)
+getdp_test(NAME link_orientation GMSH "legendre.geo -2 -setnumber per 1"
+           GETDP "link_orientation.pro -msh legendre.msh -solve Project"
+                 "link_orientation.pro -msh legendre.msh -pos Check")
+
+# ElementsOf[..., OnPositiveSideOf ...] at the corners of a surface with
+# elements of very different sizes (see on_positive_side.pro)
+getdp_test(NAME on_positive_side GMSH "on_positive_side.geo -2"
+           GETDP "on_positive_side.pro -solve Check")
 
 # DeformMesh with a reference mesh in another file: the elements are searched
 # at their new positions (see deform_mesh.pro)
@@ -758,6 +782,17 @@ getdp_test(NAME vtu_2 GMSH "vtu.geo -3 -setnumber Shape 1"
 # are not nodes, tensors, and a single time step (#245, see vtu_cases.pro)
 getdp_test(NAME vtu_cases GMSH "vtu_cases.geo -2"
            GETDP "vtu_cases.pro -msh vtu_cases.msh -solve R -pos Cases")
+
+# Smoothing and Sort with several time steps (the view has the last one), and
+# PrintGroup, which writes the whole group on several ranks: the same number
+# of edges, whose numbers (the values) are not the same as without MPI (see
+# print_stored.pro)
+getdp_test(NAME print_stored GMSH "on_positive_side.geo -2"
+           GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
+                  -pos Stored")
+getdp_test(NAME print_group GMSH "on_positive_side.geo -2"
+           GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
+                  -pos Edges" MPI_TOLERANCE 1)
 
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
 # the instants of each view span a period of its own frequency (see
@@ -975,6 +1010,12 @@ getdp_test(NAME relative_paths GMSH "parallel.geo -2"
 getdp_test(NAME dc_bias GMSH "dc_bias.geo -2"
            GETDP "dc_bias.pro -msh dc_bias.msh -solve DC_AC -pos Check_DC \
                   Check_AC -setnumber Cast 1")
+
+# GenerateGroup and GenerateGroupCumulative with a time derivative in one of
+# the groups only: the same solution whichever group is generated first (see
+# generate_groups.pro)
+getdp_test(NAME generate_groups GMSH "time_schemes.geo -1"
+           GETDP "generate_groups.pro -msh time_schemes.msh -solve Check")
 
 # The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
 # TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,

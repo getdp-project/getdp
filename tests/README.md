@@ -88,6 +88,7 @@ The options of `getdp_test` are:
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
 | `TOLERANCE <value>` | the largest relative difference with the reference (default: 1e-6) |
 | `LOOSE_TOLERANCE <value>` | the same on other meshes than those of the reference (default: none, the differences are only printed) |
+| `MPI_TOLERANCE <value>` | the largest relative difference between a parallel run and the run without MPI (default: 1e-5) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
 | `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |
 | `EXPECT "<text>" ...` | what the run without MPI must print, e.g. a message of `-v 99` that tells that a fast algorithm was used |

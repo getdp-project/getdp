@@ -219,7 +219,11 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
 
   switch(PSO_P->Format) {
   case FORMAT_GMSH_PARSED:
-  case FORMAT_GMSH: Gmsh_PostFooter(PSO_P, NbTimeStep); break;
+  case FORMAT_GMSH:
+    // (the elements that were stored, for a Smoothing or a Sort, have the
+    // values of the last time step only)
+    Gmsh_PostFooter(PSO_P, NbTimeStep, Store ? NbTimeStep - 1 : 0);
+    break;
   default: Table_PostFooter(PSO_P, SendToServer); break;
   }
 }

@@ -4,6 +4,7 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <stdlib.h>
+#include <math.h>
 #include <set>
 #include <map>
 #include <list>
@@ -707,6 +708,8 @@ public:
 
 public:
   double X[3], X_normal[3];
+  // its vertices (those of its first order element), in order
+  int NbrNodes, NumNodes[4];
 };
 
 template <class K, class T> class Map {
@@ -777,6 +780,8 @@ private:
 
   bool is_Complete(struct Geo_Element *geoElement, int i_Entity);
   bool is_Kept(struct Geo_Element *geoElement);
+
+  int get_SideOfSurAtNodes(struct Geo_Element *geoElement);
 
 private:
   // On a part of the mesh (in parallel, see GeoData::IsPart), the nodes of the
@@ -989,11 +994,151 @@ void GenEle_OnPositiveSideOf::add_FacetsOnSur(struct Geo_Element *geoElement)
       else {
         Geo_CreateNormal(geoElement->Type, x, y, z, entityOnSur.X_normal);
       }
+      switch(Geo_GetFirstOrderElementType(geoElement->Type)) {
+      case LINE: entityOnSur.NbrNodes = 2; break;
+      case TRIANGLE: entityOnSur.NbrNodes = 3; break;
+      case QUADRANGLE: entityOnSur.NbrNodes = 4; break;
+      default: entityOnSur.NbrNodes = 1; break;
+      }
+      for(i = 0; i < entityOnSur.NbrNodes; i++)
+        entityOnSur.NumNodes[i] = geoElement->NumNodes[i];
       _facetsOnSur[num_Entity] = entityOnSur;
-      for(i = 0; i < geoElement->NbrNodes; i++)
+      for(i = 0; i < entityOnSur.NbrNodes; i++)
         _facetsOnSurAroundNode[geoElement->NumNodes[i]].push_back(num_Entity);
     }
   }
+}
+
+// The side of the reference surface (1: positive, 2: negative; 0 if unknown)
+// of an element that only touches it by nodes (or edges, in 3D): the side of
+// the point of the surface that is the closest to the barycenter of the
+// element, among the facets around these nodes. Around a node the facets are
+// taken as the cones that they span from it: the closest point is inside a
+// facet, on one of the edges from the node, or the node itself, and the side
+// is given by the normal of the facet, by the sum of the normals of the two
+// facets of the edge, or by the sum of the normals of all the facets around
+// the node, weighted by their angles at the node (which gives the right side
+// whatever the shape of the surface around the node, whereas the normal of
+// one facet does not: next to a corner, an element in front of the surface
+// can be behind the plane of the facet whose center is the closest).
+int GenEle_OnPositiveSideOf::get_SideOfSurAtNodes(
+  struct Geo_Element *geoElement)
+{
+  double x[NBR_MAX_NODES_IN_ELEMENT];
+  double y[NBR_MAX_NODES_IN_ELEMENT];
+  double z[NBR_MAX_NODES_IN_ELEMENT];
+  Geo_GetNodesCoordinates(geoElement->NbrNodes, geoElement->NumNodes, x, y, z);
+  double P[3] = {0., 0., 0.};
+  for(int i = 0; i < geoElement->NbrNodes; i++) {
+    P[0] += x[i];
+    P[1] += y[i];
+    P[2] += z[i];
+  }
+  for(int c = 0; c < 3; c++) P[c] /= geoElement->NbrNodes;
+
+  auto cross = [](const double a[3], const double b[3], double c[3]) {
+    c[0] = a[1] * b[2] - a[2] * b[1];
+    c[1] = a[2] * b[0] - a[0] * b[2];
+    c[2] = a[0] * b[1] - a[1] * b[0];
+  };
+
+  struct Ray { // an edge of the surface from the node, with its normal
+    int Node;
+    double e[3], N[3];
+  };
+  std::vector<Ray> rays;
+
+  int side = 0;
+  double dmin = 1.e200;
+  auto candidate = [&](double d, const double v[3], const double N[3]) {
+    if(d >= dmin) return;
+    dmin = d;
+    side = (v[0] * N[0] + v[1] * N[1] + v[2] * N[2] > 0.) ? 1 : 2;
+  };
+
+  for(int i = 0; i < geoElement->NbrNodes; i++) {
+    auto it = _facetsOnSurAroundNode.find(geoElement->NumNodes[i]);
+    if(it == _facetsOnSurAroundNode.end()) continue;
+    const int node = geoElement->NumNodes[i];
+    const double v[3] = {P[0] - x[i], P[1] - y[i], P[2] - z[i]};
+    const double v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    double Nnode[3] = {0., 0., 0.};
+    rays.clear();
+
+    for(int num : it->second) {
+      class EntityOnSur *F = _facetsOnSur.Find(num);
+      const double *N = F->X_normal;
+      // the unit vectors of the (one or two) edges of the facet from the node
+      double e[2][3];
+      int other[2], nbrEdges = 0;
+      for(int k = 0; k < F->NbrNodes; k++) {
+        if(F->NumNodes[k] != node) continue;
+        if(F->NbrNodes == 2)
+          other[nbrEdges++] = F->NumNodes[1 - k];
+        else if(F->NbrNodes > 2) {
+          other[nbrEdges++] = F->NumNodes[(k + F->NbrNodes - 1) % F->NbrNodes];
+          other[nbrEdges++] = F->NumNodes[(k + 1) % F->NbrNodes];
+        }
+      }
+      for(int k = 0; k < nbrEdges; k++) {
+        double xo, yo, zo;
+        Geo_GetNodesCoordinates(1, &other[k], &xo, &yo, &zo);
+        e[k][0] = xo - x[i];
+        e[k][1] = yo - y[i];
+        e[k][2] = zo - z[i];
+        const double norm =
+          sqrt(e[k][0] * e[k][0] + e[k][1] * e[k][1] + e[k][2] * e[k][2]);
+        for(int c = 0; c < 3; c++) e[k][c] /= norm;
+      }
+
+      // the angle of the facet at the node
+      double angle = 1.;
+      if(nbrEdges == 2) {
+        double cosine =
+          e[0][0] * e[1][0] + e[0][1] * e[1][1] + e[0][2] * e[1][2];
+        angle = acos(std::max(-1., std::min(1., cosine)));
+      }
+      for(int c = 0; c < 3; c++) Nnode[c] += angle * N[c];
+
+      // the edges
+      for(int k = 0; k < nbrEdges; k++) {
+        auto r = std::find_if(rays.begin(), rays.end(), [&](const Ray &ray) {
+          return ray.Node == other[k];
+        });
+        if(r == rays.end()) {
+          rays.push_back({other[k],
+                          {e[k][0], e[k][1], e[k][2]},
+                          {N[0], N[1], N[2]}});
+        }
+        else {
+          for(int c = 0; c < 3; c++) r->N[c] += N[c];
+        }
+      }
+
+      // the inside of the facet
+      if(nbrEdges == 2) {
+        const double vN = v[0] * N[0] + v[1] * N[1] + v[2] * N[2];
+        const double w[3] = {v[0] - vN * N[0], v[1] - vN * N[1],
+                             v[2] - vN * N[2]};
+        // (w is between the two edges if it is on the same side of each as
+        // the other one)
+        double n[3], c0[3], c1[3];
+        cross(e[0], e[1], n);
+        cross(e[0], w, c0);
+        cross(w, e[1], c1);
+        if(c0[0] * n[0] + c0[1] * n[1] + c0[2] * n[2] > 0. &&
+           c1[0] * n[0] + c1[1] * n[1] + c1[2] * n[2] > 0.)
+          candidate(vN * vN, v, N);
+      }
+    }
+
+    for(auto &r : rays) {
+      const double t = v[0] * r.e[0] + v[1] * r.e[1] + v[2] * r.e[2];
+      if(t > 0.) candidate(v2 - t * t, v, r.N);
+    }
+    candidate(v2, v, Nnode);
+  }
+  return side;
 }
 
 void GenEle_OnPositiveSideOf::add_EdgesAndNodesOnSurBorder(
@@ -1137,40 +1282,12 @@ void GenEle_OnPositiveSideOf::add_Facets(
 
     if(!flag_onSur) {
       // The element only touches the surface by nodes (or edges, in 3D): it is
-      // on the side of the closest facet on the surface among those around
-      // these nodes. Connecting it to the bubbles of its neighbors instead
-      // would connect both sides of the surface if it is curved on itself
-      // (e.g. a spiral with one or two elements between its turns), the
-      // neighbors touching another sheet of the surface; cf. gmsh#1750.
-      Geo_GetNodesCoordinates(geoElement->NbrNodes, geoElement->NumNodes, x, y,
-                              z);
-      for(i = 0; i < geoElement->NbrNodes; i++) {
-        X += x[i];
-        Y += y[i];
-        Z += z[i];
-      }
-      X /= geoElement->NbrNodes;
-      Y /= geoElement->NbrNodes;
-      Z /= geoElement->NbrNodes;
-      double d, dmin = 1.e200;
-      for(i = 0; i < geoElement->NbrNodes; i++) {
-        auto it = _facetsOnSurAroundNode.find(geoElement->NumNodes[i]);
-        if(it == _facetsOnSurAroundNode.end()) continue;
-        for(int num : it->second) {
-          entityOnSur_P = _facetsOnSur.Find(num);
-          d = (X - entityOnSur_P->X[0]) * (X - entityOnSur_P->X[0]) +
-              (Y - entityOnSur_P->X[1]) * (Y - entityOnSur_P->X[1]) +
-              (Z - entityOnSur_P->X[2]) * (Z - entityOnSur_P->X[2]);
-          if(d < dmin) {
-            dmin = d;
-            val_XYZxNormal =
-              (X - entityOnSur_P->X[0]) * entityOnSur_P->X_normal[0] +
-              (Y - entityOnSur_P->X[1]) * entityOnSur_P->X_normal[1] +
-              (Z - entityOnSur_P->X[2]) * entityOnSur_P->X_normal[2];
-            sideOfSur_closest = (val_XYZxNormal > 0.) ? 1 : 2;
-          }
-        }
-      }
+      // on the side of the closest point of the surface around these nodes.
+      // Connecting it to the bubbles of its neighbors instead would connect
+      // both sides of the surface if it is curved on itself (e.g. a spiral
+      // with one or two elements between its turns), the neighbors touching
+      // another sheet of the surface; cf. gmsh#1750.
+      sideOfSur_closest = get_SideOfSurAtNodes(geoElement);
     }
   }
 

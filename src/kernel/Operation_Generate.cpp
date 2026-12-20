@@ -510,6 +510,7 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
     LinAlg_CreateVector(&DofData_P->DtRows, DofData_P, DofData_P->NbrDof);
     LinAlg_ZeroVector(&DofData_P->DtRows);
     LinAlg_AssembleVector(&DofData_P->DtRows);
+    DofData_P->DtRowsKey[0] = -1.;
   }
 
   // the vector that is kept
@@ -537,9 +538,29 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
   // before the terms of the time step are assembled, whose weights depend on
   // them (see Cal_CurrentStepWeight): again at each time step, as a time
   // derivative can disappear (e.g. with a coefficient that becomes zero), but
-  // the marks are kept across the parts of a cumulative or group generation.
-  // (With the midpoint rule, all the rows are treated in the same way.)
-  if(!Run.Midpoint) {
+  // the marks are kept across the parts of a cumulative generation. With
+  // GenerateGroup the rows are marked by the terms of the whole system, once
+  // per time step: the rows on the interface between a group without time
+  // derivative and a group with one have a time derivative whichever group is
+  // generated first. (With the midpoint rule, all the rows are treated in the
+  // same way.)
+  if(!Run.Midpoint && Run.GenerateGroup) {
+    const double rowsKey[5] = {(double)Run.PastStepsEpoch, Current.TimeStep,
+                               Current.Time, Current.DTime, Current.Theta};
+    if(memcmp(rowsKey, DofData_P->DtRowsKey, sizeof(rowsKey))) {
+      struct Group *Save_GenerateGroup = Run.GenerateGroup;
+      Run.GenerateGroup = NULL;
+      LinAlg_ZeroVector(&DofData_P->DtRows);
+      Run.MarkDtRows = 1;
+      Assemble_System(DefineSystem_P, DofData_P0);
+      Run.MarkDtRows = 0;
+      Run.GenerateGroup = Save_GenerateGroup;
+      LinAlg_AssembleVector(&DofData_P->DtRows);
+      if(!Message::GetErrorCount())
+        memcpy(DofData_P->DtRowsKey, rowsKey, sizeof(rowsKey));
+    }
+  }
+  else if(!Run.Midpoint) {
     if(keep) LinAlg_ZeroVector(&DofData_P->DtRows);
     Run.MarkDtRows = 1;
     Assemble_System(DefineSystem_P, DofData_P0);

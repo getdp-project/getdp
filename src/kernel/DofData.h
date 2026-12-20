@@ -211,10 +211,11 @@ struct DofData {
   // as long as they do not change); and the vector of the marks of the rows of
   // the equations with a time derivative (nonzero entries). Flag_PastSteps is 1
   // once the vectors are created, and 2 once the rows have been marked (see
-  // Cal_CurrentStepWeight).
+  // Cal_CurrentStepWeight). With GenerateGroup the rows are marked for the
+  // whole system, once per time step (DtRowsKey).
   int Flag_PastSteps;
   gVector PastSteps, DtRows;
-  double PastStepsKey[20];
+  double PastStepsKey[20], DtRowsKey[5];
   // whether the vector of the past time steps is added to the right-hand side
   // (not for an algebraic system)
   int PastStepsUsed;
