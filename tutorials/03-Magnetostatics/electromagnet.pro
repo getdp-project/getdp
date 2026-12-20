@@ -455,7 +455,8 @@ PostProcessing {
       }
       { Name h;
         Value {
-          Term { [ nu[] * {d a} ]; In Vol_Mag; Jacobian Vol; }
+          Term { [ nu[] * {d a} ]; In Vol_L_Mag; Jacobian Vol; }
+          Term { [ nu[{d a}] * {d a} ]; In Vol_NL_Mag; Jacobian Vol; }
         }
       }
       { Name js;

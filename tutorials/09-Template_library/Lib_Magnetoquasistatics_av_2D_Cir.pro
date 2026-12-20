@@ -17,7 +17,9 @@ DefineConstant[
   TimeInit = 0, // initial time (for time-domain simulations)
   TimeFinal = 1/50, // final time (for time-domain simulations)
   DeltaTime = 1/500, // time step (for time-domain simulations)
-  FEOrder = 1, // finite element order
+  FEOrder = 1, // finite element order (2: define also the constraint
+              // a0_Mag_2D, zero on the regions of a_Mag_2D, for the second
+              // order unknowns)
   JacRadiusInt = 0, // interior radius for spherical shell (Vol_Inf_Mag)
   JacRadiusExt = 0, // exterior radius of spherical shell (Vol_Inf_Mag)
   JacCenterX = 0, // x-coordinate of center of Vol_Inf_Mag
@@ -308,6 +310,24 @@ Formulation {
   }
 }
 
+// The Newton (or Picard) iterations on the nonlinear materials, after a first
+// solve
+Macro NonlinearIterations
+  If(NbrRegions[Vol_NL_Mag])
+    Generate[A]; GetResidual[A, $res0];
+    Evaluate[ $res = $res0, $iter = 0 ];
+    Print[{$iter, $res, $res / $res0},
+      Format "Residual %03g: abs %14.12e rel %14.12e"];
+    While[$res > NLTolAbs && $res / $res0 > NLTolRel &&
+          $res / $res0 <= 1 && $iter < NLIterMax]{
+      Solve[A]; Generate[A]; GetResidual[A, $res];
+      Evaluate[ $iter = $iter + 1 ];
+      Print[{$iter, $res, $res / $res0},
+        Format "Residual %03g: abs %14.12e rel %14.12e"];
+    }
+  EndIf
+Return
+
 Resolution {
   { Name Mag;
     System {
@@ -318,26 +338,14 @@ Resolution {
       }
     }
     Operation {
-      If(AnalysisType == 0 || AnalysisType == 2)
+      If(AnalysisType == 2)
         Generate[A]; Solve[A]; SaveSolution[A];
+      ElseIf(AnalysisType == 0)
+        Generate[A]; Solve[A]; Call NonlinearIterations; SaveSolution[A];
       Else
         InitSolution[A];
         TimeLoopTheta[TimeInit, TimeFinal, DeltaTime, 1.]{
-          Generate[A]; Solve[A];
-          If(NbrRegions[Vol_NL_Mag])
-            Generate[A]; GetResidual[A, $res0];
-            Evaluate[ $res = $res0, $iter = 0 ];
-            Print[{$iter, $res, $res / $res0},
-              Format "Residual %03g: abs %14.12e rel %14.12e"];
-            While[$res > NLTolAbs && $res / $res0 > NLTolRel &&
-                  $res / $res0 <= 1 && $iter < NLIterMax]{
-              Solve[A]; Generate[A]; GetResidual[A, $res];
-              Evaluate[ $iter = $iter + 1 ];
-              Print[{$iter, $res, $res / $res0},
-                Format "Residual %03g: abs %14.12e rel %14.12e"];
-            }
-          EndIf
-          SaveSolution[A];
+          Generate[A]; Solve[A]; Call NonlinearIterations; SaveSolution[A];
         }
       EndIf
     }
@@ -462,8 +470,8 @@ PostProcessing {
                 Im[js0[]] /\ Im[{d a}] / 2. ];
               In Vol_S0_Mag; Jacobian JacVol_Mag; Integration Int_Mag; }
             Integral { [
-                Re[(js0[] *Vector[0, 0, 1]) * {ir}] /\ Re[{d a}] / 2. +
-                Im[(js0[] *Vector[0, 0, 1]) * {ir}] /\ Im[{d a}] / 2. ];
+                Re[Ns[] / Sc[] * Sign[CoefGeo[]] * {ir}] /\ Re[{d a}] / 2. +
+                Im[Ns[] / Sc[] * Sign[CoefGeo[]] * {ir}] /\ Im[{d a}] / 2. ];
               In Vol_S_Mag; Jacobian JacVol_Mag; Integration Int_Mag; }
           Else
             If(AnalysisType == 1)

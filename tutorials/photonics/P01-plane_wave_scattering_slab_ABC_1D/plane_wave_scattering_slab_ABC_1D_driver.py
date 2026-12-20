@@ -65,17 +65,13 @@ import sys
 import matplotlib.pyplot as plt
 import numpy as np
 
-# Location of the Gmsh and GetDP executables: adapt these two lines to your
-# installation (here, Gmsh installed in the Applications folder on macOS):
-GMSH = "/Applications/Gmsh.app/Contents/MacOS/gmsh"
-GETDP = "/Applications/Gmsh.app/Contents/MacOS/getdp"
-# If the executables are in your PATH (i.e. if "gmsh" and "getdp" can be
-# launched from a terminal by their names alone), the names are enough:
-#
-#   GMSH = "gmsh"
-#   GETDP = "getdp"
-#
-# Otherwise, give the full paths to the executables, for example:
+# Location of the Gmsh and GetDP executables: their names are enough if they
+# are in your PATH (i.e. if "gmsh" and "getdp" can be launched from a terminal
+# by their names alone):
+GMSH = "gmsh"
+GETDP = "getdp"
+# Otherwise, adapt these two lines to give the full paths to the executables,
+# for example:
 #
 #   - on Windows (the "r" before the string tells Python to read the backslashes
 #     literally; forward slashes "C:/Users/..." also work):

@@ -198,6 +198,12 @@ Constraint {
       { Region Bnd; Value 0; }
     }
   }
+  // (the same, for the second order unknowns with FEOrder = 2)
+  { Name a0_Mag_2D;
+    Case {
+      { Region Bnd; Value 0; }
+    }
+  }
 
   // No imposed current or voltage on the FE coils (determined by the circuit):
   { Name Current_Mag_2D;

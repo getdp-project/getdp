@@ -78,6 +78,13 @@ Constraint {
       { Region Inf; Value 0.; }
     }
   }
+  // (the same, for the second order unknowns with FEOrder = 2)
+  { Name a0_Mag_2D;
+    Case {
+      { Region Left; Value 0; }
+      { Region Inf; Value 0; }
+    }
+  }
   { Name Voltage_Mag_2D;
     Case {
       // Zero voltage on the core

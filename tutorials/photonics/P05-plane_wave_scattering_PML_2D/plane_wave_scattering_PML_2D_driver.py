@@ -39,10 +39,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.special import h1vp, hankel1, jv, jvp
 
-# Location of the Gmsh and GetDP executables: adapt these two lines to your
-# installation (see the driver of photonics tutorial P01 for examples):
-GMSH = "/Applications/Gmsh.app/Contents/MacOS/gmsh"
-GETDP = "/Applications/Gmsh.app/Contents/MacOS/getdp"
+# Location of the Gmsh and GetDP executables: their names are enough if they
+# are in your PATH; otherwise adapt these two lines (see the driver of
+# photonics tutorial P01 for examples):
+GMSH = "gmsh"
+GETDP = "getdp"
 
 for exe in (GMSH, GETDP):
     if shutil.which(exe) is None:

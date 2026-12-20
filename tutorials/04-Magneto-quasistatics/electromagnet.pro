@@ -121,6 +121,8 @@ Function {
   nu [ Core ]  = 1 / (mur * mu0);
 
   sigma[ Core ] = sigma;
+  // (the coil, for its Joule losses: copper)
+  sigma[ CoilRight ] = 5.96e7;
 
   SkinDepth = DefineNumber[ 1e3 * Sqrt[2 / (2 * Pi * f * mur * mu0 * sigma)],
     Name "Parameters/Skin depth [mm]", ReadOnly];
