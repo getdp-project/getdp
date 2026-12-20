@@ -513,6 +513,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
       if(Integrated) { // a value integrated over a support
         for(iTime = 0; iTime < NbrTimeStep; iTime++) {
+          // (the time of the step, for the format)
+          Pos_InitAllSolutions(PSO_P->TimeStep_L, iTime);
           for(iNode = 0; iNode < PE->NbrNodes; iNode++)
             Cal_CopyValue(&IntegratedValues[iTime], &PE->Value[iNode]);
           // (also for the minimum and the maximum, if stored)

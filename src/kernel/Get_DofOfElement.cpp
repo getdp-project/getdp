@@ -697,6 +697,8 @@ void Get_DofOfRegion(int Num_Region, struct GlobalQuantity *GlobalQuantity_P,
 
       QuantityStorage_P->BasisFunction[0].CodeAssociateBasisFunction =
         Num_AssociateBasisFunction;
+      // (e.g. for the orientation of a Link, see Treatment_ConstraintForRegion)
+      QuantityStorage_P->BasisFunction[0].BasisFunction = BasisFunction_P;
 
       if(Run.Status == STATUS_PRE ||
          Run.Status == STATUS_CST) // associated constraint?

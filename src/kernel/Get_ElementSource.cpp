@@ -10,6 +10,7 @@
 #include "Message.h"
 #include "MallocUtils.h"
 #include "GeoElementRTree.h"
+#include "Get_DofOfElement.h"
 #include "Get_ElementSource.h"
 #include <deque>
 #include <map>
@@ -156,6 +157,8 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
       Element->ElementTraceCandidates.resize(1);
       Element->ElementTraceCandidates[0] =
         (struct Element *)Malloc(sizeof(struct Element));
+      // (nothing cached from a previous element in the same memory)
+      Get_InitDofOfElement(Element->ElementTraceCandidates[0]);
       Element->ElementTraceCandidates[0]->GeoElement =
         Geo_GetGeoElement(Pair_P->Int2);
     }
@@ -183,6 +186,7 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
       for(std::size_t i = 0; i < matches.size(); i++) {
         Element->ElementTraceCandidates[i] =
           (struct Element *)Malloc(sizeof(struct Element));
+        Get_InitDofOfElement(Element->ElementTraceCandidates[i]);
         Element->ElementTraceCandidates[i]->GeoElement = matches[i];
       }
     }

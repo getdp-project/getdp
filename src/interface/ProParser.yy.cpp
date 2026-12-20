@@ -4993,33 +4993,38 @@ return tWrite;
 case 447:
 YY_RULE_SETUP
 #line 535 "ProParser.l"
-{ getdp_yylval.i = atoi(yytext); return tINT; }
+{ // (a real number if it is too large for an int)
+                               double d = atof(yytext);
+                               if(d > 2147483647.) {
+                                 getdp_yylval.d = d; return tFLOAT;
+                               }
+                               getdp_yylval.i = atoi(yytext); return tINT; }
 	YY_BREAK
 case 448:
-#line 538 "ProParser.l"
+#line 543 "ProParser.l"
 case 449:
-#line 539 "ProParser.l"
+#line 544 "ProParser.l"
 case 450:
 YY_RULE_SETUP
-#line 539 "ProParser.l"
+#line 544 "ProParser.l"
 { getdp_yylval.d = atof(yytext); return tFLOAT; }
 	YY_BREAK
 case 451:
 YY_RULE_SETUP
-#line 541 "ProParser.l"
+#line 546 "ProParser.l"
 { getdp_yylval.c = strSave(yytext); return tSTRING; }
 	YY_BREAK
 case 452:
 YY_RULE_SETUP
-#line 543 "ProParser.l"
+#line 548 "ProParser.l"
 return (unsigned char)yytext[0];
 	YY_BREAK
 case 453:
 YY_RULE_SETUP
-#line 545 "ProParser.l"
+#line 550 "ProParser.l"
 ECHO;
 	YY_BREAK
-#line 5022 "ProParser.yy.cpp"
+#line 5027 "ProParser.yy.cpp"
 
 	case YY_END_OF_BUFFER:
 		{
@@ -6023,7 +6028,7 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 545 "ProParser.l"
+#line 550 "ProParser.l"
 
 
 #undef getdp_yywrap
@@ -6136,6 +6141,13 @@ void skipUntil(const char *skip, const char *until)
         if     (c_next ==  '*') cStyleComments();
         else if(c_next ==  '/') cxxStyleComments();
         else unput(c_next);
+      }
+      // (the words in strings do not count, as in skipUntil_test)
+      if(chars[0] == '"'){
+        parseString('"');
+      }
+      if(chars[0] == '\''){
+        parseString('\'');
       }
       if(!c_previous || !is_alpha(c_previous)){
         if(chars[0] == until[0]) break;

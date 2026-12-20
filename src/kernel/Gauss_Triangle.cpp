@@ -161,9 +161,11 @@ void Collocation_Triangle(int Nbr_Points, int Num, double *u, double *v, double 
                           double *wght)
 {
   switch(Num) {
-  case 0: *u = 0; *v = 0.; *w = 0.; *wght = 0.5; break;
-  case 1: *u = 1; *v = 0.; *w = 0.; *wght = 0.5; break;
-  case 2: *u = 0; *v = 1.; *w = 0.; *wght = 0.5; break;
+  // (the vertices, with weights that integrate the linear functions exactly
+  // on the reference triangle, of area 1/2)
+  case 0: *u = 0; *v = 0.; *w = 0.; *wght = 1. / 6.; break;
+  case 1: *u = 1; *v = 0.; *w = 0.; *wght = 1. / 6.; break;
+  case 2: *u = 0; *v = 1.; *w = 0.; *wght = 1. / 6.; break;
   default: Message::Error("Invalid quadrature point index for Collocation on Triangle (%d)", Num);
   }
 }

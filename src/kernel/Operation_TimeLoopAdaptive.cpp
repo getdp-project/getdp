@@ -139,6 +139,15 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
   // | (t_n)^3  (t_n-1)^3  (t_n-2)^3  (t_n-3)^3 |   | a_3 |   | (t_n+1)^3 |
   // |_                                        _|   |_   _|   |_         _|
 
+  // The systems are written with the times shifted and scaled, s_i = (t_i -
+  // t_n) / (t_n+1 - t_n), which does not change the coefficients (the time
+  // step is then 1): with the times themselves, the condition number of the
+  // matrices grows as (t / h)^Order, and the coefficients are lost when the
+  // time is large compared with the time step.
+  double s[8];
+  for(int i = 0; i <= Run.PredOrder + 1; i++)
+    s[i] = (t[i] - t[1]) / (t[0] - t[1]);
+
   if(Run.PredOrder == 0)
     Run.aPredCoeff[0] = 1.0;
   else {
@@ -146,11 +155,11 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
     for(int c = 0; c <= Run.PredOrder; c++) {
       A[0 + c * NbrOfRows] = 1.0;
       for(int r = 1; r <= Run.PredOrder; r++)
-        A[r + c * NbrOfRows] = pow(t[c + 1], r);
+        A[r + c * NbrOfRows] = pow(s[c + 1], r);
     }
 
     b[0] = 1.0;
-    for(int r = 1; r <= Run.PredOrder; r++) b[r] = pow(t[0], r);
+    for(int r = 1; r <= Run.PredOrder; r++) b[r] = pow(s[0], r);
 
     F77NAME(dgesv)
     (&NbrOfRows, &NbrOfRightHandSides, A, &NbrOfRows, Pivots, b, &NbrOfRows,
@@ -181,16 +190,15 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
     for(int c = 0; c < Run.CorrOrder; c++) {
       A[0 + c * NbrOfRows] = 1.0;
       for(int r = 1; r <= Run.CorrOrder; r++)
-        A[r + c * NbrOfRows] = pow(t[c + 1], r);
+        A[r + c * NbrOfRows] = pow(s[c + 1], r);
     }
     A[0 + (int)Run.CorrOrder * NbrOfRows] = 0.0;
-    A[1 + (int)Run.CorrOrder * NbrOfRows] = t[0] - t[1];
+    A[1 + (int)Run.CorrOrder * NbrOfRows] = 1.0; // (h = 1)
     for(int r = 2; r <= Run.CorrOrder; r++)
-      A[r + (int)Run.CorrOrder * NbrOfRows] =
-        r * pow(t[0], r - 1) * (t[0] - t[1]);
+      A[r + (int)Run.CorrOrder * NbrOfRows] = r * pow(s[0], r - 1);
 
     b[0] = 1.0;
-    for(int r = 1; r <= Run.CorrOrder; r++) b[r] = pow(t[0], r);
+    for(int r = 1; r <= Run.CorrOrder; r++) b[r] = pow(s[0], r);
 
     F77NAME(dgesv)
     (&NbrOfRows, &NbrOfRightHandSides, A, &NbrOfRows, Pivots, b, &NbrOfRows,
@@ -534,7 +542,8 @@ void GetIntegrationScheme(Operation *Operation_P, int *TypeTime, int *MaxOrder)
 
 void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                                 Operation *Operation_P, DofData *DofData_P0,
-                                GeoData *GeoData_P0)
+                                GeoData *GeoData_P0, Resolution *Resolution2_P,
+                                DofData *DofData2_P0)
 {
   int TypeTime = 0, MaxOrder = 0, Order = 0, TLATimeStep;
   int Try, BreakpointNum, NbrSolutions = 0, NbrPostOps;
@@ -591,9 +600,13 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
   // Just some checks
 
-  if(TLAsystems_L == NULL)
+  // (the lists of the operation are kept for its next runs: only those created
+  // here are deleted at the end)
+  const bool SystemsListCreated = !TLAsystems_L;
+  const bool PostOpsListCreated = !LEPostOp_L;
+  if(SystemsListCreated)
     TLAsystems_L = List_Create(1, 1, sizeof(TimeLoopAdaptiveSystem));
-  if(LEPostOp_L == NULL)
+  if(PostOpsListCreated)
     LEPostOp_L = List_Create(1, 1, sizeof(LoopErrorPostOperation));
 
   // Check the timing values
@@ -653,8 +666,14 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   Order = 1;
   if(TypeTime == TIME_THETA) Current.Theta = 1.0;
 
-  BreakpointListCreated = !Breakpoints_L;
-  if(BreakpointListCreated) Breakpoints_L = List_Create(1, 1, sizeof(double));
+  // (a copy of the breakpoints of the operation, with TimeMax)
+  BreakpointListCreated = true;
+  {
+    List_T *Copy_L = List_Create(1, 1, sizeof(double));
+    for(int i = 0; i < List_Nbr(Breakpoints_L); i++)
+      List_Add(Copy_L, List_Pointer(Breakpoints_L, i));
+    Breakpoints_L = Copy_L;
+  }
   List_Add(Breakpoints_L, &TimeMax);
   List_Sort(Breakpoints_L, fcmp_double);
   BreakpointNum = 0;
@@ -716,7 +735,8 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.TimeLoopAdaptive.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
+                        DofData_P0, GeoData_P0, Resolution2_P,
+                        DofData2_P0);
     Current.Time = Save_Time;
     Run.TypeTime = TypeTime;
     Current.DTime = Save_DTime;
@@ -788,7 +808,8 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     if(TimeStepAccepted == true) {
       Treatment_Operation(Resolution_P,
                           Operation_P->Case.TimeLoopAdaptive.OperationEnd,
-                          DofData_P0, GeoData_P0, NULL, NULL);
+                          DofData_P0, GeoData_P0, Resolution2_P,
+                          DofData2_P0);
       Current.Time = Save_Time;
       Run.TypeTime = TypeTime;
       Current.DTime = Save_DTime;
@@ -904,11 +925,12 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
   for(int i = 0; i < List_Nbr(TLAsystems_L); i++)
     LinAlg_DestroyVector((gVector *)List_Pointer(xPredicted_L, i));
-  List_Delete(TLAsystems_L);
+  if(SystemsListCreated) List_Delete(TLAsystems_L);
   List_Delete(xPredicted_L);
 
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
-                       LEPostOpNames_L, PostOpSolPredicted_L, true);
+                       LEPostOpNames_L, PostOpSolPredicted_L,
+                       PostOpsListCreated);
 
   if(BreakpointListCreated) List_Delete(Breakpoints_L);
 }

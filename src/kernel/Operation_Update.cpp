@@ -9,6 +9,7 @@
 #include "SolvingOperations.h"
 #include "Cal_Quantity.h"
 #include "Message.h"
+#include "MallocUtils.h"
 
 #define SQU(a) ((a) * (a))
 
@@ -209,6 +210,20 @@ static void Add_PastPart(int *init, gMatrix *M2, gMatrix *M3, gVector *past,
   LinAlg_DestroyVector(&r3);
 }
 
+// The value of the expression of Update[A, expr] for a past solution, at its
+// time (e.g. after a restart, the two past solutions of Newmark are at two
+// times; at the start, at the same one)
+static void Set_PastExplicitTimeFunctionValue(struct Solution *Solution_P,
+                                              int TimeFunctionIndex)
+{
+  struct Value Value;
+  const double Time = Current.Time;
+  Current.Time = Solution_P->Time;
+  Get_ValueOfExpressionByIndex(TimeFunctionIndex, NULL, 0., 0., 0., &Value);
+  Current.Time = Time;
+  Solution_P->ExplicitTimeFunctionValue = Value.Val[0];
+}
+
 void Operation_Update(struct DefineSystem *DefineSystem_P,
                       struct DofData *DofData_P, struct DofData *DofData_P0,
                       int TimeFunctionIndex)
@@ -249,6 +264,18 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
   else if(Solution_P != DofData_P->CurrentSolution) {
     Message::Error("Incompatible time");
   }
+  else {
+    // the solution of the time step exists (e.g. created by the predictor of
+    // TimeLoopAdaptive, or a time step computed again): its time, its time
+    // functions and the value of the expression are those of this time
+    Dof_SetSolutionAttributes(DofData_P, Solution_P);
+    Free(Solution_P->TimeFunctionValues);
+    Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+    if(TimeFunctionIndex >= 0) {
+      Get_ValueOfExpressionByIndex(TimeFunctionIndex, NULL, 0., 0., 0., &Value);
+      Solution_P->ExplicitTimeFunctionValue = Value.Val[0];
+    }
+  }
 
   switch(Run.TypeTime) {
   case TIME_THETA:
@@ -263,12 +290,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       // better handled
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
-      if(TimeFunctionIndex >= 0) {
-        Get_ValueOfExpressionByIndex(TimeFunctionIndex, NULL, 0., 0., 0.,
-                                     &Value);
-        (DofData_P->CurrentSolution - 1)->ExplicitTimeFunctionValue =
-          Value.Val[0];
-      }
+      if(TimeFunctionIndex >= 0)
+        Set_PastExplicitTimeFunctionValue(DofData_P->CurrentSolution - 1,
+                                          TimeFunctionIndex);
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
 
@@ -317,12 +341,10 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       Current.Time -= Current.DTime;
       Current.TimeStep -= 1.;
       if(TimeFunctionIndex >= 0) {
-        Get_ValueOfExpressionByIndex(TimeFunctionIndex, NULL, 0., 0., 0.,
-                                     &Value);
-        (DofData_P->CurrentSolution - 1)->ExplicitTimeFunctionValue =
-          Value.Val[0];
-        (DofData_P->CurrentSolution - 2)->ExplicitTimeFunctionValue =
-          Value.Val[0];
+        Set_PastExplicitTimeFunctionValue(DofData_P->CurrentSolution - 1,
+                                          TimeFunctionIndex);
+        Set_PastExplicitTimeFunctionValue(DofData_P->CurrentSolution - 2,
+                                          TimeFunctionIndex);
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;

@@ -8,7 +8,10 @@
 //
 
 #include <math.h>
+#include <algorithm>
+#include <cstdint>
 #include <map>
+#include <unordered_set>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -30,8 +33,6 @@
 #endif
 
 #define SQU(a) ((a) * (a))
-
-static struct Geo_Element *LastGeoElement;
 
 // when all the ranks look for the same point, each one in the elements of its
 // mesh partition
@@ -267,6 +268,12 @@ struct ElementSearch {
   BoxTree Tree;
   std::vector<struct Geo_Element *> Elements;
   int NbrOfDim[3]; // number of curves, surfaces and volumes
+  // whether an element is in several regions (e.g. of a surface in two
+  // physical groups): it is then read once for each
+  bool HasTwins = false;
+  // the last element found (one for each mesh: the point search of a mesh
+  // tries it first)
+  struct Geo_Element *LastGeoElement = NULL;
 };
 
 // 0 for a curve, 1 for a surface, 2 for a volume, -1 otherwise
@@ -311,7 +318,6 @@ int DimensionOfElementType(int Type)
 
 static void Init_ElementSearch(struct GeoData *GeoData)
 {
-  LastGeoElement = NULL;
 
   Message::Info("Building the search tree of the elements...");
 
@@ -320,6 +326,11 @@ static void Init_ElementSearch(struct GeoData *GeoData)
   Get_InitDofOfElement(&Element);
   int NbrGeoElements = Geo_GetNbrGeoElements();
   int Region = Current.Region;
+  // the hashes of the sorted nodes of the elements (two equal hashes are taken
+  // for twins: the search is then only slower)
+  std::unordered_set<std::uint64_t> hashes;
+  hashes.reserve(NbrGeoElements);
+  std::vector<int> nodes;
 
   for(int dim = 2; dim >= 0; dim--) {
     S->NbrOfDim[dim] = 0;
@@ -338,6 +349,15 @@ static void Init_ElementSearch(struct GeoData *GeoData)
       S->Tree.add(min, max);
       S->Elements.push_back(Element.GeoElement);
       S->NbrOfDim[dim]++;
+      if(!S->HasTwins) {
+        struct Geo_Element *ge = Element.GeoElement;
+        nodes.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
+        std::sort(nodes.begin(), nodes.end());
+        std::uint64_t h = 14695981039346656037ull ^ (std::uint64_t)ge->Type;
+        for(int n : nodes)
+          h = (h ^ (std::uint64_t)(unsigned)n) * 1099511628211ull;
+        if(!hashes.insert(h).second) S->HasTwins = true;
+      }
     }
   }
   S->Tree.build();
@@ -350,7 +370,6 @@ void Free_ElementSearch(struct GeoData *GeoData)
 {
   // (called when the geometry of the mesh changes)
   Geo_GeometryChanged(GeoData);
-  LastGeoElement = NULL;
   if(!GeoData->ElementSearch) return;
   delete GeoData->ElementSearch;
   GeoData->ElementSearch = NULL;
@@ -374,6 +393,7 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
 
   if(!GeoData->ElementSearch) Init_ElementSearch(GeoData);
   struct ElementSearch *S = GeoData->ElementSearch;
+  struct Geo_Element *&LastGeoElement = S->LastGeoElement;
 
   // the boxes are numbered by decreasing dimension: those of the dimension
   // we look for have the numbers first, ..., last - 1; top is the dimension
@@ -401,8 +421,12 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   // first if there are volumes, since it would hide the volume of the point.
   // A point close to the boundary of the element is also within the tolerance
   // of its neighbours: the search below then gives the one with the lowest
-  // number, whatever the previous point and the mesh partition were.
-  if(LastGeoElement && DimensionOfElementType(LastGeoElement->Type) == top) {
+  // number, whatever the previous point and the mesh partition were. If an
+  // element can be in several regions, one that is not preferred is not tried
+  // first.
+  if(LastGeoElement && DimensionOfElementType(LastGeoElement->Type) == top &&
+     (!S->HasTwins || !PreferredRegion_L ||
+      List_Search(PreferredRegion_L, &LastGeoElement->Region, fcmp_int))) {
     Element->GeoElement = LastGeoElement;
     if(PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w) &&
        PointInRefElement(Element, *u, *v, *w, -1.e-3)) {
@@ -415,8 +439,9 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   static std::vector<int> found;
   S->Tree.search(x, y, z, found);
   // the first element that contains the point, if it is not in a preferred
-  // region: only a point on its boundary can also be in an element of such a
-  // region, the others need no further test
+  // region: the elements of the same dimension that follow are tested for one
+  // of a preferred region, which can contain the point on the boundary of the
+  // other one, or also inside if the element is in several regions
   struct Geo_Element *other = NULL;
   for(std::size_t i = 0; i < found.size(); i++) {
     if(found[i] < first || found[i] >= last) continue;
@@ -431,7 +456,8 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
       if(!preferred) continue;
     }
     if(PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w)) {
-      if(preferred || PointInRefElement(Element, *u, *v, *w, -1.e-3)) {
+      if(preferred || (!S->HasTwins &&
+                       PointInRefElement(Element, *u, *v, *w, -1.e-3))) {
         LastGeoElement = Element->GeoElement;
         return;
       }

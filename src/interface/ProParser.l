@@ -532,7 +532,12 @@ WithConstant                 return tWithConstant;
 While                        return tWhile;
 Write                        return tWrite;
 
-{digit}+                     { getdp_yylval.i = atoi(yytext); return tINT; }
+{digit}+                     { // (a real number if it is too large for an int)
+                               double d = atof(yytext);
+                               if(d > 2147483647.) {
+                                 getdp_yylval.d = d; return tFLOAT;
+                               }
+                               getdp_yylval.i = atoi(yytext); return tINT; }
 
 {digit}+"."{digit}*({exp})? |
 {digit}*"."{digit}+({exp})? |
@@ -654,6 +659,13 @@ void skipUntil(const char *skip, const char *until)
         if     (c_next ==  '*') cStyleComments();
         else if(c_next ==  '/') cxxStyleComments();
         else unput(c_next);
+      }
+      // (the words in strings do not count, as in skipUntil_test)
+      if(chars[0] == '"'){
+        parseString('"');
+      }
+      if(chars[0] == '\''){
+        parseString('\'');
       }
       if(!c_previous || !is_alpha(c_previous)){
         if(chars[0] == until[0]) break;

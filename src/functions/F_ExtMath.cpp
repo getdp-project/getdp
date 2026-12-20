@@ -975,7 +975,6 @@ void F_TensorV(F_ARG)
 
 void F_SquDyadicProduct(F_ARG)
 {
-  int k;
   double t11, t12, t13, t22, t23, t33;
 
   if(A->Type != VECTOR)
@@ -995,18 +994,9 @@ void F_SquDyadicProduct(F_ARG)
   V->Val[4] = t23;
   V->Val[5] = t33;
 
-  // Warning: to be revised
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = V->Val[MAX_DIM + 1] = V->Val[MAX_DIM + 2] =
-      V->Val[MAX_DIM + 3] = V->Val[MAX_DIM + 4] = V->Val[MAX_DIM + 5] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k++) {
-      V->Val[MAX_DIM * k] = V->Val[MAX_DIM * k + 1] = V->Val[MAX_DIM * k + 2] =
-        V->Val[MAX_DIM * k + 3] = V->Val[MAX_DIM * k + 4] =
-          V->Val[MAX_DIM * k + 5] = 0.;
-    }
-  }
-
+  // (a real value: the same at all the frequencies)
   V->Type = TENSOR_SYM;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_DyadicProduct(F_ARG)
@@ -1022,12 +1012,9 @@ void F_DyadicProduct(F_ARG)
   for(int i = 0; i < 3; i++)
     for(int j = 0; j < 3; j++) V->Val[3 * i + j] = a[i] * b[j];
 
-  if(Current.NbrHar > 1) {
-    for(int k = 1; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k++)
-      for(int i = 0; i < 9; i++) V->Val[MAX_DIM * k + i] = 0.;
-  }
-
+  // (a real value: the same at all the frequencies)
   V->Type = TENSOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Get Vector Components

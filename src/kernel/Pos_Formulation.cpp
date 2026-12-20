@@ -94,6 +94,15 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
       break;
     case PRINT_ONELEMENTSOF:
     case PRINT_ONGRID:
+      // (a table of one row per element: not with pieces of elements, which
+      // have the number of their element)
+      if(PostSubOperation_P->Format == FORMAT_ELEMENT_TABLE &&
+         (PostSubOperation_P->Depth > 1 ||
+          PostSubOperation_P->DecomposeInSimplex || PostSubOperation_P->Gauss)) {
+        Message::Error("Format ElementTable cannot be used with Depth > 1, "
+                       "DecomposeInSimplex or AtGaussPoints");
+        break;
+      }
       Pos_PrintOnElementsOf(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                             PostSubOperation_P);
       break;

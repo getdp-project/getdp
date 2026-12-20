@@ -141,7 +141,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
           List_Read(Region_L, i, &Num_Region);
           sstream << "_" << Num_Region;
         }
-        sstream << PSO_P->Comma;
+        sstream << (PSO_P->Comma ? PSO_P->Comma : "");
         if(View.Stream) fprintf(View.Stream, "%s", sstream.str().c_str());
       }
     }
@@ -160,7 +160,8 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
     Nbr_Region = 1;
     if(View.Stream && !PSO_P->NoTitle && PSO_P->Format == FORMAT_VALUE_ONLY) {
       fprintf(View.Stream, "%s%s",
-              (PSO_P->ValueName ? PSO_P->ValueName : PQ_P->Name), PSO_P->Comma);
+              (PSO_P->ValueName ? PSO_P->ValueName : PQ_P->Name),
+              PSO_P->Comma ? PSO_P->Comma : "");
     }
   }
 

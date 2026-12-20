@@ -511,6 +511,8 @@ void Cal_AnalyticIntegralQuantity(struct Element *Element,
       Element->ElementSource->y[i] *= -1.;
 
     for(j = 0; j < Nbr_Dof; j++) {
+      // the image, with the same factor (Val0) as the direct term
+      struct Value Image;
       ((void (*)(struct Element *, struct Function *, void (*)(), int, double,
                  double, double, struct Value *))QuantityStorage_P
          ->DefineQuantity->IntegralQuantity.FunctionForCanonical.Fct)(
@@ -519,15 +521,15 @@ void Cal_AnalyticIntegralQuantity(struct Element *Element,
            .FunctionForCanonical,
         xFunctionBF[j],
         QuantityStorage_P->BasisFunction[j].NumEntityInElement + 1, Current.x,
-        Current.y, Current.z, &Val0);
+        Current.y, Current.z, &Image);
 
-      Apply_ConstantFactor(QuantityStorage_P, &vBFxDof[j], &Val0);
+      Apply_ConstantFactor(QuantityStorage_P, &Image, &Val0);
 
-      if(vBFxDof[j].Type == SCALAR) { vBFxDof[j].Val[0] -= Val0.Val[0]; }
+      if(vBFxDof[j].Type == SCALAR) { vBFxDof[j].Val[0] -= Image.Val[0]; }
       else {
-        vBFxDof[j].Val[0] -= Val0.Val[0];
-        vBFxDof[j].Val[1] -= Val0.Val[1];
-        vBFxDof[j].Val[2] -= Val0.Val[2];
+        vBFxDof[j].Val[0] -= Image.Val[0];
+        vBFxDof[j].Val[1] -= Image.Val[1];
+        vBFxDof[j].Val[2] -= Image.Val[2];
       }
     }
 

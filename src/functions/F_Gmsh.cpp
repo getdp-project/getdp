@@ -8,6 +8,7 @@
 #include "ProData.h"
 #include "F.h"
 #include "Message.h"
+#include "Cal_Value.h"
 
 #if defined(HAVE_GMSH)
 
@@ -96,6 +97,8 @@ void F_Field(F_ARG)
     for(int k = 0; k < Current.NbrHar; k++)
       for(int j = 0; j < 9; j++) V->Val[MAX_DIM * k + j] /= N;
   }
+  // (with several frequencies, the real value of the view at all of them)
+  if(Current.NbrHar > 2 && N > 0.) Cal_SetHarmonicValue(V);
 }
 
 static void F_X_Field(F_ARG, int type, bool complex, bool grad = false)
@@ -210,6 +213,8 @@ static void F_X_Field(F_ARG, int type, bool complex, bool grad = false)
     for(int k = 0; k < Current.NbrHar; k++)
       for(int j = 0; j < numComp; j++) V->Val[MAX_DIM * k + j] /= N;
   }
+  // (with several frequencies, the real value of the view at all of them)
+  if(Current.NbrHar > 2 && N > 0.) Cal_SetHarmonicValue(V);
 }
 
 void F_Distance(F_ARG)

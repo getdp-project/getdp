@@ -136,6 +136,7 @@ static void Pos_PrintOnPlaneTriangles(struct PostSubOperation *PSO_P,
       PE2->y[2] = Y[0] + (Y[1] - Y[0]) * S[0] + (Y[2] - Y[0]) * S[3];
       PE2->z[2] = Z[0] + (Z[1] - Z[0]) * S[0] + (Z[2] - Z[0]) * S[3];
       for(ts = 0; ts < NbTimeStep; ts++) {
+        Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
         for(k = 0; k < Current.NbrHar; k++) {
           PE2->Value[0].Val[MAX_DIM * k] = ARRAY(i1, i2, k, ts);
           PE2->Value[1].Val[MAX_DIM * k] = ARRAY(i1 + 1, i2, k, ts);
@@ -157,6 +158,7 @@ static void Pos_PrintOnPlaneTriangles(struct PostSubOperation *PSO_P,
       PE2->z[1] = PE2->z[2];
       PE2->z[2] = tmp[2];
       for(ts = 0; ts < NbTimeStep; ts++) {
+        Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
         for(k = 0; k < Current.NbrHar; k++) {
           PE2->Value[0].Val[MAX_DIM * k] = ARRAY(i1 + 1, i2 + 1, k, ts);
           PE2->Value[1].Val[MAX_DIM * k] = ARRAY(i1, i2 + 1, k, ts);
@@ -324,6 +326,8 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
 
     if(Integrated) { // the same integrated value at all the points
       for(int ts = 0; ts < NbTimeStep && print; ts++) {
+        // (the time of the step, for the format)
+        Pos_InitAllSolutions(PSO_P->TimeStep_L, ts);
         PE->Value[0] = IntegratedValues[ts];
         output(ts);
       }

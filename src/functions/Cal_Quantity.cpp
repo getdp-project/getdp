@@ -193,7 +193,7 @@ bool Is_ExpressionConstant(struct Expression *Expression_P)
 
 void Cal_SolidAngle(int Source, struct Element *Element,
                     struct QuantityStorage *QuantityStorage, int Nbr_Dof,
-                    int Index, struct Value **Stack)
+                    int Index, struct Value (*Stack)[MAX_STACK_SIZE])
 {
 #if !defined(HAVE_KERNEL)
   Message::Error("Cal_SolidAngle requires Kernel");
@@ -872,7 +872,7 @@ void Cal_WholeQuantity(struct Element *Element,
       Cal_SolidAngle(0, Element,
                      QuantityStorage_P0 +
                        WholeQuantity_P->Case.OperatorAndQuantity.Index,
-                     Nbr_Dof, Index, (struct Value **)Stack);
+                     Nbr_Dof, Index, Stack);
       Multi[Index] = 1;
       Index++;
       break;

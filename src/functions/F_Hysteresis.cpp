@@ -1053,9 +1053,20 @@ double InvJanhy(double nJ, double Ja, double ha, double Jb, double hb)
 {
   double y = nJ;
   if(fabs(y) < (::TOLERANCE_0)) return y / dJanhy(0., Ja, ha, Jb, hb);
-  // Fictitious slope above 1e6 (09/06/2016)
-  double tmp = y - Janhy(1100, Ja, ha, Jb, hb);
-  if(tmp > 0) return 1100 + 1e16 * tmp;
+  // Fictitious slope where the curve is flat (not at 1100 A/m, which is not
+  // the saturation of real materials, e.g. with ha = 4100)
+  // (kept for the last parameters)
+  static double hmax = 0., lastJa = 0., lastha = 0., lastJb = 0., lasthb = 0.;
+  if(!hmax || Ja != lastJa || ha != lastha || Jb != lastJb || hb != lasthb) {
+    hmax = 1100;
+    while(dJanhy(hmax, Ja, ha, Jb, hb) > 1e-10 && hmax < 1e12) hmax *= 2;
+    lastJa = Ja;
+    lastha = ha;
+    lastJb = Jb;
+    lasthb = hb;
+  }
+  double tmp = y - Janhy(hmax, Ja, ha, Jb, hb);
+  if(tmp > 0) return hmax + 1e16 * tmp;
   int i = 0;
   double x = 0.0;
   double dJan = dJanhy(x, Ja, ha, Jb, hb);
@@ -1735,6 +1746,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     double Js = (Ja + Jb);
 
     for(int n = 0; n < 3; n++) xk[n] = J0[n];
+    limiter(Js, xk); // avoiding possible NaN with atanh
 
     double old_fval = fct_omega_VAR(h, xk, params); // updating omega
     fct_d_omega_VAR(xk, gfk, hcopy,
@@ -1816,7 +1828,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         min_fval = fct_omega_VAR(h, min_xk, params); // updating omega
 
         if(min_fval < old_fval && norm(min_xk) < Js) {
-          alpha = ((k + 1) / k) * alpha; // sure that alpha > alphap with this
+          alpha = ((k + 1.) / k) * alpha; // sure that alpha > alphap with this
           // Is this useful?
           if(xk[0] == J0[0] && xk[1] == J0[1] && xk[2] == J0[2])
             alpha = 0.1; // re-initialize alpha which may have become
@@ -1967,8 +1979,9 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     int iter = 0, status;
     double step_size = 0.01; // 0.01 at basic
     double TOL = ::TOLERANCE_OM;
-    double tol =
-      TOL; // (0.1 recommended for bfgs and steepest descent else tol=TOL)
+    // (0.1 for bfgs2, bfgs and steepest descent: with TOL, GSL stops at the
+    // starting point)
+    double tol = (::FLAG_MINMETHOD >= 4 && ::FLAG_MINMETHOD <= 6) ? 0.1 : TOL;
     double omegap;
 
     double J[3] = {J0[0], J0[1], J0[2]};
@@ -2021,6 +2034,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         iter);
 
     for(int n = 0; n < 3; n++) Jk[n] = gsl_vector_get(solver->x, n);
+    limiter(Ja + Jb, Jk); // avoiding possible NaN with atanh
 
     gsl_multimin_fdfminimizer_free(solver);
     gsl_vector_free(x);

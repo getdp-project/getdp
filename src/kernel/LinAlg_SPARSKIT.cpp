@@ -27,6 +27,11 @@ void LinAlg_InitializeSolver(int *sargc, char ***sargv)
   int i = 1, argc, iopt = 0;
   char **argv;
 
+  // (Sparskit works on a single process)
+  if(Message::GetCommSize() > 1)
+    Message::Error("Sparskit does not run on several processes: build GetDP "
+                   "with PETSc");
+
   argc = *sargc;
   argv = *sargv;
   SolverOptions[0] = NULL;

@@ -61,7 +61,10 @@ static Tree_T *ConstantTable_L = 0;
 static NameSpaces nameSpaces;
 static std::string struct_name, struct_namespace;
 static int flag_tSTRING_alloc = 0;
-static List_T *ListOfInt_L = 0, *ListOfInt_Save_L = 0;
+static List_T *ListOfInt_L = 0;
+// the regions of the groups of a piece-wise function, saved before its
+// expression is parsed (which can overwrite Group_S, e.g. with SurfaceArea[]{})
+static std::vector<List_T *> PieceWiseRegions;
 static List_T *ListOfPointer_L = 0, *ListOfPointer2_L = 0, *ListOfChar_L = 0;
 static List_T *ListOfFormulation = 0, *ListOfBasisFunction = 0, *ListOfEntityIndex = 0;
 
@@ -196,6 +199,7 @@ int  Add_Group(struct Group *Group_P, char *Name, int Flag_AddRemove,
 int  Num_Group(struct Group *Group_P, char *Name, int Num_Group);
 void Fill_GroupInitialListFromString(List_T *list, const char *str);
 int  Add_Expression(struct Expression *Expression_P, char *Name, int Flag_Plus);
+void Set_LinkDefaults(struct ConstraintPerRegion *ConstraintPerRegion_P);
 bool Is_ExpressionPieceWiseDefined(int index);
 void Pro_DefineQuantityIndex(List_T *WholeQuantity_L,int DefineQuantityIndexEqu,
 			     int *NbrQuantityIndex, int **QuantityIndexTable,
@@ -243,7 +247,7 @@ struct doubleXstring{
 %token <d> tFLOAT
 %token <c> tSTRING tBIGSTR
 
-%type <i>  GroupRHS ReducedGroupRHS
+%type <i>  GroupRHS ReducedGroupRHS PieceWiseGroupRHS
 %type <i>  WithConstantKeyword
 %type <i>  FunctionForGroup SuppListTypeForGroup
 %type <i>  Expression Printf
@@ -1024,8 +1028,10 @@ Function :
       }
     }
 
-  | String__Index '[' GroupRHS ']' tDEF Expression tEND
+  | String__Index '[' PieceWiseGroupRHS ']' tDEF Expression tEND
     {
+      List_T *Regions_L = PieceWiseRegions.back();
+      PieceWiseRegions.pop_back();
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $1)) < 0) {
 	// If the name does not exist :
@@ -1054,8 +1060,8 @@ Function :
 
       if($3 >= 0 || $3 == -1) {
 	ExpressionPerRegion_S.ExpressionIndex = $6;
-	for(int i = 0; i < List_Nbr(Group_S.InitialList); i++) {
-	  List_Read(Group_S.InitialList, i, &ExpressionPerRegion_S.RegionIndex);
+	for(int i = 0; i < List_Nbr(Regions_L); i++) {
+	  List_Read(Regions_L, i, &ExpressionPerRegion_S.RegionIndex);
 
 	  if(List_Search(Expression_P->Case.PieceWiseFunction.ExpressionPerRegion,
 			  &ExpressionPerRegion_S.RegionIndex, fcmp_Integer))
@@ -1065,7 +1071,7 @@ Function :
 	    List_Add(Expression_P->Case.PieceWiseFunction.ExpressionPerRegion,
 		     &ExpressionPerRegion_S);
 	}
-	if($3 == -1) { List_Delete(Group_S.InitialList); }
+	if($3 == -1) { List_Delete(Regions_L); }
       }
       else if ($3 == -3) // Default Case when GroupRHS is 'All'
         Expression_P->Case.PieceWiseFunction.ExpressionIndex_Default = $6;
@@ -1073,13 +1079,13 @@ Function :
       else  vyyerror(0, "Bad Group right hand side");
     }
 
-  | String__Index '[' GroupRHS
+  | String__Index '[' PieceWiseGroupRHS ',' PieceWiseGroupRHS ']' tDEF
+    Expression tEND
     {
-      ListOfInt_Save_L = Group_S.InitialList;
-    }
-
-    ',' GroupRHS ']' tDEF Expression tEND
-    {
+      List_T *Regions2_L = PieceWiseRegions.back();
+      PieceWiseRegions.pop_back();
+      List_T *Regions1_L = PieceWiseRegions.back();
+      PieceWiseRegions.pop_back();
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $1)) < 0) {
 	// If the name does not exist:
@@ -1109,11 +1115,11 @@ Function :
       }
 
       if($3 >= 0 || $3 == -1) {
-	ExpressionPerRegion2_S.ExpressionIndex = $9;
-	for(int i = 0; i < List_Nbr(ListOfInt_Save_L); i++) {
-          List_Read(ListOfInt_Save_L, i, &ExpressionPerRegion2_S.RegionIndex[0]);
-          for(int j = 0; j < List_Nbr(Group_S.InitialList); j++) {
-            List_Read(Group_S.InitialList, j, &ExpressionPerRegion2_S.RegionIndex[1]);
+	ExpressionPerRegion2_S.ExpressionIndex = $8;
+	for(int i = 0; i < List_Nbr(Regions1_L); i++) {
+          List_Read(Regions1_L, i, &ExpressionPerRegion2_S.RegionIndex[0]);
+          for(int j = 0; j < List_Nbr(Regions2_L); j++) {
+            List_Read(Regions2_L, j, &ExpressionPerRegion2_S.RegionIndex[1]);
 
             if(List_Search(Expression_P->Case.PieceWiseFunction2.ExpressionPerRegion,
                            &ExpressionPerRegion2_S.RegionIndex[0], fcmp_Integer2))
@@ -1125,15 +1131,26 @@ Function :
                        &ExpressionPerRegion2_S);
           }
         }
-	if($3 == -1) { List_Delete(Group_S.InitialList); }
+	if($3 == -1) { List_Delete(Regions1_L); }
+	if($5 == -1) { List_Delete(Regions2_L); }
       }
-      else if ($3 == -3 && $6 == -3) // Default Case when GroupRHS is 'All' x2
-        Expression_P->Case.PieceWiseFunction2.ExpressionIndex_Default = $9;
+      else if ($3 == -3 && $5 == -3) // Default Case when GroupRHS is 'All' x2
+        Expression_P->Case.PieceWiseFunction2.ExpressionIndex_Default = $8;
 
       else  vyyerror(0, "Bad Group right hand side");
     }
 
   | ParserCommands
+ ;
+
+// a group of a piece-wise function, whose regions are saved (see
+// PieceWiseRegions)
+PieceWiseGroupRHS :
+    GroupRHS
+    {
+      PieceWiseRegions.push_back(Group_S.InitialList);
+      $$ = $1;
+    }
  ;
 
 DefineFunctions :
@@ -2342,6 +2359,7 @@ ConstraintCase :
       ConstraintPerRegion_S.SubRegionIndex = -1;
       ConstraintPerRegion_S.SubRegion2Index = -1;
       ConstraintPerRegion_S.TimeFunctionIndex = -1;
+      Set_LinkDefaults(&ConstraintPerRegion_S);
     }
 
   | ConstraintCase ConstraintCaseTerm
@@ -2350,13 +2368,16 @@ ConstraintCase :
 ConstraintCaseTerm :
 
     tType tSTRING tEND
-    { ConstraintPerRegion_S.Type =
+    { const int type = ConstraintPerRegion_S.Type;
+      ConstraintPerRegion_S.Type =
 	Get_DefineForString(Constraint_Type, $2, &FlagError);
       if(FlagError){
 	Get_Valid_SXD($2, Constraint_Type);
 	vyyerror(0, "Unknown type of Constraint: %s", $2);
       }
       Free($2);
+      if(ConstraintPerRegion_S.Type != type)
+        Set_LinkDefaults(&ConstraintPerRegion_S);
     }
 
   | tRegion GroupRHS tEND
@@ -2434,18 +2455,10 @@ ConstraintCaseTerm :
     {
       if(ConstraintPerRegion_S.Type == CST_LINK ||
 	  ConstraintPerRegion_S.Type == CST_LINKCPLX) {
+	// (the other options of the case can be given before, see
+	// Set_LinkDefaults)
 	ConstraintPerRegion_S.Case.Link.RegionRefIndex =
 	  Num_Group(&Group_S, strSave("CO_RegionRef"), $2);
-	ConstraintPerRegion_S.Case.Link.SubRegionRefIndex = -1;
-
-	ConstraintPerRegion_S.Case.Link.FilterIndex = -1;
-	ConstraintPerRegion_S.Case.Link.FunctionIndex = -1;
-	ConstraintPerRegion_S.Case.Link.CoefIndex = -1;
-	ConstraintPerRegion_S.Case.Link.FunctionRefIndex = -1;
-	ConstraintPerRegion_S.Case.Link.FilterIndex2 = -1;
-	ConstraintPerRegion_S.Case.Link.FunctionIndex2 = -1;
-	ConstraintPerRegion_S.Case.Link.CoefIndex2 = -1;
-	ConstraintPerRegion_S.Case.Link.ToleranceFactor = 1.e-8;
       }
       else  vyyerror(0, "RegionRef incompatible with Type");
     }
@@ -3298,6 +3311,10 @@ ConstraintInFSs :
 
           if( ConstraintPerRegion_P->RegionIndex >= 0 ) {
 
+            // (the groups of elements of this case only)
+            Group_S.InitialListGroupIndex = -1;
+            Group_S.InitialSuppListGroupIndex = -1;
+            Group_S.InitialSuppList2GroupIndex = -1;
             struct Group * theGroup_P = (struct Group *)
               List_Pointer(Problem_S.Group, ConstraintPerRegion_P->RegionIndex);
             Group_S.InitialList = theGroup_P->InitialList;
@@ -5816,7 +5833,7 @@ OperationTerm :
                                ListOfFExpr',' ListOfFExpr',' ListOfFExpr ']'
                            '{' Operation '}'
                            '{' Operation '}'
-    { List_Pop(Operation_L);
+    { List_Pop(Operation_L); List_Pop(Operation_L);
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_ITERATIVELINEARSOLVER;
@@ -6183,7 +6200,8 @@ OperationTerm :
 
   | tGenerateMHMoving  '[' String__Index ',' String__Index ',' FExpr ',' FExpr ']'
                          '{' Operation '}'
-    { Operation_P = (struct Operation*)
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       int i;
       if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
@@ -6203,7 +6221,8 @@ OperationTerm :
 
   | tGenerateMHMovingSeparate  '[' String__Index ',' String__Index ',' FExpr ',' FExpr ']'
                                   '{' Operation '}'
-    { Operation_P = (struct Operation*)
+    { List_Pop(Operation_L);
+      Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       int i;
       if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
@@ -9117,13 +9136,14 @@ Affectation :
       else
 	if(Constant_S.Type != VAR_LISTOFFLOAT)
           Message::Direct($1, "%s: %g", $2, Constant_S.Value.Float);
-	else
+	else {
           Message::Direct($1, "%s: Dimension %d", $2, List_Nbr(Constant_S.Value.List));
 	  for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
 	    double d;
 	    List_Read(Constant_S.Value.List, i, &d);
             Message::Direct($1, " (%d) %g", i, d);
 	  }
+	}
     }
 
   | Printf '#' tEND
@@ -9211,7 +9231,7 @@ Affectation :
       }
     }
 
-  | tRead '[' String__Index ',' FExpr '}' tEND
+  | tRead '[' String__Index ',' FExpr ']' tEND
     {
       Message::Info("[<return>=%g] ? ",$5);
       char tmpstr[256];
@@ -10537,12 +10557,14 @@ CharExprNoVar :
 
   | tDate LP CharExpr RP
     {
-      char str_date[80];
+      char str_date[1024];
       time_t rawtime;
       struct tm *timeinfo;
       time(&rawtime);
       timeinfo = localtime(&rawtime);
-      strftime(str_date, 80, $3, timeinfo);
+      // (an empty string if the result does not fit)
+      if(!strftime(str_date, sizeof(str_date), $3, timeinfo)) str_date[0] = 0;
+      Free($3);
       $$ = (char *)Malloc((strlen(str_date)+1)*sizeof(char));
       strcpy($$, str_date);
     }
@@ -10760,12 +10782,16 @@ MultiCharExpr :
       if(!Tree_Query(ConstantTable_L, &Constant_S))
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
-        if(Constant_S.Type != VAR_LISTOFCHAR)
-          List_Add($$, &Constant_S.Value.Char);
+        // (copies: the users of the list free its strings, e.g. StrCat)
+        if(Constant_S.Type != VAR_LISTOFCHAR) {
+          char *c = strSave(Constant_S.Value.Char);
+          List_Add($$, &c);
+        }
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
             char * c;
             List_Read(Constant_S.Value.List, i, &c);
+            c = strSave(c);
             List_Add($$, &c);
           }
       Free($1.char1); Free($1.char2);
@@ -11331,6 +11357,29 @@ void Fill_GroupInitialListFromString(List_T *list, const char *str)
   }
 
   if(!found) vyyerror(0, "Unknown Group '%s'", str);
+}
+
+// The defaults of the options of a case of a Link constraint (whatever their
+// order): no filter, no function, a coefficient of 1, a tolerance of 1e-8
+void Set_LinkDefaults(struct ConstraintPerRegion *ConstraintPerRegion_P)
+{
+  if(ConstraintPerRegion_P->Type != CST_LINK &&
+     ConstraintPerRegion_P->Type != CST_LINKCPLX)
+    return;
+  ConstraintPerRegion_P->Case.Link.RegionRefIndex = -1;
+  ConstraintPerRegion_P->Case.Link.SubRegionRefIndex = -1;
+  ConstraintPerRegion_P->Case.Link.FilterIndex = -1;
+  ConstraintPerRegion_P->Case.Link.FunctionIndex = -1;
+  ConstraintPerRegion_P->Case.Link.FunctionRefIndex = -1;
+  ConstraintPerRegion_P->Case.Link.FilterIndex2 = -1;
+  ConstraintPerRegion_P->Case.Link.FunctionIndex2 = -1;
+  ConstraintPerRegion_P->Case.Link.CoefIndex2 = -1;
+  ConstraintPerRegion_P->Case.Link.ToleranceFactor = 1.e-8;
+  struct Expression Expression_One;
+  Expression_One.Type = CONSTANT;
+  Expression_One.Case.Constant = 1.;
+  ConstraintPerRegion_P->Case.Link.CoefIndex =
+    Add_Expression(&Expression_One, strSave("Exp_Cst"), 1);
 }
 
 int  Add_Expression(struct Expression *Expression_P,
@@ -11970,7 +12019,7 @@ void Read_Table(const std::string &FileName, const std::string &TableName,
     }
     else{
       char dummy[1024];
-      if(fscanf(File, "%s", dummy))
+      if(fscanf(File, "%1023s", dummy))
         vyyerror(1, "Ignoring '%s' in file '%s'", dummy, tmp.c_str());
     }
   }

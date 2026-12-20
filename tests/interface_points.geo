@@ -1,4 +1,5 @@
-// two conductors in series, 0 < x < 1 and 1 < x < 2 (see interface_points.pro)
+// two conductors in series, 0 < x < 1 and 1 < x < 2, the second one also in
+// a second physical group (see interface_points.pro)
 lc = 0.25;
 Point(1) = {0, 0, 0, lc};
 Point(2) = {1, 0, 0, lc};
@@ -22,3 +23,4 @@ Physical Surface(2) = {2};
 Physical Curve(3) = {6};
 Physical Curve(4) = {3};
 Physical Curve(5) = {7};
+Physical Surface(6) = {2};

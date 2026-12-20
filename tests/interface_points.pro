@@ -3,10 +3,12 @@
 // whatever the numbers of the elements. Two conductors in series, of
 // conductivities 1 and 3, between 0 V (x = 0) and 1 V (x = 2): the field -d v/dx
 // is -0.75 in the first one and -0.25 in the second one; the interface is x = 1.
+// The second one is also in another physical group (Twin), whose elements are
+// the same: a quantity defined in Twin is evaluated in them, also inside.
 
 Group {
   Left = Region[1]; Right = Region[2]; Ground = Region[3]; Electrode = Region[4];
-  Interface = Region[5];
+  Interface = Region[5]; Twin = Region[6];
   Domain = Region[{Left, Right}];
 }
 
@@ -27,7 +29,7 @@ FunctionSpace {
   { Name V; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef vn; Function BF_Node;
-        Support Region[{Domain, Interface}]; Entity NodesOf[All]; }
+        Support Region[{Domain, Interface, Twin}]; Entity NodesOf[All]; }
     }
     Constraint { { NameOfCoef vn; EntityType NodesOf; NameOfConstraint V; } }
   }
@@ -50,6 +52,8 @@ PostProcessing {
             In Left; Jacobian Vol; } } }
       { Name right; Value { Term { [ CompX[-{d v}] ];
             In Right; Jacobian Vol; } } }
+      { Name twin; Value { Term { [ CompX[-{d v}] ];
+            In Twin; Jacobian Vol; } } }
       // (a quantity of the interface is only searched on it with Dimension 1)
       { Name v; Value { Term { [ {v} ]; In Interface; Jacobian Vol; } } }
     }
@@ -71,6 +75,12 @@ PostOperation {
         StoreInVariable $rightOut ];
       Print[ v, OnPoint {1, 0.45, 0}, Dimension 1, Format Table,
         File >> "points.txt", StoreInVariable $v ];
+      // (inside an element of Right, after a point in it)
+      Print[ right, OnPoint {1.5, 0.45, 0}, Format Table, File >> "points.txt" ];
+      Print[ twin, OnPoint {1.5, 0.45, 0}, Format Table, File >> "points.txt",
+        StoreInVariable $twin ];
+      Print[ twin, OnLine {{1.1, 0.3, 0}{1.9, 0.6, 0}}{8}, Format Table,
+        File "line_twin.txt" ];
       Print[ left, OnLine {{1, 0, 0}{1, 1, 0}}{10}, Format Table,
         File "line_left.txt" ];
       Print[ right, OnLine {{1, 0, 0}{1, 1, 0}}{10}, Format Table,
@@ -93,7 +103,7 @@ Resolution {
       PostOperation[V];
       Test[Abs[$left + 0.75] < 1e-8 && Abs[$right + 0.25] < 1e-8 &&
            Abs[$rightIn + 0.25] < 1e-8 && $rightOut == 0 &&
-           Abs[$v - 0.75] < 1e-8]{}{
+           Abs[$v - 0.75] < 1e-8 && Abs[$twin + 0.25] < 1e-8]{}{
         Error["Wrong value at a point of the interface"]; }
     }
   }

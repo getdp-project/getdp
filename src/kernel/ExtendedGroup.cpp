@@ -100,6 +100,15 @@ static bool IsIntInList(List_T *List, int Entity)
 
 int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
 {
+  // (the entities of a group are those of the mesh for which it was first
+  // used: they are not generated again for another one)
+  if(Group_P->ExtendedGeoData && Group_P->ExtendedGeoData != Current.GeoData) {
+    Message::Error("The entities of group '%s' are those of another mesh: a "
+                   "function space or a group of entities used on several "
+                   "meshes (NameOfMesh) needs a copy for each mesh",
+                   Group_P->Name);
+    return 0;
+  }
   switch(Group_P->FunctionType) {
   case NODESOF:
   case EDGESOF:
@@ -131,8 +140,18 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
     return ((Flag) ? IsIntInList(Group_P->InitialList, Entity) : 1);
 
   case GROUPSOFEDGESONNODESOF:
-    if(!Group_P->InitialSuppList) { return (1); }
-    return (!IsIntInList(Group_P->ExtendedSuppList, Entity));
+    // the entities are nodes; for a constraint (Flag), the nodes of the
+    // regions of its group (in ExtendedSuppList2, which this type does not
+    // otherwise use: its ExtendedList holds edges)
+    if(Flag) {
+      if(!Group_P->ExtendedSuppList2)
+        Generate_ElementaryEntities(Group_P->InitialList,
+                                    &Group_P->ExtendedSuppList2, NODESOF);
+      if(!IsIntInList(Group_P->ExtendedSuppList2, Entity)) return 0;
+    }
+    if(!Group_P->InitialSuppList) return 1;
+    if(!Group_P->ExtendedSuppList) Generate_ExtendedGroup(Group_P);
+    return !IsIntInList(Group_P->ExtendedSuppList, Entity);
 
   default:
     Message::Error("Unknown function type for Group '%s'", Group_P->Name);
@@ -234,6 +253,7 @@ void Generate_ExtendedGroup(struct Group *Group_P)
   MessageLocalCpu localCpu(Dof_UseLocalDofs());
 
   ClearEntityBitmaps();
+  Group_P->ExtendedGeoData = Current.GeoData;
 
   Message::Info(
     "  Generate ExtendedGroup '%s' (%s, %s)", Group_P->Name,

@@ -144,6 +144,13 @@ int Get_IntegrationDegree(struct Element *Element,
     int d = (int)ceil(BF->Order - 1.e-6);
     // the nodal functions have the order of the element
     if(BF->Function == (void (*)())BF_Node && d < geometric) d = geometric;
+    // the functions that are derivatives (e.g. BF_GradNode, whose derivative
+    // is BF_Zero) have the order of the derivative on the simplices: on the
+    // other elements they keep the degree in the other variables (one too
+    // many for the constant functions)
+    if(!simplex &&
+       (BF->LegendreDerivative || BF->dFunction == (void (*)())BF_Zero))
+      d++;
     if(d > degree) degree = d;
   }
   // the derivative loses one degree on the simplices only: on the other
@@ -200,10 +207,9 @@ void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
         xFunctionBF[i] =
           QuantityStorage_P->BasisFunction[i].BasisFunction->dFunction;
     }
-    else if(QuantityStorage_P->TypeQuantity == SCALAR) {
-      *Type_Form = VECTOR;
-    }
     else {
+      // (not on a space of Type Scalar: its basis functions have no
+      // derivative in the physical space)
       Message::Error("Cannot apply Grad operator to quantity type %d",
                      QuantityStorage_P->TypeQuantity);
     }
@@ -255,9 +261,6 @@ void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
         xFunctionBF[i] =
           QuantityStorage_P->BasisFunction[i].BasisFunction->dInvFunction;
     }
-    else if(QuantityStorage_P->TypeQuantity == VECTOR) {
-      *Type_Form = SCALAR;
-    }
     else {
       Message::Error("Cannot apply GradInv operator to quantity type %d",
                      QuantityStorage_P->TypeQuantity);
@@ -270,9 +273,6 @@ void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
       for(i = 0; i < Nbr_Function; i++)
         xFunctionBF[i] =
           QuantityStorage_P->BasisFunction[i].BasisFunction->dInvFunction;
-    }
-    else if(QuantityStorage_P->TypeQuantity == VECTOR) {
-      *Type_Form = VECTOR;
     }
     else {
       Message::Error("Cannot apply CurlInv operator to quantity type %d",
@@ -287,9 +287,6 @@ void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),
       for(i = 0; i < Nbr_Function; i++)
         xFunctionBF[i] =
           QuantityStorage_P->BasisFunction[i].BasisFunction->dInvFunction;
-    }
-    else if(QuantityStorage_P->TypeQuantity == SCALAR) {
-      *Type_Form = VECTOR;
     }
     else {
       Message::Error("Cannot apply DivInv operator to quantity type %d",

@@ -15,8 +15,11 @@
    that is not negligible at all its nodes: nothing is then given to AMS.
    Resolution StaticTransient solves the problem without mass term (static),
    then in the time domain (e.g. with -getdp_reuse_preconditioner, whose
-   preconditioner of the static problem must not be kept). (See also
-   ams_air_self.pro.)
+   preconditioner of the static problem must not be kept). With
+   Frequencies = 2, Resolution Harmonic is at Freq and 3 Freq: AMS then
+   cannot be used (its discrete gradient would be that of one harmonic), and
+   -getdp_solver auto keeps the direct solver, which needs SigmaAir > 0 (the
+   matrix is singular otherwise). (See also ams_air_self.pro.)
 
    getdp ams_air.pro -msh ams_air.msh -setnumber Source 1 -solve Transient
      -pos Map -getdp_solver auto */
@@ -25,8 +28,13 @@ DefineConstant[
   Source = 0,
   SigmaAir = 0,
   Freq = 50,
+  Frequencies = 1,
   Rest = 0
 ];
+Freqs() = {Freq};
+If(Frequencies == 2)
+  Freqs() += 3 * Freq;
+EndIf
 
 Group {
   Bar = Region[1];
@@ -130,7 +138,8 @@ Resolution {
     }
   }
   { Name Harmonic;
-    System { { Name S; NameOfFormulation AV; Type Complex; Frequency Freq; } }
+    System { { Name S; NameOfFormulation AV; Type Complex;
+        Frequency {Freqs()}; } }
     Operation { Generate[S]; Solve[S]; SaveSolution[S]; }
   }
   { Name StaticTransient;

@@ -479,7 +479,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
     case OPERATION_ITERATIVETIMEREDUCTION:
       Message::Info("IterativeTimeReduction ...");
       Operation_IterativeTimeReduction(Resolution_P, Operation_P, DofData_P0,
-                                       GeoData_P0);
+                                       GeoData_P0, Resolution2_P, DofData2_P0);
       break;
     case OPERATION_TEST:
       Operation_Test(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
@@ -573,7 +573,7 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Save_TypeTime = Run.TypeTime;
       Save_DTime = Current.DTime;
       Operation_TimeLoopAdaptive(Resolution_P, Operation_P, DofData_P0,
-                                 GeoData_P0);
+                                 GeoData_P0, Resolution2_P, DofData2_P0);
       Run.TypeTime = Save_TypeTime;
       Current.DTime = Save_DTime;
     } break;

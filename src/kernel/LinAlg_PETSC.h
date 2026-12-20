@@ -36,6 +36,8 @@ struct AMSField {
   int numType;
   Mat A;
   IS is;
+  // whether its rows are those of the first harmonic only (PRESB)
+  bool firstHarmonic = false;
 };
 
 // ---- LinAlg_PETSC.cpp

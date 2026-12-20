@@ -24,7 +24,12 @@ fixes that change results: flux 1 for BF_Facet on quadrangles, BF_Node_2F on
 prisms, self-Links with coefficient != 1 (give 0), derivatives of local
 quantities in integral quantities, Print at a point between two regions
 (evaluated where the quantity is defined), Links of BF_Facet (which follow the
-orientation of the facets), Distance (signed); renamed IterativeLoopAdvanced,
+orientation of the facets), Distance (signed), rectangular shell transformations
+(VolRectShell, ...), functions (Exp, Log, ...) at several frequencies,
+TransferSolution of a pre-resolution (its last solution), analytic integration
+of Helmholtz (and of Laplace on quadrangles), Symmetry of integral quantities
+with a factor, Update in TimeLoopAdaptive, variational energy-based hysteresis
+(above 1100 A/m), iso-lines through nodes; renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated

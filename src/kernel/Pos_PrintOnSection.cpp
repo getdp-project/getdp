@@ -70,7 +70,7 @@ void normvec(double *a)
   a[2] /= mod;
 }
 
-#define NBR_MAX_CUT 10
+#define NBR_MAX_CUT 12 // (the number of edges of a hexahedron)
 
 // The points where the edges of an element cross the plane Ax+By+Cz+D=0, in e
 // (at most NBR_MAX_CUT), with their coordinates in the reference element if

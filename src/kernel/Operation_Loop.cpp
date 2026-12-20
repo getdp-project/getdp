@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <cmath>
 #include <functional>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -118,8 +119,10 @@ void Operation_SetFrequency(struct Resolution *Resolution_P,
 // is set, and NextStep gives the next time step (Current.DTime).
 static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
                          struct DofData *DofData_P0, struct GeoData *GeoData_P0,
-                         const char *Name, int TypeTime, double Time0,
-                         double TimeMax, const std::function<void()> &Start,
+                         struct Resolution *Resolution2_P,
+                         struct DofData *DofData2_P0, const char *Name,
+                         int TypeTime, double Time0, double TimeMax,
+                         const std::function<void()> &Start,
                          const std::function<void()> &NextStep)
 {
   Message::Info("TimeLoop%s ...", Name);
@@ -129,14 +132,17 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
 
   Run.TypeTime = TypeTime;
   Run.PastStepsEpoch++;
+  // (a tolerance relative to the interval, not to the time: e.g. from 1000 to
+  // 1000.001)
+  const double End = TimeMax - 1.e-6 * fabs(TimeMax - Time0);
   if(Run.Restart) {
-    if(Current.Time < TimeMax * 0.999999) Run.Restart = false;
+    if(Current.Time < End) Run.Restart = false;
   }
   else
     Current.Time = Time0;
   Start();
 
-  while(Current.Time < TimeMax * 0.999999) {
+  while(Current.Time < End) {
     if(Operation_MustStop()) break;
 
     NextStep();
@@ -150,7 +156,7 @@ static void Run_TimeLoop(struct Resolution *Resolution_P, List_T *Operation_L,
 
     // (the operations can change the time, e.g. with SetTime)
     Treatment_Operation(Resolution_P, Operation_L, DofData_P0, GeoData_P0,
-                        NULL, NULL);
+                        Resolution2_P, DofData2_P0);
 
     if(Operation_TakeBreak()) break;
   }
@@ -200,6 +206,7 @@ void Operation_TimeLoopTheta(struct Resolution *Resolution_P,
   const int Save_Midpoint = Run.Midpoint;
   Run.Midpoint = Loop.Midpoint;
   Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               Resolution2_P, DofData2_P0,
                Loop.Midpoint ? "Midpoint" : "Theta", TIME_THETA, Loop.Time0,
                Loop.TimeMax, start, nextStep);
   Run.Midpoint = Save_Midpoint;
@@ -239,8 +246,9 @@ void Operation_TimeLoopBDF(struct Resolution *Resolution_P,
 
   const int Save_BDF = Run.BDF;
   Run.BDF = Loop.Order;
-  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0, "BDF",
-               TIME_GEAR, Loop.Time0, Loop.TimeMax, start, nextStep);
+  Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
+               Resolution2_P, DofData2_P0, "BDF", TIME_GEAR, Loop.Time0,
+               Loop.TimeMax, start, nextStep);
   Run.BDF = Save_BDF;
 }
 
@@ -269,8 +277,8 @@ void Operation_TimeLoopNewmark(struct Resolution *Resolution_P,
   };
 
   Run_TimeLoop(Resolution_P, Loop.Operation, DofData_P0, GeoData_P0,
-               "Newmark", TIME_NEWMARK, Loop.Time0, Loop.TimeMax, start,
-               nextStep);
+               Resolution2_P, DofData2_P0, "Newmark", TIME_NEWMARK,
+               Loop.Time0, Loop.TimeMax, start, nextStep);
 }
 
 void Operation_IterativeLoop(struct Resolution *Resolution_P,
@@ -289,6 +297,9 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
   Save_Iteration = Current.Iteration;
   // (the flag of this loop is only seen by its own operations)
   const int Save_IterativeLoopFlag = Run.IterativeLoopFlag;
+  // (its operations are not those of an enclosing IterativeLoopAdvanced: e.g.
+  // SolveJac computes the residual of this loop)
+  const int Save_IterativeLoopAdvanced = Run.IterativeLoopAdvanced;
 
   for(Num_Iteration = 1;
       Num_Iteration <= Operation_P->Case.IterativeLoop.NbrMaxIteration;
@@ -310,6 +321,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
 
     Run.IterativeLoopFlag =
       Operation_P->Case.IterativeLoop.Flag; // (experimental)
+    Run.IterativeLoopAdvanced = 0;
 
     // NB: SolveJac OR SolveJacAdapt are called here
     //  Resolution2_P and DofData2_P0 added as arguments for allowing
@@ -362,6 +374,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
                   Current.RelativeDifference);
   }
   Run.IterativeLoopFlag = Save_IterativeLoopFlag;
+  Run.IterativeLoopAdvanced = Save_IterativeLoopAdvanced;
   Current.Iteration = Save_Iteration;
 }
 
@@ -379,13 +392,13 @@ void Operation_Test(struct Resolution *Resolution_P,
                                0., 0., 0., &Value);
   if(Value.Val[0]) {
     Treatment_Operation(Resolution_P, Operation_P->Case.Test.Operation_True,
-                        DofData_P0, GeoData_P0, NULL, NULL);
+                        DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
   }
   else {
     if(Operation_P->Case.Test.Operation_False)
       Treatment_Operation(Resolution_P,
                           Operation_P->Case.Test.Operation_False,
-                          DofData_P0, GeoData_P0, NULL, NULL);
+                          DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
   }
 }
 
@@ -407,7 +420,7 @@ void Operation_While(struct Resolution *Resolution_P,
                                  NULL, 0., 0., 0., &Value);
     if(!Value.Val[0]) break;
     Treatment_Operation(Resolution_P, Operation_P->Case.While.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
+                        DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
     if(Operation_TakeBreak()) break;
   }
 }
@@ -455,8 +468,11 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
   for(int i = 0; i < numStepRK; i++)
     LinAlg_CreateVector(&ki[i], DofData_P, Current.DofData->NbrDof);
 
-  while(Current.Time <
-        Operation_P->Case.TimeLoopRungeKutta.TimeMax * 0.9999999) {
+  const double TimeMax = Operation_P->Case.TimeLoopRungeKutta.TimeMax;
+  const double End =
+    TimeMax -
+    1.e-7 * fabs(TimeMax - Operation_P->Case.TimeLoopRungeKutta.Time0);
+  while(Current.Time < End) {
     if(Operation_MustStop())
       break;
 

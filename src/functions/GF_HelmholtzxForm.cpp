@@ -21,7 +21,7 @@
 
 #define SQU(a) ((a) * (a))
 #define CUB(a) ((a) * (a) * (a))
-#define ONE_OVER_TWO_PI 1.5915494309189534E-01
+#define ONE_OVER_FOUR_PI 7.9577471545947668E-02
 
 #define MAX_NODES 6
 #define EPSILON 1.e-10
@@ -38,7 +38,7 @@ void GF_HelmholtzxForm(GF_ARGX)
   double a, b, c, d, us, vs, ws, usi, vsi, wsi, Ri, wghti;
   double s0m, s0p, s1m, s1p, s2m, s2p, t00, t10, t20, t0m, t0p, t1p;
   double r00, r10, r20, r0p, r0m, r1p, f0, f1, f2, B0, B1, B2;
-  double IS, valr, vali;
+  double IS, valr, vali, area, rr, ri;
 
   switch((int)Fct->Para[0]) {
   case DIM_3D:
@@ -59,6 +59,7 @@ void GF_HelmholtzxForm(GF_ARGX)
       valr = 0.;
       vali = 0.;
       IS = 0.;
+      area = 0.;
 
       if(Element->ElementSource->Type == QUADRANGLE) {
         xs[3] = Element->ElementSource->x[3];
@@ -139,31 +140,29 @@ void GF_HelmholtzxForm(GF_ARGX)
                0 :
                atan(t20 * s2p / (SQU(r20) + fabs(zl) * r0m)) -
                  atan(t20 * s2m / (SQU(r20) + fabs(zl) * r1p));
-        d = a * l2[1]; // twice the area, because of the normalization
+        d = a * l2[1]; // twice the area of the triangle
 
-        IS += ONE_OVER_TWO_PI *
-              (-fabs(zl) * (B0 + B1 + B2) + t00 * f0 + t10 * f1 + t20 * f2) /
-              d; // 1/r integral solution
+        // the integral of 1/r over the triangle
+        IS += -fabs(zl) * (B0 + B1 + B2) + t00 * f0 + t10 * f1 + t20 * f2;
 
-        // Gauss Numerical Integration of (exp(Fct->Para[1]*R)-1)/R
-        for(i_IntPoint = 1; i_IntPoint <= NGT_Points; i_IntPoint++) {
+        // the integral of (exp(-j k r) - 1) / r, numerically: the Gauss
+        // points of the reference triangle mapped to the triangle, in the
+        // local system (u, v, n), the weights summing to 1/2
+        rr = 0.;
+        ri = 0.;
+        for(i_IntPoint = 0; i_IntPoint < NGT_Points; i_IntPoint++) {
           Gauss_Triangle(NGT_Points, i_IntPoint, &us, &vs, &ws, &wghti);
-          usi = u[0] * us + u[1] * vs + u[2] * ws;
-          vsi = v[0] * us + v[1] * vs + v[2] * ws;
-          wsi = n[0] * us + n[1] * vs + n[2] * ws;
+          usi = a * us + l2[0] * vs;
+          vsi = l2[1] * vs;
+          wsi = 0.;
           Ri = sqrt(SQU(xl - usi) + SQU(yl - vsi) + SQU(zl - wsi));
-
-          valr +=
-            Ri > EPSILON ? (wghti * (cos(Fct->Para[1] * Ri) - 1) / Ri) : 0;
-          vali += Ri > EPSILON ? (-wghti * sin(Fct->Para[1] * Ri) / Ri) :
-                                 (-wghti * Fct->Para[1]);
+          rr += Ri > EPSILON ? (wghti * (cos(Fct->Para[1] * Ri) - 1) / Ri) : 0;
+          ri += Ri > EPSILON ? (-wghti * sin(Fct->Para[1] * Ri) / Ri) :
+                               (-wghti * Fct->Para[1]);
         }
-
-        valr = d * valr / 2;
-        vali = d * vali / 2;
-
-        Val->Val[0] = IS + valr;
-        Val->Val[MAX_DIM] = vali; // Imaginary part. Numerical integral
+        valr += d * rr;
+        vali += d * ri;
+        area += d / 2;
 
         if(j == 0) {
           xs[1] = xs[2];
@@ -174,7 +173,9 @@ void GF_HelmholtzxForm(GF_ARGX)
           zs[2] = zs[3];
         }
       }
-      if(j == 0) { Val->Val[0] = (Val->Val[0]) / 2; }
+      // the mean over the element (BF_Volume), of exp(-j k r) / (4 Pi r)
+      Val->Val[0] = ONE_OVER_FOUR_PI * (IS + valr) / area;
+      Val->Val[MAX_DIM] = ONE_OVER_FOUR_PI * vali / area;
       Val->Type = SCALAR;
       break;
 

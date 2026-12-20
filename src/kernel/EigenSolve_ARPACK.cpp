@@ -239,6 +239,19 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
   unsigned int rvec, *select;
   complex_16 *resid, *v, *workd, *workl, *d, *z, sigma, *workev;
 
+  // (Arpack works on a single process: not on several ones, except after
+  // SetCommSelf, where each process works alone)
+  if(Message::GetCommSize() > 1 && Message::GetIsCommWorld()) {
+    Message::Error("Arpack does not run on several processes: use SLEPc");
+    return;
+  }
+
+  // (only the real part of the shift is applied to the operator)
+  if(shift_i) {
+    Message::Warning("Arpack: the imaginary part of the shift is ignored");
+    shift_i = 0.;
+  }
+
   // Warn if we are not in harmonic regime (we won't be able to compute/store
   // complex eigenvectors)
   if(Current.NbrHar != 2) {
@@ -805,10 +818,12 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     Current.TimeStep += 1.;
   }
 
-  // Deallocate
+  // Deallocate, and put back K, which is the matrix of the system
   if(!quad_evp) {
     LinAlg_DestroyVector(&v1);
     LinAlg_DestroyVector(&v2);
+    // K = K + shift * M
+    LinAlg_AddMatrixProdMatrixDouble(K, M, shift_r, K);
   }
   else {
     LinAlg_DestroyVector(&x);

@@ -37,7 +37,7 @@ void GF_LaplacexForm(GF_ARGX)
 #else
   double xs[MAX_NODES], ys[MAX_NODES], zs[MAX_NODES], u[3], v[3], n[3];
   double u2 = 0., v2 = 0., xl = 0., yl = 0., zl = 0., zl_2 = 0.;
-  double Area, m0[3], m1[3], m2[3];
+  double AreaSum, m0[3], m1[3], m2[3];
   int Type_Int = 0, i, j = 1;
   double a = 0., b = 0., c = 0., d, e, f, i1, I1 = 0., Iua, Iva, r2;
   double s0m = 0., s0p = 0., s1m = 0., s1p = 0., s2m = 0., s2p = 0., t00, t10,
@@ -179,6 +179,8 @@ void GF_LaplacexForm(GF_ARGX)
         j = 0;
       };
 
+      // (the area of the element: of both triangles of a quadrangle)
+      AreaSum = 0.;
       for(i = j; i < 2; i++) {
         // triangle side lengths
         a = sqrt(SQU(xs[1] - xs[0]) + SQU(ys[1] - ys[0]) + SQU(zs[1] - zs[0]));
@@ -202,6 +204,7 @@ void GF_LaplacexForm(GF_ARGX)
              (zs[2] - zs[0]) * u[2]; // u2 coordinate
         v2 = (xs[2] - xs[0]) * v[0] + (ys[2] - ys[0]) * v[1] +
              (zs[2] - zs[0]) * v[2]; // triangle height, v2 coordinate
+        AreaSum += a * v2 / 2;
 
         // local coordinates of the observation point (xl, yl, zl)
         xl = u[0] * (x - xs[0]) + u[1] * (y - ys[0]) + u[2] * (z - zs[0]);
@@ -300,8 +303,7 @@ void GF_LaplacexForm(GF_ARGX)
 
       switch(Type_Int) {
       case 1: // BF_Volume
-        Area = a * v2 / 2; // Triangle area
-        Val->Val[0] = I1 / Area;
+        Val->Val[0] = I1 / AreaSum;
         break;
 
       case 2: // BF_Node
@@ -353,7 +355,7 @@ void GF_LaplacexForm(GF_ARGX)
       }
 
       Val->Val[0] *= ONE_OVER_FOUR_PI;
-      if(j == 0) { Val->Val[0] /= 2; }
+      if(j == 0 && Type_Int != 1) { Val->Val[0] /= 2; }
       Val->Type = SCALAR;
       break;
 

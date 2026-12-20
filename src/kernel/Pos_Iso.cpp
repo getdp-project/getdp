@@ -34,38 +34,40 @@ void Interpolate(double *X, double *Y, double *Z, struct Value *Val, double V,
   }
 }
 
+// Whether the edge from node i to node j is cut by the iso-value V: exactly one
+// of its ends is at or above V (a half-open test, which gives 0 or 2 points in
+// a triangle, and 0, 3 or 4 in a tetrahedron, also for an iso-value at a node)
+static bool Cut(struct Value *Val, double V, int i, int j)
+{
+  return (Val[i].Val[0] >= V) != (Val[j].Val[0] >= V);
+}
+
 void Cal_IsoTetrahedron(double *X, double *Y, double *Z, struct Value *Val,
                         double V, double Vmin, double Vmax, double *Xp,
                         double *Yp, double *Zp, int *nb)
 {
   *nb = 0;
-  if((Val[0].Val[0] >= V && Val[1].Val[0] <= V) ||
-     (Val[1].Val[0] >= V && Val[0].Val[0] <= V)) {
+  if(Cut(Val, V, 0, 1)) {
     Interpolate(X, Y, Z, Val, V, 0, 1, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[0].Val[0] >= V && Val[2].Val[0] <= V) ||
-     (Val[2].Val[0] >= V && Val[0].Val[0] <= V)) {
+  if(Cut(Val, V, 0, 2)) {
     Interpolate(X, Y, Z, Val, V, 0, 2, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[0].Val[0] >= V && Val[3].Val[0] <= V) ||
-     (Val[3].Val[0] >= V && Val[0].Val[0] <= V)) {
+  if(Cut(Val, V, 0, 3)) {
     Interpolate(X, Y, Z, Val, V, 0, 3, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[1].Val[0] >= V && Val[2].Val[0] <= V) ||
-     (Val[2].Val[0] >= V && Val[1].Val[0] <= V)) {
+  if(Cut(Val, V, 1, 2)) {
     Interpolate(X, Y, Z, Val, V, 1, 2, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[1].Val[0] >= V && Val[3].Val[0] <= V) ||
-     (Val[3].Val[0] >= V && Val[1].Val[0] <= V)) {
+  if(Cut(Val, V, 1, 3)) {
     Interpolate(X, Y, Z, Val, V, 1, 3, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[2].Val[0] >= V && Val[3].Val[0] <= V) ||
-     (Val[3].Val[0] >= V && Val[2].Val[0] <= V)) {
+  if(Cut(Val, V, 2, 3)) {
     Interpolate(X, Y, Z, Val, V, 2, 3, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
@@ -76,18 +78,15 @@ void Cal_IsoTriangle(double *X, double *Y, double *Z, struct Value *Val,
                      double *Zp, int *nb)
 {
   *nb = 0;
-  if((Val[0].Val[0] >= V && Val[1].Val[0] <= V) ||
-     (Val[1].Val[0] >= V && Val[0].Val[0] <= V)) {
+  if(Cut(Val, V, 0, 1)) {
     Interpolate(X, Y, Z, Val, V, 0, 1, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[0].Val[0] >= V && Val[2].Val[0] <= V) ||
-     (Val[2].Val[0] >= V && Val[0].Val[0] <= V)) {
+  if(Cut(Val, V, 0, 2)) {
     Interpolate(X, Y, Z, Val, V, 0, 2, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
-  if((Val[1].Val[0] >= V && Val[2].Val[0] <= V) ||
-     (Val[2].Val[0] >= V && Val[1].Val[0] <= V)) {
+  if(Cut(Val, V, 1, 2)) {
     Interpolate(X, Y, Z, Val, V, 1, 2, &Xp[*nb], &Yp[*nb], &Zp[*nb]);
     (*nb)++;
   }
@@ -112,7 +111,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
              double vmax, int DecomposeInSimplex)
 {
   struct PostElement *PE2;
-  double x[5], y[5], z[5];
+  double x[6], y[6], z[6]; // (at most 4 points with the half-open test)
   double d1[3], d2[3], d3[3], a1, a2, a3;
   int nb, index[5], index_default[] = {0, 1, 2, 3};
 
@@ -199,8 +198,14 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
         }
       }
       else {
+        // (the points are those of the edges 01, 02, 03, 12, 13, 23 that are
+        // cut: their last two are swapped to go around the quadrangle)
         PE2 = Create_PostElement(PE->Index, QUADRANGLE, 4, 1);
-        Fill_Iso(PE2, nb, index_default, x, y, z, val);
+        index[0] = 0;
+        index[1] = 1;
+        index[2] = 3;
+        index[3] = 2;
+        Fill_Iso(PE2, nb, index, x, y, z, val);
         List_Add(list, &PE2);
       }
     }

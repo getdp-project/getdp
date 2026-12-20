@@ -181,6 +181,10 @@ struct gSolverState {
   // - the generation of the local matrices of the subdomains that its
   //   preconditioner uses (-1: none, see _subdomainMatrixChanged)
   int subdomainMatrix[10];
+  // - whether its relative tolerance was changed by LinearSolverTolerance, and
+  //   the one it had before, put back after the loop
+  bool rtolChanged[10];
+  double rtol[10];
   // the last tolerance of the inexact Newton method (see
   // _setLinearSolverTolerance)
   int loop = 0;
@@ -191,6 +195,8 @@ struct gSolverState {
       reuseRate[i] = 0.;
       setUpAgain[i] = false;
       subdomainMatrix[i] = -1;
+      rtolChanged[i] = false;
+      rtol[i] = 0.;
     }
   }
 };
@@ -210,6 +216,7 @@ static void _destroyKSP(gSolver *Solver, int i)
   _try(KSPDestroy(&Solver->ksp[i]));
   Solver->ksp[i] = NULL;
   Solver->state->subdomainMatrix[i] = -1;
+  Solver->state->rtolChanged[i] = false;
 }
 
 // whether each rank works on its own: on a single rank, or after SetCommSelf
@@ -2192,12 +2199,23 @@ static void _setFields(struct DofData *D, PC pc, Mat A)
   }
 }
 
-// Sets the option name to value in the database, unless it is already set
+// Sets the option name to value in the database, unless it is already set by
+// the user. The options that GetDP set itself (with the value they still have)
+// are set again: another system may have unknowns with the same names but
+// other defaults.
 void _setDefaultOption(const std::string &name, const std::string &value)
 {
+  static std::map<std::string, std::string> defaults;
+  char current[256];
   PetscBool set = PETSC_FALSE;
-  _try(PetscOptionsHasName(NULL, NULL, name.c_str(), &set));
-  if(!set) _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
+  _try(PetscOptionsGetString(NULL, NULL, name.c_str(), current,
+                             sizeof(current), &set));
+  if(set) {
+    auto it = defaults.find(name);
+    if(it == defaults.end() || it->second != current) return;
+  }
+  _try(PetscOptionsSetValue(NULL, name.c_str(), value.c_str()));
+  defaults[name] = value;
 }
 
 // Reports the iterations and the convergence of the last solve with ksp, and
@@ -2303,10 +2321,11 @@ void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
 // on 1024 processes and more. The Krylov solver is right-preconditioned GMRES
 // (whose residual is the true residual) with a relative tolerance of 1e-8
 // (see also LinearSolverTolerance in IterativeLoopAdvanced); a system without
-// nodal or edge unknowns keeps the direct solver. These are defaults: the
-// options of the database (e.g. -ksp_rtol, -fieldsplit_he_pc_type) are applied
-// after. A complex system (in real arithmetic) gets PRESB instead (see
-// _autoSolverPRESB).
+// nodal or edge unknowns keeps the direct solver, as does a system with edge
+// unknowns and several harmonics for which PRESB cannot be used. These are
+// defaults: the options of the database (e.g. -ksp_rtol,
+// -fieldsplit_he_pc_type) are applied after. A complex system (in real
+// arithmetic) gets PRESB instead (see _autoSolverPRESB).
 static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
 {
   if(D->NbrHar == 2 && _autoSolverPRESB(D, ksp, A)) return;
@@ -2319,6 +2338,13 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
     if(k == DOF_KIND_EDGE) nedge++;
   }
   if(!nnode && !nedge) return;
+  // AMS only has the discrete gradient of one harmonic (PRESB gives it the
+  // rows of the real parts, see _setupAMS)
+  if(nedge && D->NbrHar > 1) {
+    Message::Warning("-getdp_solver auto keeps the direct solver for edge "
+                     "unknowns with several harmonics");
+    return;
+  }
   PC pc;
   _try(KSPGetPC(ksp, &pc));
   _try(KSPSetType(ksp, KSPGMRES));
@@ -2351,13 +2377,29 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A) {}
 // 0.9 (|b_k| / |b_k-1|)^2, safeguarded by 0.9 eta_k-1^2 if this is above 0.1
 // (S. C. Eisenstat and H. F. Walker, Choosing the forcing terms in an inexact
 // Newton method, SIAM J. Sci. Comput. 17, 1996, choice 2), where b is the
-// right-hand side, i.e. the residual for SolveJac
-static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
+// right-hand side, i.e. the residual for SolveJac. The tolerance that the KSP
+// had before is put back for the solves after the loop.
+static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, int kspIndex,
+                                      Vec b)
 {
-  if(!Run.IterativeLoopAdvanced || !Run.NbrLinearSolverTolerance) return;
+  gSolverState &st = *Solver->state;
+  PetscReal rtol, abstol, dtol;
+  PetscInt maxits;
+  if(!Run.IterativeLoopAdvanced || !Run.NbrLinearSolverTolerance) {
+    if(st.rtolChanged[kspIndex]) {
+      _try(KSPGetTolerances(ksp, &rtol, &abstol, &dtol, &maxits));
+      _try(KSPSetTolerances(ksp, st.rtol[kspIndex], abstol, dtol, maxits));
+      st.rtolChanged[kspIndex] = false;
+    }
+    return;
+  }
+  if(!st.rtolChanged[kspIndex]) {
+    _try(KSPGetTolerances(ksp, &rtol, &abstol, &dtol, &maxits));
+    st.rtol[kspIndex] = rtol;
+    st.rtolChanged[kspIndex] = true;
+  }
   double eta = Run.LinearSolverTolerance[0];
   if(Run.NbrLinearSolverTolerance == 2) {
-    gSolverState &st = *Solver->state;
     PetscReal norm;
     _try(VecNorm(b, NORM_2, &norm));
     if(st.loop == Run.LinearSolverToleranceLoop && norm == st.norm)
@@ -2386,7 +2428,10 @@ static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, Vec b)
 // rate (the digits of the residual gained per iteration, which does not depend
 // on the tolerance) is at least that of the solve that followed its setup
 // divided by factor; it is set up again for the solve after one that converged
-// more slowly, and at once for a solve that does not converge with it.
+// more slowly, and at once for a solve that does not converge with it. A direct
+// solver (preonly) always converges, so its factorization is kept for all the
+// next solves, as with SolveAgain: this is meant for an outer iteration (a
+// nonlinear loop, or a Krylov method around the factorization).
 
 // The digits of the residual gained per iteration by the last solve of ksp
 static double _convergenceRate(KSP ksp, Vec b)
@@ -2560,7 +2605,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   // override the default options with the ones from the option database (if
   // any)
   _try(KSPSetFromOptions(ksp));
-  _setLinearSolverTolerance(ksp, Solver, B->V);
+  _setLinearSolverTolerance(ksp, Solver, kspIndex, B->V);
   _setFields(A->D, pc, A->M);
   _setMeshOverlapSubdomains(A, pc, &subdomainMatrix);
   if(_needsAMSSetup(pc))

@@ -206,15 +206,9 @@ void Init_MovingBand2D(struct Group *Group_P)
   MB->b2_p2 = (int *)Malloc((MB->NbrNodes2 - 1) * sizeof(int));
   MB->b2_p3 = (int *)Malloc((MB->NbrNodes2 - 1) * sizeof(int));
 
-  MB->StartIndexTr = Geo_GetNbrGeoElements();
-  MB->StartNumTr = Geo_GetGeoElement(0)->Num;
-  for(i = 1; i < MB->StartIndexTr; i++)
-    if(MB->StartNumTr < Geo_GetGeoElement(i)->Num)
-      MB->StartNumTr = Geo_GetGeoElement(i)->Num;
-  (MB->StartNumTr)++;
-
-  Message::Debug("StartNumTr %d  StartIndexTr %d", MB->StartNumTr,
-                 MB->StartIndexTr);
+  // (the position and the number of the first triangle of the band are set
+  // when it is first meshed, after the triangles of the bands meshed before)
+  MB->StartIndexTr = -1;
 }
 
 int Different_Sense_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1,
@@ -427,6 +421,17 @@ void Mesh_MovingBand2D(struct Group *Group_P)
 
   MB = Group_P->MovingBand2D;
   if(!MB->ExtendedList1 || !MB->ExtendedList2) Init_MovingBand2D(Group_P);
+
+  if(MB->StartIndexTr < 0) {
+    MB->StartIndexTr = Geo_GetNbrGeoElements();
+    MB->StartNumTr = Geo_GetGeoElement(0)->Num;
+    for(int i = 1; i < MB->StartIndexTr; i++)
+      if(MB->StartNumTr < Geo_GetGeoElement(i)->Num)
+        MB->StartNumTr = Geo_GetGeoElement(i)->Num;
+    (MB->StartNumTr)++;
+    Message::Debug("StartNumTr %d  StartIndexTr %d", MB->StartNumTr,
+                   MB->StartIndexTr);
+  }
 
   NumNodes1 = MB->NumNodes1;
   NumNodes2 = MB->NumNodes2;

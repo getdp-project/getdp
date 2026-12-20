@@ -364,7 +364,9 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
 void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                                       struct Operation *Operation_P,
                                       struct DofData *DofData_P0,
-                                      struct GeoData *GeoData_P0)
+                                      struct GeoData *GeoData_P0,
+                                      struct Resolution *Resolution2_P,
+                                      struct DofData *DofData2_P0)
 {
   int Num_Iteration, i;
   int Type_ChangeOfState, Flag_TimeLimLo, Type_LimitHi, FlagIndex;
@@ -391,14 +393,16 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
   Run.SubTimeStep = 0;
   Treatment_Operation(Resolution_P,
                       Operation_P->Case.IterativeTimeReduction.Operation,
-                      DofData_P0, GeoData_P0, NULL, NULL);
+                      DofData_P0, GeoData_P0, Resolution2_P,
+                      DofData2_P0);
   Cal_CompareGlobalQuantity(Operation_P, COMPARE_CHANGE, &Type_ChangeOfState,
                             &FlagIndex, 1);
 
   if(Type_ChangeOfState == CHANGEOFSTATE_NOCHANGE) {
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.OperationEnd,
-                        DofData_P0, GeoData_P0, NULL, NULL);
+                        DofData_P0, GeoData_P0, Resolution2_P,
+                        DofData2_P0);
     // debug
     Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState, &FlagIndex,
                               1);
@@ -453,7 +457,8 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
           Treatment_Operation(
             Resolution_P, Operation_P->Case.IterativeTimeReduction.Operation,
-            DofData_P0, GeoData_P0, NULL, NULL);
+            DofData_P0, GeoData_P0, Resolution2_P,
+            DofData2_P0);
         }
       }
 
@@ -462,7 +467,8 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           Type_ChangeOfState == CHANGEOFSTATE_CHANGELEVEL)) {
         Treatment_Operation(
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
-          DofData_P0, GeoData_P0, NULL, NULL);
+          DofData_P0, GeoData_P0, Resolution2_P,
+          DofData2_P0);
         // debug
         Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
                                   &FlagIndex, 1);
@@ -495,7 +501,8 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           i++;
           Treatment_Operation(
             Resolution_P, Operation_P->Case.IterativeTimeReduction.Operation,
-            DofData_P0, GeoData_P0, NULL, NULL);
+            DofData_P0, GeoData_P0, Resolution2_P,
+            DofData2_P0);
           Cal_CompareGlobalQuantity(Operation_P, COMPARE_CONVERGENCE,
                                     &Type_ChangeOfState, &FlagIndex, 0);
         } while((Flag_TimeLimLo == TIMELO_NEW && i == 1) ||
@@ -504,7 +511,8 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
         Treatment_Operation(
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
-          DofData_P0, GeoData_P0, NULL, NULL);
+          DofData_P0, GeoData_P0, Resolution2_P,
+          DofData2_P0);
         // debug
         Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
                                   &FlagIndex, 1);
@@ -549,7 +557,8 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
     Treatment_Operation(Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.Operation,
-                        DofData_P0, GeoData_P0, NULL, NULL);
+                        DofData_P0, GeoData_P0, Resolution2_P,
+                        DofData2_P0);
     Cal_CompareGlobalQuantity(Operation_P, COMPARE_CHANGE, &Type_ChangeOfState,
                               &FlagIndex, 0);
   } // for Num_Iteration ...

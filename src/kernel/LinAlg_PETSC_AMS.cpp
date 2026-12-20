@@ -704,6 +704,14 @@ static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G,
 // _setupAMSOfFields).
 void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
 {
+  // the discrete gradient is that of the first harmonic: the unknowns of the
+  // others would have none (a complex scalar holds two harmonics)
+  if(D->NbrHar > gSCALAR_SIZE && !(field && field->firstHarmonic)) {
+    Message::Error("AMS needs a system with a single harmonic (or a complex "
+                   "system in real arithmetic with PRESB, see -getdp_solver "
+                   "auto)");
+    return;
+  }
   AMSEdges a;
   if(!_getAMSEdges(D, a, field)) return;
   std::vector<int> col, myNodes;

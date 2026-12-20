@@ -202,8 +202,10 @@ void Collocation_Line(int Nbr_Points, int Num, double *u, double *v, double *w,
                       double *wght)
 {
   switch(Num) {
-  case 0: *u = -1; *v = 0.; *w = 0.; *wght = 2; break;
-  case 1: *u = 1; *v = 0.; *w = 0.; *wght = 2; break;
+  // (the vertices, with weights that integrate the linear functions exactly
+  // on the reference line [-1, 1])
+  case 0: *u = -1; *v = 0.; *w = 0.; *wght = 1.; break;
+  case 1: *u = 1; *v = 0.; *w = 0.; *wght = 1.; break;
   default: Message::Error("Invalid quadrature point index for Collocation on Line (%d)", Num);
   }
 }

@@ -742,6 +742,15 @@ endif()
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
 getdp_test(NAME auto GMSH "parallel.geo -2"
            GETDP "auto.pro -msh parallel.msh -solve Check -pos Check")
+# the rectangular shell transformation to infinity (see rectangular_shell.pro)
+getdp_test(NAME rectangular_shell GMSH "rectangular_shell.geo -2"
+           GETDP "rectangular_shell.pro -msh rectangular_shell.msh -solve R")
+
+# ... of functions that are derivatives on hexahedra and prisms (see
+# auto_hexahedra.pro)
+getdp_test(NAME auto_hexahedra GMSH "auto_hexahedra.geo -3"
+           GETDP "auto_hexahedra.pro -msh auto_hexahedra.msh -solve Check \
+                  -pos Check")
 
 # an assembly limited to a group before the assembly of the whole system (see
 # search.pro)
@@ -1215,7 +1224,8 @@ time_schemes_test(adaptive
   "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 2"
   "-solve Ode -setnumber Scheme 3 -setnumber Method 2 -setnumber Problem 3"
   "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 1"
-  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 3")
+  "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Problem 3"
+  "-solve Ode -setnumber Scheme 3 -setnumber Problem 1 -setnumber Algorithm 11")
 time_schemes_test(adaptive_algorithms
   "-solve Ode -setnumber Scheme 3 -setnumber Algorithm 7"
   "-solve Ode -setnumber Scheme 3 -setnumber Method 1 -setnumber Algorithm 7"
@@ -1337,6 +1347,12 @@ if(HAVE_PETSC)
   getdp_test(NAME fieldsplit_charge GMSH "parallel.geo -2"
              GETDP "fieldsplit.pro -msh parallel.msh -setnumber charge 1 \
                     -solve FieldSplit -pos FieldSplit")
+
+  # what a solver keeps from one solve to the next (see solver_state.pro): not
+  # the tolerance of LinearSolverTolerance after the loop
+  getdp_test(NAME solver_state_tolerance GMSH "ams_air.geo -3"
+             GETDP "solver_state.pro -msh ams_air.msh -solve Tolerance \
+                    -ksp_type gmres -pc_type jacobi")
 endif()
 
 # a tree gauge with periodic (c = 1) and anti-periodic (c = -1) Link
@@ -1396,6 +1412,18 @@ if(TEST_HYPRE)
                   -getdp_reuse_preconditioner 2")
   ams_air_test(8 "-setnumber Source 1 -solve Harmonic -pos Map \
                   -getdp_ams_clean_rhs")
+  # 9: two frequencies, for which -getdp_solver auto keeps the direct solver
+  # (AMS would only have the discrete gradient of one harmonic), with a
+  # conductivity in the air (the matrix is otherwise singular, and the direct
+  # solver gives a solution that depends on the number of ranks)
+  ams_air_test(9 "-setnumber Source 1 -setnumber Frequencies 2 \
+                  -setnumber SigmaAir 1 -solve Harmonic -pos Map"
+               REQUIRES "Multi-Harmonic" EXPECT "keeps the direct solver")
+  # what a solver keeps from one solve to the next (see solver_state.pro):
+  # with -getdp_solver auto, not the options of the fields of the previous
+  # system
+  getdp_test(NAME solver_state_systems GMSH "ams_air.geo -3"
+             GETDP "solver_state.pro -msh ams_air.msh -solve Systems")
   getdp_test(NAME ams_air_self MPI_ONLY GMSH "ams_air.geo -3"
              GETDP "ams_air_self.pro -msh ams_air.msh -setnumber Source 1 \
                     -solve Self -getdp_solver auto")

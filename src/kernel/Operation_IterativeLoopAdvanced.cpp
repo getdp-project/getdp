@@ -216,6 +216,8 @@ void Operation_IterativeLoopAdvanced
   // for an enclosing loop
   double saveLineSearch = Run.LineSearch;
   int saveLineSearchLoop = Run.LineSearchLoop;
+  // (the flag of an enclosing IterativeLoopAdvanced, put back after this one)
+  const int saveIterativeLoopAdvanced = Run.IterativeLoopAdvanced;
   Run.LineSearch = Operation_P->Case.IterativeLoop.LineSearch;
   if(Run.LineSearch > 0.) {
     static int loops = 0;
@@ -333,7 +335,7 @@ void Operation_IterativeLoopAdvanced
   }
   Current.Iteration = Save_Iteration;
   Current.NonlinearConverged = converged ? 1. : 0.;
-  Run.IterativeLoopAdvanced = 0;
+  Run.IterativeLoopAdvanced = saveIterativeLoopAdvanced;
   Run.NbrLinearSolverTolerance = saveNbrTol;
   Run.LinearSolverTolerance[0] = saveTol[0];
   Run.LinearSolverTolerance[1] = saveTol[1];

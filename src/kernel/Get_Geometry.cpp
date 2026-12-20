@@ -1043,14 +1043,18 @@ double Transformation(int Dim, int Type, struct Element *Element,
     YR = (Y - Cy) / R;
     ZR = (Z - Cz) / R;
 
+    // c_ij = dX_j/dx_i (as for the other Jacobians, see JacobianVol2D), with
+    // X = C + f (x - C): f (delta_ij - theta (x_j - C_j) / R dR/dx_i) (dR/dx_i
+    // is (x_i - C_i) / R for the spherical and cylindrical shells, whose matrix
+    // is symmetric, not for the rectangular ones)
     Jac->c11 = f * (1.0 - theta * XR * dRdx);
-    Jac->c12 = f * (-theta * XR * dRdy);
-    Jac->c13 = f * (-theta * XR * dRdz);
-    Jac->c21 = f * (-theta * YR * dRdx);
+    Jac->c12 = f * (-theta * YR * dRdx);
+    Jac->c13 = f * (-theta * ZR * dRdx);
+    Jac->c21 = f * (-theta * XR * dRdy);
     Jac->c22 = f * (1.0 - theta * YR * dRdy);
-    Jac->c23 = f * (-theta * YR * dRdz);
-    Jac->c31 = f * (-theta * ZR * dRdx);
-    Jac->c32 = f * (-theta * ZR * dRdy);
+    Jac->c23 = f * (-theta * ZR * dRdy);
+    Jac->c31 = f * (-theta * XR * dRdz);
+    Jac->c32 = f * (-theta * YR * dRdz);
     Jac->c33 = f * (1.0 - theta * ZR * dRdz);
 
     switch(Dim) {

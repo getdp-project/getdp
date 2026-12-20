@@ -127,6 +127,8 @@ struct Group {
   std::multimap<int, TwoInt> ExtendedListForSearch;
   struct MovingBand2D *MovingBand2D;
   GeoElementRTree *ElementRTree;
+  // the mesh (struct GeoData) whose entities are in the extended lists
+  const void *ExtendedGeoData = nullptr;
 };
 
 struct MovingBand2D {

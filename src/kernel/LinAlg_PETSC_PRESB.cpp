@@ -233,7 +233,7 @@ static void _setupPRESBSolver(_PRESB *p)
   // the discrete gradients of AMS, from the real rows of its type in A
   auto setupAMS = [&](PC amsPC, Mat M, int type) {
     std::vector<PetscInt> &rows = inA[type];
-    AMSField field = {type, p->A, NULL};
+    AMSField field = {type, p->A, NULL, true};
     _try(ISCreateGeneral(comm, (PetscInt)rows.size(), rows.data(),
                          PETSC_COPY_VALUES, &field.is));
     _setupAMS(p->D, amsPC, M, &field);

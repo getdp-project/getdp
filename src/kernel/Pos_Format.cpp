@@ -133,8 +133,16 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
               "# Type Num  X Y Z  N1 N2 N3  Values  <Values>...\n");
     }
     break;
-  case FORMAT_NODE_TABLE: View.NodeTableStartNew = 1; break;
-  case FORMAT_ELEMENT_TABLE: View.ElementTableStartNew = 1; break;
+  // (cleared here too: a Print without elements, e.g. on an empty group, would
+  // otherwise write the table of the previous one)
+  case FORMAT_NODE_TABLE:
+    View.NodeTable.clear();
+    View.NodeTableStartNew = 1;
+    break;
+  case FORMAT_ELEMENT_TABLE:
+    View.ElementTable.clear();
+    View.ElementTableStartNew = 1;
+    break;
   case FORMAT_SPACE_TABLE:
   case FORMAT_TIME_TABLE:
   case FORMAT_SIMPLE_SPACE_TABLE:

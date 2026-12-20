@@ -113,9 +113,12 @@ static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
                        FILE *fp, bool Binary)
 {
   auto &Print = Operation_P->Case.Print;
+  // (written by the first rank only, as the expressions)
+  const bool root = (Message::GetCommRank() == 0);
   auto printValue = [&](gVector *x, int j) {
     gScalar tmp;
     LinAlg_GetScalarInVector(&tmp, x, j);
+    if(!root) return;
     if(Binary) { LinAlg_WriteScalar(fp, &tmp); }
     else {
       LinAlg_PrintScalar(fp, &tmp);
@@ -130,20 +133,30 @@ static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
       continue;
     }
     if(!Print.TimeStep) {
-      printValue(&DofData_P->CurrentSolution->x, j);
+      struct Solution *Solution_P = DofData_P->CurrentSolution;
+      if(Solution_P && Solution_P->SolutionExist)
+        printValue(&Solution_P->x, j);
+      else
+        Message::Warning("No solution for the Print of Dof %d", j);
       continue;
     }
     for(int k = 0; k < List_Nbr(Print.TimeStep); k++) {
       int l = *(int *)List_Pointer(Print.TimeStep, k);
-      if(l >= 0 && l < List_Nbr(DofData_P->Solutions))
-        printValue(
-          &((struct Solution *)List_Pointer(DofData_P->Solutions, l))->x, j);
-      else
+      struct Solution *Solution_P =
+        (l >= 0 && l < List_Nbr(DofData_P->Solutions)) ?
+          (struct Solution *)List_Pointer(DofData_P->Solutions, l) :
+          NULL;
+      if(!Solution_P)
         Message::Warning("Print of Dof out of TimeStep range [0,%d]",
                          List_Nbr(DofData_P->Solutions) - 1);
+      // (the solutions that a time loop has freed are not kept)
+      else if(!Solution_P->SolutionExist)
+        Message::Warning("The solution of TimeStep %d is not kept", l);
+      else
+        printValue(&Solution_P->x, j);
     }
   }
-  fprintf(fp, "\n");
+  if(root) fprintf(fp, "\n");
 }
 
 // The matrices and the vectors of the system, in Matlab format (each one also

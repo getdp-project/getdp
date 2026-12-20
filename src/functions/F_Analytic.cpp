@@ -405,7 +405,7 @@ void F_ElectricFieldDielectricSphereMwt(F_ARG)
   double kia = ki * a;
   double kir = ki * r;
 
-  int ns = (int)k + 12;
+  int ns = (int)(k * a) + 12;
 
   std::vector<std::complex<double> > Hnkr(ns + 1), Hnka(ns + 1), Hnkir(ns + 1),
     Hnkia(ns + 1);
@@ -695,7 +695,7 @@ void F_ElectricFieldPerfectlyConductingSphereMwt(F_ARG)
   double kr = k * r;
   double ka = k * a;
 
-  int ns = (int)k + 12;
+  int ns = (int)(k * a) + 12;
 
   std::vector<std::complex<double> > Hnkr(ns + 1), Hnka(ns + 1);
   for(int n = 1; n <= ns; n++) {
@@ -836,7 +836,7 @@ void F_ExactOsrcSolutionPerfectlyConductingSphereMwt(F_ARG)
 
   double ka = k * a;
 
-  int ns = (int)k + 10;
+  int ns = (int)(k * a) + 10;
 
   std::vector<std::complex<double> > Hnka(ns + 1);
   for(int n = 1; n <= ns; n++) {
@@ -982,7 +982,7 @@ void F_CurrentPerfectlyConductingSphereMwt(F_ARG)
 
   double ka = k * a;
 
-  int ns = (int)k + 10;
+  int ns = (int)(k * a) + 10;
 
   std::vector<std::complex<double> > Hnka(ns + 1);
   for(int n = 1; n <= ns; n++) {
@@ -1117,7 +1117,7 @@ void F_CurrentPerfectlyConductingSphere(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   hn = (cplx *)Malloc((ns + 1) * sizeof(cplx));
 
@@ -1291,7 +1291,7 @@ void F_AcousticFieldSoftSphereABC(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 11;
+  ns = (int)kR1 + 11;
 
   h1nkR1tab = (cplx *)Malloc(ns * sizeof(cplx));
   for(n = 0; n < ns; n++) {
@@ -1369,7 +1369,7 @@ void F_DrAcousticFieldSoftSphere(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   hnkrtab = (cplx *)Malloc((ns + 1) * sizeof(cplx));
 
@@ -1420,7 +1420,7 @@ void F_RCSSoftSphere(F_ARG)
   res.r = 0.;
   res.i = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   for(n = 0; n < ns; n++) {
     hnkR.r = Spherical_j_n(n, kR);
@@ -1524,7 +1524,7 @@ void F_RCSHardSphere(F_ARG)
   res.r = 0.;
   res.i = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   hnkRtab = (cplx *)Malloc((ns + 1) * sizeof(cplx));
 
@@ -1770,7 +1770,7 @@ void F_AcousticFieldSoftCylinderABC(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR1 + 10;
 
   H1nkR1tab = (cplx *)Malloc(ns * sizeof(cplx));
   for(n = 0; n < ns; n++) {
@@ -1857,7 +1857,7 @@ void F_DrAcousticFieldSoftCylinder(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   Hnkrtab = (cplx *)Malloc(ns * sizeof(cplx));
 
@@ -1904,7 +1904,7 @@ void F_RCSSoftCylinder(F_ARG)
   res.r = 0.;
   res.i = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   for(n = 0; n < ns; n++) {
     HnkR.r = jn(n, kR);
@@ -2010,7 +2010,7 @@ void F_DthetaAcousticFieldHardCylinder(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   HnkRtab = (cplx *)Malloc(ns * sizeof(cplx));
 
@@ -2083,7 +2083,7 @@ void F_AcousticFieldHardCylinderABC(F_ARG)
   V->Val[0] = 0.;
   V->Val[MAX_DIM] = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR1 + 10;
 
   H1nkR0tab = (cplx *)Malloc(ns * sizeof(cplx));
   for(n = 0; n < ns; n++) {
@@ -2172,7 +2172,7 @@ void F_RCSHardCylinder(F_ARG)
   res.r = 0.;
   res.i = 0.;
 
-  ns = (int)k + 10;
+  ns = (int)kR + 10;
 
   HnkRtab = (cplx *)Malloc(ns * sizeof(cplx));
 

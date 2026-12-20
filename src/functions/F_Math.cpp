@@ -68,12 +68,11 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
     V->Val[0] = std::real(tmp);                                                \
     V->Val[MAX_DIM] = std::imag(tmp);                                          \
     break;                                                                     \
-  default:                                                                     \
-    tmp = std::complex<double>(A->Val[0], A->Val[MAX_DIM]);                    \
-    tmp = func(tmp);                                                           \
-    V->Val[0] = std::real(tmp);                                                \
-    V->Val[MAX_DIM] = std::imag(tmp);                                          \
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
+  default: /* at each frequency */                                             \
+    for(k = 0; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
+      tmp = std::complex<double>(A->Val[MAX_DIM * k],                          \
+                                 A->Val[MAX_DIM * (k + 1)]);                   \
+      tmp = func(tmp);                                                         \
       V->Val[MAX_DIM * k] = std::real(tmp);                                    \
       V->Val[MAX_DIM * (k + 1)] = std::imag(tmp);                              \
     }                                                                          \
@@ -217,20 +216,15 @@ void F_JnComplex(F_ARG)
     Message::Error("Non scalar argument(s) for Bessel function of the first "
                    "kind 'JnComplex'");
   int n = (int)A->Val[0];
-  double xr = (A + 1)->Val[0];
-  double xi = (A + 1)->Val[MAX_DIM];
-  double valr, vali;
-
-  BesselJnComplex(n, 1, xr, xi, &valr, &vali);
-
-  V->Val[0] = valr;
-  V->Val[MAX_DIM] = vali;
-
-  if(Current.NbrHar > 1) {
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
+  // (at each frequency)
+  const int nh = std::max(2, std::min(NBR_MAX_HARMONIC, Current.NbrHar));
+  for(int k = 0; k < nh; k += 2) {
+    double valr, vali;
+    const double xr = (A + 1)->Val[MAX_DIM * k];
+    const double xi = (A + 1)->Val[MAX_DIM * (k + 1)];
+    BesselJnComplex(n, 1, xr, xi, &valr, &vali);
+    V->Val[MAX_DIM * k] = valr;
+    V->Val[MAX_DIM * (k + 1)] = vali;
   }
   V->Type = SCALAR;
 }
@@ -241,20 +235,15 @@ void F_KnComplex(F_ARG)
     Message::Error("Non scalar argument(s) for modified Bessel function of the "
                    "second kind 'KnComplex'");
   int n = (int)A->Val[0];
-  double xr = (A + 1)->Val[0];
-  double xi = (A + 1)->Val[MAX_DIM];
-  double valr, vali;
-
-  BesselKnComplex(n, 1, xr, xi, &valr, &vali);
-
-  V->Val[0] = valr;
-  V->Val[MAX_DIM] = vali;
-
-  if(Current.NbrHar > 1) {
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
+  // (at each frequency)
+  const int nh = std::max(2, std::min(NBR_MAX_HARMONIC, Current.NbrHar));
+  for(int k = 0; k < nh; k += 2) {
+    double valr, vali;
+    const double xr = (A + 1)->Val[MAX_DIM * k];
+    const double xi = (A + 1)->Val[MAX_DIM * (k + 1)];
+    BesselKnComplex(n, 1, xr, xi, &valr, &vali);
+    V->Val[MAX_DIM * k] = valr;
+    V->Val[MAX_DIM * (k + 1)] = vali;
   }
   V->Type = SCALAR;
 }

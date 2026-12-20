@@ -1483,9 +1483,9 @@ void Cal_ModuloValue(struct Value *V1, struct Value *V2, struct Value *R)
       R->Val[MAX_DIM * k] =
         (int)V1->Val[MAX_DIM * k] % (int)V2->Val[MAX_DIM * k];
       R->Val[MAX_DIM * k + 1] =
-        (int)V1->Val[MAX_DIM * k + 1] % (int)V2->Val[MAX_DIM * k + 1];
+        (int)V1->Val[MAX_DIM * k + 1] % (int)V2->Val[MAX_DIM * k];
       R->Val[MAX_DIM * k + 2] =
-        (int)V1->Val[MAX_DIM * k + 2] % (int)V2->Val[MAX_DIM * k + 2];
+        (int)V1->Val[MAX_DIM * k + 2] % (int)V2->Val[MAX_DIM * k];
       R->Val[MAX_DIM * (k + 1)] = 0.;
       R->Val[MAX_DIM * (k + 1) + 1] = 0.;
       R->Val[MAX_DIM * (k + 1) + 2] = 0.;

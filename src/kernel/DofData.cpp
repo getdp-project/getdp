@@ -1303,15 +1303,23 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
       dof = (Dof *)List_Pointer(l, i);
     else
       dof = (Dof *)List_Pointer(DofData_P->DofList, i);
-    if(dof->Type == DOF_UNKNOWN || dof->Type == DOF_UNKNOWN_INIT) {
-      gScalar s;
+    // the first frequency only: in real arithmetic, its real and imaginary
+    // parts are the Dofs of harmonics 0 and 1
+    if(dof->Harmonic >= 2) continue;
+    gScalar s;
+    if(dof->Type == DOF_UNKNOWN || dof->Type == DOF_UNKNOWN_INIT)
       LinAlg_GetScalarInVector(&s, &DofData_P->CurrentSolution->x,
                                dof->Case.Unknown.NumDof - 1);
-      unknowns[dof->NumType][dof->Entity] = s.s;
-    }
-    if(saveFixed && dof->Type == DOF_FIXED) {
-      unknowns[dof->NumType][dof->Entity] = dof->Val.s;
-    }
+    else if(saveFixed && (dof->Type == DOF_FIXED ||
+                          dof->Type == DOF_FIXEDWITHASSOCIATE))
+      s = Dof_GetDofValue(DofData_P, dof); // (with its time function)
+    else
+      continue;
+    std::complex<double> &v = unknowns[dof->NumType][dof->Entity];
+    if(gSCALAR_SIZE == 1 && dof->Harmonic == 1)
+      v += std::complex<double>(0., std::real(s.s));
+    else
+      v += s.s;
   }
 
   for(std::map<int, std::map<int, std::complex<double> > >::iterator it =
@@ -3462,8 +3470,10 @@ void Dof_TransferDof(struct DofData *DofData_P1, struct DofData **DofData_P2)
   gScalar Val, Val2;
 
   Nbr_AnyDof = List_Nbr(DofData_P1->DofList);
-  DofData_P1->CurrentSolution =
-    (struct Solution *)List_Pointer(DofData_P1->Solutions, 0);
+  // the last solution (e.g. that of the last time step of a pre-resolution in
+  // time), whose previous one is also transferred (see Dof_GetValuesToTransfer)
+  DofData_P1->CurrentSolution = (struct Solution *)List_Pointer(
+    DofData_P1->Solutions, List_Nbr(DofData_P1->Solutions) - 1);
 
   for(i = 0; i < Nbr_AnyDof; i++) {
     struct Dof *Dof1_P = (struct Dof *)List_Pointer(DofData_P1->DofList, i);
