@@ -20,7 +20,14 @@
 #   6. Parallel computing
 #   7. Domain decomposition
 
-find_package(Python3 COMPONENTS Interpreter)
+# (FindPython3 needs CMake 3.12)
+if(CMAKE_VERSION VERSION_LESS 3.12)
+  find_package(PythonInterp 3)
+  set(Python3_FOUND ${PYTHONINTERP_FOUND})
+  set(Python3_EXECUTABLE ${PYTHON_EXECUTABLE})
+else()
+  find_package(Python3 COMPONENTS Interpreter)
+endif()
 find_program(GMSH gmsh)
 if(NOT Python3_FOUND OR NOT GMSH)
   message(STATUS "Tests disabled (they need Python 3 and gmsh)")
@@ -125,9 +132,14 @@ function(getdp_test)
     add_test(NAME ${T_NAME}_mpi
              COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${reference}
                      --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}")
-    string(REPLACE "," ";" n "${ranks}")
-    list(SORT n COMPARE NATURAL ORDER DESCENDING)
-    list(GET n 0 n)
+    # (the largest number of ranks)
+    string(REPLACE "," ";" ranks_list "${ranks}")
+    set(n 1)
+    foreach(r ${ranks_list})
+      if(r GREATER n)
+        set(n ${r})
+      endif()
+    endforeach()
     set_tests_properties(${T_NAME}_mpi PROPERTIES PROCESSORS ${n}
                          SKIP_RETURN_CODE 77)
   endif()
