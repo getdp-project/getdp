@@ -386,8 +386,9 @@ void LinAlg_AddProdVectorDoubleProdVectorDouble(double alpha, gVector *V1,
                                                 double beta, gVector *V2,
                                                 gVector *V3)
 {
-  Message::Error(
-    "'LinAlg_AddProdVectorDoubleProdVectorDouble' not yet implemented");
+  // V3 = alpha V1 + beta V2, also when some of the vectors are the same
+  for(int i = 0; i < V3->N; i++)
+    V3->V[i] = alpha * V1->V[i] + beta * V2->V[i];
 }
 
 void LinAlg_AddMatrixMatrix(gMatrix *M1, gMatrix *M2, gMatrix *M3)
