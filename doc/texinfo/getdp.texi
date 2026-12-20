@@ -5130,6 +5130,13 @@ checked at each time step (e.g. the equations of a region whose conductivity
 becomes zero become algebraic): a time derivative only written in an
 expression (e.g. with @code{Dt[]} or @code{@{u@}[1]}) is not seen, and
 should be written as a @code{Dt} term.
+When a system is generated in several parts with @code{GenerateCumulative}
+(a @code{Generate} followed by one or more @code{GenerateCumulative}, the
+terms of each part being selected e.g.@: by a run-time variable), the part
+with the time derivatives should be generated first: the equations are
+otherwise still taken as algebraic by the parts generated before it. (The
+order does not matter with @code{GenerateGroup} and
+@code{GenerateGroupCumulative}.)
 
 @item
 A time derivative whose coefficient depends on the unknown or on time, e.g.
