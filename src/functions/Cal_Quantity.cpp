@@ -323,6 +323,19 @@ struct SavedTime {
   }
 };
 
+// The current solution of the current system, for the functions that go
+// through its solutions (MaxOverTime, FourierSteinmetz): what is evaluated
+// after them is evaluated with the solution that was the current one
+struct SavedSolution {
+  struct DofData *DofData;
+  struct Solution *Solution;
+  SavedSolution()
+    : DofData(Current.DofData), Solution(Current.DofData->CurrentSolution)
+  {
+  }
+  ~SavedSolution() { DofData->CurrentSolution = Solution; }
+};
+
 // The value of an expression (a list of whole quantities, in postfix order),
 // at the point (u, v, w) of Element. There can be at most one Dof{op qty} in
 // it (the quantity at DofIndexInWholeQuantity, -1 if none), but as many
@@ -527,6 +540,7 @@ static bool Cal_MaxOverTime(WQ_ARGS)
   double time_init = WQ_P->Case.MaxOverTime.TimeInit;
   double time_final = WQ_P->Case.MaxOverTime.TimeFinal;
   SavedTime Saved;
+  SavedSolution SavedCurrentSolution;
   double val_maxInTime = -1.e99;
 
   for(j = 1; j < List_Nbr((Current.DofData)->Solutions); j++) {
@@ -573,6 +587,7 @@ static bool Cal_FourierSteinmetz(WQ_ARGS)
   double exponent_b = WQ_P->Case.FourierSteinmetz.Exponent_b;
 
   SavedTime Saved;
+  SavedSolution SavedCurrentSolution;
   int i_Solution_init = -1, i_Solution_final = -1;
   int NbrTimeStep, Size = -1;
 

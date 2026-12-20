@@ -13,6 +13,7 @@
 #include "ProDefine.h"
 #include "BF.h"
 #include "GF.h"
+#include "Cal_Value.h"
 #include "Message.h"
 
 #if defined(HAVE_KERNEL)
@@ -368,6 +369,8 @@ void GF_LaplacexForm(GF_ARGX)
                    (int)Fct->Para[0]);
   }
 #endif
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(Val);
 }
 
 void GF_GradLaplacexForm(GF_ARGX)
@@ -399,6 +402,7 @@ void GF_GradLaplacexForm(GF_ARGX)
 
       if(Element->Num == Element->ElementSource->Num) {
         Val->Val[0] = Val->Val[1] = Val->Val[2] = 0.;
+        if(Current.NbrHar > 1) Cal_SetHarmonicValue(Val);
         return;
       }
 
@@ -683,6 +687,8 @@ void GF_GradLaplacexForm(GF_ARGX)
                    (int)Fct->Para[0]);
   }
 #endif
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(Val);
 }
 
 void GF_NPxGradLaplacexForm(GF_ARGX)
@@ -701,6 +707,7 @@ void GF_NPxGradLaplacexForm(GF_ARGX)
 
   if(Element->Num == Element->ElementSource->Num) {
     Val->Val[0] = 0.0;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(Val);
     return;
   }
 
@@ -800,6 +807,8 @@ void GF_NPxGradLaplacexForm(GF_ARGX)
                    (int)Fct->Para[0]);
   }
 #endif
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(Val);
 }
 
 void GF_NSxGradLaplacexForm(GF_ARGX)

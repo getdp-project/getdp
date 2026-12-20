@@ -620,6 +620,23 @@ getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
 getdp_test(NAME function_values GMSH "time_schemes.geo -1"
            GETDP "function_values.pro -msh time_schemes.msh -solve Check")
 
+# a quantity evaluated at given coordinates, with the quantity also used in
+# the current element (see quantity_at_point.pro)
+getdp_test(NAME quantity_at_point GMSH "on_positive_side.geo -2"
+           GETDP "quantity_at_point.pro -msh on_positive_side.msh -solve Check")
+
+# MaxOverTime and FourierSteinmetz followed by the quantity at the current
+# time step, and a constraint that depends on $TimeStep, in a post-processing
+# run on its own (see time_history.pro)
+getdp_test(NAME time_history GMSH "time_schemes.geo -1"
+           GETDP "time_history.pro -msh time_schemes.msh -solve Steps"
+                 "time_history.pro -msh time_schemes.msh -pos Values")
+
+# a Link of facet functions (BF_Facet) follows the orientation of the facets
+# (see facet_link.pro)
+getdp_test(NAME facet_link GMSH "facet_link.geo -3"
+           GETDP "facet_link.pro -solve Project -pos Check")
+
 # a Link of coefficient -1 that links the node on the axis of an anti-periodic
 # sector with itself makes it zero (#239, see self_link.pro)
 getdp_test(NAME self_link GMSH "self_link.geo -2"
@@ -942,6 +959,17 @@ getdp_test(NAME line_search GMSH "line_search.geo -1"
 # (line_search_fail.pro)
 getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
            GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
+
+# integral quantities with the Laplace and BiotSavart kernels at two
+# frequencies: the same at both (see integral_quantity_frequencies.pro)
+getdp_test(NAME integral_quantity_frequencies
+           GMSH "integral_quantity_table.geo -2"
+           GETDP "integral_quantity_frequencies.pro \
+                  -msh integral_quantity_table.msh -solve Fields -pos Fields"
+                 "integral_quantity_frequencies.pro \
+                  -msh integral_quantity_table.msh -solve Fields -pos Fields \
+                  -no-integral-cache"
+           REQUIRES "Multi-Harmonic")
 
 # integral quantities of a given source computed from the table of the values
 # of their expression at the points of the source, and with the geometry of

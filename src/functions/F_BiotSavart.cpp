@@ -10,6 +10,7 @@
 #include <math.h>
 #include "ProData.h"
 #include "F.h"
+#include "Cal_Value.h"
 #include "Message.h"
 
 #define ONE_OVER_TWO_PI 1.5915494309189534E-01
@@ -53,6 +54,8 @@ void F_BiotSavart(F_ARG)
     break;
   default: Message::Error("Bad dimension for BiotSavart"); break;
   }
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_Pocklington(F_ARG)

@@ -6,6 +6,7 @@
 #include <math.h>
 #include "ProData.h"
 #include "GF.h"
+#include "Cal_Value.h"
 #include "Message.h"
 
 #define SQU(a) ((a) * (a))
@@ -44,6 +45,8 @@ void GF_Laplace(GF_ARG)
 
   V->Type = SCALAR;
   V->Val[MAX_DIM] = 0.;
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // the gradient is taken relative to the destination point (x,y,z)
@@ -89,6 +92,8 @@ void GF_GradLaplace(GF_ARG)
   V->Val[MAX_DIM + 0] = 0.;
   V->Val[MAX_DIM + 1] = 0.;
   V->Val[MAX_DIM + 2] = 0.;
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void GF_NPxGradLaplace(GF_ARG)
@@ -101,6 +106,7 @@ void GF_NPxGradLaplace(GF_ARG)
   if(Current.Element->Num == Current.ElementSource->Num) {
     V->Val[0] = 0.;
     V->Val[MAX_DIM] = 0.;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
 
@@ -144,6 +150,8 @@ void GF_NPxGradLaplace(GF_ARG)
                    (int)Fct->Para[0]);
     break;
   }
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void GF_NSxGradLaplace(GF_ARG)
@@ -156,6 +164,7 @@ void GF_NSxGradLaplace(GF_ARG)
   if(Current.Element->Num == Current.ElementSource->Num) {
     V->Val[0] = 0.;
     V->Val[MAX_DIM] = 0.;
+    if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
     return;
   }
 
@@ -192,6 +201,8 @@ void GF_NSxGradLaplace(GF_ARG)
                    (int)Fct->Para[0]);
     break;
   }
+  // (a real value, the same at all the frequencies)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void GF_ApproximateLaplace(GF_ARG)

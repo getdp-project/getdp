@@ -4,6 +4,8 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <algorithm>
+#include <memory>
+#include <vector>
 #include "ProData.h"
 #include "GeoData.h"
 #include "DofData.h"
@@ -496,6 +498,38 @@ Pos_IntegralInterpolation(struct Element *Element,
         Element, QuantityStorage_P0 + IQ_P->QuantityIndexTable[j]);
 }
 
+// The basis functions of a quantity, which the quantity holds for one element
+// at a time: its value at given coordinates, or on another mesh, loads those
+// of the element found there, in place of those of the current element (the
+// trace element, the region...), which the rest of the expression and of the
+// term still use (other occurrences of the quantity, its equations in the
+// assembly). They are put back after the interpolation.
+class SavedBasisFunctions {
+public:
+  SavedBasisFunctions(struct QuantityStorage *Q)
+    : _q(Q), _for(Q->BasisFunctionsFor), _nbr(Q->NbrElementaryBasisFunction),
+      _type(Q->TypeQuantity),
+      _functions(Q->BasisFunction, Q->BasisFunction + (Q->BasisFunction ?
+                                                         _nbr : 0))
+  {
+  }
+  SavedBasisFunctions(const SavedBasisFunctions &) = delete;
+  SavedBasisFunctions &operator=(const SavedBasisFunctions &) = delete;
+  ~SavedBasisFunctions()
+  {
+    QuantityStorage_Reserve(_q, (int)_functions.size());
+    std::copy(_functions.begin(), _functions.end(), _q->BasisFunction);
+    _q->NbrElementaryBasisFunction = _nbr;
+    _q->TypeQuantity = _type;
+    _q->BasisFunctionsFor = _for;
+  }
+
+private:
+  struct QuantityStorage *_q;
+  int _for, _nbr, _type;
+  std::vector<QuantityStorageBasisFunction> _functions;
+};
+
 // The interpolation of a quantity
 void Pos_FemInterpolation(struct Element *Element,
                           struct QuantityStorage *QuantityStorage_P0,
@@ -509,11 +543,19 @@ void Pos_FemInterpolation(struct Element *Element,
 
   struct Element TheElement, *TheElement_P = Element;
   struct GeoData *PreviousGeoData = NULL;
+  std::unique_ptr<SavedBasisFunctions> Saved;
 
   // (an integral quantity without Dof has no function space)
   if(!(Type_DefineQuantity == INTEGRALQUANTITY &&
        QuantityStorage_P->DefineQuantity->IntegralQuantity
            .DefineQuantityIndexDof < 0)) {
+    // (in another element than the current one)
+    if(UseXYZ ||
+       (QuantityStorage_P->FunctionSpace &&
+        QuantityStorage_P->FunctionSpace->DofData &&
+        QuantityStorage_P->FunctionSpace->DofData->GeoDataIndex !=
+          Current.GeoData->Num))
+      Saved.reset(new SavedBasisFunctions(QuantityStorage_P));
     TheElement_P = Get_ElementOfInterpolation(
       Element, QuantityStorage_P, Type_Dimension, UseXYZ, &u, &v, &w, x, y, z,
       &TheElement, &PreviousGeoData);

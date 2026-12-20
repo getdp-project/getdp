@@ -1186,7 +1186,7 @@ static void Init_SystemsForPostProcessing(struct Analysis &A)
         struct Solution *Solution_P =
           (struct Solution *)List_Pointer(DofData_P->Solutions, j);
         Current.Time = Solution_P->Time;
-        Current.TimeStep = 0.;
+        Current.TimeStep = Solution_P->TimeStep;
         Current.Breakpoint = -1;
         Free(Solution_P->TimeFunctionValues);
         Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);

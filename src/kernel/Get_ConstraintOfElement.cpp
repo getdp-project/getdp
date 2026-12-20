@@ -524,6 +524,12 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
           FacetXYZ.Node3 = GeoElement->NumNodes[abs(Num_Nodes[2]) - 1];
           FacetXYZ.Node4 =
             Num_Nodes[3] ? GeoElement->NumNodes[abs(Num_Nodes[3]) - 1] : -1;
+          // (the nodes in the order of the positive orientation of the facet,
+          // which is the opposite of that of the facet in this element if
+          // its number is negative there; see Generate_LinkFacets)
+          if(Num_Entities[i_Entity] < 0)
+            std::swap(FacetXYZ.Node2,
+                      Num_Nodes[3] ? FacetXYZ.Node4 : FacetXYZ.Node3);
           double x1, y1, z1, x2, y2, z2, x3, y3, z3;
           Geo_GetNodesCoordinates(1, &FacetXYZ.Node1, &x1, &y1, &z1);
           Geo_GetNodesCoordinates(1, &FacetXYZ.Node2, &x2, &y2, &z2);
@@ -550,6 +556,40 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
   }
   else
     *ExtendedList = NULL;
+}
+
+// Whether a facet and its master (ref) facet have the same orientation: the
+// normal of a facet is that of its first three nodes, given in the order of
+// its positive orientation and mapped as the facets are for the link
+static void MappedNormal_FacetXYZ(FacetXYZ &f, int Function_Index, double n[3])
+{
+  int nodes[3] = {f.Node1, f.Node2, f.Node3};
+  double p[3][3];
+  for(int i = 0; i < 3; i++) {
+    Geo_GetNodesCoordinates(1, &nodes[i], &p[i][0], &p[i][1], &p[i][2]);
+    if(Function_Index >= 0) {
+      Current.x = p[i][0];
+      Current.y = p[i][1];
+      Current.z = p[i][2];
+      struct Value Value;
+      Get_ValueOfExpressionByIndex(Function_Index, NULL, 0., 0., 0., &Value);
+      for(int c = 0; c < 3; c++) p[i][c] = Value.Val[c];
+    }
+  }
+  const double a[3] = {p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]};
+  const double b[3] = {p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+  n[0] = a[1] * b[2] - a[2] * b[1];
+  n[1] = a[2] * b[0] - a[0] * b[2];
+  n[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+static bool SameOrientation_FacetXYZ(FacetXYZ &f, FacetXYZ &fref,
+                                     int Function_Index, int FunctionRef_Index)
+{
+  double n[3], nref[3];
+  MappedNormal_FacetXYZ(f, Function_Index, n);
+  MappedNormal_FacetXYZ(fref, FunctionRef_Index, nref);
+  return n[0] * nref[0] + n[1] * nref[1] + n[2] * nref[2] >= 0.;
 }
 
 bool SameOrientation_EdgeXYZ(EdgeXYZ &e, EdgeXYZ &eref, double TOL,
@@ -1232,7 +1272,13 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
     else
       TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
-    // FIXME: deal with orientation
+    // the fluxes through the two facets have opposite signs if their positive
+    // orientations are not the same
+    if(!SameOrientation_FacetXYZ(
+         FacetXYZ, FacetXYZRef,
+         Constraint_P->ConstraintPerRegion->Case.Link.FunctionIndex,
+         Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex))
+      TwoIntOneDouble.Int1 *= -1;
 
     List_Add(Couples_L, &TwoIntOneDouble);
   }
