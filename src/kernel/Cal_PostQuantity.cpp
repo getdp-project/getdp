@@ -749,11 +749,13 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     // Global quantities
 
-    else if(Type_Quantity == GLOBALQUANTITY && Element->Num != NO_ELEMENT &&
+    else if(Type_Quantity == GLOBALQUANTITY && !Support_L &&
             Pos_IsGlobalIntegral(&PostQuantityTerm) &&
             GlobalIntegrals_Quantity == PostQuantity_P &&
             GlobalIntegrals.count(std::make_pair(i_PQT, Pos_GetTimeStepIndex()))) {
-      // (an Integral of Type Global, computed before the Print)
+      // (an Integral of Type Global, computed before the Print: also at a
+      // point that is in no element, which only the rank that prints
+      // evaluates, and which cannot sum the integral over the ranks)
       struct Value &Integral =
         GlobalIntegrals[std::make_pair(i_PQT, Pos_GetTimeStepIndex())];
       Value->Type = Integral.Type;
@@ -773,7 +775,7 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct QuantityStorage *QuantityStorage_P0,
-                                struct Value **Values)
+                                bool singleProcess, struct Value **Values)
 {
   struct Element Element;
   List_T *Support_L;
@@ -794,7 +796,9 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
   for(i = 0; i < NbrTimeStep; i++) {
     Pos_InitAllSolutions(TimeStep_L, i);
 
-    Cal_PostQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0, false,
-                     Support_L, &Element, 0, 0, 0, &(*Values)[i], true);
+    // (with SingleProcess the rank that does the Print integrates alone)
+    Cal_PostQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
+                     singleProcess, Support_L, &Element, 0, 0, 0, &(*Values)[i],
+                     true);
   }
 }

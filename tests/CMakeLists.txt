@@ -614,6 +614,12 @@ getdp_test(NAME prism_node_2f GMSH "prism_node_2f.geo -3"
 getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
            GETDP "node_xyz_2e.pro -solve Check")
 
+# values of functions in a complex system: the product of a symmetric tensor
+# by a tensor, no imaginary part left in the value of a real function, the
+# derivative of the trilinear interpolation (see function_values.pro)
+getdp_test(NAME function_values GMSH "time_schemes.geo -1"
+           GETDP "function_values.pro -msh time_schemes.msh -solve Check")
+
 # a Link of coefficient -1 that links the node on the axis of an anti-periodic
 # sector with itself makes it zero (#239, see self_link.pro)
 getdp_test(NAME self_link GMSH "self_link.geo -2"
@@ -793,6 +799,22 @@ getdp_test(NAME print_stored GMSH "on_positive_side.geo -2"
 getdp_test(NAME print_group GMSH "on_positive_side.geo -2"
            GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
                   -pos Edges" MPI_TOLERANCE 1)
+
+# on several ranks, an Integral of Type Global printed at a point outside the
+# mesh, and a quantity integrated over a support in a Print with SingleProcess
+# (they did not end; see print_integral.pro)
+getdp_test(NAME print_integral_outside GMSH "on_positive_side.geo -2"
+           GETDP "print_integral.pro -msh on_positive_side.msh -solve Steps \
+                  -pos Outside")
+getdp_test(NAME print_integral_single GMSH "on_positive_side.geo -2"
+           GETDP "print_integral.pro -msh on_positive_side.msh -solve Steps \
+                  -pos Single")
+
+# a Print with an Order and NoMesh (done with Depth, in a list-based view) has
+# the elements of all the ranks (see print_stored.pro)
+getdp_test(NAME print_order_no_mesh GMSH "on_positive_side.geo -2"
+           GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
+                  -pos WithoutMesh")
 
 # HarmonicToTime in mesh-based views at two frequencies set by SetFrequency:
 # the instants of each view span a period of its own frequency (see

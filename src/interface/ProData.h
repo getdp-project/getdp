@@ -2374,6 +2374,10 @@ int Print_Object(int ichoice);
 void Free_ProblemStructure();
 
 std::string Fix_RelativePath(const char *fileName, const char *reference = 0);
+std::string Fix_RelativePathOfFormat(const char *format,
+                                     const char *reference = 0);
+std::string Escape_Percent(const std::string &s);
+std::string Format_FileName(const char *format, double value);
 
 void Print_ListResolution(int choice, int flag_lres, std::string &name);
 void Print_ListPostOperation(int choice, int flag_lpos,

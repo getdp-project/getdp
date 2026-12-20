@@ -37,6 +37,7 @@ void F_ResistivityPowerLaw(F_ARG)
 
   V->Val[0] = rho;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // diadic product of derivative of the power law with respect to the current
@@ -71,6 +72,7 @@ void F_drhodj_times_j_PowerLaw(F_ARG)
   V->Val[5] = commonFactor * Jz * Jz; // t33
 
   V->Type = TENSOR_SYM;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dedj_PowerLaw(F_ARG)
@@ -102,6 +104,7 @@ void F_dedj_PowerLaw(F_ARG)
   V->Val[5] = rho + commonFactor * Jz * Jz; // t33
 
   V->Type = TENSOR_SYM;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // for thin shell 2D
@@ -123,6 +126,7 @@ void F_drhodj_times_j_PowerLaw_TS_2D(F_ARG)
   }
   V->Val[0] = res;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Current-sharing Homogenization factor
@@ -208,6 +212,7 @@ void F_LambdaCurrentSharingHom(F_ARG)
 
   V->Val[0] = output;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // anisotropic resistivity tensor for homogenized stacks of HTS tapes
@@ -265,6 +270,7 @@ void F_AnisotropicResistivityTensorPowerLaw(F_ARG)
 
   // rotate the resistivity tensor
   Cal_RotateValue(&Rot, &RhoTensor, V);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_AnisotropicDEDJTensorPowerLaw(F_ARG)
@@ -359,6 +365,7 @@ void F_AnisotropicDEDJTensorPowerLaw(F_ARG)
 
   // finally, we need to rotate the tensor back to the global coordinates
   Cal_RotateValue(&Rot, &DEDJLocal, V);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // position (u - u0)/(u1 - u0) across a foil winding, between 0 at u0 = Para[1]
@@ -388,9 +395,11 @@ void F_FoilWindingPolynomialBF(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = 0.;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
   if(!FoilWindingPosition(Fct, "FoilWindingPolynomialBF", &t)) return;
 
   V->Val[0] = pow(t, (int)Fct->Para[0]);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // the same with the Legendre polynomial of degree m: P_m(x), where x goes from
@@ -401,6 +410,7 @@ void F_FoilWindingLegendrePolynomialBF(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = 0.;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
   if(!FoilWindingPosition(Fct, "FoilWindingLegendrePolynomialBF", &t)) return;
 
   double x = 2. * t - 1.;
@@ -408,4 +418,5 @@ void F_FoilWindingLegendrePolynomialBF(F_ARG)
   if(fabs(x) > 1. && fabs(x) < 1. + 1e-6) x = (x > 0.) ? 1. : -1.;
 
   V->Val[0] = Legendre((int)Fct->Para[0], 0, x);
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }

@@ -109,6 +109,8 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   if(Type_Evaluation == LOCAL)
     Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                                PSO_P->SingleProcess, PSO_P->TimeStep_L);
+  else
+    Cal_ClearGlobalIntegrals(); // (those of a previous Print)
 
   if(Region_L) {
     if(Group_P->FunctionType == REGION) {
@@ -286,6 +288,8 @@ void Pos_PrintWithArgument(struct PostQuantity *PQ_P,
 
   Expression_P = (struct Expression *)List_Pointer(
     Problem_S.Expression, PSO_P->Case.WithArgument.ArgumentIndex);
+
+  Cal_ClearGlobalIntegrals(); // (those of a previous Print)
 
   Region_L = ((struct Group *)List_Pointer(
                 Problem_S.Group, PSO_P->Case.WithArgument.RegionIndex))

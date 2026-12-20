@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <string>
+#include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
@@ -257,6 +258,39 @@ std::string Fix_RelativePath(const char *name, const char *reference)
     AbsPath[i + 1] = '\0';
     return std::string(AbsPath) + in;
   }
+}
+
+// The same for a file name that is a format, completed at run time with a
+// number (e.g. "mesh_%g.msh", see Format_FileName): the % signs of the
+// directory that is put before it are not those of the format
+std::string Escape_Percent(const std::string &s)
+{
+  std::string out;
+  for(char c : s) {
+    out += c;
+    if(c == '%') out += c;
+  }
+  return out;
+}
+
+std::string Fix_RelativePathOfFormat(const char *format, const char *reference)
+{
+  if(!format) return "";
+  const std::string name = Fix_RelativePath(format, reference), in(format);
+  if(name.size() <= in.size() ||
+     name.compare(name.size() - in.size(), in.size(), in))
+    return name;
+  return Escape_Percent(name.substr(0, name.size() - in.size())) + in;
+}
+
+// The name of a file given as a format with one number (%g, %03.0f, ...)
+std::string Format_FileName(const char *format, double value)
+{
+  const int n = snprintf(NULL, 0, format, value);
+  if(n < 0) return format;
+  std::vector<char> buffer(n + 1);
+  snprintf(buffer.data(), buffer.size(), format, value);
+  return buffer.data();
 }
 
 #if !defined(HAVE_NX)

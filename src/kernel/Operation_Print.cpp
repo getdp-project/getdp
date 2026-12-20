@@ -37,9 +37,10 @@ void Operation_ReadTable(struct Resolution *Resolution_P,
     // PostOperations
     Get_ValueOfExpressionByIndex(Operation_P->Case.ReadTable.ExprIndex, NULL,
                                  0., 0., 0., &Value);
-    char tmp[256];
-    sprintf(tmp, Operation_P->Case.ReadTable.FileName, Value.Val[0]);
-    Read_Table(tmp, Operation_P->Case.ReadTable.TableName);
+    Read_Table(Format_FileName(Operation_P->Case.ReadTable.FileName,
+                               Value.Val[0])
+                 .c_str(),
+               Operation_P->Case.ReadTable.TableName);
   }
   else {
     Read_Table(Operation_P->Case.ReadTable.FileName,

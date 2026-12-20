@@ -817,6 +817,11 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
                                  struct PostProcessing *PostProcessing_P,
                                  struct PostSubOperation *PostSubOperation_P)
 {
+  // (before the mode of the Print, which depends on it: a Print with an Order
+  // that is done with Depth is not written as a mesh-based view by all the
+  // ranks)
+  Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
+
   // a field stored by each rank for its partition, with a file: the field is
   // stored first (without the file), then the file is written as a gathered
   // Print (without storing the field), as without MPI
@@ -830,8 +835,6 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
     View.StoreFields = true;
     return;
   }
-
-  Pos_SetExportOrder(Formulation_P, PostProcessing_P, PostSubOperation_P);
 
   View.PrintMode = mode;
   const bool rootOnly = (mode == POS_MODE_FIRST_RANK);

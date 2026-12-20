@@ -5922,9 +5922,10 @@ OperationTerm :
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
       // (GmshWrite: relative to the main file, as the other files written)
+      // (the name read is a format, completed with the value of the expression)
       Operation_P->Case.GmshRead.FileName = strSave(
         ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
-                                     Fix_RelativePath($3)).c_str());
+                                     Fix_RelativePathOfFormat($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = (int)$5;
       Operation_P->Case.GmshRead.RunTimeVar = NULL;
       Operation_P->Case.GmshRead.ExprIndex = $7;
@@ -5937,9 +5938,10 @@ OperationTerm :
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = $1;
       // (GmshWrite: relative to the main file, as the other files written)
+      // (the name read is a format, completed with the value of the variable)
       Operation_P->Case.GmshRead.FileName = strSave(
         ($1 == OPERATION_GMSHWRITE ? Fix_RelativePath($3, Opt.Path.c_str()) :
-                                     Fix_RelativePath($3)).c_str());
+                                     Fix_RelativePathOfFormat($3)).c_str());
       Operation_P->Case.GmshRead.ViewTag = -1;
       Operation_P->Case.GmshRead.RunTimeVar = $6;
       Operation_P->Case.GmshRead.ExprIndex = -1;
@@ -6002,7 +6004,9 @@ OperationTerm :
       Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_READTABLE;
-      Operation_P->Case.ReadTable.FileName = strSave(Fix_RelativePath($3).c_str());
+      // (the name is a format, completed with the value of the expression)
+      Operation_P->Case.ReadTable.FileName =
+        strSave(Fix_RelativePathOfFormat($3).c_str());
       Operation_P->Case.ReadTable.TableName = $5;
       Operation_P->Case.ReadTable.ExprIndex = $7;
       Free($3);

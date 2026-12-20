@@ -5,6 +5,7 @@
    gmsh on_positive_side.geo -2
    getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Stored
    getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Edges
+   getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos WithoutMesh
 
    Stored: the elements that are stored have the values of the last time step,
    and the view has that step alone, in a mesh-based view as in a list-based
@@ -13,7 +14,11 @@
 
    Edges: on several ranks the first rank writes the edges of the whole group
    (it only wrote those of its part of the mesh, when nothing else made it
-   keep the whole mesh). */
+   keep the whole mesh).
+
+   WithoutMesh: a Print with an Order and without the mesh divides the elements
+   instead (Depth), in a list-based view, which the first rank writes with
+   the elements of all the ranks (it only had its own). */
 
 Group {
   Omega = Region[{1, 2}];
@@ -80,6 +85,12 @@ PostOperation {
       Print[ gradu, OnElementsOf Omega, Smoothing, File "smoothing.pos" ];
       Print[ u, OnElementsOf Omega, Sort Position, File "sort.pos" ];
       Print[ u, OnElementsOf Omega, File "all_steps.pos" ];
+    }
+  }
+  { Name WithoutMesh; NameOfPostProcessing P;
+    Operation {
+      Print[ u, OnElementsOf Omega, Order 2, NoMesh 1, LastTimeStepOnly,
+        File "no_mesh.pos" ];
     }
   }
   { Name Edges; NameOfPostProcessing P;

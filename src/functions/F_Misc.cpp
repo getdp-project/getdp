@@ -368,6 +368,7 @@ void F_ValueFromFile(F_ARG)
 {
   V->Val[0] = 0.;
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 
   if(!Fct->String) {
     Message::Error("Missing filename: use ValueFromFile[]{filename}");
@@ -382,10 +383,12 @@ void F_ValueFromFile(F_ARG)
   double val;
   if(fscanf(fp, "%lf", &val) != 1) {
     Message::Error("Could not read value from file '%s'", Fct->String);
+    fclose(fp);
     return;
   }
   fclose(fp);
   V->Val[0] = val;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_VirtualWork(F_ARG)

@@ -231,7 +231,8 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
   if(Integrated) {
     Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
                                PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, &IntegratedValues);
+                               QuantityStorage_P0, PSO_P->SingleProcess,
+                               &IntegratedValues);
   }
 
   // evaluates the quantity on PE, the post element of a cut of Element (or on

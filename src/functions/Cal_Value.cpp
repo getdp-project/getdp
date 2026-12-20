@@ -1216,21 +1216,21 @@ void Cal_ProductValue(struct Value *V1, struct Value *V2, struct Value *R)
         CMULT(1, 5, 7);
         CMULT(2, 8, 8);
         CMULT(1, 0, 9);
-        CMULT(2, 3, 10);
+        CMULT(3, 3, 10);
         CMULT(4, 6, 11);
         CMULT(1, 1, 12);
-        CMULT(2, 4, 13);
+        CMULT(3, 4, 13);
         CMULT(4, 7, 14);
         CMULT(1, 2, 15);
-        CMULT(2, 5, 16);
+        CMULT(3, 5, 16);
         CMULT(4, 8, 17);
-        CMULT(3, 0, 18);
+        CMULT(2, 0, 18);
         CMULT(4, 3, 19);
         CMULT(5, 6, 20);
-        CMULT(3, 1, 21);
+        CMULT(2, 1, 21);
         CMULT(4, 4, 22);
         CMULT(5, 7, 23);
-        CMULT(3, 2, 24);
+        CMULT(2, 2, 24);
         CMULT(4, 5, 25);
         CMULT(5, 8, 26);
         CPUT3(0, 1, 2, 0);
@@ -2766,32 +2766,25 @@ void Print_Value(struct Value *A, FILE *fp)
 
 void Cal_SetHarmonicValue(struct Value *R)
 {
-  int k;
-
+  // the real value is that of all the frequencies
+  int n;
   switch(R->Type) {
-  case SCALAR:
-    R->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      R->Val[MAX_DIM * k] = R->Val[0];
-      R->Val[MAX_DIM * (k + 1)] = 0.;
-    }
-    break;
-
+  case SCALAR: n = 1; break;
   case VECTOR:
-    R->Val[MAX_DIM] = R->Val[MAX_DIM + 1] = R->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      R->Val[MAX_DIM * k] = R->Val[0];
-      R->Val[MAX_DIM * k + 1] = R->Val[1];
-      R->Val[MAX_DIM * k + 2] = R->Val[2];
-      R->Val[MAX_DIM * (k + 1)] = 0.;
-      R->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      R->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-    break;
-
+  case TENSOR_DIAG: n = 3; break;
+  case TENSOR_SYM: n = 6; break;
+  case TENSOR: n = 9; break;
   default:
     Message::Error(
       "Unknown type of argument in function 'Cal_SetHarmonicValue'");
+    return;
+  }
+  for(int i = 0; i < n; i++) R->Val[MAX_DIM + i] = 0.;
+  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
+    for(int i = 0; i < n; i++) {
+      R->Val[MAX_DIM * k + i] = R->Val[i];
+      R->Val[MAX_DIM * (k + 1) + i] = 0.;
+    }
   }
 }
 

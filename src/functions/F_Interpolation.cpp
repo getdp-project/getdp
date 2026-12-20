@@ -470,7 +470,7 @@ bool Fi_dInterpolationTrilinear(double *x, double *y, double *z, double *M,
   else if(zp > z[NZ - 1])
     zp = z[NZ - 1];
   for(k = 0; k < NZ - 1; ++k)
-    if(z[k + 1] >= zp && zp >= z[j]) break;
+    if(z[k + 1] >= zp && zp >= z[k]) break;
   k = (k >= NZ) ? NZ - 1 : k;
 
   a111 = M[i + NX * j + NX * NY * k];

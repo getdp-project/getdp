@@ -37,6 +37,6 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct QuantityStorage *QuantityStorage_P0,
-                                struct Value **Value);
+                                bool singleProcess, struct Value **Value);
 
 #endif
