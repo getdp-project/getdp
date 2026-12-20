@@ -28,7 +28,21 @@
 #define MAX_NODES 6
 #define EPSILON 1.e-8
 #define EPSILON2 1.e-20
-#define RADIUS 0.154797 // this is a hack...
+
+// The radius of the wires, the second parameter of Laplace[]{dim, radius} and
+// GradLaplace[]{dim, radius}, for the analytic integration on the line sources
+// in 3D and the point sources in 2D: the potential of a wire is that of its
+// axis at a distance sqrt(d^2 + radius^2) (the thin-wire kernel), and in 2D it
+// is constant inside the wire. It is needed on the line sources in 3D.
+static double WireRadius(struct Function *Fct, bool needed, const char *name)
+{
+  if(Fct->NbrParameters > 1) return Fct->Para[1];
+  if(needed)
+    Message::Error("%s[]{3D, radius}: the radius of the wires is needed for "
+                   "the analytic integration on lines",
+                   name);
+  return 0.;
+}
 
 void GF_LaplacexForm(GF_ARGX)
 {
@@ -62,13 +76,16 @@ void GF_LaplacexForm(GF_ARGX)
       ys[0] = Element->ElementSource->y[0];
 
       r2 = SQU(x - xs[0]) + SQU(y - ys[0]);
-      if(r2 > SQU(RADIUS)) {
+      {
+        const double radius = WireRadius(Fct, false, "Laplace");
         Val->Type = SCALAR;
-        Val->Val[0] = -ONE_OVER_FOUR_PI * log(r2);
-      }
-      else {
-        Val->Type = SCALAR;
-        Val->Val[0] = -ONE_OVER_FOUR_PI * log(SQU(RADIUS));
+        if(r2 > SQU(radius))
+          Val->Val[0] = -ONE_OVER_FOUR_PI * log(r2);
+        else if(radius > 0.)
+          Val->Val[0] = -ONE_OVER_FOUR_PI * log(SQU(radius));
+        else
+          Message::Error("Laplace[]{2D, radius}: the radius of the wires is "
+                         "needed at a point source");
       }
       break;
 
@@ -153,7 +170,8 @@ void GF_LaplacexForm(GF_ARGX)
       a = SQU(xs[0] - xs[1]) + SQU(ys[0] - ys[1]) + SQU(zs[0] - zs[1]);
       b = 2. * ((x - xs[0]) * (xs[0] - xs[1]) + (y - ys[0]) * (ys[0] - ys[1]) +
                 (z - zs[0]) * (zs[0] - zs[1]));
-      c = SQU(x - xs[0]) + SQU(y - ys[0]) + SQU(z - zs[0]) + SQU(RADIUS);
+      c = SQU(x - xs[0]) + SQU(y - ys[0]) + SQU(z - zs[0]) +
+          SQU(WireRadius(Fct, true, "Laplace"));
 
       Val->Val[0] =
         ONE_OVER_FOUR_PI *
@@ -399,6 +417,10 @@ void GF_GradLaplacexForm(GF_ARGX)
 
   Val->Val[MAX_DIM] = Val->Val[MAX_DIM + 1] = Val->Val[MAX_DIM + 2] = 0.;
 
+  if(Fct->NbrParameters < 1 || Fct->NbrParameters > 2) {
+    Message::Error("GradLaplace[]{dim} or GradLaplace[]{dim, radius} expected");
+    return;
+  }
   switch((int)Fct->Para[0]) {
   case DIM_2D:
 

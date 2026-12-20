@@ -1454,8 +1454,9 @@ const struct StringXFunction2Nbr F_Function[] = {
    4, 0},
 
   // GF_XXX : Green Functions
-  {"Laplace", (CAST)GF_Laplace, 1, 0},
-  {"GradLaplace", (CAST)GF_GradLaplace, 1, 0},
+  // (the dimension, and the radius of the wires for the analytic integration)
+  {"Laplace", (CAST)GF_Laplace, -1, 0},
+  {"GradLaplace", (CAST)GF_GradLaplace, -1, 0},
   {"NPxGradLaplace", (CAST)GF_NPxGradLaplace, 1, 0},
   {"NSxGradLaplace", (CAST)GF_NSxGradLaplace, 1, 0},
   {"ApproximateLaplace", (CAST)GF_ApproximateLaplace, 2, 0},

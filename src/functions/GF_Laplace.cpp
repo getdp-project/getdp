@@ -18,6 +18,10 @@ void GF_Laplace(GF_ARG)
 {
   double d;
 
+  if(Fct->NbrParameters < 1 || Fct->NbrParameters > 2) {
+    Message::Error("Laplace[]{dim} or Laplace[]{dim, radius} expected");
+    return;
+  }
   switch((int)Fct->Para[0]) {
   case DIM_1D: // r/2
     V->Val[0] = 0.5 * sqrt(SQU(Current.x - Current.xs));
@@ -57,6 +61,10 @@ void GF_GradLaplace(GF_ARG)
 
   V->Type = VECTOR;
 
+  if(Fct->NbrParameters < 1 || Fct->NbrParameters > 2) {
+    Message::Error("GradLaplace[]{dim} or GradLaplace[]{dim, radius} expected");
+    return;
+  }
   switch((int)Fct->Para[0]) {
   case DIM_2D:
     xxs = Current.x - Current.xs;

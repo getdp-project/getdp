@@ -29,7 +29,9 @@ orientation of the facets), Distance (signed), rectangular shell transformations
 TransferSolution of a pre-resolution (its last solution), analytic integration
 of Helmholtz (and of Laplace on quadrangles), Symmetry of integral quantities
 with a factor, Update in TimeLoopAdaptive, variational energy-based hysteresis
-(above 1100 A/m), iso-lines through nodes; renamed IterativeLoopAdvanced,
+(above 1100 A/m), iso-lines through nodes, the radius of wires (a fixed
+0.154797) now a parameter of Laplace and GradLaplace, needed for the analytic
+integration on lines in 3D; renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
