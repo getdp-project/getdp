@@ -40,7 +40,6 @@
 #include <gsl/gsl_spline.h>
 #endif
 
-#define TWO_PI 6.2831853071795865
 
 void Pos_FemFormulation(struct Formulation *Formulation_P,
                         struct PostQuantity *PQ_P,
@@ -670,25 +669,6 @@ static void Pos_CheckOptions(struct PostSubOperation *PostSubOperation_P,
       "OnRegion or OnPoint yet");
 }
 
-// The frequencies given to a Print (Frequency): they replace those of the
-// system
-static void Pos_SetFrequencies(struct PostSubOperation *PostSubOperation_P)
-{
-  if(List_Nbr(PostSubOperation_P->Frequency_L)) {
-    if(List_Nbr(PostSubOperation_P->Frequency_L) >
-       List_Nbr(Current.DofData->Pulsation))
-      Message::Error("Too many frequencies specified in PostOperation");
-    else {
-      for(int i = 0; i < List_Nbr(PostSubOperation_P->Frequency_L); i++) {
-        double Pulsation =
-          *((double *)List_Pointer(PostSubOperation_P->Frequency_L, i)) *
-          TWO_PI;
-        List_Write(Current.DofData->Pulsation, i, &Pulsation);
-      }
-    }
-  }
-}
-
 // The evaluation of a Print (with the Dofs of all the ranks on the first one
 // if it is done by the first rank alone)
 static void Pos_Evaluate(struct Formulation *Formulation_P,
@@ -873,8 +853,6 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
   if(PostSubOperation_P->PostQuantityIndex >= 0)
     PQ_P = (struct PostQuantity *)List_Pointer(
       PostProcessing_P->PostQuantity, PostSubOperation_P->PostQuantityIndex);
-
-  Pos_SetFrequencies(PostSubOperation_P);
 
   Pos_Evaluate(Formulation_P, PQ_P, PostSubOperation_P, rootOnly);
 

@@ -1529,15 +1529,6 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
       Message::Check("      }\n");
       break;
 
-    case OPERATION_LANCZOS:
-      for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
-      Message::Check("      Lanczos [ %s, %d, { ... } , %.10g ];\n",
-                     ((struct DefineSystem *)List_Pointer(
-                        RE->DefineSystem, OPE->DefineSystemIndex))
-                       ->Name,
-                     OPE->Case.Lanczos.Size, OPE->Case.Lanczos.Shift);
-      break;
-
     case OPERATION_EIGENSOLVE:
       for(i = 0; i < 2 * NbrBlk; i++) Message::Check(" ");
       Message::Check("      EigenSolve [ %s, %d, %.10g , %.10g ];\n",

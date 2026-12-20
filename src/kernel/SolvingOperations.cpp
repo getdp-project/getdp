@@ -489,10 +489,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_While(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                       Resolution2_P, DofData2_P0);
       break;
-    case OPERATION_FOURIERTRANSFORM2:
-      Operation_FourierTransform2(Resolution_P, Operation_P, DofData_P0,
-                                  GeoData_P0, Resolution2_P, DofData2_P0);
-      break;
     case OPERATION_FOURIERTRANSFORM:
       Operation_FourierTransform(Resolution_P, Operation_P, DofData_P0,
                                  GeoData_P0, Resolution2_P, DofData2_P0);
@@ -616,9 +612,6 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       break;
     case OPERATION_OPTIMIZER_FINALIZE:
       Operation_OptimizerFinalize(Operation_P);
-      break;
-    case OPERATION_LANCZOS:
-      Message::Error("Lanczos is not available: use EigenSolve");
       break;
     default: Message::Warning(""); break;
     }

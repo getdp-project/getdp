@@ -758,8 +758,6 @@ struct EquationTerm {
       int Full_Matrix;
       int IntegrationMethodIndex, JacobianMethodIndex;
 
-      int ExpressionIndexForMetricTensor;
-
       int MatrixIndex; // block of the system (-1 if not given, see GenerateOnly)
       struct FemLocalTermActive *Active;
     } LocalTerm;
@@ -1170,16 +1168,6 @@ struct Operation {
       int DefineSystemIndex[2];
     } FourierTransform;
     struct {
-      int DefineSystemIndex[2];
-      double Period, Period_sofar;
-      double *Scales;
-    } FourierTransform2;
-    struct {
-      int Size;
-      List_T *Save;
-      double Shift;
-    } Lanczos;
-    struct {
       int NumEigenvalues;
       double Shift_r, Shift_i;
       int FilterExpressionIndex;
@@ -1452,7 +1440,6 @@ struct IterativeLoopSystem {
 #define OPERATION_EIGENSOLVEJAC 15
 #define OPERATION_EVALUATE 16
 #define OPERATION_FOURIERTRANSFORM 17
-#define OPERATION_FOURIERTRANSFORM2 18
 #define OPERATION_GENERATE 19
 #define OPERATION_GENERATEJAC 20
 #define OPERATION_GENERATEJAC_CUMULATIVE 21
@@ -1477,7 +1464,6 @@ struct IterativeLoopSystem {
 #define OPERATION_ITERATIVELOOP 40
 #define OPERATION_ITERATIVELOOPADVANCED 41
 #define OPERATION_ITERATIVETIMEREDUCTION 42
-#define OPERATION_LANCZOS 43
 #define OPERATION_MESH_MOVINGBAND2D 44
 #define OPERATION_MULTIPLYSOLUTION 45
 #define OPERATION_POSTOPERATION 47
@@ -1680,7 +1666,7 @@ struct PostSubOperation {
   double LegendPosition[3];
   char *ValueName, *Label;
   char *FileOut;
-  List_T *TimeStep_L, *Iso_L, *Frequency_L;
+  List_T *TimeStep_L, *Iso_L;
   List_T *TimeValue_L, *TimeImagValue_L;
   int TimeInterval_Flag;
   double TimeInterval[2];

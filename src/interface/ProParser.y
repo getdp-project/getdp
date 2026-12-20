@@ -323,7 +323,6 @@ struct doubleXstring{
 %token  tJacobian
 %token      tCase
 
-%token  tMetricTensor
 
 %token  tIntegration
 %token    tType tSubType tCriterion tGeoElement
@@ -356,11 +355,11 @@ struct doubleXstring{
 %token      tOriginSystem tDestinationSystem
 %token    tOperation tOperationEnd
 %token      tSetTime tSetTimeStep tSetDTime tDTime tSetFrequency
-%token      tFourierTransform tFourierTransformJ
+%token      tFourierTransform
 %token      tCopySolution tCopyRHS tCopyResidual tCopyIncrement tCopyDofs
 %token      tGetNormSolution tGetNormResidual tGetNormRHS tGetNormIncrement
 %token      tOptimizerInitialize tOptimizerUpdate tOptimizerFinalize
-%token      tLanczos tEigenSolve tEigenSolveAndExpand tEigenSolveJac
+%token      tEigenSolve tEigenSolveAndExpand tEigenSolveJac
 %token      tUpdate tUpdateConstraint tBreak tExit tGetResidual tCreateSolution
 %token      tEvaluate tSelectCorrection tAddCorrection tMultiplySolution
 %token      tAddOppositeFullSolution tSolveAgainWithOther tSetSolverOptions
@@ -4089,7 +4088,6 @@ LocalTerm :
       EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex = -1;
       EquationTerm_S.Case.LocalTerm.MatrixIndex = -1;
       EquationTerm_S.Case.LocalTerm.JacobianMethodIndex = -1;
-      EquationTerm_S.Case.LocalTerm.ExpressionIndexForMetricTensor = -1;
       EquationTerm_S.Case.LocalTerm.Active = NULL;
       EquationTerm_S.Case.LocalTerm.Full_Matrix = 0;
     }
@@ -4306,11 +4304,6 @@ LocalTermTerm  :
       else
 	vyyerror(0, "Wrong MatrixIndex: %d", $3);
       Free($1);
-    }
-
-  | tMetricTensor Expression tEND
-    {
-      EquationTerm_S.Case.LocalTerm.ExpressionIndexForMetricTensor = $2;
     }
 
   | tOrder FExpr tEND
@@ -5434,49 +5427,6 @@ OperationTerm :
       Free($5);
       Operation_P->Case.FourierTransform.DefineSystemIndex[1] = i;
       Operation_P->Case.FourierTransform.Frequency = $7;
-    }
-
-  | tFourierTransformJ '[' String__Index ',' String__Index ',' FExpr ']' tEND
-    { Operation_P = (struct Operation*)
-	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_FOURIERTRANSFORM2;
-      int i;
-      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
-			       fcmp_DefineSystem_Name)) < 0)
-	vyyerror(0, "Unknown System: %s", $3);
-      Free($3);
-      Operation_P->Case.FourierTransform2.DefineSystemIndex[0] = i;
-      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $5,
-			       fcmp_DefineSystem_Name)) < 0)
-	vyyerror(0, "Unknown System: %s", $5);
-      Free($5);
-      Operation_P->Case.FourierTransform2.DefineSystemIndex[1] = i;
-      Operation_P->Case.FourierTransform2.Period = $7;
-      Operation_P->Case.FourierTransform2.Period_sofar = 0.;
-      Operation_P->Case.FourierTransform2.Scales = NULL;
-    }
-
-  | tLanczos '[' String__Index ',' FExpr ',' ListOfFExpr ',' FExpr ']' tEND
-    { Operation_P = (struct Operation*)
-	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_LANCZOS;
-      int i;
-      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
-			       fcmp_DefineSystem_Name)) < 0)
-	vyyerror(0, "Unknown System: %s", $3);
-      Free($3);
-      Operation_P->DefineSystemIndex = i;
-      Operation_P->Case.Lanczos.Size = (int)$5;
-      Operation_P->Case.Lanczos.Save =
-	List_Create(List_Nbr($7), 1, sizeof(int));
-      for(int l = 0; l < List_Nbr($7); l++) {
-	double d;
-	List_Read($7, l, &d);
-	int j = (int)d;
-	List_Add(Operation_P->Case.Lanczos.Save, &j);
-      }
-      List_Delete($7);
-      Operation_P->Case.Lanczos.Shift = $9;
     }
 
   | tEigenSolve '[' String__Index ',' FExpr ',' FExpr ',' FExpr ']' tEND
@@ -7706,7 +7656,6 @@ PostSubOperations :
       PostSubOperation_S.FourierTransform = 0;
       PostSubOperation_S.FrozenTimeStepList = 0;
       PostSubOperation_S.TimeStep_L = List_Create(10,10,sizeof(int));;
-      PostSubOperation_S.Frequency_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Iso = 0;
       PostSubOperation_S.Iso_L = List_Create(10,10,sizeof(double));;
       PostSubOperation_S.Sort = 0;
@@ -8266,15 +8215,6 @@ PrintOption :
   | ',' tDecomposeInSimplex
     {
       PostSubOperation_S.DecomposeInSimplex = 1;
-    }
-  | ',' tFrequency ListOfFExpr
-    {
-      for(int i = 0; i < List_Nbr($3); i++){
-	double d;
-	List_Read($3,i,&d);
-	List_Add(PostSubOperation_S.Frequency_L, &d);
-      }
-      List_Delete($3);
     }
   | ',' tChangeOfCoordinates '{' Expression ',' Expression ',' Expression '}'
     {

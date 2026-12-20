@@ -34,7 +34,9 @@ SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
 features (combined quantities in Print, old mesh adaptation, OpenMP with its -nt
-option, Zitsol, BF_Edge_2F and BF_Edge_2V); GetDP now requires C++17, CMake 3.10
+option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos, FourierTransformJ, the
+differential geometry functions Hodge, WedgeProduct, PullBack, ..., the
+MetricTensor of Galerkin terms and the Frequency option of Print); GetDP now requires C++17, CMake 3.10
 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new

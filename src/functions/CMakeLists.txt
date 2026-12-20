@@ -7,7 +7,7 @@ set(SRC
   F_Analytic.cpp F_BiotSavart.cpp F_Coord.cpp F_ExtMath.cpp
     F_Geometry.cpp F_Interpolation.cpp F_Hysteresis.cpp F_Math.cpp
     F_Misc.cpp F_MultiHar.cpp F_Raytracing.cpp
-    F_Gmsh.cpp F_DiffGeom.cpp F_Octave.cpp F_Python.cpp
+    F_Gmsh.cpp F_Octave.cpp F_Python.cpp
     F_PeWe.cpp F_Superconductor.cpp
   BF_Node.cpp BF_NodeXYZ.cpp BF_Node_2.cpp BF_Node_3.cpp
     BF_Edge.cpp BF_Edge_2.cpp BF_Edge_3.cpp BF_Edge_4.cpp

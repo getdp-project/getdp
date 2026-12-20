@@ -643,7 +643,6 @@ static const char *WhatNeedsAllDofs()
     if(AnyOperation(r->Operation, [](struct Operation *o) {
          return o->Type == OPERATION_COPYDOFS ||
                 o->Type == OPERATION_FOURIERTRANSFORM ||
-                o->Type == OPERATION_FOURIERTRANSFORM2 ||
                 o->Type == OPERATION_GENERATE_MH_MOVING ||
                 o->Type == OPERATION_GENERATE_MH_MOVING_S ||
                 o->Type == OPERATION_INIT_MOVINGBAND2D ||

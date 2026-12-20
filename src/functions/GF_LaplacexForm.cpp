@@ -49,6 +49,10 @@ void GF_LaplacexForm(GF_ARGX)
 
   Val->Val[MAX_DIM] = 0.0;
 
+  if(Fct->NbrParameters < 1 || Fct->NbrParameters > 2) {
+    Message::Error("Laplace[]{dim} or Laplace[]{dim, radius} expected");
+    return;
+  }
   switch((int)Fct->Para[0]) {
   case DIM_2D:
 
@@ -445,7 +449,8 @@ void GF_GradLaplacexForm(GF_ARGX)
       a = SQU(xs[0] - xs[1]) + SQU(ys[0] - ys[1]) + SQU(zs[0] - zs[1]);
       b = 2. * ((x - xs[0]) * (xs[0] - xs[1]) + (y - ys[0]) * (ys[0] - ys[1]) +
                 (z - zs[0]) * (zs[0] - zs[1]));
-      c = SQU(x - xs[0]) + SQU(y - ys[0]) + SQU(z - zs[0]) + SQU(RADIUS);
+      c = SQU(x - xs[0]) + SQU(y - ys[0]) + SQU(z - zs[0]) +
+          SQU(WireRadius(Fct, true, "GradLaplace"));
 
       I1 = 2. / (4. * a * c - b * b) *
            ((2. * a + b) / sqrt(a + b + c) - b / sqrt(c));

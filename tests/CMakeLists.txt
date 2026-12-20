@@ -995,6 +995,13 @@ getdp_test(NAME line_search GMSH "line_search.geo -1"
 getdp_test(NAME line_search_fail GMSH "line_search.geo -1"
            GETDP "line_search_fail.pro -msh line_search.msh -solve Newton")
 
+# the electric field of a thin wire above the ground (its image, Symmetry 1),
+# with the analytic integration of the thin-wire kernel, for two radii (see
+# thin_wire.pro)
+getdp_test(NAME thin_wire GMSH "thin_wire.geo -1"
+           GETDP "thin_wire.pro -msh thin_wire.msh -solve R"
+                 "thin_wire.pro -msh thin_wire.msh -solve R -setnumber radius 0.155")
+
 # integral quantities with the Laplace and BiotSavart kernels at two
 # frequencies: the same at both (see integral_quantity_frequencies.pro)
 getdp_test(NAME integral_quantity_frequencies

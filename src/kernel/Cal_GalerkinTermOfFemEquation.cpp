@@ -82,7 +82,7 @@
 //
 // Special terms: integral quantities (nextSource), analytic integration
 // (analytic), coupling of the harmonics (quadratureMH), diagonal terms such as
-// AssDiag[] (assemble), metric tensors (Cal_applyMetricTensor).
+// AssDiag[] (assemble).
 
 // the unknowns whose diagonal entry was already set by AssDiag[] in this term
 static std::map<int, bool> assDiag_done;
@@ -540,81 +540,6 @@ void Cal_EndGalerkinTermOfFemEquation() { assDiag_done.clear(); }
 
 // Values at an integration point
 
-// Applies the metric tensor S of the term to the values of its shape functions,
-// if it has one: they are multiplied, according to their form, by sqrt|det S|
-// (0-forms), sqrt|det S| S^-1 (1-forms), S / sqrt|det S| (2-forms) or
-// 1 / sqrt|det S| (3-forms)
-void Cal_applyMetricTensor(struct EquationTerm *EquationTerm_P,
-                           struct FemLocalTermActive *FI,
-                           struct QuantityStorage *QuantityStorage_P0,
-                           int Nbr_Dof, struct Value vBFxDof[])
-{
-  int j;
-  int mi;
-  struct Value S;
-  struct Value detS;
-
-  mi = EquationTerm_P->Case.LocalTerm.ExpressionIndexForMetricTensor;
-  if(mi == -1) return;
-  Get_ValueOfExpression(
-    (struct Expression *)List_Pointer(Problem_S.Expression, mi),
-    QuantityStorage_P0, Current.u, Current.v, Current.w, &S);
-
-  if(S.Type == SCALAR) {
-    S.Type = TENSOR_DIAG;
-    S.Val[1] = S.Val[0];
-    S.Val[2] = S.Val[0];
-  }
-  if(S.Type != TENSOR_SYM && S.Type != TENSOR && S.Type != TENSOR_DIAG) {
-    Message::Error("Cannot interpret field type %s as metric tensor",
-                   Get_StringForDefine(Field_Type, S.Type));
-    return;
-  }
-
-  Cal_DetValue(&S, &detS);
-  detS.Val[0] = sqrt(fabs(detS.Val[0]));
-
-  switch(FI->Type_FormDof) {
-  case FORM1:
-  case FORM1S:
-  case FORM1P:
-    Cal_InvertValue(&S, &S);
-    for(j = 0; j < Nbr_Dof; j++) {
-      Cal_ProductValue(&S, &vBFxDof[j], &vBFxDof[j]);
-      Cal_ProductValue(&detS, &vBFxDof[j], &vBFxDof[j]);
-    }
-    break;
-  case FORM2:
-  case FORM2S:
-  case FORM2P:
-    Cal_InvertValue(&detS, &detS);
-    for(j = 0; j < Nbr_Dof; j++) {
-      Cal_ProductValue(&S, &vBFxDof[j], &vBFxDof[j]);
-      Cal_ProductValue(&detS, &vBFxDof[j], &vBFxDof[j]);
-    }
-    break;
-  case FORM3:
-  case FORM3S:
-  case FORM3P:
-    Cal_InvertValue(&detS, &detS);
-    for(j = 0; j < Nbr_Dof; j++) {
-      Cal_ProductValue(&detS, &vBFxDof[j], &vBFxDof[j]);
-    }
-    break;
-  case FORM0:
-  case FORM0S:
-  case FORM0P:
-    for(j = 0; j < Nbr_Dof; j++) {
-      Cal_ProductValue(&detS, &vBFxDof[j], &vBFxDof[j]);
-    }
-    break;
-  default:
-    Message::Error("Cannot use metric tensor with field type %s",
-                   Get_StringForDefine(Field_Type, FI->Type_FormDof));
-    break;
-  }
-}
-
 // The values of n functions in the reference element at the point (u, v, w)
 // of the element E: from the table of their values at the integration point
 // (Ref, 3 values per function) if they are known, or by evaluating them
@@ -751,10 +676,6 @@ static int Cal_vBFxDof(struct EquationTerm *EquationTerm_P,
       Current.w, EquationTerm_P->Case.LocalTerm.Term.DofIndexInWholeQuantity,
       Nbr_Dof, vBFxDof);
   }
-
-  // Compute using metric tensor if defined
-  Cal_applyMetricTensor(EquationTerm_P, FI, QuantityStorage_P0, Nbr_Dof,
-                        vBFxDof);
 
   return 1;
 }
@@ -1137,8 +1058,7 @@ namespace {
       const bool Direct =
         Local &&
         (Term.CanonicalWholeQuantity == CWQ_DOF ||
-         Term.CanonicalWholeQuantity == CWQ_EXP_TIME_DOF) &&
-        EquationTerm_P->Case.LocalTerm.ExpressionIndexForMetricTensor == -1;
+         Term.CanonicalWholeQuantity == CWQ_EXP_TIME_DOF);
       if(Direct && !SameFunctions) {
         vBFuDof.resize(Nbr_Dof);
         vBFxDofDirect.resize(Nbr_Dof);
