@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string.h>
+#include <algorithm>
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProParser.h"
@@ -23,27 +24,31 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
   struct Solution *Solution_P;
   int index = -1;
 
-  // We store 1 solution too much (to allow for an imbricated iterative loop)
+  // We store 1 solution too much (to allow for an imbricated iterative loop),
+  // and at least the solutions that the extrapolation of the next time step
+  // needs (SetExtrapolationOrder: one more than its order)
 
   if(!Opt.Pos) {
+    int kept;
     switch(Run.TypeTime) {
     case TIME_THETA:
-      index = List_Nbr(DofData_P->Solutions) - 4;
       // For TimeLoopAdaptive (Trapezoidal) we need 3 past solutions for the
       // predictor
-      index = Run.InTimeLoopAdaptive ? index - 1 : index;
+      kept = Run.InTimeLoopAdaptive ? 4 : 3;
       break;
     case TIME_GEAR:
-      // With -9 we store 7 past solutions (for Gear_6)
-      index = List_Nbr(DofData_P->Solutions) - 9;
+      // 7 past solutions (for Gear_6)
+      kept = 8;
       break;
-    case TIME_NEWMARK: index = List_Nbr(DofData_P->Solutions) - 4; break;
+    case TIME_NEWMARK: kept = 3; break;
     default:
       // FIXME: when doing a handmade loop in the pro file - we should clearly
       // introduce a parameter for this.
-      index = List_Nbr(DofData_P->Solutions) - (Run.ExtrapolationOrder + 10);
+      kept = Run.ExtrapolationOrder + 9;
       break;
     }
+    kept = std::max(kept, Run.ExtrapolationOrder + 1);
+    index = List_Nbr(DofData_P->Solutions) - 1 - kept;
 
     if(index >= 0) {
       Solution_P = (struct Solution *)List_Pointer(DofData_P->Solutions, index);

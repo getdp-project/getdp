@@ -126,23 +126,27 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
   else
     DQ_P = (struct DefineQuantity *)List_Pointer(FO->DefineQuantity, i);
 
-  if(Operation_P->Case.DeformMesh.Quantity2 &&
-     (i = List_ISearchSeq(FO->DefineQuantity,
-                          Operation_P->Case.DeformMesh.Quantity2,
-                          fcmp_DefineQuantity_Name)) < 0)
-    Message::Error("Unknown Quantity '%s' in Formulation %s",
-                   Operation_P->Case.DeformMesh.Quantity2, FO->Name);
-  else
-    DQ2_P = (struct DefineQuantity *)List_Pointer(FO->DefineQuantity, i);
+  // (if it is given: not the previous quantity otherwise)
+  if(Operation_P->Case.DeformMesh.Quantity2) {
+    if((i = List_ISearchSeq(FO->DefineQuantity,
+                            Operation_P->Case.DeformMesh.Quantity2,
+                            fcmp_DefineQuantity_Name)) < 0)
+      Message::Error("Unknown Quantity '%s' in Formulation %s",
+                     Operation_P->Case.DeformMesh.Quantity2, FO->Name);
+    else
+      DQ2_P = (struct DefineQuantity *)List_Pointer(FO->DefineQuantity, i);
+  }
 
-  if(Operation_P->Case.DeformMesh.Quantity3 &&
-     (i = List_ISearchSeq(FO->DefineQuantity,
-                          Operation_P->Case.DeformMesh.Quantity3,
-                          fcmp_DefineQuantity_Name)) < 0)
-    Message::Error("Unknown Quantity '%s' in Formulation %s",
-                   Operation_P->Case.DeformMesh.Quantity3, FO->Name);
-  else
-    DQ3_P = (struct DefineQuantity *)List_Pointer(FO->DefineQuantity, i);
+  // (if it is given: not the previous quantity otherwise)
+  if(Operation_P->Case.DeformMesh.Quantity3) {
+    if((i = List_ISearchSeq(FO->DefineQuantity,
+                            Operation_P->Case.DeformMesh.Quantity3,
+                            fcmp_DefineQuantity_Name)) < 0)
+      Message::Error("Unknown Quantity '%s' in Formulation %s",
+                     Operation_P->Case.DeformMesh.Quantity3, FO->Name);
+    else
+      DQ3_P = (struct DefineQuantity *)List_Pointer(FO->DefineQuantity, i);
+  }
 
   struct FunctionSpace *FunctionSpace_P = 0, *FunctionSpace2_P = 0,
                        *FunctionSpace3_P = 0;

@@ -217,7 +217,11 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
   struct Solution *Solution_P, Solution_S;
   struct Value Value;
 
-  static gVector TmpVect, PastVect;
+  // (work vectors of the size of the system that is updated: several systems
+  // of different sizes can be)
+  gVector TmpVect, PastVect;
+  LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
+  LinAlg_CreateVector(&PastVect, DofData_P, DofData_P->NbrDof);
   static double coef[9];
   static double Save_Num, Save_DTime, Save_Theta, Save_Beta, Save_Gamma;
 
@@ -252,8 +256,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
     if(!DofData_P->Flag_Init[1] && !DofData_P->Flag_Init[2])
       Message::Error("No system available for Update");
 
-    if(!Run.UpdateInitialized) {
-      Run.UpdateInitialized = 1;
+    if(!DofData_P->UpdateInitialized) {
+      DofData_P->UpdateInitialized = 1;
 
       // temporary hack: to be revised when multiple initial conditions are
       // better handled
@@ -267,9 +271,6 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-
-      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
-      LinAlg_CreateVector(&PastVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;
@@ -308,8 +309,8 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
        !DofData_P->Flag_Init[3])
       Message::Error("No system available for Update");
 
-    if(!Run.UpdateInitialized) {
-      Run.UpdateInitialized = 1;
+    if(!DofData_P->UpdateInitialized) {
+      DofData_P->UpdateInitialized = 1;
 
       // temporary hack: to be revised when multiple initial conditions are
       // better handled
@@ -325,9 +326,6 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
       }
       Current.Time += Current.DTime;
       Current.TimeStep += 1.;
-
-      LinAlg_CreateVector(&TmpVect, DofData_P, DofData_P->NbrDof);
-      LinAlg_CreateVector(&PastVect, DofData_P, DofData_P->NbrDof);
 
       Save_Num = DofData_P->Num;
       Save_DTime = Current.DTime;
@@ -365,6 +363,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
 
   default: Message::Error("Wrong type of analysis for update");
   }
+
+  LinAlg_DestroyVector(&TmpVect);
+  LinAlg_DestroyVector(&PastVect);
 
   LinAlg_GetVectorSize(&DofData_P->b, &i);
   if(!i) Message::Info("Generated system is of dimension zero");

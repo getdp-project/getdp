@@ -730,8 +730,14 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
     for(unsigned int i = 0; i < entities.size(); i++) {
       for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
         MVertex *v = entities[i]->mesh_vertices[j];
+        // the values of the last time step of the view (without a step, those
+        // of all its time steps are returned)
         std::vector<double> xyz(3);
-        if(!data->searchVector(v->x(), v->y(), v->z(), &xyz[0]))
+        bool found = false;
+        for(int step = data->getNumTimeSteps() - 1; step >= 0 && !found; step--)
+          found = data->hasTimeStep(step) &&
+                  data->searchVector(v->x(), v->y(), v->z(), &xyz[0], step);
+        if(!found)
           Message::Error(
             "Did not find new coordinate Vector at point (%g,%g,%g) "
             "from file %s",
@@ -748,16 +754,14 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
       it->first->z() = it->second[2];
     }
 
-    char NewCoordsFileName[256];
-    strcpy(
-      NewCoordsFileName,
-      Fix_RelativePath(PostSubOperation_P->NewCoordinatesFile, Opt.Path.c_str())
-        .c_str());
+    const std::string NewCoordsFileName = Fix_RelativePath(
+      PostSubOperation_P->NewCoordinatesFile, Opt.Path.c_str());
     m->writeMSH(NewCoordsFileName);
-    Message::Info("Wrote new coordinates in file %s", NewCoordsFileName);
+    Message::Info("Wrote new coordinates in file %s",
+                  NewCoordsFileName.c_str());
     delete m;
+    // (the view removes itself from the list of views)
     delete PView::list[iview];
-    PView::list.pop_back();
 
 #else
     Message::Error(

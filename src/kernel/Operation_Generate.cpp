@@ -1120,7 +1120,7 @@ void Operation_GenerateSeparate(struct Resolution *Resolution_P,
     Run.GenerateGroup = (struct Group *)List_Pointer(
       Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
   Run.TypeAssembly = ASSEMBLY_SEPARATE;
-  Run.UpdateInitialized = 0;
+  DofData_P->UpdateInitialized = 0;
 
   Init_SystemData(DofData_P, Flag_Jac);
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);

@@ -218,6 +218,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->MHMovingGroup = NULL;
 
   DofData_P->Flag_PastSteps = 0;
+  DofData_P->UpdateInitialized = 0;
   DofData_P->PastStepsUsed = 0;
 
   DofData_P->Solutions = NULL;

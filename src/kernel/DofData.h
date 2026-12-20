@@ -214,6 +214,9 @@ struct DofData {
   // Cal_CurrentStepWeight). With GenerateGroup the rows are marked for the
   // whole system, once per time step (DtRowsKey).
   int Flag_PastSteps;
+  // whether Update has prepared the system since its last GenerateSeparate
+  // (its matrix, and the value of its time function at the time step before)
+  int UpdateInitialized;
   gVector PastSteps, DtRows;
   double PastStepsKey[20], DtRowsKey[5];
   // whether the vector of the past time steps is added to the right-hand side

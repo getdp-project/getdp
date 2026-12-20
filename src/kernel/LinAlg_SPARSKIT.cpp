@@ -132,6 +132,8 @@ void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
 {
   LinAlg_DestroyMatrix(M);
   LinAlg_CreateMatrix(M, M->D, n, m);
+  // (with its diagonal, for the rows without any entry: see LinAlg_ZeroMatrix)
+  LinAlg_ZeroMatrix(M);
 }
 
 void LinAlg_CopyVector(gVector *V1, gVector *V2)

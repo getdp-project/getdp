@@ -6,6 +6,7 @@
    getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Stored
    getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Edges
    getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos WithoutMesh
+   getdp print_stored.pro -msh on_positive_side.msh -solve Steps -pos Coordinates
 
    Stored: the elements that are stored have the values of the last time step,
    and the view has that step alone, in a mesh-based view as in a list-based
@@ -18,7 +19,12 @@
 
    WithoutMesh: a Print with an Order and without the mesh divides the elements
    instead (Depth), in a list-based view, which the first rank writes with
-   the elements of all the ranks (it only had its own). */
+   the elements of all the ranks (it only had its own).
+
+   Coordinates: NewCoordinates writes the mesh with its nodes at the positions
+   given by the view, here those of the last time step (the run ended with a
+   crash or did not end, and with several time steps the positions were
+   wrong). */
 
 Group {
   Omega = Region[{1, 2}];
@@ -75,6 +81,8 @@ PostProcessing {
     Quantity {
       { Name u; Value { Term { [ {u} ]; In Omega; Jacobian Vol; } } }
       { Name gradu; Value { Term { [ {d u} ]; In Omega; Jacobian Vol; } } }
+      { Name position; Value { Term { [ XYZ[] + Vector[0.01 * {u}, 0, 0] ];
+            In Omega; Jacobian Vol; } } }
     }
   }
 }
@@ -91,6 +99,12 @@ PostOperation {
     Operation {
       Print[ u, OnElementsOf Omega, Order 2, NoMesh 1, LastTimeStepOnly,
         File "no_mesh.pos" ];
+    }
+  }
+  { Name Coordinates; NameOfPostProcessing P;
+    Operation {
+      Print[ position, OnElementsOf Omega, LastTimeStepOnly,
+        File "position.pos", NewCoordinates "new_coordinates.msh" ];
     }
   }
   { Name Edges; NameOfPostProcessing P;

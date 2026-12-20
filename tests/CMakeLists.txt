@@ -637,6 +637,11 @@ getdp_test(NAME time_history GMSH "time_schemes.geo -1"
 getdp_test(NAME facet_link GMSH "facet_link.geo -3"
            GETDP "facet_link.pro -solve Project -pos Check")
 
+# functions of two regions defined on lists of regions, and a declared
+# function defined as another one (see function_definitions.pro)
+getdp_test(NAME function_definitions GMSH "time_schemes.geo -1"
+           GETDP "function_definitions.pro -msh time_schemes.msh -solve Check")
+
 # a Link of coefficient -1 that links the node on the axis of an anti-periodic
 # sector with itself makes it zero (#239, see self_link.pro)
 getdp_test(NAME self_link GMSH "self_link.geo -2"
@@ -659,6 +664,12 @@ getdp_test(NAME on_positive_side GMSH "on_positive_side.geo -2"
 getdp_test(NAME deform_mesh GMSH "deform_mesh.geo -2"
            "deform_mesh.geo -2 -o deform_mesh_ref.msh"
            GETDP "deform_mesh.pro -msh deform_mesh.msh -solve Check")
+
+# DeformMesh with a single scalar quantity only moves the nodes along x (see
+# deform_mesh_scalar.pro)
+getdp_test(NAME deform_mesh_scalar GMSH "on_positive_side.geo -2"
+           GETDP "deform_mesh_scalar.pro -msh on_positive_side.msh \
+                  -solve Check")
 
 if(HAVE_GMSH_HIERARCHICAL)
   # the Legendre basis functions of Gmsh, in H1, H(curl), H(div) and L2, on
@@ -896,6 +907,12 @@ getdp_test(NAME fourier_transform GMSH "parallel.geo -2"
            IGNORE ft_mean.txt ct_mean.txt)
 
 if(HAVE_GMSH)
+  # NewCoordinates: the mesh with its nodes at the positions given by the view
+  # of a Print, at the last of several time steps (see print_stored.pro)
+  getdp_test(NAME print_new_coordinates GMSH "on_positive_side.geo -2"
+             GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
+                    -pos Coordinates")
+
   # Print with Order: a field exported on Lagrange elements of a given order
   # (in a mesh made on the fly) and read back by Gmsh; Depth on the same
   # elements, and the field given on the elements of the mesh with an
@@ -1067,6 +1084,11 @@ getdp_test(NAME dc_bias GMSH "dc_bias.geo -2"
 getdp_test(NAME generate_groups GMSH "time_schemes.geo -1"
            GETDP "generate_groups.pro -msh time_schemes.msh -solve Check")
 
+# GenerateSeparate and Update of two systems of different sizes (see
+# update_two_systems.pro)
+getdp_test(NAME update_two_systems GMSH "time_schemes.geo -1"
+           GETDP "update_two_systems.pro -msh time_schemes.msh -solve Check")
+
 # The time loops (TimeLoopTheta, TimeLoopMidpoint, TimeLoopNewmark,
 # TimeLoopAdaptive, also with constant time steps, TimeLoopRungeKutta,
 # TimeLoopBDF) on nonlinear and linear ordinary
@@ -1096,6 +1118,11 @@ time_schemes_test(theta
   "-solve Ode -setnumber Problem 3"
   "-solve Ode -setnumber Problem 1 -setnumber Algorithm 11"
   "-solve Ode -setnumber Problem 1 -setnumber Algorithm 12")
+# (SetExtrapolationOrder of 3 or more: the solutions that it needs are kept)
+time_schemes_test(extrapolation
+  "-solve Ode -setnumber Steps 8 -setnumber EO 3"
+  "-solve Ode -setnumber Steps 8 -setnumber EO 3 -setnumber Scheme 2"
+  "-solve Ode -setnumber Steps 8 -setnumber EO 8 -setnumber Scheme 6")
 time_schemes_test(theta_algorithms
   "-solve Ode -setnumber Algorithm 1"
   "-solve Ode -setnumber Algorithm 2"

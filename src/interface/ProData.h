@@ -1998,9 +1998,6 @@ struct RunState {
   // band of a multi-harmonic system that is generated again (see
   // ReGenerate_System)
   struct Group *ExcludeGroup = NULL;
-  // whether Update has made the copies of the matrix and of the right-hand
-  // side that it updates (reset by GenerateSeparate)
-  int UpdateInitialized = 0;
   // set while SolveJacAdaptRelax generates the system again for its residual
   // only: the JacNL terms, which only go in the Jacobian matrix, which does not
   // change, are then skipped

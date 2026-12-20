@@ -998,9 +998,16 @@ Function :
 	    UNDEFINED_EXP) {
 	  Free(((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name);
 	  List_Read (Problem_S.Expression, $5, &Expression_S);
+	  // the expression just created for the right-hand side (the last one,
+	  // without a name of its own) takes the place of the function that was
+	  // declared, and is removed; another function (f[] = Function[g]) is
+	  // copied and kept
+	  bool created = ($5 == List_Nbr(Problem_S.Expression) - 1 &&
+	                  find_Index(Problem_S.ExpressionIndices,
+	                             Expression_S.Name) != $5);
 	  List_Write(Problem_S.Expression,  i, &Expression_S);
 	  ((struct Expression *)List_Pointer(Problem_S.Expression, i))->Name = $1;
-	  List_Pop(Problem_S.Expression);
+	  if(created) List_Pop(Problem_S.Expression);
 	}
 	else  { vyyerror(0, "Redefinition of Function: %s", $1); }
       }
@@ -1100,7 +1107,7 @@ Function :
 	for(int i = 0; i < List_Nbr(ListOfInt_Save_L); i++) {
           List_Read(ListOfInt_Save_L, i, &ExpressionPerRegion2_S.RegionIndex[0]);
           for(int j = 0; j < List_Nbr(Group_S.InitialList); j++) {
-            List_Read(Group_S.InitialList, i, &ExpressionPerRegion2_S.RegionIndex[1]);
+            List_Read(Group_S.InitialList, j, &ExpressionPerRegion2_S.RegionIndex[1]);
 
             if(List_Search(Expression_P->Case.PieceWiseFunction2.ExpressionPerRegion,
                            &ExpressionPerRegion2_S.RegionIndex[0], fcmp_Integer2))
