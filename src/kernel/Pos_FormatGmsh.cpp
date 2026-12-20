@@ -116,6 +116,12 @@ void Gmsh_ResetStaticLists()
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
   if(Opt.Binary) { // hack: should use Format instead
+    // (a legend that comes before the first element of the view, as that of
+    // iso-values, whose elements are made at the end, starts its lists)
+    if(View.GmshStartNew) {
+      View.GmshStartNew = 0;
+      Gmsh_ResetStaticLists();
+    }
     View.T2D.push_back(x);
     View.T2D.push_back(y);
     View.T2D.push_back(style);
