@@ -279,7 +279,7 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
                                       struct Resolution *Resolution2_P,
                                       struct DofData *DofData2_P0)
 {
-  char FileName_exMH[256];
+  char FileName_exMH[GETDP_MAX_PATH];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P = Current.DofData;
 
@@ -330,7 +330,7 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
                                     struct Resolution *Resolution2_P,
                                     struct DofData *DofData2_P0)
 {
-  char FileName_exMH[256];
+  char FileName_exMH[GETDP_MAX_PATH];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P = Current.DofData;
 

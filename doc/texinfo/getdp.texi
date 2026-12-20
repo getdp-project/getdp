@@ -2839,7 +2839,9 @@ Returns the index of the current quadrature point.
 Returns the distance between the point (whose x, y, z coordinates are
 given as a vector argument) and a vector valued view, interpreted as a
 displacement field (i.e. returns the minimal distance between the point
-and the deformed mesh in the view).
+and the deformed mesh in the view). The distance is signed: its sign tells on
+which side of the closest element of the view (a line in the z = 0 plane, or a
+triangle) the point lies.
 
 @end ftable
 

@@ -215,7 +215,7 @@ void Operation_Print(struct Resolution *Resolution_P,
 {
   auto &Print = Operation_P->Case.Print;
   const bool Binary = (Operation_P->Type == OPERATION_WRITE);
-  char FileName[256];
+  char FileName[GETDP_MAX_PATH];
   FILE *fp = stdout;
 
   if(Print.FileOut) {

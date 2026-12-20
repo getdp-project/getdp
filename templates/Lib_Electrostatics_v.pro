@@ -13,6 +13,7 @@ DefineConstant[
   eps0 = 8.854187818e-12, // permittivity of vacuum
   Flag_Axi = 0, // axisymmetric model?
   Flag_FrequencyDomain = 0, // frequency-domain (complex)
+  Freq = 50, // frequency (for frequency-domain simulations)
   Val_Rint = 0, // internal radius of Vol_Inf_Ele annulus
   Val_Rext = 0, // external radius of Vol_Inf_Ele annulus
   Val_Cx = 0, // x-coordinate of center of Vol_Inf_Ele

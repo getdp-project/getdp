@@ -41,7 +41,7 @@
 
 // Global parser variables
 std::string getdp_yyname;
-char getdp_yyincludename[256] = "";
+char getdp_yyincludename[GETDP_MAX_PATH] = "";
 long int getdp_yylinenum = 0;
 int getdp_yycolnum = 0;
 int getdp_yyincludenum = 0;
@@ -80,6 +80,8 @@ static int Current_NoDofIndexInWholeQuantity = 0;
 static int Current_System = 0, Constraint_Index = 0;
 static int TypeOperatorDofInTrace = 0, DefineQuantityIndexDofInTrace = 0;
 static int ImbricatedLoop = 0, ImbricatedTest = 0;
+static std::set<int> OlderNamesUsed;
+static std::set<std::string> BuiltInVariablesWarned;
 static char *StringForParameter = 0;
 
 static int level_Append = 0, index_Append = -1;
@@ -474,6 +476,10 @@ ProblemDefinition :
   | tInclude CharExpr
     {
       num_include++; level_include++;
+      if(strlen($2) >= GETDP_MAX_PATH) {
+        vyyerror(0, "File name too long in Include");
+        return(0);
+      }
       strcpy(getdp_yyincludename, $2); getdp_yyincludenum++; return(0);
     }
   | ParserCommands
@@ -10876,7 +10882,6 @@ AppendOrNot :
 
 // The older names used by the problem (indices in OlderNames), see
 // Pro_NoteOlderName and Pro_OlderNamesUsed
-static std::set<int> OlderNamesUsed;
 
 void Pro_NoteOlderName(const void *Table, const char *Name)
 {
@@ -11014,6 +11019,16 @@ void Free_ParserVariables()
   CommandLineStrings.clear();
   Num_BasisFunction = 1;
   num_include = 0; level_include = 0;
+
+  // what a run must not leave to the next one either, when GetDP is called
+  // several times as a library: the structures, the macros, the loops and
+  // tests left open by a parse error, the older names used, the warnings
+  // given once
+  nameSpaces.clear();
+  MacroManager::Instance()->clear();
+  ImbricatedLoop = ImbricatedTest = 0;
+  OlderNamesUsed.clear();
+  BuiltInVariablesWarned.clear();
 }
 
 // Add_Group & Co.
@@ -11127,9 +11142,10 @@ static int Get_AutoIntegrationMethod(int extra)
 // read in the expressions, where the name gives the current value (#246)
 static void Warn_BuiltInVariable(const char *name)
 {
-  static std::set<std::string> warned; // (once per name)
+  // (once per name)
   for(int i = 0; Current_Value[i].string; i++)
-    if(!strcmp(Current_Value[i].string, name) && warned.insert(name).second)
+    if(!strcmp(Current_Value[i].string, name) &&
+       BuiltInVariablesWarned.insert(name).second)
       vyyerror(1, "'$%s' is the name of a built-in value: the variable stored "
                "with this name cannot be read in expressions (use another "
                "name)", name);

@@ -1,4 +1,4 @@
-.TH GetDP 1 "15 July 2025" "4.0" "GetDP Manual Pages"
+.TH GetDP 1 "20 December 2026" "4.0" "GetDP Manual Pages"
 .UC 4
 .\" ********************************************************************
 .SH NAME
@@ -70,8 +70,12 @@ appended.
 .B \-msh_scaling \fIvalue\fP
 multiplies the coordinates of all the nodes in the mesh by \fIvalue\fP.
 .TP 4
+.B \-gmshread \fIfilename\fP(s)
+reads Gmsh data files (same as GmshRead in Resolution operations).
+.TP 4
 .B \-restart
-resumes time loop processing from where it stopped.
+resumes time loop processing from where it stopped, from the solutions
+read with \fB\-res\fP.
 .TP 4
 .B \-solve \fIresolution-id\fP
 same as \-pre \fIresolution-id\fP \-cal.
@@ -94,28 +98,38 @@ reads adaptation constraints from \fIfilename(s)\fP.
 specifies maximum interpolation order.
 .TP 4
 .B \-cache
-cache network computations to disk
+caches network computations to disk.
 .TP 4
-.B \-sparsity
-compute sparsity and parallel layout once per system
+.B \-no\-integral\-cache
+computes the integral quantities completely at each point where they
+are evaluated (to check the results obtained with the tables of their
+sources, which are used by default).
 .TP 4
-.B \-sparsity-all
-always compute sparsity and parallel layout
+.B \-all\-dofs
+in parallel (with MPI), defines all the degrees of freedom on all the
+processes (by default each process only defines those of its partition
+of the mesh, when the problem allows it).
 .\" ********************************************************************
 .SH LINEAR SOLVER OPTIONS
 .TP 4
 .B \-solver \fIfilename\fP
 specifies solver parameter file.
 .TP 4
+.B \-arpack
+uses Arpack instead of SLEPc as eigensolver, when GetDP is built with
+both.
+.TP 4
 .B [PETSc options]
 PETSc options (if GetDP was compiled with PETSc support).
 .\" ********************************************************************
-.SH LINEAR SOLVER OPTIONS
+.SH OUTPUT OPTIONS
 .TP 4
 .B \-bin
 creates binary output files.
-.B \-v2
-creates mesh-based Gmsh output files when possible
+.TP 4
+.B \-list\-based
+creates list-based Gmsh output files (by default the Gmsh output files
+are mesh-based when possible).
 .\" ********************************************************************
 .SH OTHER OPTIONS
 .TP 4
@@ -128,7 +142,7 @@ be displayed during processing. Higher values increase the amount of
 information displayed.
 .TP 4
 .B \-cpu
-report CPU times for all operations
+reports CPU times for all operations.
 .TP 4
 .B \-p \fIint\fP
 sets the progress update rate. This controls the refreshment rate of
@@ -138,10 +152,10 @@ the counter indicating the progress of the current computation.
 communicates with OneLab server through socket.
 .TP 4
 .B \-setnumber \fIname\fP \fIvalue\fP
-set constant number name=value
+sets constant number name=value.
 .TP 4
 .B \-setstring \fIname\fP \fIvalue\fP
-set constant string name=value
+sets constant string name=value.
 .TP 4
 .B \-version
 displays the version number.
@@ -154,8 +168,8 @@ displays a message listing basic usage and available options.
 .PP
 .\" ********************************************************************
 .SH AUTHORS
-Patrick Dular (patrick.dular at ulg.ac.be) and Christophe Geuzaine
-(cgeuzaine at ulg.ac.be). See the documentation for a comprehensive
+Patrick Dular (patrick.dular at uliege.be) and Christophe Geuzaine
+(cgeuzaine at uliege.be). See the documentation for a comprehensive
 list of contributors.
 .\" ********************************************************************
 .SH SEE ALSO

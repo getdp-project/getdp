@@ -70,7 +70,7 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   // Fill matrix MatLoop
 
-  char FileName[256];
+  char FileName[GETDP_MAX_PATH];
   strcpy(FileName, Opt.Path.c_str());
   strcat(FileName, Name);
   strcat(FileName, ".cache");

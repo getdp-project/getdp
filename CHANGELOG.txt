@@ -23,13 +23,14 @@ ChangeOfCoordinates in Print starts from the mesh coordinates at each time step;
 fixes that change results: flux 1 for BF_Facet on quadrangles, BF_Node_2F on
 prisms, self-Links with coefficient != 1 (give 0), derivatives of local
 quantities in integral quantities, Print at a point between two regions
-(evaluated where the quantity is defined); renamed IterativeLoopAdvanced,
+(evaluated where the quantity is defined), Links of BF_Facet (which follow the
+orientation of the facets), Distance (signed); renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
-features (combined quantities in Print, old mesh adaptation, OpenMP and Zitsol);
-GetDP now requires C++17, CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug
-fixes.
+features (combined quantities in Print, old mesh adaptation, OpenMP with its -nt
+option, Zitsol, BF_Edge_2F and BF_Edge_2V); GetDP now requires C++17, CMake 3.10
+and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

@@ -1204,6 +1204,14 @@ void Cal_WholeQuantity(struct Element *Element,
   if(DofIndexInWholeQuantity < 0) Cal_CopyValue(&Stack[0][0], &DofValue[0]);
 }
 
+// Forgets the values stored in the registers and in the run-time variables
+// (at the end of a run, for the next one when GetDP is used as a library)
+void Cal_ClearAllValuesSaved()
+{
+  ValueSaved.clear();
+  NamedValueSaved.clear();
+}
+
 void Cal_StoreInRegister(struct Value *Value, int RegisterIndex)
 {
   Cal_CopyValue(Value, &ValueSaved[RegisterIndex]);

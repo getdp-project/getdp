@@ -43,13 +43,13 @@ If(export && FileExists[exportFile])
 EndIf
 
 If(export)
-  Printf(Sprintf("modelDim = %g;", modelDim)) >> Str[exportFile];
+  Printf(Sprintf("modelDim = %g;", modelDim)) > Str[exportFile];
 EndIf
 
 // interactive definition of groups
 Group {
   If(export)
-    Printf('Group{') > Str[exportFile];
+    Printf('Group{') >> Str[exportFile];
   EndIf
   DefineGroup[ Vol_Inf_Mag, Vol_NL_Mag ];
   For i In {1:numPhysicals}

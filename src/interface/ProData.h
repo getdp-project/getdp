@@ -40,6 +40,10 @@
 
 #define MAX_DIM 9 // second-rank tensor of order 3 : 3^2 = 9
 
+// the size of the buffers that hold the name of a file with its path (the
+// longest path of the operating systems is 4096 characters, on Linux)
+#define GETDP_MAX_PATH 4097
+
 // - NBR_MAX_HARMONIC controls the size of a 'Value' ; keep this small by
 // default for efficient operations in recursive expression evaluation and
 // post-processing

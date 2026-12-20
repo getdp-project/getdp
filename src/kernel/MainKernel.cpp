@@ -10,6 +10,7 @@
 #include "GetDPVersion.h"
 #include "onelab.h"
 #include "ProData.h"
+#include "Cal_Quantity.h"
 #include "ProParser.h"
 #include "SolvingAnalyse.h"
 #include "Pos_Format.h"
@@ -478,6 +479,11 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
     else {
       if(!strlen(pro)) {
         sargv[0] = argv[i];
+        // (with room for the extension)
+        if(strlen(argv[i]) + 5 > GETDP_MAX_PATH) {
+          Message::Error("File name too long");
+          return;
+        }
         strcpy(pro, argv[i++]);
       }
       else {
@@ -545,6 +551,7 @@ static void Free_GlobalVariables()
   View = ViewState();
   Free_ProblemStructure();
   Free_ParserVariables();
+  Cal_ClearAllValuesSaved();
 }
 
 void getdpPrintNumbers()
@@ -626,7 +633,7 @@ int MainKernel(int argc, char *argv[])
 
   Message::Initialize(argc, argv);
 
-  char pro[256];
+  char pro[GETDP_MAX_PATH];
   char **sargv = (char **)Malloc(256 * sizeof(char *));
   int sargc, lres = 0, lpos = 0, check = 0;
   Get_Options(argc, argv, &sargc, sargv, pro, &lres, &lpos, &check);

@@ -788,12 +788,12 @@ This tutorial requires GetDP to be built with the @code{HierarchicalBasis} modul
 
 @subsubheading Running the tutorial
 
-On the command line (2D, H1, basis functions of order 2 on a mesh of order 1, then on a mesh of order 2):
+On the command line (2D, H1, basis functions of order 2 on a mesh of order 2, then on a mesh of order 1):
 @example
 > gmsh ball.geo -2
 > getdp ball.pro -solve Sol -pos Map
-> gmsh ball.geo -2 -setnumber order 2
-> getdp ball.pro -solve Sol -pos Map -setnumber order 2
+> gmsh ball.geo -2 -setnumber order 1
+> getdp ball.pro -solve Sol -pos Map -setnumber order 1
 @end example
 
 The relative error is written in @code{error.txt}. The order of the basis functions is selected with @code{-setnumber p <order>} and the formulation with @code{-setnumber form <0|1|2>}. For example, the mixed formulation in 3D:
@@ -1094,7 +1094,7 @@ On the command line:
 > gmsh plate.geo -3
 > getdp plate.pro -solve Analysis -pos Results
 @end example
-Add @code{-setnumber Problem 1} for eddy currents, and @code{-setnumber LinearSolver 0} for the direct solver. AMS and PRESB need PETSc built with real numbers and hypre: otherwise GetDP warns and uses MUMPS, which needs the tree gauge in magnetostatics (@code{-setnumber LinearSolver 0}).
+Add @code{-setnumber Problem 1} for eddy currents, and @code{-setnumber LinearSolver 2} for the automatic solver (the direct solver is used by default). AMS and PRESB need PETSc built with real numbers and hypre: otherwise GetDP warns and uses the direct solver without the tree gauge, whose results are wrong in magnetostatics.
 
 @center@image{images/13-Linear_solvers_bonus,14cm,,Screenshot of tutorial 13-Linear_solvers/bonus}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/13-Linear_solvers/bonus,tutorials/13-Linear_solvers/bonus}.

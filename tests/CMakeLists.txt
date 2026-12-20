@@ -632,6 +632,10 @@ getdp_test(NAME time_history GMSH "time_schemes.geo -1"
            GETDP "time_history.pro -msh time_schemes.msh -solve Steps"
                  "time_history.pro -msh time_schemes.msh -pos Values")
 
+# a Link to a node that is itself linked by a LinkCplx (see link_floquet.pro)
+getdp_test(NAME link_floquet GMSH "link_floquet.geo -2"
+           GETDP "link_floquet.pro -solve Project -pos Check")
+
 # a Link of facet functions (BF_Facet) follows the orientation of the facets
 # (see facet_link.pro)
 getdp_test(NAME facet_link GMSH "facet_link.geo -3"

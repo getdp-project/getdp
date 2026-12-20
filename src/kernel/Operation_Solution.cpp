@@ -570,7 +570,7 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
                             struct Resolution *Resolution2_P,
                             struct DofData *DofData2_P0)
 {
-  char ResName[256];
+  char ResName[GETDP_MAX_PATH];
   char ResNum[256];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
@@ -609,7 +609,7 @@ Operation_SaveSolutionWithEntityNum(struct Resolution *Resolution_P,
                                     struct Resolution *Resolution2_P,
                                     struct DofData *DofData2_P0)
 {
-  char ResName[256];
+  char ResName[GETDP_MAX_PATH];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 
@@ -634,7 +634,7 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
                              struct Resolution *Resolution2_P,
                              struct DofData *DofData2_P0)
 {
-  char ResName[256];
+  char ResName[GETDP_MAX_PATH];
   struct DefineSystem *DefineSystem_P;
   struct DofData *DofData_P;
 

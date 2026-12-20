@@ -475,7 +475,7 @@ void Dof_OpenFile(int Type, const char *Name, const char *Mode)
   }
 
   const char *Extension;
-  char FileName[256];
+  char FileName[GETDP_MAX_PATH];
   FILE *File_X;
 
   switch(Type) {
@@ -1319,7 +1319,7 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
       it != unknowns.end(); it++) {
     // create files that can be interpreted by ListFromFile and
     // Value/VectorFromIndex
-    char FileRe[256], FileIm[256];
+    char FileRe[GETDP_MAX_PATH], FileIm[GETDP_MAX_PATH];
     if(unknowns.size() > 1) {
       sprintf(FileRe, "%s_%d", Name_File, it->first);
       sprintf(FileIm, "%s_%d", Name_File, it->first);
@@ -3323,6 +3323,18 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
 {
   gScalar tmp1, tmp2;
   double valtmp[2];
+
+  // a Link to a Dof that is itself linked, maybe by a LinkCplx (e.g. the node
+  // at the corner of a cell that is periodic in one direction, with a phase
+  // shift in the other): the complex value of that Dof, times the coefficient
+  if(Dof_P->Type == DOF_LINK &&
+     (Dof_P->Case.Link.Dof->Type == DOF_LINK ||
+      Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX)) {
+    Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
+    *d1 *= Dof_P->Case.Link.Coef;
+    *d2 *= Dof_P->Case.Link.Coef;
+    return;
+  }
 
   if(gSCALAR_SIZE == 1) {
     if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here

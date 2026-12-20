@@ -251,12 +251,11 @@ std::string Fix_RelativePath(const char *name, const char *reference)
     return in;
   }
   else {
-    char AbsPath[2048];
-    strcpy(AbsPath, reference ? reference : getdp_yyname.c_str());
-    int i = strlen(AbsPath) - 1;
+    // (the directory of the reference)
+    std::string AbsPath(reference ? reference : getdp_yyname.c_str());
+    int i = (int)AbsPath.size() - 1;
     while(i >= 0 && AbsPath[i] != '/' && AbsPath[i] != '\\') i--;
-    AbsPath[i + 1] = '\0';
-    return std::string(AbsPath) + in;
+    return AbsPath.substr(0, i + 1) + in;
   }
 }
 

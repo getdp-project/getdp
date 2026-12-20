@@ -983,6 +983,11 @@ set(CREDITS_FILE ${CMAKE_CURRENT_SOURCE_DIR}/CREDITS.txt)
 set(CHANGELOG_FILE ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.txt)
 file(GLOB TEMPLATE_FILES ${CMAKE_CURRENT_SOURCE_DIR}/templates/*.pro
                          ${CMAKE_CURRENT_SOURCE_DIR}/templates/*.txt)
+# (the example of templates/README.txt)
+set(TEMPLATE_EXAMPLE_FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/templates/example/magnet.geo
+    ${CMAKE_CURRENT_SOURCE_DIR}/templates/example/magnet.pro
+    ${CMAKE_CURRENT_SOURCE_DIR}/templates/example/magnet_data.pro)
 set(TUTORIALS_README ${CMAKE_CURRENT_SOURCE_DIR}/tutorials/README.md)
 file(GLOB TUTORIALS ${CMAKE_CURRENT_SOURCE_DIR}/tutorials/*)
 foreach(SUBDIR ${TUTORIALS})
@@ -1030,6 +1035,7 @@ if(WIN32 OR CYGWIN)
     unix2dos(CREDITS_FILE "credits")
     unix2dos(CHANGELOG_FILE "changelog")
     unix2dos(TEMPLATE_FILES "templates")
+    unix2dos(TEMPLATE_EXAMPLE_FILES "templates_example")
     unix2dos(TUTORIALS_README "tutorials")
     foreach(DIR ${TUTORIALS_DIRS})
       file(GLOB TUTORIALS_FILES ${DIR}/?*.*)
@@ -1064,6 +1070,8 @@ install(FILES ${WELCOME_FILE} DESTINATION ${GETDP_DOC} RENAME README.txt)
 install(FILES ${LICENSE_FILE} DESTINATION ${GETDP_DOC})
 install(FILES ${CREDITS_FILE} DESTINATION ${GETDP_DOC})
 install(FILES ${TEMPLATE_FILES} DESTINATION ${GETDP_DOC}/templates)
+install(FILES ${TEMPLATE_EXAMPLE_FILES}
+        DESTINATION ${GETDP_DOC}/templates/example)
 install(FILES ${TUTORIALS_README} DESTINATION ${GETDP_DOC}/tutorials)
 foreach(DIR ${TUTORIALS_DIRS})
   install(DIRECTORY ${DIR} DESTINATION ${GETDP_DOC}/tutorials

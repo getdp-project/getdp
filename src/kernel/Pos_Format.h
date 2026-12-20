@@ -62,7 +62,7 @@ struct ViewState {
 
   // the file that is written (NULL if this rank does not write) and its name
   FILE *Stream = stdout;
-  char FileName[256] = "";
+  char FileName[GETDP_MAX_PATH] = "";
 
   // --- The view
 

@@ -32,6 +32,7 @@ void Cal_StoreInVariable(struct Value *Value, const char *name);
 void Cal_GetValueSaved(struct Value *Value, const char *name);
 void Cal_GetValueSavedInRegister(struct Value *Value, int RegisterIndex);
 std::map<std::string, struct Value> &Get_AllValueSaved();
+void Cal_ClearAllValuesSaved();
 
 bool Is_ExpressionConstant(struct Expression *Expression_P);
 

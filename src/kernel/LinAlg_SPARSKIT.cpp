@@ -70,7 +70,7 @@ void LinAlg_SetCommWorld() {}
 void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
 {
   int i;
-  char FileName[256];
+  char FileName[GETDP_MAX_PATH];
 
   strcpy(FileName, Opt.Path.c_str());
 
