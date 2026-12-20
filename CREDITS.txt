@@ -63,3 +63,10 @@ Texas, USA. See http://www.caam.rice.edu/software/ARPACK/ for more info.
 
 This version of GetDP may contain code (in the contrib/Sparskit subdirectory)
 copyright (C) 1990 Yousef Saad: check the configuration options.
+
+This version of GetDP may contain code (in the contrib/pewe subdirectory)
+copyright (C) 2015 Kristoffer Virta and Daniel Appelo (PeWe, exact solutions of
+the elastic wave equation, see https://bitbucket.org/appelo/pewe), licensed
+under the GNU General Public License (GPL), version 3 or later: check the
+configuration options. A build of GetDP that contains it, as the binary packages
+do when it is enabled, is as a whole covered by the GPL, version 3 or later.

@@ -37,7 +37,7 @@ Build GetDP using CMake's graphical user interface
 
 * Once you are happy with all the configuration options, click on "Generate".
 
-* Go to the build directory and build Gmsh using your chosen compiler.
+* Go to the build directory and build GetDP using your chosen compiler.
 
 Build GetDP from the command line
 --------------------------------
