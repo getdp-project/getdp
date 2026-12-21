@@ -31,7 +31,9 @@ of Helmholtz (and of Laplace on quadrangles), Symmetry of integral quantities
 with a factor, Update in TimeLoopAdaptive, variational energy-based hysteresis
 (above 1100 A/m), iso-lines through nodes, the radius of wires (a fixed
 0.154797) now a parameter of Laplace and GradLaplace, needed for the analytic
-integration on lines in 3D; renamed IterativeLoopAdvanced,
+integration on lines in 3D, where it is now divided by the length of the
+elements, as Gauss integration with BF_Volume (the field is unchanged, the
+coefficients of BF_Volume are the charges of the elements); renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated

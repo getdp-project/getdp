@@ -8,7 +8,9 @@
    The ground (y = 0) is taken into account by the image of the wire
    (Symmetry 1). On the ground, the vertical field must be that of an infinite
    wire and its image, 2 h / ((x^2 + h^2) ln(2 h / radius)), to 1e-3, for a
-   radius of 0.0153 and of 0.155: getdp stops with an error otherwise. */
+   radius of 0.0153 and of 0.155; and at the middle of the wire, the charge per
+   unit length {q} must be that of the infinite wire, 2 pi eps0 / ln(2 h /
+   radius), to 1e-3: getdp stops with an error otherwise. */
 
 DefineConstant[ radius = 0.0153 ];
 
@@ -21,6 +23,7 @@ Function {
   eps0 = 8.854187817e-12;
   h = 20;
   ey[] = 2 * h / (X[]^2 + h^2) / Log[2 * h / radius];
+  lambda = 2 * Pi * eps0 / Log[2 * h / radius];
 }
 
 Constraint {
@@ -83,6 +86,10 @@ Resolution {
       Test[#1 < 0.999 || #2 > 1.001] {
         Error["Wrong field of the thin wire"];
       }
+      Print[{#3}, Format "Ratio to the analytic charge per unit length: %g"];
+      Test[Fabs[#3 - 1] > 1e-3] {
+        Error["Wrong charge per unit length of the thin wire"];
+      }
     }
   }
 }
@@ -93,6 +100,7 @@ PostProcessing {
       { Name e; Value { Local { [ -1 / eps0 * {dG} ]; In Points; Jacobian J; } } }
       { Name ratio; Value { Local { [ Fabs[CompY[-1 / eps0 * {dG}]] / ey[] ];
             In Points; Jacobian J; } } }
+      { Name q; Value { Local { [ {q} / lambda ]; In Wire; Jacobian J; } } }
     }
   }
 }
@@ -103,6 +111,8 @@ PostOperation {
       Print[ e, OnElementsOf Points, Format Table, File "e.txt" ];
       Print[ ratio, OnElementsOf Points, Format Table, File "ratio.txt",
         StoreMinInRegister 1, StoreMaxInRegister 2 ];
+      Print[ q, OnPoint {0, h, 5}, Format Table, File "q.txt",
+        StoreInRegister 3 ];
     }
   }
 }

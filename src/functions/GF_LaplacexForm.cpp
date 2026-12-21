@@ -173,9 +173,12 @@ void GF_LaplacexForm(GF_ARGX)
       c = SQU(x - xs[0]) + SQU(y - ys[0]) + SQU(z - zs[0]) +
           SQU(WireRadius(Fct, true, "Laplace"));
 
+      // the integral of 1 / r over the line, times the basis function
+      // BF_Volume = 1 / length
       Val->Val[0] =
         ONE_OVER_FOUR_PI *
-        log((2. * sqrt(a * (a + b + c)) + 2. * a + b) / (2. * sqrt(a * c) + b));
+        log((2. * sqrt(a * (a + b + c)) + 2. * a + b) / (2. * sqrt(a * c) + b)) /
+        sqrt(a);
       Val->Type = SCALAR;
       break;
 
@@ -404,7 +407,7 @@ void GF_GradLaplacexForm(GF_ARGX)
 #else
   double xs[MAX_NODES], ys[MAX_NODES], zs[MAX_NODES];
   double xxs, yys, r2, EPS;
-  double a, b, c, a2, I1, I2;
+  double a, b, c, I1, I2;
   double f0[3], f1[3], f2[3], N10, N20, N30;
   double m0[3], m1[3], m2[3], s0[3], s1[3];
   double umf2i, us0, us1, us2, vmf2i, vs0, vs1, vs2;
@@ -478,14 +481,13 @@ void GF_GradLaplacexForm(GF_ARGX)
            ((2. * a + b) / sqrt(a + b + c) - b / sqrt(c));
       I2 = 2. / (-4. * a * c + b * b) *
            ((2. * c + b) / sqrt(a + b + c) - 2. * sqrt(c));
-      a2 = sqrt(a);
+      // I1 and I2: the integrals of 1 / r^3 and t / r^3 over t in [0, 1],
+      // which with the basis function BF_Volume = 1 / length are those over
+      // the line
 
-      Val->Val[0] =
-        ONE_OVER_FOUR_PI * ((xs[0] - x) * I1 + (xs[1] - xs[0]) * I2) * a2;
-      Val->Val[1] =
-        ONE_OVER_FOUR_PI * ((ys[0] - y) * I1 + (ys[1] - ys[0]) * I2) * a2;
-      Val->Val[2] =
-        ONE_OVER_FOUR_PI * ((zs[0] - z) * I1 + (zs[1] - zs[0]) * I2) * a2;
+      Val->Val[0] = ONE_OVER_FOUR_PI * ((xs[0] - x) * I1 + (xs[1] - xs[0]) * I2);
+      Val->Val[1] = ONE_OVER_FOUR_PI * ((ys[0] - y) * I1 + (ys[1] - ys[0]) * I2);
+      Val->Val[2] = ONE_OVER_FOUR_PI * ((zs[0] - z) * I1 + (zs[1] - zs[0]) * I2);
       break;
 
     case TRIANGLE:
