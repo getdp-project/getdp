@@ -73,6 +73,10 @@ multiplies the coordinates of all the nodes in the mesh by \fIvalue\fP.
 .B \-gmshread \fIfilename\fP(s)
 reads Gmsh data files (same as GmshRead in Resolution operations).
 .TP 4
+.B \-gmshtag \fItag\fP(s)
+stores the fields of the files of \fB\-gmshread\fP with the given tags, in
+the same order (must come after \fB\-gmshread\fP).
+.TP 4
 .B \-restart
 resumes time loop processing from where it stopped, from the solutions
 read with \fB\-res\fP.
@@ -127,6 +131,9 @@ PETSc options (if GetDP was compiled with PETSc support).
 .B \-bin
 creates binary output files.
 .TP 4
+.B \-ascii
+creates ASCII output files (the default).
+.TP 4
 .B \-list\-based
 creates list-based Gmsh output files (by default the Gmsh output files
 are mesh-based when possible).
@@ -152,10 +159,14 @@ the counter indicating the progress of the current computation.
 communicates with OneLab server through socket.
 .TP 4
 .B \-setnumber \fIname\fP \fIvalue\fP
-sets constant number name=value.
+sets constant number name=value (or \fB\-sn\fP).
 .TP 4
 .B \-setstring \fIname\fP \fIvalue\fP
-sets constant string name=value.
+sets constant string name=value (or \fB\-ss\fP).
+.TP 4
+.B \-setlist \fIname\fP \fIn\fP \fIvalue1\fP ... \fIvaluen\fP
+sets constant list of numbers name to the n values (or
+\fB\-setlistofnumbers\fP).
 .TP 4
 .B \-version
 displays the version number.

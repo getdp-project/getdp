@@ -44,7 +44,8 @@ static void Info(int level, char *arg0)
       "  -msh_scaling value        scale the input mesh by the given value\n"
       "  -gmshread file(s)         read gmsh data (same as GmshRead in "
       "resolution)\n"
-      "  -gmshtag tag(s)           tag(s) associated to GmshRead data\n"
+      "  -gmshtag tag(s)           tag(s) associated to GmshRead data (after "
+      "-gmshread)\n"
       "  -restart                  resume processing from where it stopped\n"
       "  -solve 'Resolution'       same as -pre 'Resolution' -cal\n"
       "  -split                    save processing results in separate files\n"
@@ -75,6 +76,7 @@ static void Info(int level, char *arg0)
 #endif
       "Output options:\n"
       "  -bin                      create binary output files\n"
+      "  -ascii                    create ASCII output files (default)\n"
       "  -list-based               create list-based Gmsh output files, "
       "instead of mesh-based ones when possible\n"
       "Other options:\n"
@@ -87,6 +89,8 @@ static void Info(int level, char *arg0)
       "address)\n"
       "  -setnumber name value     set constant number name=value (or -sn)\n"
       "  -setstring name value     set constant string name=value (or -ss)\n"
+      "  -setlist name n v1 ... vn set constant list of numbers name={v1, ..., "
+      "vn}\n"
       "  -version                  show version number\n"
       "  -info                     show detailed version information\n"
       "  -help                     show this message\n",

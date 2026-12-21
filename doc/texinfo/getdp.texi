@@ -433,6 +433,15 @@ Reads Gmsh data files (same as GmshRead in @code{Resolution}
 operations). Lets such datasets be used outside resolutions (e.g. in
 pre-processing).
 
+@item -gmshtag
+@var{integer} @dots{}
+
+Stores the fields of the files of @code{-gmshread} with the given tags, in the
+same order (the first tag for the first file, etc.; a file without a tag keeps
+the tag given by Gmsh), as @code{GmshRead[@var{filename}, @var{tag}]} does
+(@pxref{Resolution}). As @code{-gmshread} clears the tags, @code{-gmshtag} must
+come after it on the command line.
+
 @item -split
 
 Saves processing results in separate files (one for each timestep).
@@ -509,6 +518,11 @@ parallel}).
 
 Selects binary format for output files.
 
+@item -ascii
+
+Selects ASCII format for output files (the default), e.g. to cancel a
+@code{-bin} given before it.
+
 @item -list-based
 
 Creates list-based Gmsh output files. By default the Gmsh output files are
@@ -556,14 +570,24 @@ rate of the counter indicating the progress of the current computation (in %).
 Communicates with ONELAB (file or server address).
 
 @item -setnumber
+@itemx -sn
 @var{name} @var{value}
 
 Sets constant number @var{name} to @var{value}.
 
 @item -setstring
+@itemx -ss
 @var{name} @var{value}
 
-Sets constant string @var{name} to @var{value}.
+Sets constant string @var{name} to @var{value} (which cannot begin with
+@code{-}).
+
+@item -setlist
+@itemx -setlistofnumbers
+@var{name} @var{n} @var{value1} @dots{} @var{valuen}
+
+Sets constant list of numbers @var{name} to the @var{n} values that follow (with
+@var{n} = 1, @var{name} is a number). The values can be negative.
 
 @item -info
 
@@ -807,6 +831,9 @@ Expressions are denoted by the metasyntactic variable @var{expression}:
   < Real | Complex | @var{quantity-id} > [ @var{expression} ] |
   Dt [ @var{expression} ] |
   AtAnteriorTimeStep [ @var{expression}, @var{integer} ] |
+  MaxOverTime [ @var{expression}, @var{expression-cst}, @var{expression-cst} ] |
+  FourierSteinmetz [ @var{expression}, @var{expression-cst}, @var{expression-cst},
+                     @var{expression-cst}, @var{expression-cst}, @var{expression-cst} ] |
   Order [ @var{quantity} ] |
   Trace [ @var{expression}, @var{group-id} ] |
   @var{expression} ##@var{integer}
@@ -821,11 +848,31 @@ discretized field quantities (@var{quantity}), arguments
 (@var{operator-unary}, @var{operator-binary},
 @var{operator-ternary-left}, @var{operator-ternary-right}) and built-in
 or user-defined functions (@var{built-in-function-id},
-@var{function-id}). The last six cases in this definition are used to
+@var{function-id}). The last eight cases in this definition are used to
 cast an expression as real or complex, get the time derivative or
-evaluate an expression at an anterior time step, retrieve the
+evaluate an expression at an anterior time step, compute a function of the
+time history of an expression (see below), retrieve the
 interpolation order of a discretized quantity, evaluate the trace of an
 expression, and print the value of an expression for debugging purposes.
+
+@code{MaxOverTime[@var{expression}, t0, t1]} and
+@code{FourierSteinmetz[@var{expression}, t0, t1, nf, ef, eb]} evaluate
+@var{expression} with each saved solution of the current system whose time is
+in [@code{t0}, @code{t1}], in a time domain (real) system, e.g. in a
+@code{PostProcessing} after a time loop. @code{MaxOverTime} returns the
+maximum of the scalar @var{expression} over these solutions; the first
+solution of the system (e.g. the initial solution saved before the time loop)
+is not considered. @code{FourierSteinmetz} computes the Fourier series of the
+time history of the scalar or vector @var{expression} over these solutions,
+as the @code{FourierTransform} option of @code{Print} (@pxref{PostOperation}):
+the time steps are supposed equally spaced and to cover one period (the last
+one being one period after the first, its value is not used), the frequency of
+the harmonic @var{k} being @var{k}/@var{period}. It returns the sum over the
+harmonics 1 to @code{nf} of @code{f_k^ef * A_k^eb}, where @code{f_k} is the
+frequency and @code{A_k} the amplitude of the harmonic @var{k} (the Euclidean
+norm of the amplitudes of the components for a vector), e.g. with the
+exponents of a Steinmetz formula of iron losses. @code{nf} is at most
+(@var{n}-1)/2, @var{n} being the number of solutions in the interval.
 
 An expression is evaluated in the arithmetic of the system being treated: in
 complex arithmetic in a harmonic (@code{Type Complex}) system, in real
@@ -933,6 +980,7 @@ are also used:
   Exists[ @var{string} ] | Exists[ @var{string}[] ] |
   FileExists[ @var{expression-char} ] | GroupExists[ @var{string} ] |
   GetForced[ @var{string} ] | NbrRegions [ @var{string} ] |
+  GetRegion[ @var{string}, @var{expression-cst} ] |
   GetNumber[ @var{expression-char} <, @var{expression-cst}> ] |
   MPI_Rank | MPI_Size |
   GETDP_MAJOR_VERSION | GETDP_MINOR_VERSION | GETDP_PATCH_VERSION
@@ -949,7 +997,9 @@ when the name is followed by @code{[]} (e.g. @code{Exists[f[]]}). @code{FileExis
 file. @code{GroupExists} checks for the existence of a
 group. @code{GetForced} gets the value of a constant (zero if it does not
 exist).  @code{NbrRegions} counts the number of elementary regions in a
-group. @code{GetNumber} retrieves the value of a ONELAB number
+group, and @code{GetRegion[@var{string}, @var{i}]} gives the @var{i}-th of them
+(from 1, in the order of the definition of the group, as with
+@code{GetRegions} below). @code{GetNumber} retrieves the value of a ONELAB number
 variable (the optional second argument specifies the default value
 returned if the variable does not exist). @code{MPI_Rank} and @code{MPI_Size}
 are the rank of the process and the number of processes, and
@@ -991,7 +1041,8 @@ A list of constant expressions is defined as:
   @var{expression-cst-list-item} / @var{expression-cst-list-item} |
   ListFromFile [ @var{expression-char} ] |
   ListFromServer [ @var{expression-char} ] |
-  ReadTable [ @var{expression-char}, @var{expression-char} ]
+  ReadTable [ @var{expression-char}, @var{expression-char} ] |
+  GetRegions [ @var{group-def} ]
 @end example
 
 The second case in this last definition creates a list containing the
@@ -1018,6 +1069,9 @@ remaining cases apply arithmetic operators item-wise in lists.
 variable @var{expression-char}. @code{ReadTable} reads tabular data in
 the same format as @code{ListFromFile}, and in addition stores it in the
 run-time table named after the second @var{expression-char}.
+@code{GetRegions} gives the numbers of the elementary regions of a group, in
+the order of its definition (e.g. @code{@{5, 2, 9@}} for @code{Region[@{5, 2,
+9@}]}), the regions of the groups that it contains being included.
 
 Contrary to a general @var{expression} which is evaluated at runtime
 (thanks to an internal stack mechanism), an @var{expression-cst} is
@@ -1141,14 +1195,17 @@ Character expressions are defined as follows:
   StrSub[ @var{expression-char}, @var{expression}, @var{expression} ] |
   StrSub[ @var{expression-char}, @var{expression} ] |
   UpperCase [ @var{expression-char} ] | LowerCase [ @var{expression-char} ] |
+  LowerCaseIn [ @var{expression-char} ] |
   StrPrefix [ @var{expression-char} ] | StrRelative [ @var{expression-char} ] |
   Sprintf [ @var{expression-char} ] |
   Sprintf[ @var{expression-char}, @var{expression-cst-list} ] |
   NameToString [ @var{string} ] |
   GetString[ @var{expression-char} <, @var{expression-char}> ] |
+  GetForcedStr( @var{string} <, @var{expression-char}> ) |
   Date | CurrentDirectory | MainDirectory | CurrentFileName | BaseFileName |
   AbsolutePath [ @var{expression-char} ] |
   DirName [ @var{expression-char} ] |
+  FixRelativePath [ @var{expression-char} ] |
   OnelabAction
 @end example
 
@@ -1163,7 +1220,9 @@ character position given by the first @var{expression} and spans the
 number of characters given by the second @var{expression} or until the
 end of the string (whichever comes first; or always if the second
 @var{expression} is not provided). @code{UpperCase} and @code{LowerCase} convert the
-@var{expression-char} to upper or lower case. @code{StrPrefix} removes the
+@var{expression-char} to upper or lower case, and @code{LowerCaseIn} converts
+it to lower case except its first character and the characters that follow an
+underscore (e.g. @code{Hello_World} for @code{"HELLO_WORLD"}). @code{StrPrefix} removes the
 extension of a file name, and @code{StrRelative} its directory. @code{Sprintf} is equivalent to the
 @code{sprintf} C function (where @var{expression-char} is a format
 string that can contain floating point formatting characters: @code{%e},
@@ -1171,7 +1230,9 @@ string that can contain floating point formatting characters: @code{%e},
 @code{NameToString} converts a variable name into a string.
 @code{GetString} retrieves the value of a ONELAB string
 variable (the optional second argument specifies the default value
-returned if the variable does not exist).  @code{Date} returns the
+returned if the variable does not exist).  @code{GetForcedStr} gets the value
+of a string constant, or the second argument (an empty string if it is not
+given) if the constant does not exist or is not a string. @code{Date} returns the
 current date. @code{CurrentDirectory} returns the
 directory of the @code{.pro} file being read (that of an included file, in
 an included file), and @code{MainDirectory} the absolute directory of the
@@ -1181,7 +1242,9 @@ files are resolved (@pxref{Comments and scripting features}).
 and @code{BaseFileName} that name without directory and extension.
 @code{AbsolutePath} returns the
 absolute path of a file. @code{DirName} returns the directory of a
-file. @code{OnelabAction} returns the current ONELAB action
+file. @code{FixRelativePath} returns a relative file name preceded by the
+directory of the @code{.pro} file being read (@code{CurrentDirectory}), and an
+absolute one unchanged. @code{OnelabAction} returns the current ONELAB action
 (e.g. @code{check} or @code{compute}).
 
 A list of character expressions is defined as:
@@ -1927,7 +1990,7 @@ Group @{
   Region | Global | NodesOf | EdgesOf | @var{etc}
 
 @var{group-list}:
-  All | @var{group-list-item} | @{ @var{group-list-item} <,@dots{}> @}
+  All | @var{group-list-item} | @{ < - >@var{group-list-item} <,@dots{}> @}
 
 @var{group-list-item}:
   @var{integer} |
@@ -1960,6 +2023,14 @@ after @code{Region}, @code{In} or @code{Support}): in a group definition,
 write @code{B = Region[A];} (or @code{B = #A;}), not @code{B = A;}.
 @item
 @code{#@var{group-list}} is an abbreviation of @code{Region[@var{group-list}]}.
+@item
+In a list between braces, an item preceded by @code{-} removes its regions
+from those of the items before it, e.g. @code{Region[@{1:5, -3@}]} is regions
+1, 2, 4 and 5, and @code{Region[@{Domain, -Air@}]} the regions of
+@code{Domain} that are not in @code{Air}. The items are taken in order: a
+removal has no effect on the items after it (@code{@{-3, 1:5@}} is regions 1
+to 5). A single item without braces cannot be removed (@code{Region[-3]} is a
+syntax error).
 @end enumerate
 
 @cindex Group, types
@@ -1992,7 +2063,8 @@ Nodes of elements of @var{R1}
 @item EdgesOf
 Edges of elements of @var{R1}
 
-< @code{Not}: but not those of @var{R2} >.
+< @code{Not}: but not those of @var{R2} > |
+< @code{ConnectedTo}: only the edges that have exactly one node on @var{R2} >.
 
 @item FacetsOf
 Facets of elements of @var{R1}
@@ -2011,7 +2083,18 @@ Elements of regions in @var{R1}
 of @var{R2} (non-automatic, i.e., both sides if both in @var{R1}) > |
 < @code{OnPositiveSideOf}: only elements on positive (normal) side of @var{R2}
   < , @code{Not}: but not those touching only its skin @var{R3}
-  (mandatory for free skins for correct separation of side layers) > >.
+  (mandatory for free skins for correct separation of side layers) > > |
+< @code{OnNegativeSideOf}: only elements on negative side of @var{R2}
+  < , @code{Not}: as for @code{OnPositiveSideOf} > > |
+< @code{DisjointOf}: only elements that have no node on @var{R2} (an
+empty @var{R2} gives an empty group) > |
+< @code{ConnectedTo}: for each element of @var{R2}, the element of
+@var{R1} that has all its nodes; this group is meant for
+@code{Trace[@var{expression}, @var{group-id}]} in a term on @var{R2}, which
+then evaluates @var{expression} in that element of @var{R1}, without the
+geometrical search of the adjacent elements done with the other groups (for
+non-matching meshes); @var{R1} must thus have elements on one side of
+@var{R2} only, e.g. @code{ElementsOf[Inside, ConnectedTo Boundary]} >.
 
 @item GroupsOfNodesOf
 Groups of nodes of elements of @var{R1}
@@ -2315,6 +2398,45 @@ Returns the derivative of the Bessel function of the second kind of
 order given by the first @var{expression} for the value of the second
 @var{expression} (real valued only).
 
+@item JnComplex
+@code{[@var{expression},@var{expression}]}
+
+Returns the Bessel function of the first kind of integer order given by the
+first @var{expression} for the complex value of the second
+@var{expression}, at each frequency of a complex system (in a real system, use
+@code{Jn}).
+
+@item KnComplex
+@code{[@var{expression},@var{expression}]}
+
+Same as @code{JnComplex}, for the modified Bessel function of the second kind.
+
+@item JnSph
+@code{[@var{expression},@var{expression}]}
+
+Returns the spherical Bessel function of the first kind of order given by the
+first @var{expression} (a nonnegative integer) for the value of the second
+@var{expression}, which must be strictly positive (the value at 0 is not a
+number); real valued only.
+
+@item dJnSph
+@code{[@var{expression},@var{expression}]}
+
+Returns the derivative of the spherical Bessel function of the first kind,
+with the same arguments as @code{JnSph}.
+
+@item YnSph
+@code{[@var{expression},@var{expression}]}
+
+Returns the spherical Bessel function of the second kind, with the same
+arguments as @code{JnSph} (at 0 it is an error).
+
+@item dYnSph
+@code{[@var{expression},@var{expression}]}
+
+Returns the derivative of the spherical Bessel function of the second kind,
+with the same arguments as @code{JnSph}.
+
 @item Rand
 @code{[@var{expression}]}
 
@@ -2536,6 +2658,17 @@ Creates a diagonal second-rank tensor of order 3 from 3 scalars.
 
 Dyadic product of the vector given by @var{expression} with itself.
 
+@item DyadicProduct
+@code{[@var{expression},@var{expression}]}
+
+Dyadic product of the two vectors @code{a} and @code{b}: the tensor of
+components @code{a_i*b_j}, i.e. @code{(a b) u = a (b . u)} (real valued only).
+
+@item Comp
+@code{[@var{expression}]@{@var{expression-cst}@}}
+
+Gets the component of a vector given by the parameter: 0, 1 or 2 for X, Y or Z.
+
 @item CompX
 @code{[@var{expression}]}
 
@@ -2657,6 +2790,23 @@ Derivative of bilinear interpolation of a table based on two variables.
 The result is a vector. The table is given as for
 @code{InterpolationBilinear}.
 
+@item InterpolationTrilinear
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Trilinear interpolation of a table based on three variables. The table is
+given as @code{@{NX, NY, NZ, x_1, @dots{}, x_NX, y_1, @dots{}, y_NY, z_1,
+@dots{}, z_NZ, M@}}, with the increasing values of the three variables, and
+the @code{NX*NY*NZ} values @code{M}, the first variable varying first, then
+the second. Outside the table, the value at the nearest border is taken (real
+valued only).
+
+@item dInterpolationTrilinear
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Derivative of trilinear interpolation of a table based on three variables.
+The result is a vector. The table is given as for
+@code{InterpolationTrilinear}.
+
 @item InterpolationAkima
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
 
@@ -2729,6 +2879,31 @@ are treated in the same way as for @code{ScalarField}.
 Idem, but consider only complex-valued tensor fields. Optional arguments
 are treated in the same way as for @code{ScalarField}.
 
+@item GradScalarField
+@code{[@var{expression}]@{@var{expression-cst-list}@}}
+
+Idem, but return the gradient (a vector) of real-valued scalar fields, i.e.
+the gradient of their interpolation in the element of the view that contains
+the point. Optional arguments are treated in the same way as for
+@code{ScalarField}.
+
+@item GradVectorField
+@code{[@var{expression}]@{@var{expression-cst-list}@}}
+
+Idem, but return the gradient of real-valued vector fields: the tensor whose
+row @var{i} is the gradient of the component @var{i}. Optional arguments are
+treated in the same way as for @code{ScalarField}.
+
+@item GradComplexScalarField
+@code{[@var{expression}]@{@var{expression-cst-list}@}}
+
+Same as @code{GradScalarField}, for complex-valued scalar fields.
+
+@item GradComplexVectorField
+@code{[@var{expression}]@{@var{expression-cst-list}@}}
+
+Same as @code{GradVectorField}, for complex-valued vector fields.
+
 @item FoilWindingPolynomialBF
 @code{[]@{@var{expression-cst-1},@var{expression-cst-2},@var{expression-cst-3},@var{expression-cst-4}@}}
 
@@ -2793,6 +2968,29 @@ constant inside the wire).
 Gradient of @code{Laplace} relative to the destination point (@code{$X},
 @code{$Y}, @code{$Z}), with the same radius of wires.
 
+@item NPxGradLaplace
+@code{[]@{@var{expression-cst}@}}
+
+Derivative of @code{Laplace} along the normal @code{n} of the destination
+element (as @code{Normal[]}), relative to the destination point, i.e.
+@code{n . GradLaplace}: @code{-n.(x-xs)/(2*Pi*r^2)} in 2D and
+@code{-n.(x-xs)/(4*Pi*r^3)} in 3D, @code{x} and @code{xs} being the
+destination and source points. The destination elements are lines in 2D and
+surface elements in 3D. It is zero when the destination and source elements
+are the same. The analytic integration (@code{Type Analytic}) is available
+on lines in 2D (with @code{BF_Volume}) and on triangles in 3D (with
+@code{BF_Volume} or @code{BF_Node}).
+
+@item NSxGradLaplace
+@code{[]@{@var{expression-cst}@}}
+
+Derivative of @code{Laplace} along the normal @code{n} of the source element
+(as @code{NormalSource[]}), relative to the source point:
+@code{n.(x-xs)/(2*Pi*r^2)} in 2D and @code{n.(x-xs)/(4*Pi*r^3)} in 3D (the
+kernel of the double layer potential). The source elements are lines in 2D
+and surface elements in 3D. It is zero when the destination and source
+elements are the same. Only with Gauss integration.
+
 @item Helmholtz
 @code{[]@{@var{expression-cst}, @var{expression-cst}@}}
 
@@ -2806,6 +3004,23 @@ a complex system.
 
 Gradient of @code{Helmholtz} relative to the destination point (@code{$X},
 @code{$Y}, @code{$Z}).
+
+@item NPxGradHelmholtz
+@code{[]@{@var{expression-cst}, @var{expression-cst}@}}
+
+Cross product @code{n /\ GradHelmholtz} of the normal @code{n} of the
+destination element (as @code{Normal[]}) and of the gradient of
+@code{Helmholtz} (a vector; only in 3D). It is zero when the destination and
+source elements are the same. Only with Gauss integration.
+
+@item NSxGradHelmholtz
+@code{[]@{@var{expression-cst}, @var{expression-cst}@}}
+
+Derivative of @code{Helmholtz} along the normal of the source element (as
+@code{NormalSource[]}), relative to the source point, as @code{NSxGradLaplace}
+(the source elements are lines in 2D and surface elements in 3D). It is zero
+when the destination and source elements are the same. Only with Gauss
+integration.
 
 @end ftable
 
@@ -2846,6 +3061,21 @@ post-processing evaluation) point.
 Returns a vector containing the X, Y and Z coordinates of the current
 (quadrature, pre- or post-processing evaluation) point.
 
+@item XS
+@itemx YS
+@itemx ZS
+@code{[]}
+
+Returns the X, Y or Z coordinate of the current source point (the quadrature
+point in the source element) in a quantity of @code{Integral} type: the same
+as @code{$XS}, @code{$YS} and @code{$ZS} (@pxref{Current values}).
+
+@item XYZS
+@code{[]}
+
+Returns a vector containing the X, Y and Z coordinates of the current source
+point.
+
 @c todo:
 
 @c @item F_aX_bY_cZ
@@ -2858,6 +3088,15 @@ Returns a vector containing the X, Y and Z coordinates of the current
 @code{[]}
 
 Returns the normal to the current element.
+
+@item NormalG
+@code{[]}
+
+Same as @code{Normal}, but on (first order) quadrangles, returns the unit
+normal at the current point (the cross product of the derivatives of the
+coordinates with respect to the two reference coordinates), which differs from
+@code{Normal} on quadrangles that are not plane (@code{Normal} is the normal of
+the plane through their first three nodes).
 
 @item NormalSource
 @code{[]}
@@ -2911,6 +3150,12 @@ identical, and 0 otherwise.
 Returns the number of elements in the regions of tags
 @var{expression-cst-list}, or of the whole mesh without parameters (i.e.
 @code{GetNumElements[]}).
+
+@item GetNumNodes
+@code{[]}
+
+Returns the number of nodes of the mesh (there is no parameter to restrict it
+to regions).
 
 @item ElementNum
 @code{[]}
@@ -3012,12 +3257,40 @@ value of the first @var{expression}, and returns this value. If
 optional @var{expression}s are provided, they are appended to the
 variable name, separated by @code{_}.
 
+@item SetCumulativeVariable
+@code{[ @var{expression} <,@dots{}> ]@{ $@var{variable-id} @}}
+
+Same as @code{SetVariable}, but adds the value of the first @var{expression}
+to the current value of the runtime variable (zero, with a warning, if it does
+not exist), and returns the sum. The variable is typically set to zero first,
+e.g. with @code{Evaluate[$@var{variable-id} = 0]} in the @code{Resolution},
+and the function then sums values over the quadrature points or elements of a
+term.
+
 @item GetVariable
 @code{[ <@var{expression}> <,@dots{}> ]@{ $@var{variable-id} @}}
 
 Gets the value of the runtime variable @code{$@var{variable-id}}. If
 the optional @var{expression}s are provided, they are appended to the
 variable name, separated by @code{_}.
+
+@item SetQuadraturePointValue
+@code{[ @var{expression}, @var{expression} ]}
+
+Stores the value of the first @var{expression} (of any type) in the slot given
+by the second (a nonnegative integer), for the current quadrature point (see
+@code{QuadraturePointIndex}) of the current element, and returns this value.
+Together with @code{QuadraturePointValue}, this makes it possible to compute a value once
+and to use it in several terms of a formulation that are integrated in the
+same element with the same integration method, faster than with
+@code{SetVariable} and @code{GetVariable}.
+
+@item QuadraturePointValue
+@code{[ @var{expression} ]}
+
+Returns the value stored by @code{SetQuadraturePointValue} in the slot given
+by @var{expression}, for the current quadrature point of the current element.
+It is an error if no value was stored for this element at this point.
 
 @item ValueFromIndex
 @code{[ ]@{ @var{expression-cst-list} @}}
@@ -3054,6 +3327,44 @@ operation, at the key @var{expression} specified as argument.
 
 Reads a single scalar value from the ASCII @var{char-expression}.
 
+@item AssDiag
+@code{[ ]< @{ @var{expression-cst} @} >}
+
+Returns 1, and changes the assembly of the elementary matrices of the
+equation term in which it is evaluated: with the parameter 1, only their
+diagonal is assembled; with the parameter 2 or without parameter, ones are
+assembled on the diagonal of the matrix, once for each unknown of the term,
+whatever the value of the term (e.g. @code{Galerkin @{ [ AssDiag[] *
+Dof@{u@}, @{u@} ]; @dots{} @}}).
+
+@item Python
+@code{[ <@var{expression-list}> ]@{ @var{char-expression} @}}
+
+Evaluates the Python code @var{char-expression}, or the Python script in the
+file @var{char-expression} if it ends with @code{.py} (relative to the
+directory of the main @file{.pro} file, or of the @code{-name} option if it is
+given), and returns the value of the
+Python variable @code{output} after the evaluation. The arguments are given to
+the code in the Python list @code{input} (@code{input[0]} being the first
+one): scalars as numbers, vectors as lists of 3 numbers, complex numbers in a
+complex system with one frequency. @code{output} must be a number (real or
+complex), or a list of 1, 3 or 9 numbers, which gives a scalar, a vector or a
+tensor (by rows); if it has never been defined, the result is 0 (otherwise
+the value left by a previous call is returned). The Python
+interpreter lives for the whole run, so that the values computed in a call
+are available in the next ones. E.g. @code{Python[X[], Y[]]@{"output =
+input[0]**2 + input[1]"@}}. Only available if GetDP is built with Python
+support.
+
+@item Octave
+@code{[ <@var{expression-list}> ]@{ @var{char-expression} @}}
+
+Evaluates the Octave code @var{char-expression}, whose statements are
+separated by @code{;}, and returns the value of its last statement, which must
+be a real or complex scalar. The arguments, which must be scalars, are given to
+the code in the Octave cell array @code{input} (@code{input@{1@}} being the
+first one). Only available if GetDP is built with Octave support.
+
 @end ftable
 
 @c .........................................................................
@@ -3084,22 +3395,97 @@ Reads a single scalar value from the ASCII @var{char-expression}.
 
 Exact solutions for electromagnetic scattering problems.
 
-@item dhdb_Jiles
-@item dbdh_Jiles
 @item h_Jiles
-@item b_Jiles
+@itemx b_Jiles
+@itemx dhdb_Jiles
+@itemx dbdh_Jiles
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
 
-Functions for Jiles hysteresis model.
+Jiles-Atherton model of hysteresis, with the material parameters
+@code{@{Msat, a, k, c, alpha@}}. @code{h_Jiles[h1, b1, b2]} is the magnetic
+field at the flux density @code{b2}, from the state (@code{h1}, @code{b1})
+(e.g. @code{h_Jiles[@{h@}[1], @{b@}[1], @{b@}]}); @code{b_Jiles[b1, h1, h2]} is
+the flux density at the field @code{h2}, from the state (@code{b1},
+@code{h1}). @code{dhdb_Jiles[h, b, dh]} and @code{dbdh_Jiles[h, b, dh]} are the
+differential reluctivity and permeability (symmetric tensors) at the state
+(@code{h}, @code{b}), for a change of the field in the direction @code{dh}
+(e.g. @code{@{h@}-@{h@}[1]}). The arguments are vectors.
 
-@item Cell_EB
-@item b_EB
-@item hrev_EB
-@item Jrev_EB
 @item h_EB
-@item dbdh_EB
-@item dhdb_EB
+@itemx b_EB
+@itemx dbdh_EB
+@itemx dhdb_EB
+@itemx Cell_EB
+@itemx hrev_EB
+@itemx Jrev_EB
 
-Functions for Energy-based hysteresis model.
+Energy-based model of hysteresis (vector model, with @code{N} cells), with
+the parameters
+@example
+@{dim, N, Ja, ha, Jb, hb, w_1, kappa_1, ..., w_N, kappa_N,
+ INVMETHOD, JACEVAL, APPROACH, MINMETHOD, ANHYLAW, WARNING,
+ TOL_JS, TOL_0, TOL_NR, MAXIT_NR, TOL_OM, MAXIT_OM, ANA, TOL_NJ,
+ DELTA_0, HOMO@}
+@end example
+@noindent
+@code{dim} is 2 or 3; @code{w_k} and @code{kappa_k} are the weight and the
+pinning field of cell @code{k}; the anhysteretic law is a hyperbolic tangent
+(@code{ANHYLAW} 1, with @code{Ja}, @code{ha}) or a double Langevin function
+(@code{ANHYLAW} 2, with @code{Ja}, @code{ha}, @code{Jb}, @code{hb}). The state
+of each cell is its magnetization (@code{APPROACH} 1: variational approach,
+minimization with the method @code{MINMETHOD}, @code{TOL_OM},
+@code{MAXIT_OM}) or its reversible field (@code{APPROACH} 2: vector play
+model; 3: differential approach). With @code{HOMO} 1 the anhysteretic law is
+applied to the weighted sum of the reversible fields of the cells, with 0 to
+each cell. The field for a given flux density is found by Newton-Raphson
+(@code{INVMETHOD} 1, 2 with a numerical Jacobian) or BFGS (3), with
+@code{TOL_NR}, @code{MAXIT_NR}; the Jacobians are analytical
+(@code{JACEVAL} 1) or numerical (2, with the step @code{DELTA_0}); with
+@code{APPROACH} 1, the derivative of the state of a cell is analytical if
+@code{ANA} is 1 and the norms of the state and of its change are larger than
+@code{TOL_NJ}, and numerical otherwise. Several methods require GSL.
+
+The past states @code{x_k} of the cells (e.g. @code{@{x_k@}[1]}) are
+arguments: @code{h_EB[h0, b, x_1, @dots{}, x_N]} is the magnetic field at the flux
+density @code{b} (@code{h0} is the starting point of the inversion, e.g. the
+previous field); @code{b_EB[h, x_1, @dots{}, x_N]} is the flux density at the
+field @code{h}; @code{dbdh_EB[h, x_1, @dots{}, x_N]} and @code{dhdb_EB[h, x_1,
+@dots{}, x_N]} are the differential permeability and reluctivity (tensors);
+@code{Cell_EB[k, h, x_k]} is the new state of cell @code{k} (1 to @code{N}) at
+the field @code{h}; @code{hrev_EB[k, x_k]} and @code{Jrev_EB[k, x_k]} are the
+reversible field and the magnetization of cell @code{k}. The arguments
+@code{h}, @code{b} and @code{x_k} are vectors. See the TEAM 32 model of the
+ONELAB models (@url{https://onelab.info}) for a complete example.
+
+@item h_Ducharne
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Ducharne's model of static hysteresis: @code{h_Ducharne[h0, b0, b]} is the
+magnetic field at the end of the path from the state (@code{b0}, @code{h0}) to
+the flux density @code{b}, i.e. @code{h0} plus the integral of @code{dh/db}
+from @code{b0} to @code{b} (computed with 200 steps), the slopes @code{dh/db}
+of the reversal paths being interpolated in a table of their values for
+increasing @code{b}, as a function of @code{h} and @code{b} (by symmetry,
+@code{dh/db(-h, -b)} for decreasing @code{b}). The table is given as for
+@code{InterpolationBilinear} (@pxref{Extended math functions}):
+@code{@{NL, NC, h_1, @dots{}, h_NL, b_1, @dots{}, b_NC, M@}}, with the
+@code{NL*NC} slopes @code{M} column by column. The arguments are vectors, and
+each component is treated independently (real valued only). The result is a
+vector.
+
+@item nu_Ducharne
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Same arguments as @code{h_Ducharne}: returns the diagonal tensor of the
+ratios @code{h_i/b_i} of the components of the magnetic field and of
+@code{b} (@code{1/(1e4*mu0)} for a zero component of @code{b}).
+
+@item dhdb_Ducharne
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Same arguments as @code{h_Ducharne}: returns the diagonal tensor of the slopes
+@code{dh/db} interpolated at the state (@code{b0}, @code{h0}) of each
+component, for the direction of the change from @code{b0} to @code{b}.
 
 @item AcousticFieldSoftSphere
 @item AcousticFieldSoftSphereABC
@@ -3153,6 +3539,35 @@ Vector spherical harmonics.
 @item CurlDyadGreenHom
 
 Dyadic Green's Function for homogeneous lossless media.
+
+@item VirtualWork
+@code{[@var{expression}]}
+
+Nodal force density of the virtual work principle, for a field given by
+@var{expression}: with @code{b} this vector and @code{n} the shape function
+(of the element geometry) of the current node in the current element,
+@code{SquNorm[b] Grad n - 2 (b . Grad n) b}, and zero if the node is not in
+the element. The current node is the one printed by @code{OnRegion
+NodesOf[@dots{}]}: the magnetic force on the nodes of the boundary
+@code{Bnd} of a moving part, in a region @code{Air} around it, is thus
+computed with
+@example
+@{ Name F_vw; Value @{
+    Integral @{ [ 0.5 * nu[] * VirtualWork[@{d a@}] ]; In Air;
+      Jacobian Vol; Integration I; @} @} @}
+@end example
+@noindent in the @code{PostProcessing}, and
+@example
+Print[ F_vw[ElementsOf[Air, OnOneSideOf Bnd]],
+  OnRegion NodesOf[Bnd], Format RegionValue ];
+@end example
+@noindent in the @code{PostOperation}: the integral over the elements
+touching @code{Bnd} gives the force on each node, and @code{Format
+RegionValue} their sum, the total force (multiply by the axial length in 2D;
+@code{0.5 * epsilon[] * VirtualWork[@{d v@}]} gives the electric force). With
+a @code{Dof} argument in an equation term, it is evaluated for the node of
+each basis function, and only the diagonal of the elementary matrix is
+assembled.
 
 @item BiotSavart
 @item Pocklington
@@ -3399,6 +3814,7 @@ complex.
 @tindex NameOfCoef
 @tindex Function
 @tindex dFunction
+@tindex SubFunction
 @tindex Quantity
 @tindex Formulation
 @tindex Group
@@ -3454,6 +3870,10 @@ FunctionSpace @{
              Group @var{group-def};
              Resolution @var{resolution-id} @{ @var{expression-cst} @} @} >;
        < dFunction @{ @var{basis-function-type}, @var{basis-function-type} @} ; >
+       < SubFunction @{ @var{expression-list} @}; |
+         SubFunction @{ Function @var{built-in-function-id}[]
+                         @{ @var{expression-cst-list} @};
+                       Parameter @{ @var{expression-cst-list} @}; @}; >
        < Order @var{expression-cst}; >
        Support @var{group-def}; Entity @var{group-def} | Auto; @} @dots{}
     @}
@@ -3615,6 +4035,30 @@ A global basis function (@code{BF_Global} or @code{BF_dGlobal}) needs
 parameters, i.e., it is given by the quantity (@var{quantity-id})
 pre-computed from multiresolutions performed on multiformulations.
 @item
+With @code{SubFunction}, a @code{BasisFunction} of type @code{BF_Region},
+@code{BF_RegionX}, @code{BF_RegionY}, @code{BF_RegionZ},
+@code{BF_GroupOfNodes} or @code{BF_GroupOfPerpendicularEdges} (and their
+variants) stands for as many functions as there are expressions in the list,
+each one being the basis function multiplied by one of the expressions, with
+its own degree of freedom for each region or group of entities, e.g. for a
+current density that varies across a region:
+
+@example
+@{ Name sr; NameOfCoef ur; Function BF_RegionZ;
+  SubFunction @{ 1, X[], X[]^2 @}; Support Winding; Entity Winding; @}
+@end example
+
+@noindent
+In the second form, the expressions are those of the built-in function (with
+parameters, @pxref{Extended math functions}) whose first parameter is
+replaced in turn by
+each value of the @code{Parameter} list, e.g. @code{SubFunction @{ Function
+FoilWindingLegendrePolynomialBF[]@{-1, x0, x1, 0@}; Parameter @{0:3@}; @}}
+for the Legendre polynomials of degree 0 to 3 across a foil winding
+(the -1 is replaced by 0, 1, 2 and 3). Only the values of these functions are
+defined: their exterior derivative (@code{@{d @var{quantity}@}}) is not that of
+the products, and must not be used.
+@item
 Explicit derivatives of the basis functions can be specified using
 @code{dFunction @{ @var{basis-function-type} , @var{basis-function-type}
 @}}. These derivates can be accessed using the special @code{D1} and
@@ -3758,6 +4202,18 @@ Vector (0, @code{BF_Node}, 0)
 Vector (0, 0, @code{BF_Node})
 (on @code{NodesOf}, value @code{Vector}).
 
+@item BF_VolumeX
+Vector (@code{BF_Volume}, 0, 0), i.e., a component that is constant in each
+element (on @code{VolumesOf}, value @code{Vector}).
+
+@item BF_VolumeY
+Vector (0, @code{BF_Volume}, 0), i.e., a component that is constant in each
+element (on @code{VolumesOf}, value @code{Vector}).
+
+@item BF_VolumeZ
+Vector (0, 0, @code{BF_Volume}), i.e., a component that is constant in each
+element (on @code{VolumesOf}, value @code{Vector}).
+
 @item BF_Zero
 Zero value 0 (on all regions, value @code{Scalar}).
 
@@ -3833,6 +4289,35 @@ entities of one shape with @code{FTri@var{k}} and @code{FQua@var{k}}
 The hierarchical functions of arbitrary order are those of Gmsh: they are
 available on lines, triangles, quadrangles, tetrahedra, hexahedra and prisms
 when GetDP is built with the @code{HierarchicalBasis} module of Gmsh.
+
+@noindent
+Older hierarchical functions of order 2 and 3, with fixed expressions, can be
+added to the functions of order 1 of a space, each in its own
+@code{BasisFunction}. Their names are those of the functions of order 1 with
+a suffix that gives their order and the entities they are associated with:
+@code{_2E} (order 2, on @code{EdgesOf}), @code{_2F} (order 2, on the
+quadrangular facets in @code{FacetsOf}), @code{_2V} (order 2, on the
+hexahedra in @code{VolumesOf}), @code{_3E} and @code{_3F} (order 3, on
+@code{EdgesOf} and @code{FacetsOf}). They exist for @code{BF_Node},
+@code{BF_GradNode}, @code{BF_GroupOfNodes}, @code{BF_GradGroupOfNodes},
+@code{BF_NodeX}, @code{BF_NodeY}, @code{BF_NodeZ},
+@code{BF_PerpendicularEdge}, @code{BF_CurlPerpendicularEdge},
+@code{BF_GroupOfPerpendicularEdges} and
+@code{BF_CurlGroupOfPerpendicularEdges} (e.g. @code{BF_Node_2E},
+@code{BF_GradNode_3F}). The edge functions @code{BF_Edge} are completed by
+@code{BF_Edge_2E} (on @code{EdgesOf}), @code{BF_Edge_3F_a}, @code{_b},
+@code{_c} and @code{_d} (on @code{FacetsOf}, @code{_d} on the quadrangular
+facets only), @code{BF_Edge_3V_a} to @code{_f} (on the hexahedra and
+pyramids in @code{VolumesOf}), @code{BF_Edge_4E} and @code{BF_Edge_4F}
+(order 2, on @code{EdgesOf} and @code{FacetsOf}), whose curls are
+@code{BF_CurlEdge_2E}, etc.; the same suffixes complete @code{BF_GroupOfEdges}
+(@code{BF_GroupOfEdges_2E}, @code{_3F_a} to @code{_c}, @code{_4E} and
+@code{_4F}, with the curls @code{BF_CurlGroupOfEdges_2E}, etc.) and
+@code{BF_PerpendicularFacet} (@code{BF_PerpendicularFacet_2E}, @code{_3F_a}
+to @code{_c}, @code{_4E} and @code{_4F}, with the divergences
+@code{BF_DivPerpendicularFacet_2E}, etc.). Each of these functions is defined on some types
+of elements only, and ignored on the others. The Legendre functions, of any
+order and whose constraints apply to all their functions, are simpler to use.
 
 
 @noindent
@@ -4040,6 +4525,24 @@ regions in 3-D geometries: the distance is measured from the plane normal to
                <, @var{axis}, @var{position-axis},
                   @var{power}, @var{1/infinity} >.
 
+@item VolPlpdX
+Volume Jacobian with a shell transformation along @var{x}, for 2-D regions
+(triangles and quadrangles) in 2-D geometries: the strip @var{x-internal}
+<= @var{x} <= @var{x-external} is mapped to @var{x-internal} <= @var{X} <
+infinity, with @var{X} = @var{x-internal} (@var{x-external} -
+@var{x-internal}) / (@var{x-external} - @var{x}), and @var{y} unchanged
+(with 0 < @var{x-internal} < @var{x-external}). An
+error is issued for the points outside the strip.
+
+@i{Parameters}: @var{x-internal}, @var{x-external}.
+
+@item VolAxiPlpdX
+Same as @code{VolAxi}, but with the shell transformation of @code{VolPlpdX}
+along the radius @var{x} (the radius of the axisymmetric measure is the
+transformed one, @var{X}).
+
+@i{Parameters}: @var{x-internal}, @var{x-external}.
+
 @item SurSphShell
 @itemx SurRectShell
 Same as @code{Sur}, but with spherical (resp. rectangular) shell
@@ -4093,7 +4596,7 @@ Integration @{
   @{ < Append < @var{expression-cst} >; >
     Name @var{integration-id}; < Criterion @var{expression}; >
     Case @{
-    < @{ Type @var{integration-type};
+    < @{ Type @var{integration-type}; < SubType Standard | Singular; >
         Case @{
           @{ GeoElement @var{element-type}; NumberOfPoints @var{expression-cst}; @} @dots{}
         @}
@@ -4145,6 +4648,23 @@ functions are rational, and they are integrated exactly by a product of
 Gauss-Legendre rules in collapsed coordinates, which is always used.
 @code{Integration Auto} cannot be used
 for integral quantities (@pxref{Formulation}).
+@item
+A @code{Case} with @code{GeoElement} applies to the elements of that type
+only: the elements of higher order need their own cases (e.g.
+@code{Triangle2} for the triangles of order 2), with the same numbers of
+points as the elements of order 1.
+@item
+@code{SubType Singular} (@code{SubType Standard}, the usual quadratures, is
+the default), given before the @code{Case} of a @code{Gauss} integration,
+selects quadratures whose weights include the factor 1/@var{R}, with
+@var{R} the distance, in the reference element, to its first node (@var{u}
+= @var{v} = 0 on triangles, @var{u} = @var{v} = -1 on quadrangles): the
+integral of an expression @var{f} is that of @var{f}/@var{R}. The
+expression must thus be the regular part of an integrand that is singular as
+1/@var{R} at the first node of each element. These quadratures exist on the
+triangles and quadrangles of order 1 only, with 1, 3 or 4 points; they are
+exact for @var{f} of degree 1 with 1 point and of degree 2 with 3 points
+(and with 4 points on quadrangles).
 @end enumerate
 
 @cindex Integration, types
@@ -4206,7 +4726,30 @@ Pyramid (5 nodes, 8 edges, 5 facets, 1 volume).
 @item Point
 Point (1 node).
 
-@c TODO Line2, Triangle2, etc.
+@item Line2, Line3, Line4
+Lines of order 2, 3 and 4 (3, 4 and 5 nodes).
+
+@item Triangle2, Triangle3, Triangle4
+Triangles of order 2, 3 and 4 (6, 10 and 15 nodes).
+
+@item Quadrangle2, Quadrangle2_8N, Quadrangle3, Quadrangle4
+Quadrangles of order 2 (9 nodes, or 8 nodes for the serendipity
+@code{Quadrangle2_8N}), 3 and 4 (16 and 25 nodes).
+
+@item Tetrahedron2, Tetrahedron3, Tetrahedron4
+Tetrahedra of order 2, 3 and 4 (10, 20 and 35 nodes).
+
+@item Hexahedron2, Hexahedron2_20N, Hexahedron3, Hexahedron4
+Hexahedra of order 2 (27 nodes, or 20 for @code{Hexahedron2_20N}), 3 and 4
+(64 and 125 nodes).
+
+@item Prism2, Prism2_15N, Prism3, Prism4
+Prisms of order 2 (18 nodes, or 15 for @code{Prism2_15N}), 3 and 4 (40 and
+75 nodes).
+
+@item Pyramid2, Pyramid2_13N, Pyramid3
+Pyramids of order 2 (14 nodes, or 13 for @code{Pyramid2_13N}) and 3 (30
+nodes).
 
 @end ftable
 
@@ -4474,6 +5017,12 @@ equation. (Not implemented yet.)
 Time derivative of 2nd order applied only to the @code{Dof@{@}} term of the
 equation.
 
+@item DtDtDtDof, DtDtDtDtDof, DtDtDtDtDtDof
+Time derivatives of order 3, 4 and 5 applied only to the @code{Dof@{@}} term
+of the equation, for polynomial eigenvalue problems only (with
+@code{GenerateSeparate} and @code{EigenSolve}; the same as @code{Eig} with
+@code{Order} 3, 4 and 5).
+
 @item Eig
 The term is multiplied by (a certain function of) the eigenvalue.  This
 is to be used with the @code{GenerateSeparate} and @code{EigenSolve}
@@ -4587,6 +5136,11 @@ and @code{Update}, a @code{NeverDt} term is the same as a term without it.
 @tindex NameOfMesh
 @tindex Solver
 @tindex Operation
+@tindex OperationEnd
+@tindex ChangeOfState
+@tindex DivisionCoefficient
+@tindex NbrMaxIteration
+@tindex Flag
 
 @vindex @var{resolution-id}
 @vindex @var{system-id}
@@ -4745,6 +5299,14 @@ rejected), or test the solves that must not fail in the resolution, e.g.
 Same as @code{Solve}, but reuses the preconditioner when called
 multiple times.
 
+@item SolveAgainWithOther
+@code{[@var{system-id}, @var{system-id}]}
+
+Same as @code{SolveAgain}, with the matrix and the preconditioner (e.g. the
+factorization of a direct solver) of the second system: the right-hand side of
+the first system is solved with them, into the current solution of the first
+system. Both systems must have the same unknowns.
+
 @item SetSolverOptions
 @code{[@var{char-expression}]}
 
@@ -4777,6 +5339,13 @@ compute the relative error @var{dx}/@var{x}.
 @c
 @c (A(x) + JacNL(x)) dx = b(x) - A(x) x ;
 @c x <- x + dx
+
+@item SolveJacAgain
+@code{[@var{system-id}]}
+
+Same as @code{SolveJac}, but reuses the preconditioner of the previous solve
+of the Jacobian matrix (as @code{SolveAgain} does for @code{Solve}). It does
+not do the line search of @code{IterativeLoopAdvanced}.
 
 @item SolveJac_AdaptRelax
 @code{[@var{system-id}, @{ @var{expression-cst-list} @}, @var{expression-cst}]}
@@ -4816,7 +5385,10 @@ With @code{-snes_mf_operator} the matrix is not assembled: the linear systems
 are solved by GMRES, where its product by a vector is a finite difference of
 two residuals, and the matrix assembled by GetDP (the system matrix, with the
 @code{JacNL} terms that there are) only makes the preconditioner, a direct
-solver by default. With @code{-snes_fd_color} the Jacobian matrix is assembled
+solver by default. With @code{-snes_mf} no matrix is assembled at all, and
+GMRES has no preconditioner: each iteration assembles a residual, and the
+number of iterations grows with the size of the problem, which limits it to
+small problems. With @code{-snes_fd_color} the Jacobian matrix is assembled
 by finite differences of the residual, with one residual per color of a
 coloring of the unknowns (@code{-snes_fd}, with one residual per unknown, is
 only meant for small tests). With @code{-snes_test_jacobian} PETSc compares
@@ -4926,10 +5498,14 @@ right-hand side of the linear system can simply be multiplied by
 contributions of the constraints included.
 
 @item UpdateConstraint
-@code{[@var{system-id}, @var{group-id}, @var{constraint-type}]}
+@code{[@var{system-id} <, @var{group-id}, @var{constraint-type} >]}
 
-Recompute the constraint of type @var{constraint-type} acting on
-@var{group-id} during processing. In a time loop the new values are used for
+Recompute the constraints of the system @var{system-id} during processing:
+those of all the function spaces of its formulations, of all types (including
+the @code{Link} constraints, which are generated again). The group and the
+constraint type of the long form are ignored:
+@code{UpdateConstraint[@var{system-id}]} does the same. In a time loop the new
+values are used for
 all the time steps, the past ones included (in the time derivatives and in
 the past terms of the schemes), which makes the schemes inconsistent:
 constraints that depend on time are better given with a @code{TimeFunction}
@@ -4967,8 +5543,8 @@ Create a new solution vector, add it to the solution vector list for
 are initialized to the values given in a @code{Constraint} of
 @code{Init} type (if two values are given in @code{Init}, the second
 value is used), at each @code{InitSolution}: these values are evaluated at
-the pre-processing, and again by @code{UpdateConstraint} of @code{Init}
-type. If no constraint is provided, the values are initialized
+the pre-processing, and again by @code{UpdateConstraint}. If no
+constraint is provided, the values are initialized
 to zero if the solution vector is the first in the solution list;
 otherwise the values are initialized using the previous solution in the
 list.
@@ -5013,6 +5589,17 @@ the @var{expression-cst}th solution in the solution list.
 
 @code{x <- b}
 
+@item SetIncrementAsSolution
+@code{[@var{system-id}]}
+
+@code{x <- dx}, where @code{dx} is the increment of the last @code{Solve},
+@code{SolveJac} or @code{SolveNL} of the system (see @code{CopyIncrement}).
+
+@item MultiplySolution
+@code{[@var{system-id}, @var{expression-cst}]}
+
+@code{x <- a x}, with @var{a} the (real) @var{expression-cst}.
+
 @item CopySolution
 @code{[@var{system-id}, @var{char-expression} | @var{constant-id}() <, SendToServer @var{char-expression} > ]}
 
@@ -5055,6 +5642,51 @@ well.
 Copy the vector named @var{char-expression} or the list named
 @var{constant-id} into the current residual.
 
+@item CopyIncrement
+@code{[@var{system-id}, @var{char-expression} | @var{constant-id}() <, SendToServer @var{char-expression} > ]}@*
+@code{[@var{char-expression} | @var{constant-id}(), @var{system-id}]}
+
+Same as @code{CopySolution}, for the increment @code{dx} of the system: the
+change of the solution made by its last @code{Solve} (or @code{SolveAgain}),
+by its last @code{SolveJac} (the correction, multiplied by the relaxation
+factor), or over its last @code{SolveNL}.
+
+@item CopyDegreesOfFreedom
+@code{[@var{system-id}, @var{constant-id}()]}
+
+Copy the description of the degrees of freedom of the system @var{system-id}
+into the list named @var{constant-id} (as @code{CopySolution} does for the
+solution): 5 numbers for each degree of freedom, in the order of the
+degrees of freedom of the system, i.e.@: @var{dof-basis-function-number},
+@var{dof-entity}, @var{dof-harmonic} and @var{dof-type}, as in the
+@file{.pre} file (@pxref{File pre}), followed by the number of the unknown
+(@var{dof-type} 1 and 5), the number of the associated unknown
+(@var{dof-type} 3), 0 (@var{dof-type} 2 and 4) or the reference entity of a
+link (@var{dof-type} 7 and 8). All the processes define all the degrees of
+freedom (@pxref{Running GetDP in parallel}).
+
+@item AddVector
+@code{[@var{system-id}, @var{expression}, @var{char-expression}, @var{expression}, @var{char-expression}, @var{char-expression}]}
+
+@code{v3 <- a v1 + b v2}, with the vectors named by the three
+@var{char-expression} (@code{v1}, @code{v2} and @code{v3}, e.g. copies of
+solutions made with @code{CopySolution}) and the two (real) @var{expression}
+(@code{a} and @code{b}). The vectors @code{v1} and @code{v2} must exist, with
+the size of the system @var{system-id}; the vector @code{v3} is created if it
+does not exist. For example, @code{CopySolution[A, "x1"]; @dots{}
+CopySolution[A, "x2"]; AddVector[A, 1, "x2", -1, "x1", "diff"];
+CopySolution["diff", A]; GetNormSolution[A, $norm]; CopySolution["x2", A];}
+computes the norm of the difference of two solutions (in the current solution
+of @code{A}, which the last copy restores).
+
+@item ClearVectors
+@code{[ < @var{expression-char-list} > ]}
+
+Delete the vectors named in the list (made by @code{CopySolution},
+@code{CopyRightHandSide}, @code{CopyResidual}, @code{CopyIncrement} or
+@code{AddVector}), or all of them if the list is empty. The vectors are
+otherwise kept until the end of the run.
+
 @item SaveSolution
 @code{[@var{system-id}]}
 
@@ -5066,6 +5698,36 @@ Save the solution of the system of equations @var{system-id}.
 Save all the solutions available for the system of equations
 @var{system-id}. This should be used with algorithms that generate more than
 one solution at once, e.g., @code{EigenSolve} or @code{FourierTransform}.
+
+@item SaveSolutionWithEntityNum
+@code{[@var{system-id} <, @var{group-def} <, @var{expression-cst}> > ]}
+
+Save the current solution of the system @var{system-id} by entity, in text
+files that @code{ListFromFile} reads, e.g.@: for @code{ValueFromIndex}: the
+number of entities, followed by the entity number (e.g.@: the node for
+@code{BF_Node}) and the value of each entity. There is one file for each basis
+function of the degrees of freedom of the system, named after the output files
+(e.g.@: @file{@var{name}.txt} for the @file{@var{name}.res} file of the
+solutions, @pxref{GetDP command-line interface}, @code{-name}), with the
+number of the basis function if there are several (@file{@var{name}_2.txt},
+@dots{}); the values of a complex system are in the files
+@file{@var{name}_Re.txt} and @file{@var{name}_Im.txt} (only those of the first
+frequency for a multi-harmonic system). Without @var{group-def}, the entities
+that have a degree of freedom are saved, the fixed ones (with their fixed
+value) included. With @var{group-def} (e.g.@: @code{NodesOf[Domain]}), all
+the entities of the group are saved, with 0 for those without unknown, and
+with the fixed values only if @var{expression-cst} is given and nonzero. Only
+the first process writes the files.
+
+@item ReadSolution
+@code{[@var{system-id}]}
+
+Read the solutions of the system @var{system-id} from the files given with the
+@code{-res} option, or from @file{@var{name}.res} if there is none (the
+solutions of the system with the same number in the files, @pxref{File
+res}), and add them to the solutions of the system: the last one read is the
+current solution, and its time and time step are the current ones. A solution
+of a multi-harmonic system can have other frequencies (see the notes above).
 
 @item RemoveLastSolution
 @code{[@var{system-id}]}
@@ -5086,6 +5748,11 @@ constraint, to the system of equations defined with a
 @code{[@var{expression} <, @var{expression}>]}
 
 Evaluate the @var{expression}(s).
+
+@item ClearVariables
+@code{[ < $@var{variable-id} <,@dots{}> > ]}
+
+Delete the run-time variables listed, or all of them if the list is empty.
 
 @item SetTime
 @code{[@var{expression}]}
@@ -5397,6 +6064,33 @@ given by the second difference of the solution divided by @code{dt^2}: it
 does not converge, and alternates from one time step to the next (it does in
 an equation without time derivative).
 
+@item TimeLoopRungeKutta
+@code{[@var{system-id}, @var{expression-cst}, @var{expression-cst}, @var{expression},}@*
+@code{@{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}]}
+
+Time loop of an explicit Runge-Kutta scheme, for the system @var{system-id},
+given by its Butcher tableau. The parameters are: the system, the initial
+time, the end time, the time step, and the coefficients @code{a}, @code{b}
+and @code{c} of the tableau of the @var{s} stages (the @var{s}^2
+coefficients @code{a_ij} row by row, of which only those below the
+diagonal are used, then the @var{s} weights @code{b_i} and the @var{s} nodes
+@code{c_i}). The scheme solves @code{M dx/dt = f(t) - K x}, where @code{M}
+is the matrix of the @code{DtDof} terms, @code{K} that of the terms without
+time derivative and @code{f} their right-hand side (e.g.@: the sources): at
+each stage @var{i}, the matrices and the right-hand side are generated as by
+@code{GenerateSeparate}, at the time @code{t_n + c_i dt} and with the
+solution @code{x_n + sum_j<i a_ij k_j}, and @code{M k_i = dt (f - K x)} is
+solved; the solution of the time step is then @code{x_n + sum_i b_i k_i}.
+The matrix @code{M} must be invertible: each equation must have a time
+derivative. As for any explicit scheme, the time step must be small enough
+for the scheme to be stable (with respect to the fastest time constant of the
+problem). The loop has no operations of its own: a solution is added to the
+system at each time step (it must have one, e.g. after @code{InitSolution}),
+and they can be saved after the loop with @code{SaveSolutions}. For example,
+the classical Runge-Kutta method of order 4 is
+@code{TimeLoopRungeKutta[A, 0, 1, 0.01, @{0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5,
+0, 0, 0, 0, 1, 0@}, @{1/6, 1/3, 1/3, 1/6@}, @{0, 0.5, 0.5, 1@}];}.
+
 @item TimeLoopAdaptive
 @code{[@var{expression-cst},@var{expression-cst},@var{expression-cst},@var{expression-cst},
 @var{expression-cst},@var{integration-method},@{<@var{expression-cst-list}>@},@*
@@ -5551,6 +6245,72 @@ This operation was called @code{IterativeLoopN[]} in earlier versions of
 GetDP. The old name is deprecated and kept only for backward
 compatibility.
 
+@item IterativeTimeReduction
+(without brackets:)@*
+@code{IterativeTimeReduction @{ System @var{system-id};}@*
+@code{  < Criterion @var{expression-cst}; > < DivisionCoefficient @var{expression-cst}; >}@*
+@code{  < NbrMaxIteration @var{expression-cst}; > < Flag @var{expression-cst}; >}@*
+@code{  ChangeOfState @{ @{ < Type ChangeSign | ChangeLevel | ChangeReference; >}@*
+@code{    Quantity @var{quantity-id}; In @var{group-def}; < Criterion @var{expression-cst}; >}@*
+@code{    < Function @var{expression}; > < Flag @var{string}; > @} @dots{} @}}@*
+@code{  Operation @{ @var{resolution-op} @} OperationEnd @{ @var{resolution-op} @} @}}
+
+In a time loop (e.g.@: @code{TimeLoopTheta}), reduce the time step to locate
+the time at which global quantities change state (e.g.@: the current of a
+diode of a circuit changes sign). The @code{Operation} operations compute the
+solution of the current time step (e.g.@: @code{Generate[A]; Solve[A];}), and
+the @code{OperationEnd} operations end a time step (e.g.@:
+@code{SaveSolution[A];}). They are first performed at the time of the time
+loop; if no change of state is found between the solution of the previous time
+step and this solution, the time step is done. Otherwise its solution is
+removed and the time step is reduced: the end of the time step is moved
+towards the time without change of state found last (at first that of the
+previous time step), until the interval between this time and the time with a
+change found last is smaller than @code{Criterion} (1e-3 by default), with at
+most @code{NbrMaxIteration} reductions of the time step (20 by default). With a
+@code{DivisionCoefficient} @var{c} > 0 (2 by default, a bisection), the
+increment of time tried is divided by @var{c} at each iteration; with
+@var{c} < 0, it is only divided by |@var{c}| after a change of state. With a
+change of type @code{ChangeLevel}, the time step then ends at the time without
+change of state (with its solution, computed again if needed), or at the last
+time tried if all of them had a change of state. With the other types, a time
+step ends at the time without change of state if it is after the previous time
+step (@code{$TimeStep} is then incremented), and the next one at the time with
+the change of state, whose operations are performed again (at most 9 times)
+until the global quantities do not change any more. The time step of the loop
+is then the last one (that of the time interval found), which a time loop
+with a constant time step keeps for the next time steps (see
+@code{SetDTime}); with a time step given by an expression of the time loop,
+e.g.@: of a function, the next time steps are those of the expression again.
+If the interval is still larger than @code{Criterion} after
+@code{NbrMaxIteration} reductions, the operation ends at the time of the last
+one, without performing @code{OperationEnd}.
+
+Each @code{ChangeOfState} tests the global quantity @var{quantity-id} of a
+formulation of the system (a @code{Global} quantity, @pxref{Formulation}, of
+which the real part is used; @code{System} must be given before
+@code{ChangeOfState}) on each region of @var{group-def}:
+@code{ChangeSign} (the default) finds a change of state if its value has changed sign since
+the previous time step; @code{ChangeLevel} if the ratio of the absolute
+values at the two time steps is larger than @code{Criterion} (1e-2 by
+default; a @code{Criterion} larger than 1 is thus needed, e.g.@: 1.1 for a
+change of 10%) or, with @code{Criterion} < 0, if the difference is larger than
+|@code{Criterion}|; @code{ChangeReference} (on a single region) if the
+difference with the value of the @code{Function} @var{expression} at the
+current time is larger than @code{Criterion} times the absolute value of the
+function or, with @code{Criterion} < 0, than |@code{Criterion}|. With
+@code{ChangeReference}, the @code{Flag} @var{string} names a function defined
+by @code{Constant[...]} (@pxref{Function}), e.g.@: @code{On[] =
+Constant[0];}, which the operation sets to 1 when the quantity is below the
+reference function and to 0 when it is above, for the time step at the change
+of state and the next ones: the formulation can use it to switch from one
+state to the other (e.g.@: for a regulation). The @code{Flag} of the
+operation (0 by default) only works with @code{TimeLoopTheta}, and not for a
+change of type @code{ChangeLevel}: if it is
+nonzero, theta is set to 1 for the time step at the change of state and the
+next one; if it is positive, the next time step is the time interval found
+multiplied by @code{Flag}. See @file{tests/time_reduction.pro}.
+
 @item IterativeLinearSolver
 @code{[@var{expression-char}, @var{expression-char}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}, @{@var{expression-cst-list}@}]}
 @{ @var{resolution-op} @} < @{ @var{resolution-op} @} >
@@ -5677,9 +6437,44 @@ preconditioner), each field that it sends being received by the next call of
 the neighbour that does not skip it.
 
 @item MPI_BroadcastVariables
-@code{[]}
+@code{[ < $@var{variable-id} <,@dots{}> > ] < @{ < @var{expression-cst-list} > @} < @{ @var{expression-cst} @} > >}
 
-Broadcast all runtime variables over MPI.
+Broadcast run-time variables over MPI: all the processes get the variables
+listed (all of them if the list is empty) of the process
+@var{expression-cst} (its rank), or of all the processes if it is -1 or not
+given (the value of the first process that has a variable is then kept). The
+first braces can hold a list of numbers, which is not used.
+
+@item MPI_GatherVariables
+@code{[ $@var{variable-id} <,@dots{}> ] < @{ < @var{expression-cst-list} > @} < @{ @var{expression-cst} @} > >}
+
+Gather run-time variables over MPI: the process of rank @var{expression-cst},
+or all the processes if it is -1 or not given, get the variables listed of all
+the processes. With a list of numbers in the first braces, the variables of a
+process are the variables listed followed by @code{_} and each number of the
+list of this process, e.g.@: @code{Evaluate[$b~@{MPI_Rank@} = @dots{}];
+MPI_GatherVariables[$b]@{MPI_Rank@}@{-1@};} gives the variables
+@code{$b_0}, @code{$b_1}, @dots{} of all the processes to all of them (if
+several processes send a variable, the value of the last one is kept).
+
+@item MPI_ScatterVariables
+@code{[ $@var{variable-id} <,@dots{}> ] @{ @var{expression-cst-list} @} @{ @var{expression-cst} @}}
+
+Scatter run-time variables over MPI: each process gets from the process of
+rank @var{expression-cst} the variables listed followed by @code{_} and each
+number of the list of this process, e.g.@:
+@code{MPI_ScatterVariables[$d]@{MPI_Rank@}@{0@};} gives the variable
+@code{$d_@var{r}} of the process 0 to the process of rank @var{r}.
+
+@item CheckVariables
+@code{[ < $@var{variable-id} <,@dots{}> > ] < @{ < @var{expression-cst-list} > @} < @{ @var{expression-cst} @} > >}
+
+Print the run-time variables listed (all of them if the list is empty) of the
+process of rank @var{expression-cst}, or of all the processes, one after the
+other, if it is -1 or not given. With a list of numbers in the first braces,
+the variables are those listed followed by @code{_} and each number of the
+list, as for @code{MPI_GatherVariables}. All the processes must perform the
+operation.
 
 @item ChangeOfCoordinates
 @code{[@var{group-id}, @var{expression}]}
@@ -5693,6 +6488,43 @@ change: the elements follow their nodes. It is used to move a part of the
 mesh with a moving band (@code{MeshMovingBand2D}) or a sliding surface (a
 @code{Link} constraint between coincident curves, updated with
 @code{UpdateConstraint}). See tutorial 16.
+
+@item DeformMesh
+@code{[@var{system-id}, @var{quantity-id} <, NameOfMesh @var{expression-char} >}@*
+@code{  <, @var{expression-cst} <, @var{group-def} > > ]}@*
+@code{[@var{system-id}, @{ @var{quantity-id}, @var{quantity-id}, @var{quantity-id} @}, @var{expression-cst} ]}
+
+Move the nodes of the mesh of the system @var{system-id} by a displacement
+given by the current solution of the system: the nodal values of the quantity
+@var{quantity-id} of its formulation (which must be the only one of the
+system), i.e.@: the coefficients of its @code{BF_NodeX}, @code{BF_NodeY} and
+@code{BF_NodeZ} basis functions (the components x, y and z), or of its
+@code{BF_Node} basis function (the component x only), or the coefficients of
+the @code{BF_Node} basis functions of the three quantities (the components x,
+y and z), multiplied by the factor @var{expression-cst} (1 by default). The
+new position of a node is its position in the mesh @var{expression-char} given
+with @code{NameOfMesh} (which must be the mesh of a system of the resolution,
+@pxref{Resolution}), or in the mesh of the run if there is none, plus the
+displacement: on the mesh of the system itself, the displacements of
+successive @code{DeformMesh} thus add up, whereas from another mesh, e.g.@: a
+copy of the undeformed mesh, each one replaces the previous one. With
+@var{group-def} (of type @code{NodesOf}) only its nodes are moved, which is
+only possible with the factor given. Only the real part of the
+displacement is used. All the processes define all the degrees of freedom
+(@pxref{Running GetDP in parallel}). See @file{tests/deform_mesh.pro} and
+@file{tests/deform_mesh_scalar.pro}.
+
+@item SaveMesh
+@code{[@var{system-id}, @var{group-def}, @var{expression-char} <, @var{expression} > ]}
+
+Save the elements of the regions of @var{group-def} in the mesh of the system
+@var{system-id}, with their nodes at their current positions (e.g.@: after a
+@code{ChangeOfCoordinates} or a @code{DeformMesh}), in the file
+@var{expression-char}, in the Gmsh MSH 1 format (each element has its region
+as its physical and elementary tags). A relative file name is relative to the
+directory of the main @file{.pro} file. If @var{expression} is given, the file
+name is used as a C format string for its value, e.g.@: @code{SaveMesh[A,
+Domain, "mesh_%g.msh", $TimeStep];}.
 
 @item InitMovingBand2D
 @code{[@var{group-id}]}
@@ -5770,111 +6602,7 @@ its formulations do not have (@code{FrequencySpectrum}, @pxref{Formulation}).
 
 @c @item Perturbation
 
-@c @item SaveMesh
-
-@c @item DeformMesh
-
-@c @item IterativeTimeReduction
-@c @{ @var{iterative-time-reduction-arg}; @}
-@c
-@c  Iterative reduction of time interval to delimit variations of solutions
-@c  (e.g., used in types of nonlinear analyses).
-
 @end ftable
-
-@c  todo: Patrick, la suite est-elle comprehensible ?
-
-@c  @noindent
-@c  @var{iterative-time-reduction-arg}:
-@c  @ftable @code
-
-@c  @item NbrMaxIteration
-@c  @var{expression-cst}
-
-@c  Maximum number of iterations (if no convergence).
-
-@c  @item DivisionCoefficient
-@c  @var{expression-cst}
-
-@c  Division coefficient of the time interval (usually 2 for dichotomy).
-
-@c  @item Criterion
-@c  @var{expression-cst}
-
-@c  Dimension of the time interval to achieve before stopping divisions.
-
-@c  @item Flag
-@c  @var{expression-cst}
-
-@c  Option for test. [To be explained later.]
-
-@c  @item System
-@c  @var{system-id}
-
-@c  System containing the quantities to test.
-
-@c  @item ChangeOfState
-@c  @{ @{ @var{change-of-state-arg} @} @dots{} @}
-
-@c  Tests to perform.
-
-@c  @item Operation
-@c  @{ < @var{resolution-op}; > @dots{} @}
-
-@c  Operations to perform at each step.
-
-@c  @item OperationEnd
-@c  @{ < @var{resolution-op}; > @dots{} @}
-
-@c  Operations to perform after the last iteration (when leaving the loop).
-
-@c  @end ftable
-
-@c  @noindent
-@c  @var{change-of-state-arg}:
-@c  @ftable @code
-
-@c  @item Type
-@c  @var{change-of-state-type}
-
-@c  Type of change of state analysis.
-
-@c  @item Quantity
-@c  @var{quantity-id}
-@c  @itemx In
-@c  @var{group-def}
-
-@c  Global quantity to analyse.
-
-@c  @item Criterion
-@c  @var{expression-cst}
-
-@c  Relative error accepted.
-
-@c  @item Function
-@c  @var{expression}
-
-@c  Reference function.
-
-@c  @end ftable
-
-@c  @noindent
-@c  @var{change-of-state-type}:
-@c  @ftable @code
-
-@c  @item ChangeSign
-@c  Test of change of sign of quantities.
-
-@c  @item ChangeLevel
-@c  Test of change of level of quantities.
-
-@c  @item ChangeReference
-@c  Compare quantities to reference functions (e.g., for regulation).
-
-@c  @item ChangeReference2
-@c  Compare quantities to reference functions (e.g., for regulation).
-
-@c  @end ftable
 
 @c -------------------------------------------------------------------------
 @c PostProcessing
@@ -6143,6 +6871,7 @@ PostOperation @{
     < LastTimeStepOnly < @var{expression-cst} >; >
     < OverrideTimeStepValue @var{expression-cst}; >
     < NoMesh @var{expression-cst}; > < AppendToExistingFile @var{expression-cst}; >
+    < Comma @var{expression-char}; >
     < ResampleTime[@var{expression-cst}, @var{expression-cst}, @var{expression-cst}]; >
     < AppendTimeStepToFileName < @var{expression-cst} >; >
     < SingleProcess < @var{expression-cst} >; >
@@ -6167,7 +6896,9 @@ PostOperation < (Append < @var{expression-cst} >) > @var{post-operation-id} Usin
 
 @var{post-operation-op}:
   Print[ @var{post-quantity-id} <[@var{group-def}]>, @var{print-support} <,@var{print-option}> @dots{} ] |
-  Print[ @var{expression-list}, Format "@var{string}" <,@var{print-option}> @dots{} ] |
+  Print[ @{ @var{expression-list} @}, Format @var{expression-char}
+         <,@var{print-option}> @dots{} ] |
+  Print[ "@var{string}", @{ @var{expression-list} @} <,@var{print-option}> @dots{} ] |
   PrintGroup[ @var{group-def}, In @var{group-def} <,@var{print-option}> @dots{} ] |
   Echo[ "@var{string}" <,@var{print-option}> @dots{} ] |
   CreateDir [ "@var{string}" ] |
@@ -6213,6 +6944,20 @@ elements of these regions, and the other values summed over these regions
 (see ``What to print, and how'' above); with the other print supports, the
 single value that @code{OnGlobal} would give is printed on each element or
 point.
+@item
+@code{Print[@{@var{expression-list}@}, Format @var{expression-char}]} writes the
+values of the (scalar) expressions with the C format @var{expression-char}, as
+@code{Printf}, e.g. @code{Print[@{$Time, $I@}, Format "%g %g", File >
+"i.txt"]}; @code{Print["@var{string}", @{@var{expression-list}@}]} writes
+@var{string} followed by the value of the first expression only (the other ones
+are ignored), a vector or a tensor being written between brackets (e.g.
+@code{[1 2 3]}); @code{Echo["@var{string}"]} writes @var{string}. These three
+operations write one line at each time step selected by the @var{print-option}s
+(@code{TimeStep}, @code{LastTimeStepOnly}, @dots{}), on the terminal or in the
+@code{File}, and @code{NoNewLine} replaces the end of each line by a space.
+@item
+The @code{Comma} of a @code{PostOperation} is the default @code{Comma} option of
+its @code{Print} operations.
 @item
 @code{PrintGroup} draws the edges or facets of its first group (of type
 @code{EdgesOf}, @code{EdgesOfTreeIn} or @code{FacetsOfTreeIn}) that belong to
@@ -6603,6 +7348,42 @@ Output contour prints directly for the values specified in the
 Suppress the new lines in the output when printing global quantities
 (i.e., with @code{Print OnRegion} or @code{Print OnGlobal}).
 
+@item Comma
+< @var{expression-char} >
+
+When printing global quantities (with @code{OnRegion} or @code{OnGlobal}),
+write @var{expression-char} (a comma if it is omitted) after each number of
+the table: the time or the frequency and each value (e.g. @code{1, 0.5,} for the
+value 0.5 at the time 1), the number of regions with @code{RegionTable}, and the name
+that precedes the values with @code{ValueOnly}. The prints on elements or
+points, and the formats @code{GetDP} and @code{Gmsh}, are not changed.
+
+@item NoTitle
+Suppress the title of a print @code{OnRegion} (the comment line with the name of
+the quantity and the numbers of the regions, e.g. @code{# I on 1 2}, which is
+written in all the formats but @code{Table}, @code{ValueOnly} and
+@code{GetDP}), and the name that precedes the values with @code{ValueOnly}
+(with @code{OnRegion} or @code{OnGlobal}).
+
+@item ValueName
+@var{expression-char}
+
+Use @var{expression-char} instead of the name of the post-processing quantity
+in the title of a print @code{OnRegion} (see @code{NoTitle}), in the name that
+precedes the values with @code{ValueOnly} (the name followed by the numbers of
+the regions, e.g. @code{flux_1_2}, with @code{OnRegion}; the name alone with
+@code{OnGlobal}) and in the assignments of the format @code{GetDP} (e.g.
+@code{flux~@{1@} = 0.5}). With @code{ValueOnly} on elements or points, each
+component @var{j} (from 0) of the values is written on a line of its own as
+@code{@var{expression-char}_@var{j}_@var{index} = @var{value}}, where
+@var{index} is given by @code{ValueIndex}.
+
+@item ValueIndex
+@var{expression-cst}
+
+The index written in the names of the values with @code{ValueName} and
+@code{ValueOnly} on elements or points (0 by default).
+
 @item ChangeOfCoordinates
 @code{@{ @var{expression}, @var{expression}, @var{expression} @}}
 
@@ -6614,6 +7395,19 @@ the current values of the cartesian coordinates @code{$X}, @code{$Y} and
 @code{ChangeOfCoordinates} operation of a @code{Resolution}): the change is
 applied to the original coordinates at each time step, and can depend on the
 step, e.g. through @code{$Time}.
+
+@item NewCoordinates
+@var{expression-char}
+
+Write in the file @var{expression-char} a copy of the mesh (in MSH format),
+whose nodes are moved to the positions given by the values of the print, e.g.
+@code{Print[position, OnElementsOf Omega, File "position.pos", NewCoordinates
+"deformed.msh"]} with the quantity @code{position} equal to @code{XYZ[] +
+@{u@}} for a displacement @code{@{u@}}: the values are the new coordinates
+of the nodes, not their displacement. With several time steps, those of the
+last one are used. The quantity must be a vector, printed in a @code{File} in
+the @code{Gmsh} format (the default), on elements that contain all the nodes of
+the mesh. It requires GetDP to be linked with the Gmsh library.
 
 @item ChangeOfValues
 @code{@{ @var{expression-list} @}}
@@ -6922,6 +7716,9 @@ well as in the operation list).
 @item Call @var{string} | @var{expression-char};
 Executes the body of a (previously defined) macro named @var{string}.
 
+@item CallTest ( @var{expression-cst} ) @var{string} | @var{expression-char};
+Executes the body of the macro if @var{expression-cst} is non-zero.
+
 @item For ( @var{expression-cst} : @var{expression-cst} )
 Iterates from the value of the first @var{expression-cst} to the value of
 the second @var{expression-cst}, with a unit incrementation step. At each
@@ -6980,7 +7777,39 @@ Variable equal to the level of nesting of a body in an
 
 @item Parse [ @var{expression-char} ];
 Parse the given string.
+
+@item PrintConstants;
+Prints on the terminal the constants (numbers, lists and strings) and the
+structures defined so far, in the syntax of the @file{.pro} files.
 @end ftable
+
+@cindex Structures
+@tindex Struct
+
+Structures, shared with Gmsh, group named members under one name:
+@code{Struct @var{name} [ @var{member} @var{value}, @dots{} ];}, where each
+@var{value} is a number, a list of numbers @code{@{@dots{}@}}, a string or a
+list of strings @code{Str[@{@dots{}@}]}, e.g. @code{Struct Coil [ Turns 100,
+Section 1e-4, Label "coil" ];}. A structure has a number, its member
+@code{Tag}, which is given (@code{Tag 7}) or follows that of the previous
+structure (1 for the first one), and which is the value of the definition
+(@code{t = Struct @dots{};}) and of the name of the structure alone. A name
+@code{@var{namespace}::@var{name}} defines it in a namespace, whose tags are
+numbered on their own. The members are read with a dot, e.g.
+@code{Coil.Turns}, @code{NS::Coil.Label}, @code{S.Values(1)} and
+@code{#S.Values()}; @code{Exists}, @code{GetForced} and @code{GetForcedStr} also
+take members (e.g. @code{GetForced(Coil.Length, 1)}). @code{Struct @var{name}
+(Append) [ @dots{} ];} adds members to an existing structure, and in
+@code{Struct @var{name} [ Enum, A, B 10, C ];} the members without value are
+numbered from 0, or from the previous value (here 0, 10 and 11).
+@code{DimNameSpace(@var{namespace})} (@code{DimNameSpace()} for the global
+namespace) gives the number of structures of a namespace, and
+@code{NameStruct(@var{namespace}::#@var{tag})} (@code{NameStruct(#@var{tag})})
+the name of its structure of tag @var{tag}, from which @code{S2N} gives back
+the structure in a loop (e.g. @code{NS::S2N[NameStruct(NS::#i)].Turns}).
+@code{Delete Struct;} deletes all the structures. Most keywords of GetDP
+(e.g. @code{Value} or @code{Name}) cannot be member names (@code{Type} can).
+See the file @file{examples/struct/struct.geo} of Gmsh.
 
 @c -------------------------------------------------------------------------
 @c Older names
@@ -7195,7 +8024,18 @@ to have one, with @code{-getdp_ams_zero_beta 0}), and with
 @code{-getdp_ams_clean_rhs} (or @code{-getdp_ams_clean_rhs 0}) the
 right-hand side is cleaned on all the gradients of AMS (or not at all);
 @code{-getdp_ams_check} prints the check (@code{|A G x| / (|A| |G x|)},
-round-off for a matrix without mass term).
+round-off for a matrix without mass term). The part of the right-hand side on
+the gradients, @code{G (G^T G)^-1 G^T b}, is computed with GMRES and BoomerAMG
+on @code{G^T G}, whose options have the prefix @code{-getdp_ams_clean_} (e.g.
+@code{-getdp_ams_clean_ksp_rtol}, @code{1e-12} by default). The solution of a
+problem without gauge is defined up to a gradient: with
+@code{-getdp_ams_tree_group @var{group}}, where @var{group} is a @code{Group}
+defined with @code{EdgesOfTreeIn} (e.g. @code{Tree = EdgesOfTreeIn[Omega,
+StartingOn Bnd];}, the tree of a gauge constraint), the gradient that makes the
+solution vanish on the edges of the tree is subtracted after each solve, which
+gives the solution of the problem gauged by that tree (with the same curl). It
+is applied when the preconditioner of the system is AMS itself, and ignored
+inside a fieldsplit or PRESB.
 @end itemize
 
 Unknowns of several kinds are the fields of the block preconditioner
