@@ -757,9 +757,13 @@ RecursiveListOfRegion :
 
   | RecursiveListOfRegion Comma '-' IRegion
     {
+      // (all the occurrences of the regions, keeping the order of the others)
       $$ = $1;
-      for(int i = 0; i < List_Nbr($4); i++)
-        List_Suppress($$, (int *)List_Pointer($4, i), fcmp_Integer);
+      for(int i = 0; i < List_Nbr($4); i++) {
+        int r = *(int *)List_Pointer($4, i);
+        for(int j = List_Nbr($$) - 1; j >= 0; j--)
+          if(*(int *)List_Pointer($$, j) == r) List_PSuppress($$, j);
+      }
     }
  ;
 
@@ -6079,36 +6083,6 @@ OperationTerm :
       Operation_P->Type = OPERATION_SAVEMESH;
     }
 
-  | tSaveMesh  '[' String__Index ',' GroupRHS ']' tEND
-    { Operation_P = (struct Operation*)
-	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      int i;
-      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
-			       fcmp_DefineSystem_Name)) < 0)
-	vyyerror(0, "Unknown System: %s", $3);
-      Free($3);
-      Operation_P->DefineSystemIndex = i;
-      Operation_P->Case.SaveMesh.GroupIndex =
-        Num_Group(&Group_S, strSave("OP_SaveMesh"), $5);
-      Operation_P->Case.SaveMesh.FileName = 0;
-      Operation_P->Case.SaveMesh.ExprIndex = -1;
-      Operation_P->Type = OPERATION_SAVEMESH;
-    }
-
-  | tSaveMesh  '[' String__Index ']' tEND
-    { Operation_P = (struct Operation*)
-	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      int i;
-      if((i = List_ISearchSeq(Resolution_S.DefineSystem, $3,
-			       fcmp_DefineSystem_Name)) < 0)
-	vyyerror(0, "Unknown System: %s", $3);
-      Free($3);
-      Operation_P->DefineSystemIndex = i;
-      Operation_P->Case.SaveMesh.GroupIndex = -1;
-      Operation_P->Case.SaveMesh.FileName = 0;
-      Operation_P->Case.SaveMesh.ExprIndex = -1;
-      Operation_P->Type = OPERATION_SAVEMESH;
-    }
 
   | tGenerateMHMoving  '[' String__Index ',' String__Index ',' FExpr ',' FExpr ']'
                          '{' Operation '}'
@@ -11820,7 +11794,8 @@ char * Treat_Struct_FullName_String
     if (type_treat == 0)
       vyyerror(0, "Unknown Constant: %s", c2);
   }
-  char* out_c = strSave(out);
+  // (an empty string for an undefined constant without default value)
+  char* out_c = strSave(out ? out : "");
   Free(c1); Free(c2);
   return out_c;
 }

@@ -247,6 +247,12 @@ void F_SetVariable(F_ARG)
 
 void F_SetCumulativeVariable(F_ARG)
 {
+  if(!Fct->String) {
+    Message::Error("Missing runtime variable name: use "
+                   "SetCumulativeVariable[...]{$name}");
+    return;
+  }
+
   if(Fct->NbrArguments < 1) {
     Message::Error("Missing argument in SetCumulativeVariable[...]{$name}");
     return;

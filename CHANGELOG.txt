@@ -39,16 +39,20 @@ normal and the gradient at the source, the sign of the imaginary part),
 VolAxiPlpdX (the radius is the transformed one), -name with a name shorter than
 4 characters, memory leaks of Cell_EB and Jrev_EB, IterativeTimeReduction (a
 crash with a Flag that is not a Constant[], now an error; a Flag that is the
-first function; values used before being computed); renamed IterativeLoopAdvanced,
-SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
+first function; values used before being computed), crashes of GetForcedStr
+with an undefined name and of SetCumulativeVariable without {$name}, the
+removal of regions with - in a list (all the occurrences, the order kept); renamed
+IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
+and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
 features (combined quantities in Print, old mesh adaptation, OpenMP with its -nt
 option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos, FourierTransformJ, the
 differential geometry functions Hodge, WedgeProduct, PullBack, ..., the
 MetricTensor of Galerkin terms and the Frequency option of Print) and unused
-or broken ones (Write[], -fd_jacobian, the hysteresis functions Update_Cell_K
-and *_Vinch_K (use the *_EB ones), the basis functions that only stopped with
+or broken ones (Write[], the forms SaveMesh[A] and SaveMesh[A, group], which
+crashed, -fd_jacobian, the hysteresis functions Update_Cell_K and *_Vinch_K
+(use the *_EB ones), the basis functions that only stopped with
 an error (BF_Edge_3E, BF_Edge_3V, BF_Edge_4V, BF_Node_3V and the functions
 built on them), BF_Wire, GetNumElement (use ElementNum), the group functions
 Dual*Of, the operators NSx, NSxd, NSxGrad and NPxGrad, Full_Matrix, the
