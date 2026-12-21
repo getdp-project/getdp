@@ -367,25 +367,6 @@ const struct StringXDefine PostSubOperation_Format[] = {
   {"Gnuplot", FORMAT_GNUPLOT},
   {NULL, FORMAT_GMSH}};
 
-const struct StringXDefine PostSubOperation_FormatTag[] = {
-  {"Time", TAG_TIME},
-  {"TimeStep", TAG_TIMESTEP},
-  {"Value", TAG_VALUE},
-  {"X", TAG_X},
-  {"Y", TAG_Y},
-  {"Z", TAG_Z},
-  {"Nodes", TAG_NODES},
-  {"Type", TAG_TYPE},
-  {"Version", TAG_VERSION},
-  {"Date", TAG_DATE},
-  {"Host", TAG_HOST},
-  {"Filename", TAG_FILENAME},
-  {"User", TAG_USER},
-  {"Abscissa", TAG_ABSCISSA},
-  {"Normal", TAG_NORMAL},
-  {"Command", TAG_COMMAND},
-  {NULL, 0}};
-
 const struct StringXDefine PostSubOperation_SortType[] = {
   {"Position", SORT_BY_POSITION},
   {"Connection", SORT_BY_CONNECTIVITY},
@@ -575,7 +556,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_Node", (CAST)BF_Node, (CAST)BF_GradNode, (CAST)BF_Zero, 1., ALL, 0},
   {"BF_Node_1N", (CAST)BF_Node_1N, (CAST)BF_GradNode_1N, (CAST)BF_Zero, 1., ALL,
    0},
-  {"BF_Node_1N", (CAST)BF_Node, (CAST)BF_GradNode, (CAST)BF_Zero, 1., ALL, 0},
   {"BF_Node_2E", (CAST)BF_Node_2E, (CAST)BF_GradNode_2E, (CAST)BF_Zero, 2.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_Node_2F", (CAST)BF_Node_2F, (CAST)BF_GradNode_2F, (CAST)BF_Zero, 2.,
@@ -594,8 +574,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GradNode", (CAST)BF_GradNode, (CAST)BF_Zero, (CAST)BF_Node, 0., ALL, 0},
   {"BF_GradNode_1N", (CAST)BF_GradNode_1N, (CAST)BF_Zero, (CAST)BF_Node_1N, 0.,
    ALL, 0},
-  {"BF_GradNode_1N", (CAST)BF_GradNode, (CAST)BF_Zero, (CAST)BF_Node, 0., ALL,
-   0},
   {"BF_GradNode_2E", (CAST)BF_GradNode_2E, (CAST)BF_Zero, (CAST)BF_Node_2E, 1.,
    LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_GradNode_2F", (CAST)BF_GradNode_2F, (CAST)BF_Zero, (CAST)BF_Node_2F, 1.,

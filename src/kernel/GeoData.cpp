@@ -1041,7 +1041,6 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->FacetsXEdges = new GeoEntityTable;
 
   GeoData_P->NodesXElements = NULL;
-  GeoData_P->Normals = Tree_Create(sizeof(struct EntityXVector), fcmp_EXVector);
 
   GeoData_P->GroupForPRE = GeoData_P->GroupForPREByRank = NULL;
 
@@ -1081,15 +1080,7 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
 {
   Message::Debug("Freeing GeoData %d", GeoData_P->Num);
   List_Delete(GeoData_P->Nodes);
-  if(GeoData_P->Elements) {
-    for(int i = 0; i < List_Nbr(GeoData_P->Elements); i++) {
-      Geo_Element *e = (Geo_Element *)List_Pointer(GeoData_P->Elements, i);
-      Free(e->NumNodes);
-      Free(e->NumEdges);
-      Free(e->NumFacets);
-    }
-    List_Delete(GeoData_P->Elements);
-  }
+  Geo_FreeElements(GeoData_P->Elements);
   delete GeoData_P->EdgesXNodes;
   delete GeoData_P->FacetsXEdges;
   delete GeoData_P->NodeIndex;
@@ -1104,7 +1095,6 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);
     Tree_Delete(GeoData_P->NodesXElements);
   }
-  Tree_Delete(GeoData_P->Normals);
   List_Delete(GeoData_P->GroupForPRE);
   List_Delete(GeoData_P->GroupForPREByRank);
   Free_ElementSearch(GeoData_P);
@@ -1271,10 +1261,8 @@ void Geo_SaveMesh(struct GeoData *GeoData_P, List_T *InitialList,
   GeoData.Nodes = List_Create(1000, 1000, sizeof(struct Geo_Node));
   GeoData.Elements = List_Create(1000, 1000, sizeof(struct Geo_Element));
 
-  int maxdim = 0;
   for(int i = 0; i < List_Nbr(GeoData_P->Elements); i++) {
     List_Read(GeoData_P->Elements, i, &Geo_Element);
-    maxdim = std::max(maxdim, Geo_GetDimOfElement(Geo_Element.Type));
     if(List_Search(InitialList, &Geo_Element.Region, fcmp_int)) {
       List_Add(GeoData.Elements, &Geo_Element);
       for(int j = 0; j < Geo_Element.NbrNodes; j++)
@@ -2154,8 +2142,6 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
 
   Message::Info("Maximum interpolation order = %g", Run.MaxOrder);
 }
-
-int Geo_GetNbrPartitions(void) { return Current.GeoData->NbrPartitions; }
 
 int fcmp_Elm(const void *a, const void *b)
 {

@@ -1734,24 +1734,6 @@ struct PostOpSolutions {
 #define NO_ELEMENT -999
 #define NO_REGION -999
 
-// PostSubOperation Tags
-#define TAG_TIME 1
-#define TAG_TIMESTEP 2
-#define TAG_VALUE 3
-#define TAG_X 4
-#define TAG_Y 5
-#define TAG_Z 6
-#define TAG_NODES 7
-#define TAG_TYPE 8
-#define TAG_VERSION 9
-#define TAG_DATE 10
-#define TAG_HOST 11
-#define TAG_FILENAME 12
-#define TAG_USER 13
-#define TAG_ABSCISSA 14
-#define TAG_NORMAL 15
-#define TAG_COMMAND 16
-
 // PostSubOperation.Format
 #define FORMAT_SPACE_TABLE 1
 #define FORMAT_TIME_TABLE 2
@@ -2320,11 +2302,6 @@ struct Geo_Element {
 struct Entity2XEntity1 {
   int Num;
   int NbrEntities, *NumEntities;
-};
-
-struct EntityXVector {
-  int Num;
-  double Vector[3];
 };
 
 struct EntityInTree {

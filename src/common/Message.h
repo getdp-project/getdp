@@ -44,7 +44,6 @@ private:
   // starting time (gettimeofday at startup)
   static double _startTime;
   // timers
-  static std::map<std::string, double> _timers;
   // cumulative cpu/wall time and call count per named Resolution operation
   // (for -cpu)
   static std::map<std::string, double> _cpuOpTime, _wallOpTime;
@@ -153,14 +152,11 @@ public:
   static void PrintErrorCounter(const char *title);
   static void SetLastPETScError(int ierr) { _lastPETScError = ierr; }
   static int GetLastPETScError() { return _lastPETScError; }
-  static double &Timer(std::string str) { return _timers[str]; }
-  static void PrintTimers();
   static void InitializeSocket(std::string sockname);
   static void FinalizeSocket();
   static bool UseSocket() { return _client ? true : false; }
   static void SendMergeFileRequest(const std::string &filename);
   static void SendOptionOnSocket(int num, std::string option);
-  static void TestSocket();
   static void InitializeOnelab(std::string name, std::string sockname);
   static void FinalizeOnelab();
   static bool UseOnelab() { return _onelabClient ? true : false; }

@@ -18,11 +18,6 @@ int fcmp_NXE(const void *a, const void *b)
          ((struct Entity2XEntity1 *)b)->Num;
 }
 
-int fcmp_EXVector(const void *a, const void *b)
-{
-  return ((struct EntityXVector *)a)->Num - ((struct EntityXVector *)b)->Num;
-}
-
 // This is a somewhat naive way of building this database, but it allows a
 // simple (and minimal) allocation.
 //
@@ -123,27 +118,5 @@ void Geo_CreateNormal(int Type, double *x, double *y, double *z, double *N)
   default:
     Message::Error("Normal computation not done (yet) for Element Type %d",
                    Type);
-  }
-}
-
-void Geo_CreateNormalOfElement(struct Geo_Element *GeoElement, double *Normal)
-{
-  struct EntityXVector EXV, *EXV_P;
-  double x[NBR_MAX_NODES_IN_ELEMENT];
-  double y[NBR_MAX_NODES_IN_ELEMENT];
-  double z[NBR_MAX_NODES_IN_ELEMENT];
-
-  EXV.Num = GeoElement->Num;
-
-  if((EXV_P =
-        (struct EntityXVector *)Tree_PQuery(Current.GeoData->Normals, &EXV))) {
-    memcpy(Normal, EXV_P->Vector, 3 * sizeof(double));
-  }
-  else {
-    Geo_GetNodesCoordinates(GeoElement->NbrNodes, GeoElement->NumNodes, x, y,
-                            z);
-    Geo_CreateNormal(GeoElement->Type, x, y, z, Normal);
-    memcpy(EXV.Vector, Normal, 3 * sizeof(double));
-    Tree_Add(Current.GeoData->Normals, &EXV);
   }
 }

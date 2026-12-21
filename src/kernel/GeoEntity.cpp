@@ -21,35 +21,6 @@
 #include <mpi.h>
 #endif
 
-const double *Geo_GetNodes_uvw(int Type, int *nbn)
-{
-  switch(Type) {
-  case POINT_ELEMENT: *nbn = NbrNodes_Point; return (*Nodes_Point);
-
-  case LINE: *nbn = NbrNodes_Line; return (*Nodes_Line);
-  case TRIANGLE: *nbn = NbrNodes_Triangle; return (*Nodes_Triangle);
-  case QUADRANGLE: *nbn = NbrNodes_Quadrangle; return (*Nodes_Quadrangle);
-  case TETRAHEDRON: *nbn = NbrNodes_Tetrahedron; return (*Nodes_Tetrahedron);
-  case HEXAHEDRON: *nbn = NbrNodes_Hexahedron; return (*Nodes_Hexahedron);
-  case PRISM: *nbn = NbrNodes_Prism; return (*Nodes_Prism);
-  case PYRAMID: *nbn = NbrNodes_Pyramid; return (*Nodes_Pyramid);
-
-  case LINE_2: *nbn = NbrNodes_Line_2; return (*Nodes_Line_2);
-  case TRIANGLE_2: *nbn = NbrNodes_Triangle_2; return (*Nodes_Triangle_2);
-  case QUADRANGLE_2: *nbn = NbrNodes_Quadrangle_2; return (*Nodes_Quadrangle_2);
-  case QUADRANGLE_2_8N:
-    *nbn = NbrNodes_Quadrangle_2_8N;
-    return (*Nodes_Quadrangle_2_8N);
-  case TETRAHEDRON_2:
-    *nbn = NbrNodes_Tetrahedron_2;
-    return (*Nodes_Tetrahedron_2);
-
-  default:
-    Message::Error("Unknown type of Element in Geo_GetNodes_uvw");
-    return (NULL);
-  }
-}
-
 void Geo_GetNodeKey(int Num_Node, struct Geo_NodeKey &Key)
 {
   Key.orig = Key.tag = Num_Node;
@@ -709,27 +680,6 @@ void Geo_CreateEdgesAndFacets(bool facets)
 #endif
   }
   geo->EntitiesLevel = level;
-}
-
-int fcmp_E2XE1(const void *a, const void *b)
-{
-  int i;
-
-  if(((struct Entity2XEntity1 *)a)->NbrEntities !=
-     ((struct Entity2XEntity1 *)b)->NbrEntities)
-    return ((struct Entity2XEntity1 *)a)->NbrEntities -
-           ((struct Entity2XEntity1 *)b)->NbrEntities;
-
-  for(i = 0; i < ((struct Entity2XEntity1 *)a)->NbrEntities; i++) {
-    if(((struct Entity2XEntity1 *)a)->NumEntities[i] >
-       ((struct Entity2XEntity1 *)b)->NumEntities[i])
-      return 1;
-    if(((struct Entity2XEntity1 *)a)->NumEntities[i] <
-       ((struct Entity2XEntity1 *)b)->NumEntities[i])
-      return -1;
-  }
-
-  return 0;
 }
 
 void free_E2XE1(void *a, void *b)

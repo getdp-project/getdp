@@ -76,7 +76,6 @@ int Message::_progressMeterStep = 10;
 int Message::_progressMeterCurrent = 0;
 bool Message::_infoCpu = false;
 double Message::_startTime = 0.;
-std::map<std::string, double> Message::_timers;
 std::map<std::string, double> Message::_cpuOpTime;
 std::map<std::string, double> Message::_wallOpTime;
 std::map<std::string, int> Message::_cpuOpCount;
@@ -697,32 +696,6 @@ void Message::ProgressMeter(int n, int N, const char *fmt, ...)
   }
 }
 
-void Message::PrintTimers()
-{
-  // do a single stdio call!
-  std::string str;
-  for(std::map<std::string, double>::iterator it = _timers.begin();
-      it != _timers.end(); it++) {
-    if(it != _timers.begin()) str += ", ";
-    char tmp[256];
-    sprintf(tmp, "%s = %gs ", it->first.c_str(), it->second);
-    str += std::string(tmp);
-  }
-  if(!str.size()) return;
-
-  if(_client) { _client->Info((char *)str.c_str()); }
-  else if(_onelabClient && _onelabClient->getName() != "GetDPServer") {
-    _onelabClient->sendInfo(str);
-  }
-  else {
-    if(_commSize > 1)
-      fprintf(stdout, "Timers  : [rank %3d] %s\n", _commRank, str.c_str());
-    else
-      fprintf(stdout, "Timers  : %s\n", str.c_str());
-    fflush(stdout);
-  }
-}
-
 void Message::MarkOperationCpu(const std::string &key)
 {
   if(!_infoCpu) return; // tracked on every rank, reduced/printed on rank 0
@@ -812,16 +785,6 @@ void Message::SendMergeFileRequest(const std::string &filename)
   if(_client) { _client->MergeFile((char *)filename.c_str()); }
   else if(_onelabClient && _onelabClient->getName() != "GetDPServer") {
     _onelabClient->sendMergeFileRequest(filename);
-  }
-}
-
-void Message::TestSocket()
-{
-  if(_client) {
-    std::string tmp("View \"test\" {\n");
-    for(int i = 0; i < 1000000; i++) tmp += "ST(0,0,0, 1,0,0, 0,1,0){1,2,3};\n";
-    tmp += "};\n";
-    _client->SpeedTest(tmp.c_str());
   }
 }
 

@@ -73,7 +73,6 @@ struct GeoData {
   class GeoEntityTable *EdgesXNodes, *FacetsXEdges;
 
   Tree_T *NodesXElements;
-  Tree_T *Normals;
 
   // the groups written in the .pre file: by the first rank, or by each rank in
   // its section for those that each one has its own part of (ByRank)
@@ -182,8 +181,6 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P);
 void Geo_SaveMesh(struct GeoData *GeoData_P, List_T *InitialList,
                   char *FileName);
 
-int Geo_GetNbrPartitions(void);
-
 int Geo_GetNbrGeoElements(void);
 struct Geo_Element *Geo_GetGeoElement(int Index_Element);
 const std::vector<int> &Geo_GetElementOrder();
@@ -215,8 +212,6 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
 void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x);
 void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y);
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z);
-
-const double *Geo_GetNodes_uvw(int Type, int *nbn);
 
 // The key of a node for the orientation of the edges and facets of an element
 // from the order of their nodes, so that an entity and its periodic
@@ -279,9 +274,7 @@ void Geo_GenerateFacetsOfTree(List_T *InitialList, List_T *InitialSuppList,
 int fcmp_GeoData_Name(const void *a, const void *b);
 int fcmp_Elm(const void *a, const void *b);
 int fcmp_Nod(const void *a, const void *b);
-int fcmp_E2XE1(const void *a, const void *b);
 void free_E2XE1(void *a, void *b);
-int fcmp_EXVector(const void *a, const void *b);
 
 void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L);
 void Geo_ReadFilePRE(struct GeoData *GeoData_P, int NbrGeoData,
@@ -295,7 +288,5 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
                               int **NumElements);
 
 void Geo_CreateNormal(int Type, double *x, double *y, double *z, double *N);
-
-void Geo_CreateNormalOfElement(struct Geo_Element *GeoElement, double *Normal);
 
 #endif

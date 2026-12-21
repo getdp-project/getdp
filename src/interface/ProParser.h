@@ -122,20 +122,6 @@ public:
     }
   }
 
-  int getMember_String_Dim(std::string &key_member, int &out) const
-  {
-    std::map<std::string, std::vector<std::string> >::const_iterator it =
-      _copt.find(key_member);
-    if(it != _copt.end()) {
-      out = it->second.size();
-      return 0;
-    }
-    else {
-      out = 0;
-      return 1; // Error: Unknown member of Struct
-    }
-  }
-
   int getMember_Vector(std::string &key_member,
                        const std::vector<double> *&out_vector) const
   {

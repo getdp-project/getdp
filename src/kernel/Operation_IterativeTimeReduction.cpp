@@ -20,10 +20,6 @@ void Cal_SolutionErrorX(int Nbr, double *xNew, double *x, double *MeanError)
   int i;
   double errsqr = 0., xmoy = 0., dxmoy = 0., tol;
 
-  if(0 && gSCALAR_SIZE == 2)
-    Message::Error("FIXME: Cal_SolutionErrorX might return strange results"
-                   " in complex arithmetic");
-
   for(i = 0; i < Nbr; i++) {
     xmoy += fabs(x[i]) / (double)Nbr;
     dxmoy += fabs(xNew[i] - x[i]) / (double)Nbr;
@@ -70,11 +66,6 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
 
   double Val1_E, Val0_E, Val_S, Val0_Ref, Val1_Ref, v_fz, v_k, v_ke, v_sat;
   double Save_Time;
-
-  if(0 && gSCALAR_SIZE == 2)
-    Message::Error(
-      "FIXME: Cal_CompareGlobalQuantity might return strange results"
-      " in complex arithmetic");
 
   // test
   v_k = 1. / 27.2836;

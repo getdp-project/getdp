@@ -160,14 +160,6 @@ void *List_Pointer_Fast(List_T *liste, int index)
   return (&liste->array[(size_t)index * liste->size]);
 }
 
-void *List_Pointer_Test(List_T *liste, int index)
-{
-  if(!liste || (index < 0) || (index >= liste->n)) return NULL;
-
-  liste->isorder = 0;
-  return (&liste->array[(size_t)index * liste->size]);
-}
-
 void List_Sort(List_T *liste, int (*fcmp)(const void *a, const void *b))
 {
   if(!liste) return;
@@ -223,13 +215,6 @@ int List_PSuppress(List_T *liste, int index)
   return (1);
 }
 
-void List_Invert(List_T *a, List_T *b)
-{
-  int i, N;
-  N = List_Nbr(a);
-  for(i = 0; i < N; i++) { List_Add(b, List_Pointer(a, N - i - 1)); }
-}
-
 void List_Reset(List_T *liste)
 {
   if(!liste) return;
@@ -249,19 +234,6 @@ void List_Copy(List_T *a, List_T *b)
   int i, N;
   N = List_Nbr(a);
   for(i = 0; i < N; i++) { List_Add(b, List_Pointer(a, i)); }
-}
-
-List_T *ListOfDouble2ListOfInt(List_T *dList)
-{
-  int n = List_Nbr(dList);
-  List_T *iList = List_Create(n, n, sizeof(int));
-  for(int i = 0; i < n; i++) {
-    double d;
-    List_Read(dList, i, &d);
-    int j = (int)d;
-    List_Add(iList, &j);
-  }
-  return iList;
 }
 
 int List_Suppress(List_T *liste, void *data,
@@ -324,20 +296,6 @@ void List_WriteToFile(List_T *liste, FILE *file, int format)
   }
 }
 
-int List_Query(List_T *liste, void *data,
-               int (*fcmp)(const void *a, const void *b))
-{
-  void *ptr;
-
-  if(liste->isorder != 1) List_Sort(liste, fcmp);
-  liste->isorder = 1;
-  ptr = (void *)bsearch(data, liste->array, liste->n, liste->size, fcmp);
-  if(ptr == NULL) return (0);
-
-  memcpy(data, ptr, liste->size);
-  return (1);
-}
-
 void List_Insert(List_T *liste, void *data,
                  int (*fcmp)(const void *a, const void *b))
 {
@@ -397,46 +355,4 @@ int List_Replace(List_T *liste, void *data,
     memcpy(ptr, data, liste->size);
     return (1);
   }
-}
-
-static void *lolofind(void *data, void *array, int n, int size,
-                      int (*fcmp)(const void *a, const void *b))
-{
-  char *ptr;
-  int i;
-
-  ptr = (char *)array;
-  for(i = 0; i < n; i++) {
-    if(fcmp(ptr, data) == 0) break;
-    ptr += size;
-  }
-  if(i < n) return (ptr);
-  return (NULL);
-}
-
-static char *startptr = NULL;
-
-int List_LQuery(List_T *liste, void *data,
-                int (*fcmp)(const void *a, const void *b), int first)
-{
-  char *ptr;
-
-  if(first == 1) {
-    ptr = (char *)lolofind(data, liste->array, liste->n, liste->size, fcmp);
-  }
-  else {
-    if(startptr != NULL)
-      ptr = (char *)lolofind(data, startptr,
-                             liste->n - (startptr - liste->array) / liste->size,
-                             liste->size, fcmp);
-    else
-      return (0);
-  }
-
-  if(ptr == NULL) return (0);
-
-  startptr = ptr + liste->size;
-  if(startptr >= (liste->array + (size_t)liste->n * liste->size)) startptr = NULL;
-  memcpy(data, ptr, liste->size);
-  return (1);
 }

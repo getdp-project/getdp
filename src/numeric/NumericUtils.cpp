@@ -53,16 +53,10 @@ double brent(double ax, double bx, double cx, double (*f)(double), double tol,
   gsl_min_fminimizer *s;
   gsl_function F;
 
-  // gsl wants a<b
+  // gsl wants a < b < c
   b = bx;
-  if(ax < cx) {
-    a = ax;
-    c = cx;
-  }
-  else {
-    a = ax;
-    c = cx;
-  }
+  a = (ax < cx) ? ax : cx;
+  c = (ax < cx) ? cx : ax;
 
   // if a-b < tol, return func(a)
   if(fabs(c - a) < tol) {

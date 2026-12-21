@@ -69,7 +69,6 @@ extern const struct StringXDefine Operation_Type[];
 extern const struct StringXDefine ChangeOfState_Type[];
 extern const struct StringXDefine PostQuantityTerm_EvaluationType[];
 extern const struct StringXDefine PostSubOperation_Format[];
-extern const struct StringXDefine PostSubOperation_FormatTag[];
 extern const struct StringXDefine PostSubOperation_SortType[];
 
 extern const struct StringXPointer Current_Value[];
@@ -121,9 +120,7 @@ const char *Get_StringForFunction2Nbr(const struct StringXFunction2Nbr SXF[],
 
 void Get_Valid_SXD(const char *value, const struct StringXDefine V[]);
 void Get_Valid_SXD1N(const char *value, const struct StringXDefine1Nbr V[]);
-void Get_Valid_SXP(const char *value, const struct StringXPointer V[]);
 void Get_Valid_SX3F3N(const char *value, const struct StringX3Function3Nbr V[]);
-void Get_Valid_SXF2N(const char *value, const struct StringXFunction2Nbr V[]);
 
 int Gmsh2GetDP(int type);
 int GetDP2Gmsh(int type);

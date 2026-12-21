@@ -12,26 +12,7 @@
 #include "Message.h"
 #include "Cal_Quantity.h"
 
-// TODO:
-//
-//       Copy[ x() , y() ];
-//       Copy[ "x" , "y" ];
-//       Copy[ "x" , y() ];
-//       Copy[ x() , "y" ];
-//       AXPY[ a, x() , y() ]; // urgent
-//       AXPY[ a , "x", "y" ];// -> what is done now: z=a*x+b*y
-//       Norm2[ x(), $nrm2 ]; // urgent
-//       Norm2[ "x", $nrm2 ];
-//       Dot[ "x", "y", $dot ];
-//       Dot[ x(), y(), $dot ]; // urgent
-//
-// +
-//
-// 1) clarify "from" and "to" in Operation_P->Case.Copy
-// 2) change "Operation_CopyVector" -> "Operation_CopySystemVector"
-
 // Should preferably be implemented in an object-oriented way
-#define VV_INITIALIZE 0
 #define VV_GET_IF_EXISTS 1
 #define VV_GET_AND_ADD_IF_NOT_EXIST 2
 #define VV_ERASE_IF_EXISTS 3
@@ -42,9 +23,7 @@ int manageVectorMap(int action, char *name, gVector **vector,
   // Global map that is never freed
   static std::map<std::string, gVector> vectorMap;
 
-  if(action == VV_INITIALIZE) { // Nothing to do
-  }
-  else if(action == VV_GET_IF_EXISTS) {
+  if(action == VV_GET_IF_EXISTS) {
     std::map<std::string, gVector>::iterator it = vectorMap.find(name);
     if(it != vectorMap.end())
       *vector = &it->second;
@@ -86,9 +65,7 @@ int manageVectorMap(int action, char *name, gVector **vector,
 void Operation_CopyVector(struct Operation *Operation_P,
                           struct DofData *DofData_P)
 {
-  // this global map is never freed for now
-  manageVectorMap(VV_INITIALIZE, NULL, NULL, DofData_P);
-
+  // (the vectors are in a global map, never freed)
   gVector *from = 0, *to = 0, tmp;
 
   if(Operation_P->Case.Copy.useList)

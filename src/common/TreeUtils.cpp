@@ -44,15 +44,6 @@ int Tree_Nbr(Tree_T *tree)
   return avl_count(tree->root);
 }
 
-int Tree_Insert(Tree_T *tree, void *data)
-{
-  if(!Tree_Search(tree, data)) {
-    Tree_Add(tree, data);
-    return 1;
-  }
-  return 0;
-}
-
 int Tree_Search(Tree_T *tree, void *data)
 {
   if(!tree) return 0;

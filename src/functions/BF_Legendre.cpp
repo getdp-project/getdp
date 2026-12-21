@@ -1086,9 +1086,6 @@ double BF_GetLegendreOrder(const struct BasisFunction *Function,
 #endif
 }
 
-#if defined(HAVE_KERNEL)
-#endif
-
 unsigned long long BF_GetLegendreOrientation(struct Element *Element)
 {
 #if defined(HAVE_GMSH_HIERARCHICAL) && defined(HAVE_KERNEL)

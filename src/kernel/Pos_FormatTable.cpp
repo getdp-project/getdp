@@ -20,10 +20,6 @@
 #include "MallocUtils.h"
 #include "Message.h"
 
-#define TWO_PI 6.2831853071795865
-
-#define NBR_MAX_ISO 200
-
 // The tables (Table, SimpleTable, TimeTable, ValueOnly, NodeTable,
 // ElementTable) and the other formats (Gnuplot, UNV, VTU, and the values of a
 // loop, Loop)

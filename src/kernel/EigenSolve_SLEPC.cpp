@@ -378,20 +378,17 @@ static void _storeExpansion(struct DofData *DofData_P,
 {
   // ($Time is the frequency for the solutions stored here only)
   const double time = Current.Time;
-  bool newsol = true;
   for(int i = 0; i < nbApplyResolventRealFreqs; i++) {
     Vec x = ListOfExpansionResults[i];
 
     Current.Time = tabApplyResolventRealFreqs[i];
-    // create new solution vector if necessary
-    if(newsol) {
-      struct Solution Solution_S;
-      Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
-      List_Add(DofData_P->Solutions, &Solution_S);
-      DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
-        DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
-    }
+    // a new solution vector
+    struct Solution Solution_S;
+    Solution_S.TimeFunctionValues = NULL;
+    LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
+    List_Add(DofData_P->Solutions, &Solution_S);
+    DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
+      DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
     DofData_P->CurrentSolution->Time = tabApplyResolventRealFreqs[i];
     DofData_P->CurrentSolution->TimeStep = (int)Current.TimeStep;
     Free(DofData_P->CurrentSolution->TimeFunctionValues);

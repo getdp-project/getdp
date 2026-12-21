@@ -188,12 +188,11 @@ static void Format_IsoValues(struct PostSubOperation *PSO_P, int Store)
       if(PSO_P->Iso > 0) {
         Cal_Iso(PE, Iso_L[iIso],
                 IsoMin + iIso * (IsoMax - IsoMin) / (double)(NbrIso - 1),
-                IsoMin, IsoMax, PSO_P->DecomposeInSimplex);
+                PSO_P->DecomposeInSimplex);
       }
       else {
         List_Read(PSO_P->Iso_L, iIso, &IsoVal);
-        Cal_Iso(PE, Iso_L[iIso], IsoVal, IsoMin, IsoMax,
-                PSO_P->DecomposeInSimplex);
+        Cal_Iso(PE, Iso_L[iIso], IsoVal, PSO_P->DecomposeInSimplex);
       }
     }
     if(!Store) Destroy_PostElement(PE);

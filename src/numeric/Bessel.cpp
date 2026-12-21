@@ -35,13 +35,6 @@ static void zbesh_(double *, double *, double *, int *, int *, int *, double *,
 
 #else
 
-#if defined(HAVE_UNDERSCORE)
-#define zbesj_ zbesj
-define zbesk_ zbesk
-#define zbesy_ zbesy
-#define zbesh_ zbesh
-#endif
-
   extern "C"
 {
   void zbesj_(double *, double *, double *, int *, int *, double *, double *,
@@ -186,24 +179,6 @@ int BesselHn(int type, double n, int num, double x, std::complex<double> *val)
   delete[] hi;
 
   return BesselError(ierr, "BesselHn");
-}
-
-int BesselSphericalHn(int type, double n, int num, double x,
-                      std::complex<double> *val)
-{
-  int ierr = BesselHn(type, n + 0.5, num, x, val);
-  double coef = sqrt(0.5 * M_PI / x);
-  for(int i = 0; i < num; i++) { val[i] *= coef; }
-  return BesselError(ierr, "BesselSphericalHn");
-}
-
-int BesselAltSphericalHn(int type, double n, int num, double x,
-                         std::complex<double> *val)
-{
-  int ierr = BesselHn(type, n + 0.5, num, x, val);
-  double coef = sqrt(0.5 * M_PI * x);
-  for(int i = 0; i < num; i++) { val[i] *= coef; }
-  return BesselError(ierr, "BesselAltSphericalHn");
 }
 
 // Utilities for backward compatibility

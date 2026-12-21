@@ -20,10 +20,6 @@ void Get_BFGeoElementAtPoint(struct Element *Element,
 void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
                            int *Type_Dimension);
 
-void *Get_JacobianFunctionAuto(int Type_Element, int Dimension);
-
-void *Get_IntegrationFunctionAuto(int Type_Element, int Order, int *NumPoints);
-
 // Jacobian
 
 #define JACOBIAN_ARG struct Element *Element, MATRIX3x3 *Jac

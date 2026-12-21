@@ -417,11 +417,6 @@ void BF_GradNode(struct Element *Element, int NumNode, double u, double v,
         s[1] = 0.25;
         s[2] = -0.25;
         break;
-      case 5:
-        s[0] = 0.;
-        s[1] = 0.;
-        s[2] = 1.;
-        break;
       default: WrongNumNode;
       }
     }

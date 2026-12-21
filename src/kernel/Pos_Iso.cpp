@@ -43,7 +43,7 @@ static bool Cut(struct Value *Val, double V, int i, int j)
 }
 
 void Cal_IsoTetrahedron(double *X, double *Y, double *Z, struct Value *Val,
-                        double V, double Vmin, double Vmax, double *Xp,
+                        double V, double *Xp,
                         double *Yp, double *Zp, int *nb)
 {
   *nb = 0;
@@ -74,7 +74,7 @@ void Cal_IsoTetrahedron(double *X, double *Y, double *Z, struct Value *Val,
 }
 
 void Cal_IsoTriangle(double *X, double *Y, double *Z, struct Value *Val,
-                     double V, double Vmin, double Vmax, double *Xp, double *Yp,
+                     double V, double *Xp, double *Yp,
                      double *Zp, int *nb)
 {
   *nb = 0;
@@ -107,8 +107,8 @@ void Fill_Iso(struct PostElement *PE, int nb, int *index, double *x, double *y,
   }
 }
 
-void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
-             double vmax, int DecomposeInSimplex)
+void Cal_Iso(struct PostElement *PE, List_T *list, double val,
+             int DecomposeInSimplex)
 {
   struct PostElement *PE2;
   double x[6], y[6], z[6]; // (at most 4 points with the half-open test)
@@ -118,7 +118,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
   switch(PE->Type) {
   case TRIANGLE:
   case TRIANGLE_2:
-    Cal_IsoTriangle(PE->x, PE->y, PE->z, PE->Value, val, vmin, vmax, x, y, z,
+    Cal_IsoTriangle(PE->x, PE->y, PE->z, PE->Value, val, x, y, z,
                     &nb);
     if(nb == 2) {
       PE2 = Create_PostElement(PE->Index, LINE, 2, 1);
@@ -128,7 +128,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val, double vmin,
     break;
   case TETRAHEDRON:
   case TETRAHEDRON_2:
-    Cal_IsoTetrahedron(PE->x, PE->y, PE->z, PE->Value, val, vmin, vmax, x, y, z,
+    Cal_IsoTetrahedron(PE->x, PE->y, PE->z, PE->Value, val, x, y, z,
                        &nb);
 
     if(nb == 3) {

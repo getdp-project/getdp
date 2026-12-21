@@ -43,10 +43,6 @@
 #include <gmsh/pyramidalBasis.h>
 #endif
 
-#define TWO_PI 6.2831853071795865
-
-#define NBR_MAX_ISO 200
-
 // The Gmsh formats: list-based views (in the parsed format, or in the binary
 // format of Gmsh 1.2), mesh-based views in MSH 4.2 (the mesh of the view and
 // its $ElementNodeData), and the fields stored in Gmsh (StoreInField)

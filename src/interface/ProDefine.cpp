@@ -204,17 +204,9 @@ void Get_Valid_SXD1N(const char *value, const struct StringXDefine1Nbr V[])
 {
   GV(value, "Get_Valid_SXD1N");
 }
-void Get_Valid_SXP(const char *value, const struct StringXPointer V[])
-{
-  GV(value, "Get_Valid_SXP");
-}
 void Get_Valid_SX3F3N(const char *value, const struct StringX3Function3Nbr V[])
 {
   GV(value, "Get_Valid_SX3F3N");
-}
-void Get_Valid_SXF2N(const char *value, const struct StringXFunction2Nbr V[])
-{
-  GV(value, "Get_Valid_SXF2N");
 }
 
 #undef GV

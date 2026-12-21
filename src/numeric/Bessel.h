@@ -32,10 +32,6 @@ int BesselSphericalYn(double n, int num, double x, double *val);
 int BesselAltSphericalYn(double n, int num, double x, double *val);
 
 int BesselHn(int type, double n, int num, double x, std::complex<double> *val);
-int BesselSphericalHn(int type, double n, int num, double x,
-                      std::complex<double> *val);
-int BesselAltSphericalHn(int type, double n, int num, double x,
-                         std::complex<double> *val);
 
 // Utilities for backward compatibility
 
