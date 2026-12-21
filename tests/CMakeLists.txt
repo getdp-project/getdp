@@ -1025,6 +1025,22 @@ getdp_test(NAME nsx_grad_helmholtz GMSH "nsx_grad_helmholtz.geo -2"
            GETDP "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R"
                  "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R -setnumber Dim 2")
 
+# the hysteresis models (energy-based, Jiles-Atherton) at given fields and
+# past states (see hysteresis_functions.pro)
+getdp_test(NAME hysteresis_functions GMSH "hysteresis_functions.geo -1"
+           GETDP "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 1"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 2"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 3"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 4"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 5"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 6"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 7"
+           REQUIRES "Gsl")
+
+# the force functions of F_Misc.cpp, assembled (see force_functions.pro)
+getdp_test(NAME force_functions GMSH "force_functions.geo -3"
+           GETDP "force_functions.pro -msh force_functions.msh -solve R")
+
 # integral quantities with the Laplace and BiotSavart kernels at two
 # frequencies: the same at both (see integral_quantity_frequencies.pro)
 getdp_test(NAME integral_quantity_frequencies
