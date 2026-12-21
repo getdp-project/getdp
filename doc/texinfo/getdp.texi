@@ -4170,7 +4170,11 @@ tetrahedra, hexahedra, prisms and pyramids, with @var{n} from 1 to 100.
 
 @item Analytic
 Analytic integration, only for some integral quantities with Green
-functions (@pxref{Green functions}); it has no @code{Case}.
+functions (@pxref{Green functions}); it has no @code{Case}. With
+@code{BF_Volume}, the density is taken constant in each element: on
+quadrangles that are not parallelograms, where @code{BF_Volume} varies as
+the inverse of the Jacobian determinant, the result thus differs slightly
+from that of Gauss integration.
 
 @end ftable
 
