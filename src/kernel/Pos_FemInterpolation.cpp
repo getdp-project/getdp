@@ -113,6 +113,30 @@ static inline void Add_FunctionTimesDof(const double *BF, int NbrComp,
 
 // The element of the interpolation
 
+// The supports of the basis functions of a quantity (of those of its subspace,
+// if it has one), outside of which it is zero; none for a global quantity, nor
+// for an integral quantity, whose supports are those of its sources
+static std::vector<struct Group *>
+Get_SupportsOfQuantity(struct QuantityStorage *QuantityStorage_P)
+{
+  std::vector<struct Group *> Supports;
+  if(QuantityStorage_P->DefineQuantity->Type != LOCALQUANTITY) return Supports;
+  List_T *BasisFunction_L = QuantityStorage_P->FunctionSpace->BasisFunction;
+  List_T *Index_L = QuantityStorage_P->DefineQuantity->IndexInFunctionSpace;
+  const int n = List_Nbr(Index_L ? Index_L : BasisFunction_L);
+  for(int i = 0; i < n; i++) {
+    const int j = Index_L ? *(int *)List_Pointer(Index_L, i) : i;
+    struct Group *Group_P = (struct Group *)List_Pointer(
+      Problem_S.Group,
+      ((struct BasisFunction *)List_Pointer(BasisFunction_L, j))->SupportIndex);
+    // (defined in all the regions)
+    if(!Group_P->InitialList) return std::vector<struct Group *>();
+    if(std::find(Supports.begin(), Supports.end(), Group_P) == Supports.end())
+      Supports.push_back(Group_P);
+  }
+  return Supports;
+}
+
 // Returns the element in which the quantity is interpolated, or NULL after an
 // error. It is the element that is given, unless the quantity is asked for at
 // given coordinates (UseXYZ) or lives on another mesh than the current one:
@@ -162,9 +186,11 @@ static struct Element *Get_ElementOfInterpolation(
       z += Element->z[i] * Element->n[i];
     }
   }
+  // (a point between several regions, or in an element that is in several
+  // groups, is taken where the quantity is defined)
   InWhichElement(Current.GeoData, NULL, TheElement,
                  (Type_Dimension >= 0) ? Type_Dimension : DIM_ALL, x, y, z, u,
-                 v, w);
+                 v, w, Get_SupportsOfQuantity(QuantityStorage_P));
   Get_InitDofOfElement(TheElement);
   Get_DofOfElement(TheElement, QuantityStorage_P->FunctionSpace,
                    QuantityStorage_P,

@@ -1170,6 +1170,11 @@ getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
 getdp_test(NAME interface_points GMSH "interface_points.geo -2"
            GETDP "interface_points.pro -msh interface_points.msh -solve Run")
 
+# Values at points of elements that are in two physical groups: In ElementsOf,
+# and at given coordinates (see points_in_groups.pro)
+getdp_test(NAME points_in_groups GMSH "interface_points.geo -2"
+           GETDP "points_in_groups.pro -msh interface_points.msh -solve Run")
+
 # the points moved by the ChangeOfCoordinates option of Print, from the
 # coordinates of the mesh at each time step (#242, see
 # change_of_coordinates.pro)
@@ -1221,6 +1226,11 @@ getdp_test(NAME dc_bias GMSH "dc_bias.geo -2"
 # generate_groups.pro)
 getdp_test(NAME generate_groups GMSH "time_schemes.geo -1"
            GETDP "generate_groups.pro -msh time_schemes.msh -solve Check")
+
+# GenerateGroup after a GenerateOnly: the terms of the blocks that are kept at
+# the previous time step (#207, see generate_only_group.pro)
+getdp_test(NAME generate_only_group GMSH "time_schemes.geo -1"
+           GETDP "generate_only_group.pro -msh time_schemes.msh -solve Check")
 
 # GenerateSeparate and Update of two systems of different sizes (see
 # update_two_systems.pro)

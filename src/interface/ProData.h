@@ -1985,6 +1985,12 @@ struct RunState {
   // their matrices), 2 while they are assembled alone, at each time step, in
   // the vector of the past time steps (see Assemble_PastSteps)
   int BlockPastSolutions = 0;
+  // the terms of the blocks of GenerateOnly at the past time steps (see
+  // Assemble_PastSteps): SkipKeptBlocks leaves them out, for the cumulative
+  // generations, and KeptBlocksOnly leaves out the other terms, in an element
+  // that is not in the group of GenerateGroup
+  int SkipKeptBlocks = 0;
+  int KeptBlocksOnly = 0;
   // set while the rows of the equations with a time derivative are marked,
   // before the terms of a time step are assembled (see Assemble_PastSteps)
   int MarkDtRows = 0;

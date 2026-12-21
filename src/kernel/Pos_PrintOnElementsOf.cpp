@@ -162,15 +162,6 @@ static void Decompose_SkinPostElement(void *a, void *b)
   List_Add(SkinPostElement_L, &PE2);
 }
 
-// Whether the element GE is in the group of a Print on the elements (in its
-// regions, or in its list of elements)
-static bool Pos_IsInGroup(struct Group *Group_P, struct Geo_Element *GE)
-{
-  if(Group_P->Type != ELEMENTLIST)
-    return List_Search(Group_P->InitialList, &GE->Region, fcmp_int);
-  return Check_IsEntityInExtendedGroup(Group_P, GE->Num, 0);
-}
-
 // The skin of the post elements of PostElement_L (those given by
 // Fill_PostElement with Skin that are not shared by two elements), decomposed
 // into triangles (DecomposeInSimplex) and divided to the Depth of the Print:
@@ -392,11 +383,11 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   Region_L = Group_P->InitialList;
   Get_InitDofOfElement(&Element);
 
-  // the regions where the quantity has a value: a node of a grid between
-  // several regions is taken in one of them
-  List_T *InRegion_L = (Integrated || PSO_P->SubType != PRINT_ONGRID) ?
-                         NULL :
-                         Cal_RegionsOfPostQuantity(PQ_P);
+  // the groups where the quantity has a value: a node of a grid between several
+  // regions is taken in one of them
+  std::vector<struct Group *> InGroups;
+  if(!Integrated && PSO_P->SubType == PRINT_ONGRID)
+    InGroups = Cal_GroupsOfPostQuantity(PQ_P);
 
   // Compute the quantity integrated over a support (q[Support]), if any
 
@@ -530,7 +521,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
               InWhichElement(Current.GeoData, Region_L, &Element,
                              PSO_P->Dimension, PE->x[iNode], PE->y[iNode],
                              PE->z[iNode], &PE->u[iNode], &PE->v[iNode],
-                             &PE->w[iNode], InRegion_L);
+                             &PE->w[iNode], InGroups);
               Current.Region = Element.Region;
               Current.x = PE->x[iNode];
               Current.y = PE->y[iNode];
@@ -603,8 +594,6 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     Message::ProgressMeter(iGeo + 1, NbrGeo, "Post-processing (Compute)");
     if(Message::GetErrorCount()) break;
   } // for iGeo
-
-  if(InRegion_L) List_Delete(InRegion_L);
 
   if(gather) {
     List_Reset(PostElement_L); // (the elements of the loop are destroyed)

@@ -6,6 +6,7 @@
 #ifndef CAL_POST_QUANTITY_H
 #define CAL_POST_QUANTITY_H
 
+#include <vector>
 #include "ProData.h"
 
 // PerRegion: the quantity is computed as a value per region (Print OnRegion
@@ -30,7 +31,8 @@ void Cal_PrepareGlobalIntegrals(struct PostQuantity *PostQuantity_P,
                                 bool singleProcess, List_T *TimeStep_L);
 void Cal_ClearGlobalIntegrals();
 
-List_T *Cal_RegionsOfPostQuantity(struct PostQuantity *PostQuantity_P);
+std::vector<struct Group *>
+Cal_GroupsOfPostQuantity(struct PostQuantity *PostQuantity_P);
 
 void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 List_T *TimeStep_L,

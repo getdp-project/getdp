@@ -270,9 +270,10 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   Cal_PrepareGlobalIntegrals(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
                              PSO_P->SingleProcess, PSO_P->TimeStep_L);
 
-  // the regions where the quantity has a value: a point between several regions
+  // the groups where the quantity has a value: a point between several regions
   // is taken in one of them
-  List_T *InRegion_L = Integrated ? NULL : Cal_RegionsOfPostQuantity(PQ_P);
+  std::vector<struct Group *> InGroups;
+  if(!Integrated) InGroups = Cal_GroupsOfPostQuantity(PQ_P);
 
   if(Integrated) {
     Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
@@ -286,7 +287,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   // (pass 0); the first rank then gets what they computed and prints all the
   // points (pass 1), those that no rank found as without MPI. A point between
   // two partitions is taken from the element with the lowest number (in
-  // InRegion_L first), as without MPI (see InWhichElement).
+  // InGroups first), as without MPI (see InWhichElement).
   const bool overRanks = Dof_UseLocalDofs();
   const bool printHere = !overRanks || !Message::GetCommRank();
   const int nbVal = Current.NbrHar * MAX_DIM; // numbers stored for a value
@@ -297,9 +298,9 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   const bool blankLines = !Format_IsVTU(PSO_P->Format);
   // what this rank evaluated, then (on the first rank) what they all did: for
   // each point evaluated by a rank, its index, the number, the region and the
-  // dimension of the element found, whether it is in InRegion_L, and its values
+  // dimension of the element found, whether it is in InGroups, and its values
   // (their type and numbers, for each time step)
-  std::vector<int> points, elements, regions, dims, inRegions, types;
+  std::vector<int> points, elements, regions, dims, inGroups, types;
   std::vector<double> vals;
   std::vector<int> evaluated; // where is each point in these vectors (or -1)
 
@@ -338,7 +339,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
     if(other < 0) {
       InWhichElement(Current.GeoData, NULL, &Element, PSO_P->Dimension,
                      Current.x, Current.y, Current.z, &u, &v, &w,
-                     InRegion_L);
+                     InGroups);
       if(!print) {
         if(Element.Num == NO_ELEMENT)
           return; // not in the partition of this rank
@@ -346,8 +347,7 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
         elements.push_back(Element.Num);
         regions.push_back(Element.Region);
         dims.push_back(DimensionOfElementType(Element.Type));
-        inRegions.push_back(
-          InRegion_L && List_Search(InRegion_L, &Element.Region, fcmp_int));
+        inGroups.push_back(Pos_IsInGroups(InGroups, Element.GeoElement));
       }
       Current.Region = Element.Region;
       PE->Index = (Element.Num != NO_ELEMENT) ?
@@ -399,18 +399,18 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
       Message::Gather(elements, false);
       Message::Gather(regions, false);
       Message::Gather(dims, false);
-      Message::Gather(inRegions, false);
+      Message::Gather(inGroups, false);
       Message::Gather(types, false);
       Message::Gather(vals, false);
       if(!printHere) break;
       // a rank without the volume that contains a point can find it in a
       // surface or a curve close to it: the volumes come first, as without MPI
       evaluated.assign(point, -1);
-      // and among them those in InRegion_L, then the element with the lowest
+      // and among them those in InGroups, then the element with the lowest
       // number, as without MPI
       auto before = [&](int i, int j) {
         if(dims[i] != dims[j]) return dims[i] > dims[j];
-        if(inRegions[i] != inRegions[j]) return inRegions[i] > inRegions[j];
+        if(inGroups[i] != inGroups[j]) return inGroups[i] > inGroups[j];
         return elements[i] < elements[j];
       };
       for(int i = 0; i < (int)points.size(); i++) {
@@ -477,7 +477,6 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   if(printHere) Format_PostFooter(PSO_P, 0);
 
   if(Integrated) Free(IntegratedValues);
-  if(InRegion_L) List_Delete(InRegion_L);
 }
 
 #undef ARRAY

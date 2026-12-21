@@ -490,7 +490,12 @@ static bool Assemble_PastSteps(struct DefineSystem *DefineSystem_P,
       for(int i = 0; i < Run.CorrOrder && i < nPast; i++)
         wDt[i] = Run.aCorrCoeff[i] / (Run.bCorrCoeff * Current.DTime);
   }
-  const bool blocks = Has_BlockPastSolutions(DefineSystem_P, DofData_P);
+  // (the blocks of GenerateOnly are added as a whole to the system, whatever
+  // the group of GenerateGroup: so are their terms at the past time steps, but
+  // not again by the cumulative generations that follow)
+  Run.SkipKeptBlocks = DofData_P->Flag_Only && Flag_Cumulative;
+  const bool blocks =
+    !Run.SkipKeptBlocks && Has_BlockPastSolutions(DefineSystem_P, DofData_P);
   bool any = blocks;
   for(int s = 0; s < nPast; s++)
     if(wF[s] || wDt[s]) any = true;

@@ -575,6 +575,11 @@ static void Treatment_LocalTerm(struct Element *Element,
     if(k && Dof_GetBlockRoles(Current.DofData, k) &&
        !LinAlg_AssemblesSubdomainMatrix())
       return;
+    if(Run.PastStep || Run.BlockPastSolutions == 2) {
+      const bool kept = k >= 1 && k <= 3 && Current.DofData->Flag_Only &&
+                        Current.DofData->Flag_InitOnly[k - 1];
+      if(kept ? Run.SkipKeptBlocks : Run.KeptBlocksOnly) return;
+    }
     if(Run.MarkDtRows) {
       // (the terms of all the blocks)
       if(!Is_DtTerm(EquationTerm_P->Case.LocalTerm.Term.TypeTimeDerivative))
@@ -912,10 +917,17 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     Element.Type = Element.GeoElement->Type;
     Element.Region = Element.GeoElement->Region;
 
-    // an assembly limited to a group of regions
+    // an assembly limited to a group of regions (but for the terms of the
+    // blocks of GenerateOnly at the past time steps, see Assemble_PastSteps)
+    Run.KeptBlocksOnly = 0;
     if(Run.GenerateGroup &&
-       !List_Search(Run.GenerateGroup->InitialList, &Element.Region, fcmp_int))
-      continue;
+       !List_Search(Run.GenerateGroup->InitialList, &Element.Region,
+                    fcmp_int)) {
+      if(!Current.DofData->Flag_Only || Run.SkipKeptBlocks ||
+         !(Run.PastStep || Run.BlockPastSolutions == 2))
+        continue;
+      Run.KeptBlocksOnly = 1;
+    }
     if(Run.ExcludeGroup &&
        List_Search(Run.ExcludeGroup->InitialList, &Element.Region, fcmp_int))
       continue;
@@ -999,6 +1011,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     LinAlg_SubdomainMatrixOnly(false);
   }
 
+  Run.KeptBlocksOnly = 0;
   Run.AddAllRows = false;
   Dof_SetSubdomainElement(false);
 }

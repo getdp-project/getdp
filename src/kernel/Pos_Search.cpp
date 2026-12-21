@@ -21,6 +21,7 @@
 #include "Pos_Search.h"
 #include "BoxTree.h"
 #include "Get_DofOfElement.h"
+#include "ExtendedGroup.h"
 #include "DofData.h"
 #include "Message.h"
 #include "BF.h"
@@ -375,18 +376,35 @@ void Free_ElementSearch(struct GeoData *GeoData)
   GeoData->ElementSearch = NULL;
 }
 
+// Whether an element is in a group: in its regions, or in its list of elements
+// (ElementsOf)
+bool Pos_IsInGroup(struct Group *Group_P, struct Geo_Element *GE)
+{
+  if(Group_P->Type != ELEMENTLIST)
+    return List_Search(Group_P->InitialList, &GE->Region, fcmp_int);
+  return Check_IsEntityInExtendedGroup(Group_P, GE->Num, 0);
+}
+
+bool Pos_IsInGroups(const std::vector<struct Group *> &Groups,
+                    struct Geo_Element *GE)
+{
+  for(struct Group *Group_P : Groups)
+    if(Pos_IsInGroup(Group_P, GE)) return true;
+  return false;
+}
+
 // Find the element of the mesh that contains the point (x, y, z), among the
 // elements of dimension Dim (DIM_1D, DIM_2D, DIM_3D, or DIM_ALL: a volume if
 // there is one, otherwise a surface, otherwise a curve) that are not in
 // ExcludeRegion_L. A point on the boundary of several elements of the same
-// dimension is taken in the first one that is in PreferredRegion_L (if given),
-// otherwise in the first one. On return the element and the coordinates
+// dimension is taken in the first one that is in one of the PreferredGroups (if
+// any), otherwise in the first one. On return the element and the coordinates
 // (u, v, w) of the point in it are set, or Element->Num is NO_ELEMENT if there
 // is none.
 void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
                     struct Element *Element, int Dim, double x, double y,
                     double z, double *u, double *v, double *w,
-                    List_T *PreferredRegion_L)
+                    const std::vector<struct Group *> &PreferredGroups)
 {
   // Note: on return, the geometric shape functions are guaranteed to be
   // initialized at u,v,w
@@ -425,8 +443,8 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   // element can be in several regions, one that is not preferred is not tried
   // first.
   if(LastGeoElement && DimensionOfElementType(LastGeoElement->Type) == top &&
-     (!S->HasTwins || !PreferredRegion_L ||
-      List_Search(PreferredRegion_L, &LastGeoElement->Region, fcmp_int))) {
+     (!S->HasTwins || PreferredGroups.empty() ||
+      Pos_IsInGroups(PreferredGroups, LastGeoElement))) {
     Element->GeoElement = LastGeoElement;
     if(PointInElement(Element, ExcludeRegion_L, x, y, z, u, v, w) &&
        PointInRefElement(Element, *u, *v, *w, -1.e-3)) {
@@ -439,16 +457,16 @@ void InWhichElement(struct GeoData *GeoData, List_T *ExcludeRegion_L,
   static std::vector<int> found;
   S->Tree.search(x, y, z, found);
   // the first element that contains the point, if it is not in a preferred
-  // region: the elements of the same dimension that follow are tested for one
-  // of a preferred region, which can contain the point on the boundary of the
+  // group: the elements of the same dimension that follow are tested for one
+  // of a preferred group, which can contain the point on the boundary of the
   // other one, or also inside if the element is in several regions
   struct Geo_Element *other = NULL;
   for(std::size_t i = 0; i < found.size(); i++) {
     if(found[i] < first || found[i] >= last) continue;
     Element->GeoElement = S->Elements[found[i]];
     const bool preferred =
-      !PreferredRegion_L ||
-      List_Search(PreferredRegion_L, &Element->GeoElement->Region, fcmp_int);
+      PreferredGroups.empty() ||
+      Pos_IsInGroups(PreferredGroups, Element->GeoElement);
     if(other) {
       if(DimensionOfElementType(Element->GeoElement->Type) !=
          DimensionOfElementType(other->Type))
