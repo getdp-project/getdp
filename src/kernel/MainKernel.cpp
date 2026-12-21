@@ -498,21 +498,17 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
     *sargc = 0;
   }
   else {
+    // (a name can be shorter than the extension)
+    const size_t n = strlen(pro);
+    const bool ext = n >= 4 && (!strcmp(pro + n - 4, ".pro") ||
+                                !strcmp(pro + n - 4, ".PRO"));
     if(Opt.Name.empty()) {
       Opt.Name = pro;
-      // a name can be shorter than the extension
-      size_t n = strlen(pro);
-      if(n < 4 || (strcmp(pro + n - 4, ".pro") && strcmp(pro + n - 4, ".PRO")))
-        strcat(pro, ".pro");
-      else
-        Opt.Name.resize(n - 4);
+      if(ext) Opt.Name.resize(n - 4);
     }
-    else {
+    else
       Opt.Name = Fix_RelativePath(Opt.Name.c_str(), pro);
-      if(strcmp(pro + (strlen(pro) - 4), ".pro") &&
-         strcmp(pro + (strlen(pro) - 4), ".PRO"))
-        strcat(pro, ".pro");
-    }
+    if(!ext) strcat(pro, ".pro");
 
     std::string::size_type sep = Opt.Name.find_last_of("/\\");
     Opt.Path = (sep == std::string::npos) ? "" : Opt.Name.substr(0, sep + 1);

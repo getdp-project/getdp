@@ -6991,7 +6991,7 @@ ChangeOfState :
       ChangeOfState_S.InIndex             = -1;
       ChangeOfState_S.Criterion           = 1.e-2;
       ChangeOfState_S.ExpressionIndex = ChangeOfState_S.ExpressionIndex2 = -1;
-      ChangeOfState_S.FlagIndex           = -1;
+      ChangeOfState_S.FlagIndex           = 0; // (index + 1 of the Flag)
       ChangeOfState_S.ActiveList[0]       = NULL;
       ChangeOfState_S.ActiveList[1]       = NULL;
     }
@@ -7060,8 +7060,14 @@ ChangeOfStateTerm :
       int i;
       if((i = find_Index(Problem_S.ExpressionIndices, $2)) < 0)
 	vyyerror(0, "Unknown name of expression for Flag: %s", $2);
+      // (the flag is set to 0 or 1 by the time reduction: its expression must
+      // be a constant, defined by Constant[...])
+      else if(((struct Expression *)List_Pointer(Problem_S.Expression, i))->Type
+              != CONSTANT)
+	vyyerror(0, "Flag %s must be defined by Constant[...]", $2);
       Free($2);
-      ChangeOfState_S.FlagIndex = i;
+      // (index + 1: its sign is the state, see Cal_CompareGlobalQuantity)
+      ChangeOfState_S.FlagIndex = i + 1;
     }
  ;
 

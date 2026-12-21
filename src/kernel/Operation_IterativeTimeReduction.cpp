@@ -111,49 +111,6 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
       val0 = ChangeOfState_P->ActiveList[0];
       val1 = ChangeOfState_P->ActiveList[1];
 
-      // debug
-
-      if(Type_Analyse == 999 && i_COS == 0 &&
-         ChangeOfState_P->Type == CHANGEOFSTATE_CHANGEREFERENCE2) {
-        List_Read(Region_L, 0, &Num_Region);
-        Current.Region = Num_Region;
-
-        Get_DofOfRegion(Current.Region, GlobalQuantity_P, FunctionSpace_P,
-                        &QuantityStorage_S);
-
-        QuantityStorage_S.FunctionSpace->DofData->CurrentSolution--;
-        Save_Time = Current.Time;
-        Current.Time =
-          QuantityStorage_S.FunctionSpace->DofData->CurrentSolution->Time;
-        Dof_GetRealDofValue(QuantityStorage_S.FunctionSpace->DofData,
-                            QuantityStorage_S.BasisFunction[0].Dof, &Val0_Dof);
-
-        Get_ValueOfExpressionByIndex(ChangeOfState_P->ExpressionIndex, NULL, 0.,
-                                     0., 0., &Value);
-        Val0_Ref = Value.Val[0];
-
-        Current.Time = Save_Time;
-        QuantityStorage_S.FunctionSpace->DofData->CurrentSolution++;
-
-        Dof_GetRealDofValue(QuantityStorage_S.FunctionSpace->DofData,
-                            QuantityStorage_S.BasisFunction[0].Dof, &Val1_Dof);
-
-        Get_ValueOfExpressionByIndex(ChangeOfState_P->ExpressionIndex, NULL, 0.,
-                                     0., 0., &Value);
-        Val1_Ref = Value.Val[0];
-
-        Val1_E = (Val1_Ref - v_k * Val1_Dof) * v_ke;
-        Val0_E = (Val0_Ref - v_k * Val0_Dof) * v_ke;
-
-        Val_S = Val1_E + (Val1_E - Val0_E) / Current.DTime / (TWO_PI * v_fz);
-        Val_S += Val1_Ref;
-        if(Val_S > v_sat)
-          Val_S = v_sat;
-        else if(Val_S < -v_sat)
-          Val_S = -v_sat;
-        break;
-      }
-
       // compute the values
 
       for(i = 0; i < Nbr_Region; i++) {
@@ -301,8 +258,10 @@ void Cal_CompareGlobalQuantity(struct Operation *Operation_P, int Type_Analyse,
           for(i = 0; i < Nbr_Region; i++) {
             *FlagIndex = ChangeOfState_P->FlagIndex;
             if(val1[i] > val0[i]) *FlagIndex *= -1;
-            if(((struct Expression *)List_Pointer(Problem_S.Expression,
-                                                  abs(*FlagIndex)))
+            if(!*FlagIndex)
+              Message::Error("ChangeReference2 requires a Flag");
+            else if(((struct Expression *)List_Pointer(Problem_S.Expression,
+                                                       abs(*FlagIndex) - 1))
                      ->Case.Constant != (*FlagIndex > 0) ?
                  1. :
                  0.) {
@@ -394,9 +353,6 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
                         Operation_P->Case.IterativeTimeReduction.OperationEnd,
                         DofData_P0, GeoData_P0, Resolution2_P,
                         DofData2_P0);
-    // debug
-    Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState, &FlagIndex,
-                              1);
 
     return;
   }
@@ -460,9 +416,6 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
           DofData_P0, GeoData_P0, Resolution2_P,
           DofData2_P0);
-        // debug
-        Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
-                                  &FlagIndex, 1);
       }
 
       if(Type_LimitHi == CHANGEOFSTATE_CHANGESIGN ||
@@ -470,10 +423,13 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
          Type_LimitHi == CHANGEOFSTATE_CHANGEREFERENCE2) {
         if(Flag_TimeLimLo == TIMELO_NEW) Current.TimeStep += 1.;
 
-        if(Type_LimitHi == CHANGEOFSTATE_CHANGEREFERENCE ||
-           Type_LimitHi == CHANGEOFSTATE_CHANGEREFERENCE2) {
-          Expression_P = (struct Expression *)List_Pointer(Problem_S.Expression,
-                                                           abs(FlagIndex));
+        // (the Flag of the change of state, if any: index + 1, with the new
+        // state as its sign)
+        if((Type_LimitHi == CHANGEOFSTATE_CHANGEREFERENCE ||
+            Type_LimitHi == CHANGEOFSTATE_CHANGEREFERENCE2) &&
+           FlagIndex) {
+          Expression_P = (struct Expression *)List_Pointer(
+            Problem_S.Expression, abs(FlagIndex) - 1);
           Expression_P->Case.Constant = (FlagIndex > 0) ? 1. : 0.;
           Message::Debug("===> Flag -> %g", Expression_P->Case.Constant);
         }
@@ -504,9 +460,6 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
           Resolution_P, Operation_P->Case.IterativeTimeReduction.OperationEnd,
           DofData_P0, GeoData_P0, Resolution2_P,
           DofData2_P0);
-        // debug
-        Cal_CompareGlobalQuantity(Operation_P, 999, &Type_ChangeOfState,
-                                  &FlagIndex, 1);
 
         if(Operation_P->Case.IterativeTimeReduction.Flag) {
           Message::Debug("=====> Theta = %g -> 1.", Current.Theta);

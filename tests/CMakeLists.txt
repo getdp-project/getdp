@@ -1019,6 +1019,11 @@ getdp_test(NAME thin_wire GMSH "thin_wire.geo -1"
 getdp_test(NAME surface_shell GMSH "surface_shell.geo -1"
            GETDP "surface_shell.pro -msh surface_shell.msh -solve R")
 
+# VolPlpdX and VolAxiPlpdX: measures of a mapped strip (see
+# plane_parallel_shell.pro)
+getdp_test(NAME plane_parallel_shell GMSH "plane_parallel_shell.geo -2"
+           GETDP "plane_parallel_shell.pro -msh plane_parallel_shell.msh -solve R")
+
 # NSxGradHelmholtz in 3D and 2D, against reference values (see
 # nsx_grad_helmholtz.pro)
 getdp_test(NAME nsx_grad_helmholtz GMSH "nsx_grad_helmholtz.geo -2"
@@ -1036,6 +1041,12 @@ getdp_test(NAME hysteresis_functions GMSH "hysteresis_functions.geo -1"
                  "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 6"
                  "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 7"
            REQUIRES "Gsl")
+
+# IterativeTimeReduction: time steps reduced at a change of sign or of
+# reference, with a Flag (see time_reduction.pro)
+getdp_test(NAME time_reduction GMSH "time_reduction.geo -1"
+           GETDP "time_reduction.pro -msh time_reduction.msh -solve R -setnumber Set 1"
+                 "time_reduction.pro -msh time_reduction.msh -solve R -setnumber Set 2")
 
 # the force functions of F_Misc.cpp, assembled (see force_functions.pro)
 getdp_test(NAME force_functions GMSH "force_functions.geo -3"

@@ -1034,11 +1034,13 @@ double PlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
                    "Rint=%g, Rext=%g, R=%g",
                    A, B, R);
 
+  // (c33: the ratio f of the coordinates X = f x, for the axisymmetric case)
   if(B == R) {
     Jac->c11 = 1.;
     Jac->c12 = 0.;
     Jac->c21 = 0.;
     Jac->c22 = 1.;
+    Jac->c33 = 1.;
     return (1.);
   }
 
@@ -1049,6 +1051,7 @@ double PlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
   Jac->c12 = 0.;
   Jac->c21 = 0.;
   Jac->c22 = 1.;
+  Jac->c33 = f;
 
   DetJac = f * (1. - theta);
 
@@ -1278,13 +1281,14 @@ double JacobianVolAxiPlpdX2D(struct Element *Element, MATRIX3x3 *Jac)
 
   Get_ProductMatrix(DIM_2D, &Jac1, &Jac2, Jac);
 
+  // the radius is the transformed one, f x
   Jac->c13 = 0.;
   Jac->c23 = 0.;
   Jac->c31 = 0.;
   Jac->c32 = 0.;
-  Jac->c33 = Jac1.c33;
+  Jac->c33 = Jac1.c33 * Jac2.c33;
 
-  return (DetJac1 * DetJac2);
+  return (DetJac1 * DetJac2 * Jac2.c33);
 }
 
 // 1D & 2D Axi with quadratic transformation (warning: the axis must be

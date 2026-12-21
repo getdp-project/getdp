@@ -36,7 +36,10 @@ elements, as Gauss integration with BF_Volume (the field is unchanged, the
 coefficients of BF_Volume are the charges of the elements), the measure of
 SurSphShell and SurRectShell (which was refused), NSxGradHelmholtz (the
 normal and the gradient at the source, the sign of the imaginary part),
-memory leaks of Cell_EB and Jrev_EB; renamed IterativeLoopAdvanced,
+VolAxiPlpdX (the radius is the transformed one), -name with a name shorter than
+4 characters, memory leaks of Cell_EB and Jrev_EB, IterativeTimeReduction (a
+crash with a Flag that is not a Constant[], now an error; a Flag that is the
+first function; values used before being computed); renamed IterativeLoopAdvanced,
 SetSolverOptions, WithConstant (AlignedWith), MHFromTime and MHCouplingFromTime
 (the older names are reported); deprecated SaveSolutionExtendedMH,
 SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
