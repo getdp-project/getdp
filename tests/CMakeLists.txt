@@ -1014,6 +1014,17 @@ getdp_test(NAME thin_wire GMSH "thin_wire.geo -1"
            GETDP "thin_wire.pro -msh thin_wire.msh -solve R"
                  "thin_wire.pro -msh thin_wire.msh -solve R -setnumber radius 0.155")
 
+# lines in SurSphShell and SurRectShell: lengths and integrals of the mapped
+# lines (see surface_shell.pro)
+getdp_test(NAME surface_shell GMSH "surface_shell.geo -1"
+           GETDP "surface_shell.pro -msh surface_shell.msh -solve R")
+
+# NSxGradHelmholtz in 3D and 2D, against reference values (see
+# nsx_grad_helmholtz.pro)
+getdp_test(NAME nsx_grad_helmholtz GMSH "nsx_grad_helmholtz.geo -2"
+           GETDP "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R"
+                 "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R -setnumber Dim 2")
+
 # integral quantities with the Laplace and BiotSavart kernels at two
 # frequencies: the same at both (see integral_quantity_frequencies.pro)
 getdp_test(NAME integral_quantity_frequencies

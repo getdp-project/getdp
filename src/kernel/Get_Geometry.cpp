@@ -546,6 +546,21 @@ void *Get_JacobianFunction(int Type_Jacobian, int Type_Element,
                      Get_StringForDefine(Element_Type, Type_Element));
     }
 
+  case JACOBIAN_SUR_RECT_SHELL:
+
+    switch(Type_Element) {
+    case LINE:
+    case LINE_2:
+    case LINE_3:
+    case LINE_4:
+      *Type_Dimension = DIM_2D;
+      return ((void *)JacobianSurRectShell2D);
+
+    default:
+      Message::Error("Unknown Jacobian SurRectShell for element Type (%s)",
+                     Get_StringForDefine(Element_Type, Type_Element));
+    }
+
   case JACOBIAN_SUR_AXI:
 
     switch(Type_Element) {
@@ -1650,30 +1665,47 @@ double JacobianSur2D(struct Element *Element, MATRIX3x3 *Jac)
   return (DetJac);
 }
 
-double JacobianSurSphShell2D(struct Element *Element, MATRIX3x3 *Jac)
+// Lines in a shell (2D): the tangent dx/du (first row of the Jacobian of Sur)
+// mapped by the shell transformation, c1j = sum_i dx_i/du dX_j/dx_i; the measure
+// is its norm, and the matrix is regularized as in JacobianSur2D
+static double JacobianSurShell2D(struct Element *Element, MATRIX3x3 *Jac,
+                                 int Type)
 {
   MATRIX3x3 Jac1, Jac2;
-  double DetJac1, DetJac2;
 
-  DetJac1 = JacobianSur2D(Element, &Jac1);
-  DetJac2 = Transformation(DIM_2D, JACOBIAN_SPH, Element, &Jac2);
+  JacobianSur2D(Element, &Jac1);
+  Transformation(DIM_2D, Type, Element, &Jac2);
 
-  Get_ProductMatrix(DIM_3D, &Jac1, &Jac2, Jac);
+  Jac->c11 = Jac1.c11 * Jac2.c11 + Jac1.c12 * Jac2.c21;
+  Jac->c12 = Jac1.c11 * Jac2.c12 + Jac1.c12 * Jac2.c22;
+  Jac->c13 = 0.;
+  Jac->c23 = 0.;
+  Jac->c31 = 0.;
+  Jac->c32 = 0.;
+  Jac->c33 = 1.;
 
-  return (DetJac1 * DetJac2);
+  double DetJac = HYPOT(Jac->c11, Jac->c12);
+
+  double b[3] = {Jac->c12, -Jac->c11, 0.};
+  norme(b);
+  Jac->c21 = b[0];
+  Jac->c22 = b[1];
+  if(Jac->c11 * Jac->c22 - Jac->c12 * Jac->c21 < 0.) {
+    Jac->c21 = -Jac->c21;
+    Jac->c22 = -Jac->c22;
+  }
+
+  return (DetJac);
+}
+
+double JacobianSurSphShell2D(struct Element *Element, MATRIX3x3 *Jac)
+{
+  return JacobianSurShell2D(Element, Jac, JACOBIAN_SPH);
 }
 
 double JacobianSurRectShell2D(struct Element *Element, MATRIX3x3 *Jac)
 {
-  MATRIX3x3 Jac1, Jac2;
-  double DetJac1, DetJac2;
-
-  DetJac1 = JacobianSur2D(Element, &Jac1);
-  DetJac2 = Transformation(DIM_2D, JACOBIAN_RECT, Element, &Jac2);
-
-  Get_ProductMatrix(DIM_3D, &Jac1, &Jac2, Jac);
-
-  return (DetJac1 * DetJac2);
+  return JacobianSurShell2D(Element, Jac, JACOBIAN_RECT);
 }
 
 double JacobianSurAxi2D(struct Element *Element, MATRIX3x3 *Jac)
