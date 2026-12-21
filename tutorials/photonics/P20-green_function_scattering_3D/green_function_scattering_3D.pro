@@ -50,7 +50,7 @@
 // Three dipoles, one factorization. As for the two polarizations of P17, the
 // three dipoles (along x, y and z, selected by the runtime variable "$dir")
 // share the same matrix: the first solve factorizes it, the two others reuse
-// the factorization ("GenerateRHS" and "SolveAgain").
+// the factorization ("GenerateRightHandSide" and "SolveAgain").
 //
 // LDOS. The power emitted by the dipole depends on its environment: relative
 // to the power it would emit in the background alone, it is (as in P07)
@@ -280,7 +280,7 @@ Resolution {
           Generate[Sys_Wav];
           Solve[Sys_Wav];
         Else
-          GenerateRHS[Sys_Wav];
+          GenerateRightHandSide[Sys_Wav];
           SolveAgain[Sys_Wav];
         EndIf
         PostOperation[Map_and_LDOS~{d}];
@@ -297,22 +297,22 @@ PostProcessing {
       // Total field (the incident field "G p" is only evaluated in the
       // physical domain, away from the source):
       If(FLAG_TOTAL)
-        { Name E_tot; Value { Local { [ {E} ]; In Vol_Wav; } } }
-        { Name norm_E_tot; Value { Local { [ Norm[{E}] ];
+        { Name E_tot; Value { Term { [ {E} ]; In Vol_Wav; } } }
+        { Name norm_E_tot; Value { Term { [ Norm[{E}] ];
               In Vol_Wav; } } }
-        { Name E_plugin; Value { Local { [ ff_scale * {E} ];
+        { Name E_plugin; Value { Term { [ ff_scale * {E} ];
               In Vol_Phys_Wav; } } }
-        { Name H_plugin; Value { Local {
+        { Name H_plugin; Value { Term {
               [ ff_scale * {d E} / (I[] * k_bg) * Z_ratio ];
               In Vol_Phys_Wav; } } }
       Else
-        { Name E_tot; Value { Local { [ {E} + E_inc[] ];
+        { Name E_tot; Value { Term { [ {E} + E_inc[] ];
               In Vol_Phys_Wav; } } }
-        { Name norm_E_tot; Value { Local { [ Norm[{E} + E_inc[]] ];
+        { Name norm_E_tot; Value { Term { [ Norm[{E} + E_inc[]] ];
               In Vol_Phys_Wav; } } }
-        { Name E_plugin; Value { Local { [ ff_scale * ({E} + E_inc[]) ];
+        { Name E_plugin; Value { Term { [ ff_scale * ({E} + E_inc[]) ];
               In Vol_Phys_Wav; } } }
-        { Name H_plugin; Value { Local {
+        { Name H_plugin; Value { Term {
               [ ff_scale * ({d E} + curl_E_inc[]) / (I[] * k_bg) * Z_ratio ];
               In Vol_Phys_Wav; } } }
       EndIf
@@ -334,7 +334,7 @@ PostProcessing {
               [ $P_radiated + $P_absorbed - $P_emitted ];
               In Vol_Wav; } } }
       Else
-        { Name P_emitted; Value { Local {
+        { Name P_emitted; Value { Term {
               [ 1 + P_norm * Im[p_dip[] * {E}] ];
               In Vol_Wav; } } }
         { Name P_radiated; Value { Integral {

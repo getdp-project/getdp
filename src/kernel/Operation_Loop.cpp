@@ -14,6 +14,7 @@
 #include "SolvingAnalyse.h"
 #include "SolvingOperations.h"
 #include "OS.h"
+#include "MallocUtils.h"
 #include "Message.h"
 
 // The loops and the tests on the operations, and the operations that set the
@@ -295,6 +296,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
   Message::Info("IterativeLoop ...");
 
   Save_Iteration = Current.Iteration;
+  Current.SolveJacAdaptFailed = 0;
   // (the flag of this loop is only seen by its own operations)
   const int Save_IterativeLoopFlag = Run.IterativeLoopFlag;
   // (its operations are not those of an enclosing IterativeLoopAdvanced: e.g.
@@ -331,7 +333,7 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
                         DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
 
     if(Current.RelaxFac == 0) {
-      // SolveJacAdapt has not been called
+      // neither SolveJac nor SolveJacAdapt has been called
       // ==> Copy the default RelaxationFactor in RelaxFac
       Current.RelaxFac = Current.RelaxationFactor;
     }
@@ -525,6 +527,11 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
     }
 
     Current.Time = tn + Current.DTime;
+    // (the solution had the time of the last stage)
+    Dof_SetSolutionAttributes(DofData_P, DofData_P->CurrentSolution);
+    Free(DofData_P->CurrentSolution->TimeFunctionValues);
+    DofData_P->CurrentSolution->TimeFunctionValues =
+      Get_TimeFunctionValues(DofData_P);
 
     if(Operation_TakeBreak()) break;
   }

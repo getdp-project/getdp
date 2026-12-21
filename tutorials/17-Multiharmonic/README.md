@@ -29,7 +29,7 @@ method only needs a few iterations:
 
 | Harmonics | Unknowns | Newton iterations, from zero | from the previous solution | Largest difference with time stepping |
 |-----------|----------|------------------------------|----------------------------|---------------------------------------|
-| 1         | 6540     | 12                           | -                          | 46% of the peak current               |
+| 1         | 6540     | 12                           | -                          | 51% of the peak current               |
 | 3         | 13080    | 11                           | 6                          | 26%                                   |
 | 5         | 19620    | 11                           | 5                          | 12%                                   |
 | 7         | 26160    | 11                           | 4                          | 5.2%                                  |

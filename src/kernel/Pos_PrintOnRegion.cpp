@@ -8,6 +8,7 @@
 #include <sstream>
 #include "Cal_PostQuantity.h"
 #include "ExtendedGroup.h"
+#include "Get_DofOfElement.h"
 #include "Cal_Quantity.h"
 #include "Cal_Value.h"
 #include "Pos_Formulation.h"
@@ -36,6 +37,8 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
   int Nbr_Region = 0, Num_Region, Group_FunctionType;
   int Type_Evaluation = 0;
   double u, v, w;
+
+  Get_InitDofOfElement(&Element);
 
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 

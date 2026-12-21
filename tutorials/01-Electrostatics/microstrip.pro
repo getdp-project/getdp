@@ -197,7 +197,7 @@ Formulation {
   //    Dirichlet boundary condition on "v" (through the "Assign" constraint)
   //    and the test functions "v'" vanish (there are actually none, as the
   //    corresponding unknowns have been fixed);
-  //  - on the remaining part of the boundary (on the left side, at y = 0) by
+  //  - on the remaining part of the boundary (on the left side, at x = 0) by
   //    symmetry "n . d = - n. (epsilon grad v) = 0", i.e. we have a homogeneous
   //    Neumann ("natural") boundary condition.
   //

@@ -128,8 +128,8 @@
 // Mie series): this is the reference of the tutorial (see the driver).
 //
 // Two polarizations, one factorization. For each mode, the two polarizations
-// share the matrix, as in P17 ("GenerateRHS" and "SolveAgain"); the matrix
-// changes with m.
+// share the matrix, as in P17 ("GenerateRightHandSide" and "SolveAgain"); the
+// matrix changes with m.
 //
 // 3D field. The field at the azimuth psi is the sum of the modes times "exp(i
 // m psi)", in the local basis: on the half-plane psi = 0 (the meridian
@@ -386,7 +386,7 @@ Resolution {
           Evaluate[ $Q_ext_p = $Q_ext_p + $q_ext, $Q_abs_p = $Q_abs_p + $q_abs,
                     $Q_sca_p = $Q_sca_p + $q_sca ];
           Evaluate[ $psi0 = Pi / 2 ];
-          GenerateRHS[Sys_Wav~{(m != 0)}];
+          GenerateRightHandSide[Sys_Wav~{(m != 0)}];
           SolveAgain[Sys_Wav~{(m != 0)}];
           PostOperation[Mode~{(m != 0)}];
           Evaluate[ $Q_ext_s = $Q_ext_s + $q_ext, $Q_abs_s = $Q_abs_s + $q_abs,
@@ -404,9 +404,9 @@ PostProcessing {
       Quantity {
         // Scattered and total fields of the mode, in the local basis (rho, y,
         // psi):
-        { Name E_sca; Value { Local { [ {Et} + {El} ];
+        { Name E_sca; Value { Term { [ {Et} + {El} ];
               In Vol_Wav; Jacobian VolAxi; } } }
-        { Name E_tot; Value { Local { [ {Et} + {El} + E_inc[] ];
+        { Name E_tot; Value { Term { [ {Et} + {El} + E_inc[] ];
               In Vol_Phys_Wav; Jacobian VolAxi; } } }
         // Contributions of the mode to the efficiencies of photonics tutorial
         // P17, with the factor 2 Pi of the integration over psi:

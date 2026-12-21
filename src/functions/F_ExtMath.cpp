@@ -42,17 +42,14 @@ void F_Hypot(F_ARG)
 
 void F_TanhC2(F_ARG)
 {
-  // @Jon: check this and the behavior of the overall function for large args
-  // lim_x\to\inf  cosh(x) = +\inf
-  // lim_x\to\inf  sinh(x) = 1
-
   // (at each frequency; the imaginary part is only read in harmonic systems)
   for(int k = 0; k < std::max(Current.NbrHar, 2); k += 2) {
-    const double re = A->Val[MAX_DIM * k];
-    const double im = (Current.NbrHar > 1) ? A->Val[MAX_DIM * (k + 1)] : 0.;
-    const double denom = SQU(cosh(re) * cos(im)) + SQU(sinh(re) * sin(im));
-    V->Val[MAX_DIM * k] = sinh(re) * cosh(re) / denom;
-    V->Val[MAX_DIM * (k + 1)] = sin(im) * cos(im) / denom;
+    const std::complex<double> t =
+      std::tanh(std::complex<double>(A->Val[MAX_DIM * k],
+                                     (Current.NbrHar > 1) ?
+                                       A->Val[MAX_DIM * (k + 1)] : 0.));
+    V->Val[MAX_DIM * k] = t.real();
+    V->Val[MAX_DIM * (k + 1)] = t.imag();
   }
   V->Type = SCALAR;
 }
@@ -610,9 +607,18 @@ void F_Re(F_ARG)
 
 // Get the Imaginary Part of a Value
 
+// In a real system the imaginary part of a value is not set: it is zero
+static void Zero_ImaginaryPart(struct Value *A)
+{
+  if(Current.NbrHar == 1)
+    for(int i = 0; i < MAX_DIM; i++) A->Val[MAX_DIM + i] = 0.;
+}
+
 void F_Im(F_ARG)
 {
   int k;
+
+  Zero_ImaginaryPart(A);
 
   switch(A->Type) {
   case SCALAR:
@@ -758,6 +764,8 @@ void F_Cart2Pol(F_ARG)
 {
   int k;
   double Re, Im;
+
+  Zero_ImaginaryPart(A);
 
   switch(A->Type) {
   case SCALAR:

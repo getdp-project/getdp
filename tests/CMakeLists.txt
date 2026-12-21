@@ -658,6 +658,25 @@ getdp_test(NAME link_floquet GMSH "link_floquet.geo -2"
 getdp_test(NAME facet_link GMSH "facet_link.geo -3"
            GETDP "facet_link.pro -solve Project -pos Check")
 
+# the Coefficient of a Link with a FunctionRef, for nodes, edges and facets, and
+# the nodes left out by a Filter (see link_options.pro)
+getdp_test(NAME link_options GMSH "facet_link.geo -3"
+           GETDP "link_options.pro -msh facet_link.msh -solve Check")
+
+# a LinkCplx to a Link to a LinkCplx (see link_chain.pro)
+getdp_test(NAME link_chain GMSH "link_chain.geo -3"
+           GETDP "link_chain.pro -solve Check")
+
+# an initial value for a global quantity associated with a fixed one (see
+# init_associated.pro)
+getdp_test(NAME init_associated GMSH "link_floquet.geo -2"
+           GETDP "init_associated.pro -msh link_floquet.msh -solve Check")
+
+# nested strings, LinSpace with one point, Round at run time, a SubSpace
+# appended to a function space and Exit[] (see parse_nested.pro)
+getdp_test(NAME parse_nested GMSH "time_schemes.geo -1"
+           GETDP "parse_nested.pro -msh time_schemes.msh -solve Check")
+
 # functions of two regions defined on lists of regions, and a declared
 # function defined as another one (see function_definitions.pro)
 getdp_test(NAME function_definitions GMSH "time_schemes.geo -1"
@@ -858,6 +877,14 @@ getdp_test(NAME print_group GMSH "on_positive_side.geo -2"
            GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
                   -pos Edges" MPI_TOLERANCE 1)
 
+# the minimum and the maximum of small values, the curvilinear coordinate of
+# Sort Connection on lines of opposite orientations, and the harmonics sent to
+# ONELAB with Format ValueOnly (see print_lines.pro)
+getdp_test(NAME print_lines GMSH "print_lines.geo -1"
+           GETDP "print_lines.pro -msh print_lines.msh -solve R \
+                  -onelab print_lines.onelab"
+           EXTRA_FILES print_lines.onelab)
+
 # on several ranks, an Integral of Type Global printed at a point outside the
 # mesh, and a quantity integrated over a support in a Print with SingleProcess
 # (they did not end; see print_integral.pro)
@@ -943,6 +970,17 @@ if(HAVE_GMSH)
              GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
                     -pos Coordinates")
 
+  # files in the formats GetDP and Gmsh (values at the nodes, and a field on
+  # elements of order 2) that a second run reads, in text and with -bin (see
+  # read_back.pro)
+  getdp_test(NAME read_back GMSH "on_positive_side.geo -2 -order 2"
+             GETDP "read_back.pro -msh on_positive_side.msh -solve Write"
+                   "read_back.pro -msh on_positive_side.msh -solve Check")
+  getdp_test(NAME read_back_bin NO_MPI GMSH "on_positive_side.geo -2 -order 2"
+             GETDP "read_back.pro -msh on_positive_side.msh -solve Write -bin"
+                   "read_back.pro -msh on_positive_side.msh -solve Check"
+             IGNORE field.pos nodes.pos)
+
   # NewCoordinates on a part of the mesh (the other nodes are not moved), in a
   # mesh-based and in a list-based view, Print of a string with several
   # expressions, ValueName with several time steps, and -setlist with one value
@@ -989,6 +1027,10 @@ function(eigen_test name opts)
 endfunction()
 if(HAVE_SLEPC)
   eigen_test(eigen_solve "")
+  # (stopped by its largest number of iterations, before the 40 modes that are
+  # asked: those that converged are kept)
+  eigen_test(eigen_solve_max_it "-eps_nev 40 -eps_max_it 1"
+             EXPECT "only the converged eigenpairs are kept")
 elseif(HAVE_ARPACK)
   eigen_test(eigen_solve "" NO_MPI)
 endif()
@@ -1064,6 +1106,21 @@ getdp_test(NAME time_reduction GMSH "time_reduction.geo -1"
 getdp_test(NAME max_over_time GMSH "time_schemes.geo -1"
            GETDP "max_over_time.pro -msh time_schemes.msh -solve R")
 
+# the times of the solutions of TimeLoopRungeKutta, SaveSolutions after
+# SaveSolution with -split, and the last time of ResampleTime (see
+# saved_times.pro)
+getdp_test(NAME saved_times GMSH "time_schemes.geo -1"
+           GETDP "saved_times.pro -msh time_schemes.msh -solve RungeKutta"
+                 "saved_times.pro -msh time_schemes.msh -solve Split -split -bin"
+                 "saved_times.pro -msh time_schemes.msh -pos Saved"
+                 "saved_times.pro -msh time_schemes.msh -solve Steps -pos Resampled"
+           REQUIRES "Gsl")
+
+# $RelaxFac and $SolveJacAdaptFailed in nonlinear loops (see
+# relaxation_factor.pro)
+getdp_test(NAME relaxation_factor GMSH "time_schemes.geo -1"
+           GETDP "relaxation_factor.pro -msh time_schemes.msh -solve R")
+
 # Bessel functions at 0, and of a complex argument in a real system (see
 # bessel_functions.pro)
 getdp_test(NAME bessel_functions GMSH "time_schemes.geo -1"
@@ -1102,9 +1159,66 @@ getdp_test(NAME time_reduction_max GMSH "time_reduction.geo -1"
 getdp_test(NAME disjoint_of GMSH "disjoint_of.geo -2"
            GETDP "disjoint_of.pro -msh disjoint_of.msh -solve R")
 
+# EdgesOf[..., ConnectedTo ...] (see edges_connected_to.pro)
+getdp_test(NAME edges_connected_to GMSH "disjoint_of.geo -2"
+           GETDP "edges_connected_to.pro -msh disjoint_of.msh -solve Check")
+
 # BF_Volume and BF_VolumeZ on elements of order 2 (see bf_volume_order2.pro)
 getdp_test(NAME bf_volume_order2 GMSH "bf_volume_order2.geo -3 -order 2"
            GETDP "bf_volume_order2.pro -msh bf_volume_order2.msh -solve R")
+
+# the first order nodal functions of groups of nodes and of perpendicular edges
+# on elements of order 2, with a periodic link (see first_order_nodes.pro)
+getdp_test(NAME first_order_nodes
+           GMSH "legendre.geo -2 -order 2 -setnumber dim 2 -setnumber shape 3 \
+                 -setnumber per 2"
+           GETDP "first_order_nodes.pro -msh legendre.msh -solve R")
+
+# the second order facet functions of vectors, groups and perpendicular edges on
+# prisms and pyramids, and with a periodic link; functions of groups of facets
+# and edges, and the divergence of BF_Facet at the apex of a pyramid (see
+# facet_functions.pro)
+getdp_test(NAME facet_functions
+           GMSH "facet_functions.geo -3"
+                "legendre.geo -3 -setnumber dim 3 -setnumber shape 2 \
+                 -setnumber per 1 -setnumber lc 0.5"
+           GETDP "facet_functions.pro -msh facet_functions.msh -solve R"
+                 "facet_functions.pro -msh legendre.msh -solve R \
+                  -setnumber per 1")
+
+# Normal[] on elements of order 2 (with 8 nodes for the quadrangles), 3 and 4
+# (see normal_order.pro)
+foreach(order 2 3 4)
+  set(incomplete 0)
+  if(order EQUAL 2)
+    set(incomplete 1)
+  endif()
+  getdp_test(NAME normal_order_${order}
+             GMSH "normal_order.geo -2 -order ${order} \
+                   -setnumber Mesh.SecondOrderIncomplete ${incomplete}"
+             GETDP "normal_order.pro -msh normal_order.msh -solve R")
+endforeach()
+
+# a binary mesh in the MSH 3 format with parametric coordinates (see
+# msh3_parametric.pro)
+getdp_test(NAME msh3_parametric
+           GMSH "legendre.geo -3 -setnumber dim 3 -format msh3 -bin \
+                 -setnumber Mesh.SaveParametric 1 -o msh3_parametric.msh"
+           GETDP "msh3_parametric.pro -msh msh3_parametric.msh -solve R")
+
+# an empty tree in the .pre file, followed by the edges of a second mesh (see
+# pre_empty_group.pro)
+getdp_test(NAME pre_empty_group
+           GMSH "pre_empty_group.geo -2 -o pre_empty_group_a.msh"
+                "pre_empty_group.geo -2 -setnumber lc 0.2 \
+                 -o pre_empty_group_b.msh"
+           GETDP "pre_empty_group.pro -msh pre_empty_group_a.msh -pre R -cal"
+                 "pre_empty_group.pro -msh pre_empty_group_a.msh -pos P")
+
+# TanhC2, Im, Cart2Pol, SetCumulativeVariable, DyadGreenHom and
+# AcousticFieldHardCylinder (see complex_functions.pro)
+getdp_test(NAME complex_functions GMSH "time_schemes.geo -1"
+           GETDP "complex_functions.pro -msh time_schemes.msh -solve R")
 
 # the Gauss quadratures with a 1/R singularity on triangles (see
 # gauss_singular.pro)

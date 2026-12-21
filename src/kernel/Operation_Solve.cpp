@@ -264,6 +264,16 @@ struct LineSearchState {
 };
 static std::map<struct DofData *, LineSearchState> lineSearchStates;
 
+void Clear_LineSearch()
+{
+  for(auto &s : lineSearchStates) {
+    if(s.second.n < 0) continue;
+    LinAlg_DestroyVector(&s.second.x);
+    LinAlg_DestroyVector(&s.second.dx);
+  }
+  lineSearchStates.clear();
+}
+
 // Before the solve: the line search on the increment of the previous iteration
 // (see above); returns the norm of the residual of the current iterate, and
 // sets failed if the residual did not decrease (the iterate is then x_k-1)
@@ -397,6 +407,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
   // every iteration; if only one SolveJac is done:
   // Current.RelativeDifference = MeanError = Current.Residual
 
+  Current.RelaxFac = Current.RelaxationFactor;
   if(!Run.IterativeLoopFlag) {
     LinAlg_ProdVectorDouble(&DofData_P->dx, Current.RelaxationFactor,
                             &DofData_P->dx);
@@ -411,6 +422,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
       RelFactor_Modified = Current.RelaxationFactor /
                            (MeanError / Current.RelativeDifferenceOld);
       Message::Info("RelFactor modified = %g", RelFactor_Modified);
+      Current.RelaxFac = RelFactor_Modified;
       LinAlg_ProdVectorDouble(&DofData_P->dx, RelFactor_Modified,
                               &DofData_P->dx);
       Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x, 0,
@@ -427,8 +439,18 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
 
 // SolveJac_AdaptRelax
 
-// The norm of the residual b(x) - A(x) x (divided by the number of Dofs) at
-// the trial solution x = x_Save + Frelax dx, which becomes the current one
+// The norm of the residual b(x) - A(x) x, divided by the number of Dofs
+static double Residual_Norm(struct DofData *DofData_P)
+{
+  double Norm;
+  int N;
+  LinAlg_VectorNorm2(&DofData_P->res, &Norm);
+  LinAlg_GetVectorSize(&DofData_P->res, &N);
+  return Norm / (double)N;
+}
+
+// The norm of the residual at the trial solution x = x_Save + Frelax dx, which
+// becomes the current one
 static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
                                        struct DofData *DofData_P,
                                        struct DofData *DofData_P0,
@@ -442,12 +464,7 @@ static double Residual_AtTrialSolution(struct DefineSystem *DefineSystem_P,
   ReGenerate_System(DefineSystem_P, DofData_P, DofData_P0);
   LinAlg_ProdMatrixVector(&DofData_P->A, x, &DofData_P->res);
   LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
-
-  double Norm;
-  int N;
-  LinAlg_VectorNorm2(&DofData_P->res, &Norm);
-  LinAlg_GetVectorSize(&DofData_P->res, &N);
-  return Norm / (double)N;
+  return Residual_Norm(DofData_P);
 }
 
 // The Newton step with an adaptive relaxation: the increment dx is given by
@@ -491,6 +508,10 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
     return;
   }
 
+  // the residual before the step (computed by GenerateJac)
+  const double Error_Start = Residual_Norm(DofData_P);
+  bool decreased = false;
+
   LinAlg_Solve(&DofData_P->Jac, &DofData_P->res, &DofData_P->Solver,
                &DofData_P->dx);
 
@@ -516,6 +537,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
                                                  DofData_P0, &x_Save, Frelax);
     Current.Residual = Norm;
     Current.NbrTestedFac = istep + 1;
+    if(Norm < Error_Start) decreased = true;
 
     if(Norm < Error_Prev) {
       // the residual has decreased: the factor is the best one so far
@@ -539,12 +561,12 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
     else if(Op.CheckAll == 0 && istep > 0) {
       break;
     }
-    if(istep == NbrSteps_relax - 1 && Op.CheckAll != 1) {
-      Message::Warning(
-        "SolveJacAdapt: LineSearch failed at TimeStep %g iter %g",
-        Current.TimeStep, Current.Iteration);
-      Current.SolveJacAdaptFailed = 1;
-    }
+  }
+
+  if(!decreased) {
+    Message::Warning("SolveJacAdapt: LineSearch failed at TimeStep %g iter %g",
+                     Current.TimeStep, Current.Iteration);
+    Current.SolveJacAdaptFailed = 1;
   }
 
   // the new solution, with the best factor

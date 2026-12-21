@@ -2565,7 +2565,7 @@ void Dof_NumberUnknownDof(void)
 // Dof_NumberUnknownDof, and in the same order on all the ranks, which all treat
 // the global terms.
 void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
-                            int init, double *Val)
+                            bool Init, double *Val, double *Val2)
 {
   struct Dof Dof, Equ, *Equ_P;
 
@@ -2587,11 +2587,10 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
       Dof.Entity = D2;
       Dof.Harmonic = k;
       if(!Dof_Find(Current.DofData, &Dof, true)) {
-        if(!init) { Dof.Type = DOF_UNKNOWN; }
-        else {
-          Dof.Type = DOF_UNKNOWN_INIT;
+        Dof.Type = Init ? DOF_UNKNOWN_INIT : DOF_UNKNOWN;
+        if(Init) {
           LinAlg_SetScalar(&Dof.Val, &Val[k]);
-          LinAlg_ZeroScalar(&Dof.Val2);
+          LinAlg_SetScalar(&Dof.Val2, &Val2[k]);
         }
         Dof.Case.Unknown.NumDof = Current.DofData->NbrDof;
         Dof.Case.Unknown.PartitionOrNonLocal = -1;
@@ -2610,7 +2609,11 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
       Unknown.Entity = D2;
       Unknown.Harmonic = k;
       if(!Dof_Find(Current.DofData, &Unknown, true)) {
-        Unknown.Type = DOF_UNKNOWN;
+        Unknown.Type = Init ? DOF_UNKNOWN_INIT : DOF_UNKNOWN;
+        if(Init) {
+          LinAlg_SetScalar(&Unknown.Val, &Val[k]);
+          LinAlg_SetScalar(&Unknown.Val2, &Val2[k]);
+        }
         Unknown.Case.Unknown.NumDof = -1;
         Unknown.Case.Unknown.PartitionOrNonLocal = 0;
         Dof_Add(Current.DofData, &Unknown);
@@ -3373,7 +3376,8 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
 
   if(gSCALAR_SIZE == 1) {
     if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { // recurse
+      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX ||
+         Dof_P->Case.Link.Dof->Type == DOF_LINK) { // recurse
         Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
       }
       else {
@@ -3392,7 +3396,8 @@ void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
   }
   else {
     if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX) { // recurse
+      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX ||
+         Dof_P->Case.Link.Dof->Type == DOF_LINK) { // recurse
         Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
       }
       else {

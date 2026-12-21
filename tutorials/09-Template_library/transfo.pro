@@ -330,9 +330,9 @@ PostOperation {
       // the Y axis.
 
       Print[ JouleLosses[Vol_Mag], OnGlobal, Format Table,
-        File "losses.txt", SendToServer "}Output/p_Joule [W m^-3]"{0} ];
+        File "losses.txt", SendToServer "}Output/p_Joule [W m^-1]"{0} ];
       Print[ HarmonicMagneticLosses[Vol_Mag], OnGlobal, Format Table,
-        File > "losses.txt", SendToServer "}Output/p_H+EC [W m^-3]"{0} ];
+        File > "losses.txt", SendToServer "}Output/p_H+EC [W m^-1]"{0} ];
     }
   }
 }

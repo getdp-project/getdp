@@ -1004,7 +1004,7 @@ void Fi_InitVectorFromIndex(F_ARG)
     D = Fct->Active =
       (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
     D->Case.ValueFromIndex.Table =
-      List_Create(N, 1, sizeof(struct IntVector[3]));
+      List_Create(N, 1, sizeof(struct IntVector));
     for(i = 0; i < N; i++) {
       IntVector_s.Int = (int)(Fct->Para[i * 4 + 1] + 0.1);
       IntVector_s.Double[0] = Fct->Para[i * 4 + 2];

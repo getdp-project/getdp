@@ -227,6 +227,7 @@ void Operation_IterativeLoopAdvanced
 
   // Iterative loop
   Save_Iteration = Current.Iteration;
+  Current.SolveJacAdaptFailed = 0;
   // (only an error ratio below 1 is a convergence: not a line search that
   // fails, a PETSc error, a NaN, a Break or the maximum number of iterations)
   bool converged = false;
@@ -274,7 +275,7 @@ void Operation_IterativeLoopAdvanced
                         DofData_P0, GeoData_P0, Resolution2_P, DofData2_P0);
 
     if(Current.RelaxFac == 0)
-      // SolveJacAdapt has not been called
+      // neither SolveJac nor SolveJacAdapt has been called
       // ==> Copy the default RelaxationFactor in RelaxFac
       Current.RelaxFac = Current.RelaxationFactor;
 

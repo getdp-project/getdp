@@ -272,9 +272,10 @@ void F_SetCumulativeVariable(F_ARG)
     strcat(tmp, tmp2);
   }
 
-  struct Value V_saved;
-  Cal_GetValueSaved(&V_saved, tmp);
-  Cal_AddValue(V, &V_saved, V);
+  // (a missing variable is zero, whatever the type of the value)
+  std::map<std::string, struct Value> &values = Get_AllValueSaved();
+  auto it = values.find(tmp);
+  if(it != values.end()) Cal_AddValue(V, &it->second, V);
 
   Cal_StoreInVariable(V, tmp);
 }
@@ -353,7 +354,7 @@ void F_ValueFromTable(F_ARG)
   // if no value is found, return as default the first argument of the function
   for(int i = 0; i < Fct->NbrArguments; i++) {
     if(i != 0) {
-      Message::Warning("Ignoring %d-th argument in ValueFromTable");
+      Message::Warning("Ignoring %d-th argument in ValueFromTable", i + 1);
       continue;
     }
     if((A + i)->Type != SCALAR) {

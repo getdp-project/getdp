@@ -186,12 +186,12 @@ static struct Element *Get_ElementOfInterpolation(
       z += Element->z[i] * Element->n[i];
     }
   }
+  Get_InitDofOfElement(TheElement);
   // (a point between several regions, or in an element that is in several
   // groups, is taken where the quantity is defined)
   InWhichElement(Current.GeoData, NULL, TheElement,
                  (Type_Dimension >= 0) ? Type_Dimension : DIM_ALL, x, y, z, u,
                  v, w, Get_SupportsOfQuantity(QuantityStorage_P));
-  Get_InitDofOfElement(TheElement);
   Get_DofOfElement(TheElement, QuantityStorage_P->FunctionSpace,
                    QuantityStorage_P,
                    QuantityStorage_P->DefineQuantity->IndexInFunctionSpace);

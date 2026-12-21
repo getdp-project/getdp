@@ -10,7 +10,7 @@ DefineConstant[
     Name "Parameters/Conductor thickness [mm]"}
   h = {40, Min 5, Max 100, Step 1,
     Name "Parameters/Conductor height [mm]"}
-  g = {15, Min 1, Max 10, Step 1,
+  g = {15, Min 1, Max 30, Step 1,
     Name "Parameters/Dielectric thickness [mm]"}
   t = {1.5, Min 1, Max 10, Step 1,
     Name "Parameters/Shield thickness [mm]"}

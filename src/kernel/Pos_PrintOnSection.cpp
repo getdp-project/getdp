@@ -6,6 +6,7 @@
 #include <math.h>
 #include "DofData.h"
 #include "Cal_PostQuantity.h"
+#include "Get_DofOfElement.h"
 #include "Get_Geometry.h"
 #include "Cal_Value.h"
 #include "Pos_Formulation.h"
@@ -208,6 +209,8 @@ void Pos_PrintOnSection(struct PostQuantity *PQ_P,
   int iGeo, iCut;
   double A, B, C, D;
   double x[3], y[3], z[3];
+
+  Get_InitDofOfElement(&Element);
 
   NbTimeStep = Pos_InitTimeSteps(PSO_P);
 

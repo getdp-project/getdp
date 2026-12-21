@@ -359,7 +359,9 @@ PostOperation {
       EndIf
 
       // Output global quantities in the "output.txt" file, and also send them
-      // to the graphical user interface using the "SendToServer" option:
+      // to the graphical user interface using the "SendToServer" option (the
+      // model is half of the line: the charges, the capacitance and the energy
+      // of the whole line are twice the printed ones):
       Echo[ "Microstrip charge [C]:", Format Table, File > "output.txt"];
       Print[ Q, OnRegion Microstrip, File > "output.txt", Color "AliceBlue",
         Format Table, SendToServer "}Output/Microstrip/Charge [C]" ];

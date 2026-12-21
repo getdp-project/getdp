@@ -1,41 +1,48 @@
-4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial;
-faster parsing, assembly, integral quantities and post-processing, with less
-memory; improved MPI support (meshes partitioned when read, .pre, .res and
-field maps written in parallel); hierarchical function spaces of arbitrary
-order (BF_*Legendre, with tree gauges), 2nd order edge elements on all element
-types; automatic entities, Jacobians and integration rules (Auto); automatic
-iterative solvers (-getdp_solver auto: BoomerAMG, AMS, PRESB), reuse of
-preconditioners, overlapping domain decomposition (PCASM, PCHPDDM, ORAS);
-inexact Newton with line search, PETSc SNES in SolveNL; 2nd order time stepping
-also for nonlinear problems and circuits, new TimeLoopMidpoint and TimeLoopBDF;
-faster multi-harmonic analysis, on the common period of the frequencies, which
-can start a time stepping and read solutions with other frequencies; field maps
-on high-order elements, mesh-based in MSH 4.2 by default; VTU output for
-ParaView (NodeVTU, ElementVTU); FourierTransform of each region; SurfaceArea
-and GetVolume of curved elements and of lists of regions; new ReadTable,
+4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial; faster
+parsing, assembly, integral quantities and post-processing, with less memory;
+improved MPI support (meshes partitioned when read, .pre, .res and field maps
+written in parallel); hierarchical function spaces of arbitrary order
+(BF_*Legendre, with tree gauges), 2nd order edge elements on all element types;
+automatic entities, Jacobians and integration rules (Auto); automatic iterative
+solvers (-getdp_solver auto: BoomerAMG, AMS, PRESB), reuse of preconditioners,
+overlapping domain decomposition (PCASM, PCHPDDM, ORAS); inexact Newton with
+line search, PETSc SNES in SolveNL; 2nd order time stepping also for nonlinear
+problems and circuits, new TimeLoopMidpoint and TimeLoopBDF; faster
+multi-harmonic analysis, on the common period of the frequencies, which can
+start a time stepping and read solutions with other frequencies; field maps on
+high-order elements, mesh-based in MSH 4.2 by default; VTU output for ParaView
+(NodeVTU, ElementVTU); FourierTransform of each region; SurfaceArea and
+GetVolume of curved elements and of lists of regions; new ReadTable,
 SingleProcess, ValueFromMap, ...; changes of behavior: output files relative to
-the main file (MainDirectory), SLEPc is the default eigensolver, .res format
-1.2 (frequencies and eigenvalues stored apart from the time), .pre files with
-the data of associated unknowns fixed by a resolution, quantities without Dof{}
-terms get their degrees of freedom, Init values applied at each InitSolution,
-other systems post-processed at the same time step, ChangeOfCoordinates in
-Print starts from the mesh coordinates at each time step, the radius of wires
-is a parameter of Laplace and GradLaplace; fixes that change results: BF_Facet
-(flux 1 on quadrangles, Links that follow the orientation), BF_Node_2F on
-prisms, BF_Volume on high-order elements, self-Links with coefficient != 1,
+the main file (MainDirectory), SLEPc is the default eigensolver (and keeps the
+converged eigenpairs when it stops early), .res format 1.2 (frequencies and
+eigenvalues stored apart from the time), .pre files with the data of associated
+unknowns fixed by a resolution, quantities without Dof{} terms get their degrees
+of freedom, Init values applied at each InitSolution, other systems
+post-processed at the same time step, ChangeOfCoordinates in Print starts from
+the mesh coordinates at each time step, the radius of wires is a parameter of
+Laplace and GradLaplace; fixes that change results: BF_Facet (flux 1 on
+quadrangles, Links that follow the orientation), 2nd order facet functions (_2F)
+on prisms and pyramids, first order functions (_1N) of groups and perpendicular
+edges, BF_Volume and Normal[] on high-order elements, self-Links with
+coefficient != 1, Links with a Filter or with a FunctionRef (whose Coefficient
+is evaluated at the reference entity in the mesh), EdgesOf with ConnectedTo,
 derivatives of local quantities in integral quantities, Symmetry of integral
 quantities with a factor, analytic integration of Laplace (lines in 3D,
 quadrangles) and Helmholtz, NSxGradHelmholtz, singular Gauss quadrature with 4
 points on triangles, shell transformations (VolRectShell, SurRectShell,
-SurSphShell, VolAxiPlpdX), variational energy-based hysteresis (above 1100
-A/m), Distance (signed), functions (Exp, Log, ...) at several frequencies,
-spherical and complex Bessel functions, MaxOverTime, Print at a point between
-two regions, iso-lines through nodes, TransferSolution of a pre-resolution (its
-last solution), Update in TimeLoopAdaptive, IterativeTimeReduction,
-GenerateListOfRHS with a group, NewCoordinates on a part of the mesh,
-DisjointOf an empty group, removal of regions with - in a list; renamed
-IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
-and MHCouplingFromTime (the older names are reported); deprecated
+SurSphShell, VolAxiPlpdX), variational energy-based hysteresis (above 1100 A/m),
+Distance (signed), functions (Exp, Log, ...) at several frequencies, spherical
+and complex Bessel functions, MaxOverTime, Print at a point between two regions
+or in an element of several regions, iso-lines through nodes, TransferSolution
+of a pre-resolution (its last solution), Update in TimeLoopAdaptive,
+IterativeTimeReduction, GenerateListOfRHS with a group, NewCoordinates on a part
+of the mesh, DisjointOf an empty group, removal of regions with - in a list,
+DyadGreenHom with the time sign +1, StoreMaxInRegister of small values, Sort
+Connection, ResampleTime and TimeLoopRungeKutta (times of the solutions),
+$RelaxFac and $SolveJacAdaptFailed, Init on an associated global quantity;
+renamed IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith),
+MHFromTime and MHCouplingFromTime (the older names are reported); deprecated
 SaveSolutionExtendedMH, SaveSolutionMHtoTime and AddMHMoving (now automatic);
 removed deprecated features (combined quantities in Print, old mesh adaptation,
 OpenMP with its -nt option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos,

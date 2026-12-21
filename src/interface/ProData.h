@@ -2005,6 +2005,9 @@ struct RunState {
   // the time step for which the header of the .res file was last written
   // (-1 if it was never written)
   int ResHeaderStep = -1;
+  // with -split: whether the header of the file of SaveSolutions, which holds
+  // all the time steps, was written
+  bool ResHeaderAll = false;
 
   // --- Multi-harmonic moving band
 

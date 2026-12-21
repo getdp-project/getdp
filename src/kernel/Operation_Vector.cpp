@@ -20,7 +20,7 @@
 int manageVectorMap(int action, char *name, gVector **vector,
                     struct DofData *DofData_P)
 {
-  // Global map that is never freed
+  // Global map, freed at the end of the run
   static std::map<std::string, gVector> vectorMap;
 
   if(action == VV_GET_IF_EXISTS) {
@@ -62,10 +62,14 @@ int manageVectorMap(int action, char *name, gVector **vector,
   return 0;
 }
 
+// (at the end of a run: the next one in the same process, with the library,
+// starts without vectors)
+void Clear_NamedVectors() { manageVectorMap(VV_CLEAR_ALL, NULL, NULL, NULL); }
+
 void Operation_CopyVector(struct Operation *Operation_P,
                           struct DofData *DofData_P)
 {
-  // (the vectors are in a global map, never freed)
+  // (the vectors are in a global map, freed at the end of the run)
   gVector *from = 0, *to = 0, tmp;
 
   if(Operation_P->Case.Copy.useList)

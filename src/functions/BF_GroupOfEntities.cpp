@@ -36,6 +36,7 @@ void BF_SubFunction(struct Element *Element, int NumExpression, int Dim,
     BF_SubFunction(Element, Element->NumSubFunction[0][NumGroup - 1], 1, s);
 
 void BF_GroupOfNodes(ARGS) { BF("BF_GroupOfNodes", BF_Node); }
+void BF_GroupOfNodes_1N(ARGS) { BF("BF_GroupOfNodes_1N", BF_Node_1N); }
 void BF_GroupOfNodes_2E(ARGS) { BF("BF_GroupOfNodes_2E", BF_Node_2E); }
 void BF_GroupOfNodes_2F(ARGS) { BF("BF_GroupOfNodes_2F", BF_Node_2F); }
 void BF_GroupOfNodes_2V(ARGS) { BF("BF_GroupOfNodes_2V", BF_Node_2V); }
@@ -64,6 +65,10 @@ void BF_GroupOfNodes_3F(ARGS) { BF("BF_GroupOfNodes_3F", BF_Node_3F); }
     BF_SubFunction(Element, Element->NumSubFunction[0][NumGroup - 1], 3, s);
 
 void BF_GradGroupOfNodes(ARGS) { BF("BF_GradGroupOfNodes", BF_GradNode); }
+void BF_GradGroupOfNodes_1N(ARGS)
+{
+  BF("BF_GradGroupOfNodes_1N", BF_GradNode_1N);
+}
 void BF_GradGroupOfNodes_2E(ARGS)
 {
   BF("BF_GradGroupOfNodes_2E", BF_GradNode_2E);
@@ -107,6 +112,10 @@ void BF_GradGroupOfNodes_3F(ARGS)
 void BF_GroupOfPerpendicularEdges(ARGS)
 {
   BF("BF_GroupOfPerpendicularEdges", BF_Node);
+}
+void BF_GroupOfPerpendicularEdges_1N(ARGS)
+{
+  BF("BF_GroupOfPerpendicularEdges_1N", BF_Node_1N);
 }
 void BF_GroupOfPerpendicularEdges_2E(ARGS)
 {
@@ -152,6 +161,10 @@ void BF_GroupOfPerpendicularEdges_3F(ARGS)
 void BF_CurlGroupOfPerpendicularEdges(ARGS)
 {
   BF("BF_CurlGroupOfPerpendicularEdges", BF_GradNode);
+}
+void BF_CurlGroupOfPerpendicularEdges_1N(ARGS)
+{
+  BF("BF_CurlGroupOfPerpendicularEdges_1N", BF_GradNode_1N);
 }
 void BF_CurlGroupOfPerpendicularEdges_2E(ARGS)
 {

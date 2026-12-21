@@ -203,3 +203,21 @@ bool BF_HasExtendedSupport(const char *Name)
          !strcmp(Name, "BF_dGlobal") || !strcmp(Name, "BF_Zero") ||
          !strcmp(Name, "BF_One") || strstr(Name, "GroupOf");
 }
+
+int BF_GetEntityFilter(const char *Name)
+{
+  const std::size_t n = strlen(Name);
+  auto endsWith = [&](const char *s) {
+    return n >= strlen(s) && !strcmp(Name + n - strlen(s), s);
+  };
+  // the first order nodal functions (BF_Node_1N, BF_GroupOfNodes_1N...) are
+  // borne by the vertices only
+  if(endsWith("_1N")) return ENTITYFILTER_VERTICES;
+  // the second order nodal facet function (BF_Node_2F, BF_NodeX_2F...) is the
+  // bubble of a quadrangle: on a prism or a pyramid, the triangles bear none.
+  // The fourth second order facet function BF_Edge_3F_d is also borne by the
+  // quadrangular facets only (triangles have three), so that _a.._d can all be
+  // put on FacetsOf[...] of a mesh with prisms or pyramids
+  if(endsWith("_2F") || endsWith("_3F_d")) return ENTITYFILTER_QUADRANGLES;
+  return ENTITYFILTER_NONE;
+}

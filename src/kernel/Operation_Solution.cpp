@@ -644,9 +644,13 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
                          &DofData_P, Resolution2_P);
   strcpy(ResName, Opt.Name.c_str());
   strcat(ResName, ".res");
-  if(Run.ResHeaderStep < 0) {
+  // (with -split, SaveSolution writes other files, with their own headers)
+  if(Opt.Split ? !Run.ResHeaderAll : Run.ResHeaderStep < 0) {
     Dof_WriteFileRES0(ResName, Opt.Binary);
-    Run.ResHeaderStep = 1;
+    if(Opt.Split)
+      Run.ResHeaderAll = true;
+    else
+      Run.ResHeaderStep = 1;
   }
   for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
     DofData_P->CurrentSolution =

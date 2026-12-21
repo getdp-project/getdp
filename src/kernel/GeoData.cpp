@@ -1849,15 +1849,20 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             }
           }
           else if(dim == 3 && Version >= 3.0 && entity) {
-            double uvw[3];
             if(!binary) {
+              double uvw[3];
               if(fscanf(File_GEO, "%lf %lf %lf", &uvw[0], &uvw[1], &uvw[2]) !=
                  3)
                 return;
             }
             else {
-              if(fread(uvw, sizeof(double), 3, File_GEO) != 2) return;
-              if(swap) swapBytes((char *)uvw, sizeof(double), 3);
+              // (Gmsh writes 3 zeros as integers, and not as double precision
+              // numbers: the next integer is then the number of the next node)
+              int zero[3], next[3];
+              if(fread(zero, sizeof(int), 3, File_GEO) != 3) return;
+              long pos = ftell(File_GEO);
+              if(fread(next, sizeof(int), 3, File_GEO) != 3 || next[0])
+                fseek(File_GEO, pos, SEEK_SET);
             }
           }
         }

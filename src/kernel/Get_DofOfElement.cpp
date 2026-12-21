@@ -286,6 +286,30 @@ static bool Add_EntityInGroup(struct Element *Element, int j, int i, int sign)
   return true;
 }
 
+// Whether the entity i of the element (of type NODESOF, EDGESOF, FACETSOF...)
+// bears the basis function: some are borne by the triangular or the
+// quadrangular facets only, or by the vertices only of a high order element
+static bool Is_EntityInFilter(const struct BasisFunction *BasisFunction_P,
+                              struct Geo_Element *GeoElement, int EntityType,
+                              int i)
+{
+  switch(BasisFunction_P->EntityFilter) {
+  case ENTITYFILTER_VERTICES:
+    return EntityType != NODESOF ||
+           i < Geo_GetNbrVerticesOfElementType(GeoElement->Type);
+  case ENTITYFILTER_TRIANGLES:
+  case ENTITYFILTER_QUADRANGLES:
+    if(EntityType == FACETSOF) {
+      const int *n = Geo_GetNodesOfFacetInElement(GeoElement, i);
+      int nbr = 0;
+      while(nbr < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[nbr]) nbr++;
+      return nbr == BasisFunction_P->EntityFilter;
+    }
+    return true;
+  default: return true;
+  }
+}
+
 static void Get_GroupsOfElementaryEntitiesOfElement(
   struct Element *Element, int *StartingIndex, int Nbr_ElementaryEntities,
   int Num_ElementaryEntities[], struct BasisFunction *BasisFunction_P,
@@ -298,7 +322,13 @@ static void Get_GroupsOfElementaryEntitiesOfElement(
 
   if(GroupEntity_P->ExtendedList == NULL) Generate_ExtendedGroup(GroupEntity_P);
 
+  const int EntityType =
+    (GroupEntity_P->FunctionType == GROUPSOFNODESOF) ? NODESOF :
+    (GroupEntity_P->FunctionType == GROUPSOFEDGESOF) ? EDGESOF : FACETSOF;
+
   for(i = 0; i < Nbr_ElementaryEntities; i++) {
+    if(!Is_EntityInFilter(BasisFunction_P, Element->GeoElement, EntityType, i))
+      continue;
     Num_Entity = abs(Num_ElementaryEntities[i]);
 
     auto range = GroupEntity_P->ExtendedListForSearch.equal_range(Num_Entity);
@@ -540,23 +570,9 @@ static void Get_CodesOfElement(const struct DofOfElementContext &Context,
   // (Node, Edge, Facet, Volume, GroupOfNodes, Region, ...)
 
   for(i_Entity = StartingIndex; i_Entity < Nbr_Entity; i_Entity++) {
-    // a basis function borne by some of the entities only: the triangular or
-    // the quadrangular facets, or the vertices of a high order element
-    if(BasisFunction_P->EntityFilter != ENTITYFILTER_NONE) {
-      if(EntityType == FACETSOF &&
-         BasisFunction_P->EntityFilter != ENTITYFILTER_VERTICES) {
-        const int *n =
-          Geo_GetNodesOfFacetInElement(Current.Element->GeoElement, i_Entity);
-        int nbr = 0;
-        while(nbr < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[nbr]) nbr++;
-        if(nbr != BasisFunction_P->EntityFilter) continue;
-      }
-      else if(EntityType == NODESOF &&
-              BasisFunction_P->EntityFilter == ENTITYFILTER_VERTICES &&
-              i_Entity >=
-                Geo_GetNbrVerticesOfElementType(Current.Element->Type))
-        continue;
-    }
+    if(!Is_EntityInFilter(BasisFunction_P, Current.Element->GeoElement,
+                          EntityType, i_Entity))
+      continue;
 
     Code_BasisFunction =
       BasisFunction_P->Num + (Num_SubFunction ? Num_SubFunction[i_Entity] : 0);

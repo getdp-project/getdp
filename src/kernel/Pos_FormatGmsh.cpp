@@ -111,7 +111,7 @@ void Gmsh_ResetStaticLists()
 
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
-  if(Opt.Binary) { // hack: should use Format instead
+  if(Opt.Binary && Format != FORMAT_GMSH_PARSED) {
     // (a legend that comes before the first element of the view, as that of
     // iso-values, whose elements are made at the end, starts its lists)
     if(View.GmshStartNew) {
@@ -132,7 +132,7 @@ void Gmsh_StringStart(int Format, double x, double y, double style)
 void Gmsh_StringAdd(int Format, int first, char *text)
 {
   int i;
-  if(Opt.Binary) { // hack: should use Format instead
+  if(Opt.Binary && Format != FORMAT_GMSH_PARSED) {
     for(i = 0; i < (int)strlen(text) + 1; i++) View.T2C.push_back(text[i]);
   }
   else if(View.Stream) {
@@ -143,7 +143,7 @@ void Gmsh_StringAdd(int Format, int first, char *text)
 
 void Gmsh_StringEnd(int Format)
 {
-  if(Opt.Binary) { // hack: should use Format instead
+  if(Opt.Binary && Format != FORMAT_GMSH_PARSED) {
   }
   else if(View.Stream) {
     fprintf(View.Stream, "};\n");
@@ -387,6 +387,13 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
   }
 }
 
+static int Gmsh_ShapeOfElement(int Type);
+
+// the number of vertices of the elements of each shape: an element of higher
+// order, kept as such for a field (StoreInField), is written in the file of a
+// list-based view with its vertices only, which are its first nodes
+static const int GmshNbrVertices[GmshNumShapes] = {1, 2, 3, 4, 4, 8, 6, 5};
+
 // An element of a list-based view in the parsed format: e.g. "ST(x1,y1,z1,
 // x2,y2,z2,x3,y3,z3){v1,v2,v3,...};", with the values of all the time steps
 // (or harmonics) in the braces; written one time step at a time
@@ -425,26 +432,18 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
   if(!View.Stream) return;
 
   const int ValueType = Value[0].Type, NbComp = Gmsh_NumComponents(ValueType);
-  if(!NbComp) return;
+  const int shape = Gmsh_ShapeOfElement(Type);
+  if(!NbComp || shape < 0) return;
+
+  NbrNodes = std::min(NbrNodes, GmshNbrVertices[shape]);
 
   if(TimeStep == 0) {
     // the kind of value (S, V or T) and the shape of the element
-    const char *shape = "";
-    switch(Type) {
-    case POINT_ELEMENT: shape = "P"; break;
-    case LINE: shape = "L"; break;
-    case TRIANGLE: shape = "T"; break;
-    case QUADRANGLE: shape = "Q"; break;
-    case TETRAHEDRON: shape = "S"; break;
-    case HEXAHEDRON: shape = "H"; break;
-    case PRISM: shape = "I"; break;
-    case PYRAMID: shape = "Y"; break;
-    }
-    fprintf(View.Stream, "%c%s(",
+    fprintf(View.Stream, "%c%c(",
             (NbComp == 1) ? 'S' :
             (NbComp == 3) ? 'V' :
                             'T',
-            shape);
+            "PLTQSHIY"[shape]);
     for(int i = 0; i < NbrNodes; i++) {
       if(i) fprintf(View.Stream, ",");
       fprintf(View.Stream, "%.16g,%.16g,%.16g", x[i], y[i], z[i]);
@@ -1107,6 +1106,26 @@ void Gmsh_PrintLegend(struct PostSubOperation *PSO_P, int NbTimeStep)
   }
 }
 
+// Keeps the vertices of the NbElement elements of a list (see
+// GmshNbrVertices), which has for each one the coordinates of its nodes, then
+// the NbComp components of their values at each step
+static void Gmsh_KeepVertices(std::vector<double> &list, int NbElement,
+                              int NbVertices, int NbComp, int NbStep)
+{
+  if(!NbElement) return;
+  const std::size_t size = list.size() / NbElement;
+  const int n = size / (3 + NbStep * NbComp);
+  if(n <= NbVertices) return;
+  std::vector<double> v;
+  for(int e = 0; e < NbElement; e++) {
+    const double *p = &list[e * size];
+    for(int i = 0; i < 3; i++, p += n) v.insert(v.end(), p, p + NbVertices);
+    for(int i = 0; i < NbStep; i++, p += n * NbComp)
+      v.insert(v.end(), p, p + NbVertices * NbComp);
+  }
+  list.swap(v);
+}
+
 // The end of a Gmsh view: the time values of a list-based view, or the
 // values of a mesh-based view ($ElementNodeData), or the field in which the
 // view is stored (StoreInField, StoreInMeshBasedField)
@@ -1187,8 +1206,12 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
     List_WriteToFile(View.TimeValues, View.Stream, LIST_FORMAT_BINARY);
     bool f = true;
     for(int shape = 0; shape < GmshNumShapes; shape++)
-      for(int kind = 0; kind < GmshNumKinds; kind++)
+      for(int kind = 0; kind < GmshNumKinds; kind++) {
+        Gmsh_KeepVertices(View.GmshList[shape][kind], View.GmshNb[shape][kind],
+                          GmshNbrVertices[shape], GmshNumComp[kind],
+                          List_Nbr(View.TimeValues));
         dVecWrite(View.GmshList[shape][kind], View.Stream, f);
+      }
     dVecWrite(View.T2D, View.Stream, f);
     cVecWrite(View.T2C, View.Stream, f);
     fprintf(View.Stream, "\n");

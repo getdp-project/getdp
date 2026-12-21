@@ -24,8 +24,8 @@ multipole expansion).
 - Regular vector spherical wave functions (stationary spherical waves) as
   incident fields
 - Loop over the right-hand sides with a single factorization (`Generate` and
-  `Solve`, then `GenerateRHS` and `SolveAgain`), incident field selected by
-  runtime variables
+  `Solve`, then `GenerateRightHandSide` and `SolveAgain`), incident field
+  selected by runtime variables
 - Three formulas for the T-matrix: projection of the scattered field on a
   sphere, volume integral of the polarization currents over the scatterer, and
   average of the projection over the radii between the circumscribed sphere and

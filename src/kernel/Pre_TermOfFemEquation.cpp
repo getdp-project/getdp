@@ -217,10 +217,13 @@ void Pre_GlobalTermOfFemEquation(int Num_Region,
       &QuantityStorageDof_P->BasisFunction[0];
     // an unconstrained global quantity that is associated with another one
     // (e.g. a voltage with a current) is not an unknown of its own
-    if(BF->Constraint == NONE && BF->CodeAssociateBasisFunction)
+    // (with Init, it has an initial value)
+    if((BF->Constraint == NONE || BF->Constraint == INIT) &&
+       BF->CodeAssociateBasisFunction)
       Dof_DefineAssociateDof(BF->CodeAssociateBasisFunction, BF->CodeEntity,
                              BF->CodeBasisFunction, BF->CodeEntity,
-                             Current.NbrHar, 0, NULL);
+                             Current.NbrHar, BF->Constraint == INIT, BF->Value,
+                             BF->Value2);
     else
       Pre_DefineDof(BF, -1, true);
   }

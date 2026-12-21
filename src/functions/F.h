@@ -122,6 +122,7 @@ void F_Fabs(F_ARG);
 void F_Abs(F_ARG);
 void F_Floor(F_ARG);
 void F_Ceil(F_ARG);
+void F_Round(F_ARG);
 void F_Fmod(F_ARG);
 void F_Sign(F_ARG);
 void F_Min(F_ARG);

@@ -114,7 +114,7 @@ DefineConstant[
       2="Time-domain",
       3="Modal analysis"},
     Name "Model/02Regime"},
-  Freq = {1, Visible Flag_Regime == 2,
+  Freq = {1, Visible Flag_Regime == 1,
     Name "Model/03Frequency [Hz]"},
   Freq_Target = {1, Visible Flag_Regime == 3,
     Name "Model/03Target frequency [Hz]"},
@@ -128,13 +128,16 @@ If(Flag_Axi && (GetNumber["General.MinX"] < -1e-6 ||
   Error["The revolution axis for axisymmetric models should be X=Z=0"];
 EndIf
 If(export)
+  If(Flag_PlaneStress)
+    Printf(Sprintf("Flag_PlaneStress = 1;")) >> Str[exportFile];
+  EndIf
   If(Flag_Axi)
     Printf(Sprintf("Flag_Axi = 1;")) >> Str[exportFile];
   EndIf
   If(Flag_Regime)
     Printf(Sprintf("Flag_Regime = %g;", Flag_Regime)) >> Str[exportFile];
   EndIf
-  If(Flag_Regime == 2)
+  If(Flag_Regime == 1)
     Printf(Sprintf("Freq = %g;", Freq)) >> Str[exportFile];
   ElseIf(Flag_Regime == 3)
     Printf(Sprintf("Freq_Target = %g;", Freq_Target)) >> Str[exportFile];
@@ -191,7 +194,7 @@ Function {
         E_fct~{i} = {"69e9",
           Visible (material~{i} == 0 && material_preset~{i} == 0),
           Name StrCat[volPath, name~{i}, "/2E function"],
-          Label "E [N/m²]", Help "Poisson's ratio"}
+          Label "E [N/m²]", Help "Young's modulus"}
         rho_fct~{i} = {"2700",
           Visible (material~{i} == 0 && Flag_Regime && material_preset~{i} == 0),
           Name StrCat[volPath, name~{i}, "/2rho function"],

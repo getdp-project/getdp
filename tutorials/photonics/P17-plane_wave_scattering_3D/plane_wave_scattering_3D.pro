@@ -50,32 +50,31 @@
 // degrees) share the same matrix: only the right-hand side (the source)
 // changes. The Resolution assembles and factorizes the matrix once
 // ("Generate" and "Solve", with the direct solver used by default), then
-// assembles the second right-hand side alone ("GenerateRHS") and solves with
-// the factorization of the first solve ("SolveAgain": a forward and a
-// backward substitution only). The polarization of each solve is selected by
+// assembles the second right-hand side alone ("GenerateRightHandSide") and
+// solves with the factorization of the first solve ("SolveAgain": a forward and
+// a backward substitution only). The polarization of each solve is selected by
 // a runtime variable, "$psi0" (see GetDP tutorial 3 and photonics tutorial
 // P01), read by the source term at each assembly. For a sphere, the two
 // polarizations give the same cross-sections, up to the discretization error
 // (the fields differ, rotated by 90 degrees about the direction of incidence).
-// For a scatterer of lower symmetry, they differ in general, e.g. for a cube
-// at oblique incidence or a cylinder across the incident direction (a
-// rotational symmetry of order 3 or more about the direction of incidence,
-// as that of a cube or of a cylinder of axis z at normal incidence, gives the
-// same cross-sections for all linear polarizations). That the matrix does not
-// depend on the incident polarization is particularly interesting from the
+// For a scatterer of lower symmetry, they differ in general, e.g. for a cube at
+// oblique incidence or a cylinder across the incident direction (a rotational
+// symmetry of order 3 or more about the direction of incidence, as that of a
+// cube or of a cylinder of axis z at normal incidence, gives the same
+// cross-sections for all linear polarizations). That the matrix does not depend
+// on the incident polarization is particularly interesting from the
 // computational point of view, and should be used whenever possible: it also
 // applies to the crossed gratings of photonics tutorial P14. Here, the matrix
-// does not depend on the direction of incidence either: the same
-// factorization serves any incidence (photonics tutorial P19 solves many
-// right-hand sides this way). This is not the case of periodic structures, as
-// in P14: the Bloch conditions depend on theta0 and phi0, and so does the
-// matrix. In short, in periodic problems, the polarization is "free" (no new
-// costly factorization, only the assembly of the new right-hand side and the
-// substitutions); in non-periodic problems, the polarization and the
-// direction of incidence are "free". The wavelength is unfortunately never
-// "free": the matrix depends on it, through k0 and through epsr when the
-// materials are dispersive (a metal, for instance); here, the PMLs and the
-// mesh are also sized in wavelengths.
+// does not depend on the direction of incidence either: the same factorization
+// serves any incidence (photonics tutorial P19 solves many right-hand sides
+// this way). This is not the case of periodic structures, as in P14: the Bloch
+// conditions depend on theta0 and phi0, and so does the matrix. In short, in
+// periodic problems, the polarization is "free" (no new costly factorization,
+// only the assembly of the new right-hand side and the substitutions); in
+// non-periodic problems, the polarization and the direction of incidence are
+// "free". The wavelength is unfortunately never "free": the matrix depends on
+// it, through k0 and through epsr when the materials are dispersive (a metal,
+// for instance); here, the PMLs and the mesh are also sized in wavelengths.
 //
 // Cross-sections. As in photonics tutorials P03 and P05, the extinction (from
 // the optical theorem in volume form), absorption and scattering
@@ -420,7 +419,7 @@ Resolution {
       // s polarization (psi0 = 90 degrees): new right-hand side, solve with
       // the same factorization:
       Evaluate[ $psi0 = Pi / 2 ];
-      GenerateRHS[Sys_Wav];
+      GenerateRightHandSide[Sys_Wav];
       SolveAgain[Sys_Wav];
       PostOperation[Map_and_Cross_sections~{1}];
       // Far field of both polarizations (see above):
@@ -434,18 +433,18 @@ PostProcessing {
     Quantity {
       // The incident field, and hence the total field, are only defined in the
       // physical domain:
-      { Name E_sca; Value { Local { [ {E} ]; In Vol_Wav; } } }
-      { Name E_tot; Value { Local { [ {E} + E_inc[] ];
+      { Name E_sca; Value { Term { [ {E} ]; In Vol_Wav; } } }
+      { Name E_tot; Value { Term { [ {E} + E_inc[] ];
             In Vol_Phys_Wav; } } }
-      { Name norm_E_tot; Value { Local { [ Norm[{E} + E_inc[]] ];
+      { Name norm_E_tot; Value { Term { [ Norm[{E} + E_inc[]] ];
             In Vol_Phys_Wav; } } }
       // Total field for the cuts (see the PostOperation), set to zero in the
       // PMLs, where it is not defined (with the spherical PML, the corners of
       // the cuts lie in the PML; otherwise, GetDP would print scalar zeros
       // there, in a view of vectors):
       { Name E_tot_cut; Value {
-          Local { [ {E} + E_inc[] ]; In Vol_Phys_Wav; }
-          Local { [ Vector[0, 0, 0] ]; In Vol_Pml_Wav; } } }
+          Term { [ {E} + E_inc[] ]; In Vol_Phys_Wav; }
+          Term { [ Vector[0, 0, 0] ]; In Vol_Pml_Wav; } } }
       // Fields given to the far-field plugin (see "Far field" above). With
       // the exp(-i omega t) time dependence (option "NegativeTime"), the
       // plugin "NearToFarField" computes, after P. Monk (Finite Element
@@ -460,7 +459,7 @@ PostProcessing {
       // must be its wavenumber "k_bg" (see the far-field script) and "Z0" its
       // impedance "Z0 / Sqrt[epsr_bg]" (with "mur = 1"): the plugin is given
       // "H / Sqrt[epsr_bg]" instead of "H":
-      { Name H_sca_scaled; Value { Local {
+      { Name H_sca_scaled; Value { Term {
             [ {d E} / (I[] * k0 * Z0) / Sqrt[epsr_bg] ];
             In Vol_Phys_Wav; } } }
       // Efficiencies (see above):

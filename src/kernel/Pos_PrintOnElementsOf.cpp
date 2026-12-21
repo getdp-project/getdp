@@ -4,6 +4,7 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <math.h>
+#include <algorithm>
 #include "DofData.h"
 #include "Cal_PostQuantity.h"
 #include "Get_Geometry.h"
@@ -54,9 +55,10 @@ static int CompareValue(const Value *valA_P, const Value *valB_P)
     break;
   default: Message::Error("Cannot compare values other than SCALAR and VECTOR");
   }
-  if(cmp > 1.e-16)
+  // (no tolerance: the values can be of any size)
+  if(cmp > 0.)
     return 1;
-  else if(cmp < -1.e-16)
+  else if(cmp < 0.)
     return -1;
   else
     return 0;
@@ -71,17 +73,14 @@ static void SetValMinMax(struct PostElement *PE_P, int iNode,
   ValueMinMax_P->ValZ.Val[0] = PE_P->z[iNode];
 }
 
-static void InitValMinMax(struct ValMinMax *ValueMinMax_P,
-                          struct PostElement *PE_P)
+static void InitValMinMax(struct ValMinMax *ValueMinMax_P)
 {
-  // Init ValueMin and ValueMax
-  ValueMinMax_P->ValX.Type = SCALAR;
-  ValueMinMax_P->ValY.Type = SCALAR;
-  ValueMinMax_P->ValZ.Type = SCALAR;
-  Cal_ZeroValue(&ValueMinMax_P->ValX);
-  Cal_ZeroValue(&ValueMinMax_P->ValY);
-  Cal_ZeroValue(&ValueMinMax_P->ValZ);
-  SetValMinMax(PE_P, 0, ValueMinMax_P);
+  // (zero is what is stored if there is no element)
+  for(struct Value *V : {&ValueMinMax_P->Val, &ValueMinMax_P->ValX,
+                         &ValueMinMax_P->ValY, &ValueMinMax_P->ValZ}) {
+    V->Type = SCALAR;
+    Cal_ZeroValue(V);
+  }
 }
 
 static void EvalMinMax(struct PostElement *PE_P, struct ValMinMax *ValueMin_P,
@@ -169,7 +168,7 @@ static void Decompose_SkinPostElement(void *a, void *b)
 static List_T *Pos_Skin(struct PostSubOperation *PSO_P, List_T *PostElement_L)
 {
   Tree_T *PostElement_T;
-  struct PostElement *PE;
+  struct PostElement *PE, **PE2;
   int iPost;
 
   PostElement_T = Tree_Create(sizeof(struct PostElement *), fcmp_PostElement);
@@ -177,8 +176,10 @@ static List_T *Pos_Skin(struct PostSubOperation *PSO_P, List_T *PostElement_L)
   Message::ResetProgressMeter();
   for(iPost = 0; iPost < List_Nbr(PostElement_L); iPost++) {
     PE = *(struct PostElement **)List_Pointer(PostElement_L, iPost);
-    if(Tree_PQuery(PostElement_T, &PE)) {
+    if((PE2 = (struct PostElement **)Tree_PQuery(PostElement_T, &PE))) {
+      struct PostElement *Other = *PE2;
       Tree_Suppress(PostElement_T, &PE);
+      Destroy_PostElement(Other);
       Destroy_PostElement(PE);
     }
     else
@@ -318,6 +319,15 @@ static void Pos_PrintStoredPostElements(struct PostSubOperation *PSO_P,
     // the curvilinear coordinates of the two ends of the segment, and the
     // parametric coordinate
     if(PSO_P->Sort == SORT_BY_CONNECTIVITY) {
+      if(PE->u[0] < 0.) {
+        // (a segment of opposite orientation: from its second node to its first
+        // one)
+        std::swap(PE->NumNodes[0], PE->NumNodes[1]);
+        std::swap(PE->x[0], PE->x[1]);
+        std::swap(PE->y[0], PE->y[1]);
+        std::swap(PE->z[0], PE->z[1]);
+        std::swap(PE->Value[0], PE->Value[1]);
+      }
       ExtraColumns[0] = ExtraColumns[1];
       ExtraColumns[1] = ExtraColumns[0] + sqrt(SQU(PE->x[1] - PE->x[0]) +
                                                SQU(PE->y[1] - PE->y[0]) +
@@ -359,6 +369,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
   // Do we have to store min. and max. values?
   StoreMinMax = Pos_StoresMinMax(PSO_P);
+  InitValMinMax(&ValueMin);
+  InitValMinMax(&ValueMax);
 
   // Select the TimeSteps
 
@@ -455,9 +467,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   auto minMaxAndFormat = [&](struct PostElement *PE, int iTime) {
     if(StoreMinMax) {
       if(!ValueMinMaxInitialized) {
-        // Init ValueMin and ValueMax
-        InitValMinMax(&ValueMin, PE);
-        InitValMinMax(&ValueMax, PE);
+        SetValMinMax(PE, 0, &ValueMin);
+        SetValMinMax(PE, 0, &ValueMax);
         ValueMinMaxInitialized = true;
       }
       EvalMinMax(PE, &ValueMin, &ValueMax);

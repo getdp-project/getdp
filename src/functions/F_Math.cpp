@@ -39,6 +39,9 @@
 
 void F_Floor(F_ARG) { scalar_real_1_arg(floor, "Floor") }
 void F_Ceil(F_ARG) { scalar_real_1_arg(ceil, "Ceil") }
+// (as the parser does for the constants)
+static double round_half_up(double x) { return floor(x + 0.5); }
+void F_Round(F_ARG) { scalar_real_1_arg(round_half_up, "Round") }
 void F_Fabs(F_ARG) { scalar_real_1_arg(fabs, "Fabs") }
 void F_Asin(F_ARG) { scalar_real_1_arg(asin, "Asin") }
 void F_Acos(F_ARG) { scalar_real_1_arg(acos, "Acos") }

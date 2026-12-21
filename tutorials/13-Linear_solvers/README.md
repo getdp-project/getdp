@@ -32,7 +32,7 @@ conductivity.
 In the transient regime (implicit Euler), the matrix of each time step is
 M/dt + K. With a constant time step it does not change: it is generated and
 factorized (or its preconditioner set up) once, and the next steps only
-generate the right-hand side (`GenerateRHS`) and solve with it again
+generate the right-hand side (`GenerateRightHandSide`) and solve with it again
 (`SolveAgain`). With growing time steps, the preconditioner is kept from one
 step to the next as long as it converges fast enough
 (`-getdp_reuse_preconditioner`). The mass term M/dt makes the problem easier
@@ -84,9 +84,9 @@ of 129.61 K in the steady state on the default mesh.
  - Domain decomposition on the mesh partitions with their overlap
    (`-getdp_mesh_overlap`): PCASM, and PCHPDDM with a constant per subdomain
    (`-getdp_coarse_constant`) or with GenEO
- - Time stepping with a matrix generated once (`GenerateRHS`, `SolveAgain`),
-   growing time steps (`SetDTime`) and the reuse of the preconditioner
-   (`-getdp_reuse_preconditioner`)
+ - Time stepping with a matrix generated once (`GenerateRightHandSide`,
+   `SolveAgain`), growing time steps (`SetDTime`) and the reuse of the
+   preconditioner (`-getdp_reuse_preconditioner`)
 
 See the comments in `plate.pro` for details.
 

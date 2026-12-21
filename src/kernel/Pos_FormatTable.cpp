@@ -137,6 +137,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
   if(View.TableStartNew) {
     View.TableStartNew = 0;
     View.Table.clear();
+    View.TableToSend.clear();
   }
 
   if(!View.Stream) return;
@@ -212,6 +213,11 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
       }
       fprintf(View.Stream, " ");
     }
+    // the harmonics sent to ONELAB
+    if(Format == FORMAT_VALUE_ONLY && PSO_P->SendToServerList)
+      for(i = 0; i < NbrNodes; i++)
+        Export_Value(&Value[i], View.TableToSend, PSO_P->SendToServerList,
+                     true);
   }
   else {
     for(k = 0; k < HarmonicToTime; k++) {
@@ -641,17 +647,6 @@ void VTU_PrintFile(FILE *PostStream, bool multiComponent)
   fprintf(PostStream, "</VTKFile>\n");
 }
 
-static void pruneHarmonics(std::vector<double> &v, List_T *harmonics)
-{
-  std::vector<double> vh;
-  std::vector<int> har;
-  for(int i = 0; i < List_Nbr(harmonics); i++)
-    har.push_back((int)*(double *)List_Pointer(harmonics, i));
-  for(std::size_t i = 0; i < v.size(); i += Current.NbrHar) {
-    for(std::size_t j = 0; j < har.size(); j++) { vh.push_back(v[i + har[j]]); }
-  }
-  v = vh;
-}
 // The end of a table (or of a UNV or VTU file, or of the values of a loop):
 // the values of the nodes or of the elements, also sent to ONELAB if asked
 void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
@@ -749,9 +744,8 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       std::vector<double>().swap(View.Table);
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No")) {
-        std::vector<double> v(numbers);
-        if(PSO_P->Format == FORMAT_VALUE_ONLY && PSO_P->SendToServerList)
-          pruneHarmonics(v, PSO_P->SendToServerList);
+        std::vector<double> v(View.TableToSend.empty() ? numbers :
+                                                         View.TableToSend);
         Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
                                        PSO_P->Units, PSO_P->Label,
                                        PSO_P->Visible, PSO_P->Closed);

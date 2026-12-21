@@ -26,8 +26,8 @@ P15, P17 and P19.
 - Spherical PML of P17, or cylindrical PMLs stretching rho and y (compared
   in the driver)
 - Loop over the modes in the Resolution, two polarizations per factorization
-  (`GenerateRHS` and `SolveAgain`), efficiencies summed in runtime variables,
-  energy balance to round-off
+  (`GenerateRightHandSide` and `SolveAgain`), efficiencies summed in runtime
+  variables, energy balance to round-off
 - Curved elements (`geom_order`, mesh of order 2 or 3, for any order of the
   elements, see P13); Gauss rule of the order of the elements
   (`GaussLegendre`), the integrands being singular on the axis

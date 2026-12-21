@@ -803,8 +803,8 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
           if(j % 10 == 9) fprintf(File_PRE, "\n");
         }
         if(j % 10) fprintf(File_PRE, "\n");
-        fprintf(File_PRE, "$EndExtendedGroup\n");
       }
+      fprintf(File_PRE, "$EndExtendedGroup\n");
     }
   }
 }

@@ -24,6 +24,8 @@ Enable Gmsh functions (for field interpolation) (default: ON)
 Enable GSL functions (for some built-in functions) (default: ON)
 @item ENABLE_KERNEL
 Enable kernel (required for actual computations) (default: ON)
+@item ENABLE_MINGW_STATIC
+Link the MinGW executable and shared library statically (default: ON)
 @item ENABLE_MMA
 Enable MMA optimizer (default: ON)
 @item ENABLE_MPI
@@ -42,6 +44,8 @@ Enable PETSc linear solver (default: ON)
 Enable private API (default: OFF)
 @item ENABLE_PYTHON
 Enable Python functions (default: ON)
+@item ENABLE_RPATH
+Use RPATH in dynamically linked targets (default: ON)
 @item ENABLE_SLEPC
 Enable SLEPc eigensolver (default: ON)
 @item ENABLE_SPARSKIT

@@ -963,7 +963,7 @@ The linear solver is chosen with @code{LinearSolver}, which gives the PETSc opti
 
 The number of iterations of BoomerAMG hardly depends on the mesh, while GMRES with ILU does not converge in 1000 iterations, even on the default mesh. ASM needs more and more iterations as the number of subdomains grows, as each iteration only exchanges information between neighboring subdomains: the coarse space of one constant per subdomain removes most of this growth, and GenEO, built from local eigenproblems, also handles the jumps of the conductivity.
 
-In the transient regime (implicit Euler), the matrix of each time step is M/dt + K. With a constant time step it does not change: it is generated and factorized (or its preconditioner set up) once, and the next steps only generate the right-hand side (@code{GenerateRHS}) and solve with it again (@code{SolveAgain}). With growing time steps, the preconditioner is kept from one step to the next as long as it converges fast enough (@code{-getdp_reuse_preconditioner}). The mass term M/dt makes the problem easier for the iterative solvers, the more so as the time step is small: heat only diffuses over a short distance during a step, and ASM needs few iterations even without coarse space.
+In the transient regime (implicit Euler), the matrix of each time step is M/dt + K. With a constant time step it does not change: it is generated and factorized (or its preconditioner set up) once, and the next steps only generate the right-hand side (@code{GenerateRightHandSide}) and solve with it again (@code{SolveAgain}). With growing time steps, the preconditioner is kept from one step to the next as long as it converges fast enough (@code{-getdp_reuse_preconditioner}). The mass term M/dt makes the problem easier for the iterative solvers, the more so as the time step is small: heat only diffuses over a short distance during a step, and ASM needs few iterations even without coarse space.
 
 The bonus (@pxref{Tutorial Linear solvers bonus}) applies the iterative solvers to low-frequency problems with edge unknowns on the same model: magnetostatics, with AMS without gauge, and eddy currents in the frequency domain, with PRESB.
 
@@ -1004,7 +1004,7 @@ Algebraic multigrid (@code{-getdp_solver auto})
 @item
 Domain decomposition on the mesh partitions with their overlap (@code{-getdp_mesh_overlap}): PCASM, and PCHPDDM with a constant per subdomain (@code{-getdp_coarse_constant}) or with GenEO
 @item
-Time stepping with a matrix generated once (@code{GenerateRHS}, @code{SolveAgain}), growing time steps (@code{SetDTime}) and the reuse of the preconditioner (@code{-getdp_reuse_preconditioner})
+Time stepping with a matrix generated once (@code{GenerateRightHandSide}, @code{SolveAgain}), growing time steps (@code{SetDTime}) and the reuse of the preconditioner (@code{-getdp_reuse_preconditioner})
 @end itemize
 
 See the comments in @code{plate.pro} for details.
@@ -1412,7 +1412,7 @@ The DC voltage makes the problem hard for time stepping: the DC current builds u
 
 @multitable @columnfractions 0.07 0.07 0.23 0.22 0.31
 @headitem Harmonics @tab Unknowns @tab Newton iterations, from zero @tab from the previous solution @tab Largest difference with time stepping
-@item 1 @tab 6540 @tab 12 @tab - @tab 46% of the peak current
+@item 1 @tab 6540 @tab 12 @tab - @tab 51% of the peak current
 @item 3 @tab 13080 @tab 11 @tab 6 @tab 26%
 @item 5 @tab 19620 @tab 11 @tab 5 @tab 12%
 @item 7 @tab 26160 @tab 11 @tab 4 @tab 5.2%

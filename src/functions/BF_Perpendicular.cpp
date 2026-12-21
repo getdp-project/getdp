@@ -17,6 +17,10 @@
   (BF_Node_X)(Element, NumEntity, u, v, w, &s[2]);
 
 void BF_PerpendicularEdge(ARGS) { BF("BF_PerpendicularEdge", BF_Node); }
+void BF_PerpendicularEdge_1N(ARGS)
+{
+  BF("BF_PerpendicularEdge_1N", BF_Node_1N);
+}
 void BF_PerpendicularEdge_2E(ARGS)
 {
   BF("BF_PerpendicularEdge_2E", BF_Node_2E);
@@ -52,6 +56,10 @@ void BF_PerpendicularEdge_3F(ARGS)
 void BF_CurlPerpendicularEdge(ARGS)
 {
   BF("BF_CurlPerpendicularEdge", BF_GradNode);
+}
+void BF_CurlPerpendicularEdge_1N(ARGS)
+{
+  BF("BF_CurlPerpendicularEdge_1N", BF_GradNode_1N);
 }
 void BF_CurlPerpendicularEdge_2E(ARGS)
 {

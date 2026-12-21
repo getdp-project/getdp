@@ -271,6 +271,9 @@ void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
       List_Read(LEPostOp_P->Save_LastTimeStepOnly_L, j, LastTimeStepOnly_P);
       List_Read(LEPostOp_P->Save_FileOut_L, j, FileOut_P);
     }
+    List_Delete(LEPostOp_P->Save_Format_L);
+    List_Delete(LEPostOp_P->Save_LastTimeStepOnly_L);
+    List_Delete(LEPostOp_P->Save_FileOut_L);
 
     if(Delete_LEPostOp_L) free(LEPostOp_P->PostOperationName);
     LinAlg_DestroyVector((gVector *)List_Pointer(PostOpSolution_L, i));

@@ -365,7 +365,7 @@ bool Dof_HasOnlyOwnDofs();
 void Dof_TransferSolution(struct DofData *DofData1_P, gVector *x1,
                           struct DofData *DofData2_P, gVector *x2);
 void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
-                            int init, double *Val);
+                            bool Init, double *Val, double *Val2);
 void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P);
 
 void Dof_NumberUnknownDof(void);

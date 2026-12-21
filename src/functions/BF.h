@@ -36,6 +36,7 @@ void BF_GradNode_3E(BF_ARG);
 void BF_GradNode_3F(BF_ARG);
 
 void BF_GroupOfNodes(BF_ARG);
+void BF_GroupOfNodes_1N(BF_ARG);
 void BF_GroupOfNodes_2E(BF_ARG);
 void BF_GroupOfNodes_2F(BF_ARG);
 void BF_GroupOfNodes_2V(BF_ARG);
@@ -43,6 +44,7 @@ void BF_GroupOfNodes_3E(BF_ARG);
 void BF_GroupOfNodes_3F(BF_ARG);
 
 void BF_GradGroupOfNodes(BF_ARG);
+void BF_GradGroupOfNodes_1N(BF_ARG);
 void BF_GradGroupOfNodes_2E(BF_ARG);
 void BF_GradGroupOfNodes_2F(BF_ARG);
 void BF_GradGroupOfNodes_2V(BF_ARG);
@@ -100,6 +102,7 @@ void BF_CurlGroupOfEdges_4F(BF_ARG);
 // H(curl, perp) basis Functions and their curls
 
 void BF_PerpendicularEdge(BF_ARG);
+void BF_PerpendicularEdge_1N(BF_ARG);
 void BF_PerpendicularEdge_2E(BF_ARG);
 void BF_PerpendicularEdge_2F(BF_ARG);
 void BF_PerpendicularEdge_2V(BF_ARG);
@@ -107,6 +110,7 @@ void BF_PerpendicularEdge_3E(BF_ARG);
 void BF_PerpendicularEdge_3F(BF_ARG);
 
 void BF_CurlPerpendicularEdge(BF_ARG);
+void BF_CurlPerpendicularEdge_1N(BF_ARG);
 void BF_CurlPerpendicularEdge_2E(BF_ARG);
 void BF_CurlPerpendicularEdge_2F(BF_ARG);
 void BF_CurlPerpendicularEdge_2V(BF_ARG);
@@ -114,6 +118,7 @@ void BF_CurlPerpendicularEdge_3E(BF_ARG);
 void BF_CurlPerpendicularEdge_3F(BF_ARG);
 
 void BF_GroupOfPerpendicularEdges(BF_ARG);
+void BF_GroupOfPerpendicularEdges_1N(BF_ARG);
 void BF_GroupOfPerpendicularEdges_2E(BF_ARG);
 void BF_GroupOfPerpendicularEdges_2F(BF_ARG);
 void BF_GroupOfPerpendicularEdges_2V(BF_ARG);
@@ -121,6 +126,7 @@ void BF_GroupOfPerpendicularEdges_3E(BF_ARG);
 void BF_GroupOfPerpendicularEdges_3F(BF_ARG);
 
 void BF_CurlGroupOfPerpendicularEdges(BF_ARG);
+void BF_CurlGroupOfPerpendicularEdges_1N(BF_ARG);
 void BF_CurlGroupOfPerpendicularEdges_2E(BF_ARG);
 void BF_CurlGroupOfPerpendicularEdges_2F(BF_ARG);
 void BF_CurlGroupOfPerpendicularEdges_2V(BF_ARG);
@@ -280,6 +286,10 @@ bool BF_IsLegendreSpace(const char *Name);
 // Whether the basis function of the given name (BF_Region, BF_GroupOfEdges...)
 // has a support that is not limited to the elements around one entity
 bool BF_HasExtendedSupport(const char *Name);
+
+// The entities of an element that bear the basis function of the given name
+// (ENTITYFILTER_)
+int BF_GetEntityFilter(const char *Name);
 
 // get the functions of the space of the given order borne by the nodes,
 // edges, facets or volumes (EntityType 0, 1, 2 or 3), in the order of their

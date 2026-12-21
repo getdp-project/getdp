@@ -660,7 +660,8 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
         int N2 = Geo_Element->NumNodes[abs(Num_Nodes[1]) - 1];
         if(List_Search(NodeList, &N1, fcmp_absint) ^
            List_Search(NodeList, &N2, fcmp_absint)) {
-          Tree_Add(Entity_Tr, &Geo_Element->NumEdges[i_Entity]);
+          int Num_Edge = abs(Geo_Element->NumEdges[i_Entity]);
+          if(!Tree_Search(Entity_Tr, &Num_Edge)) Tree_Add(Entity_Tr, &Num_Edge);
         }
       }
     }

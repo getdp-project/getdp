@@ -445,12 +445,16 @@ static void _printSetup(const char *type, PetscInt nev, PetscReal tol,
   Message::Info("SLEPc solving...");
 }
 
-// Prints how a solve ended (reason is negative if it did not converge)
+// Prints how a solve ended (reason is negative if it did not converge: the
+// eigenpairs that did are kept, if any)
 static void _printConvergence(PetscInt its, int reason, const char *text,
                               PetscInt nconv)
 {
   if(reason > 0)
     Message::Info("SLEPc converged in %d iterations", (int)its);
+  else if(nconv > 0)
+    Message::Warning("SLEPc did not converge (%s after %d iterations): only "
+                     "the converged eigenpairs are kept", text, (int)its);
   else
     Message::Error("SLEPc did not converge (%s after %d iterations)", text,
                    (int)its);

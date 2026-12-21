@@ -1,7 +1,7 @@
 # GetDP Photonics tutorials
 
 A series of finite element models of electromagnetic wave problems in photonics,
-and written as tutorials: scattering by isolated objects, gratings, photonic
+written as tutorials: scattering by isolated objects, gratings, photonic
 crystals, quasi-normal modes, modes of waveguides and fibers, Green functions
 and T-matrices, in 1D, 2D and 3D.
 

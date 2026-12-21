@@ -1554,8 +1554,8 @@ maximum number of iterations, or when it is stopped by @code{Break} or by an
 error of the solver. A time loop written with @code{While} can thus reject a
 time step, as @code{TimeLoopAdaptive} does.
 @item $RelaxFac
-Relaxation factor of the last iteration of a nonlinear loop (the one chosen
-by @code{SolveJac_AdaptRelax}).
+Relaxation factor of the last iteration of a nonlinear loop (that of
+@code{SolveJac}, or the one chosen by @code{SolveJac_AdaptRelax}).
 @item $NbrTestedFac
 Number of relaxation factors tried by the last @code{SolveJac_AdaptRelax}.
 @item $SolveJacAdaptFailed
@@ -2455,14 +2455,14 @@ Error function of @var{expression} (real valued only; only in
 @var{expression}s).
 
 @item Round
-@code{[@var{expression-cst}]}
+@code{[@var{expression}]}
 
-Rounds to the nearest integer (only in constant expressions).
+Rounds to the nearest integer, upwards for a half (real valued only).
 
 @item Modulo
-@code{[@var{expression-cst},@var{expression-cst}]}
+@code{[@var{expression},@var{expression}]}
 
-Same as @code{Fmod} (only in constant expressions).
+Same as @code{Fmod}.
 
 @end ftable
 
@@ -2599,7 +2599,8 @@ Takes the real part of a complex-valued expression.
 @item Im
 @code{[@var{expression}]}
 
-Takes the imaginary part of a complex-valued expression.
+Takes the imaginary part of a complex-valued expression (zero in a real
+system).
 
 @item Conj
 @code{[@var{expression}]}
@@ -3262,9 +3263,8 @@ variable name, separated by @code{_}.
 @code{[ @var{expression} <,@dots{}> ]@{ $@var{variable-id} @}}
 
 Same as @code{SetVariable}, but adds the value of the first @var{expression}
-to the current value of the runtime variable (zero, with a warning, if it does
-not exist), and returns the sum. The variable is typically set to zero first,
-e.g. with @code{Evaluate[$@var{variable-id} = 0]} in the @code{Resolution},
+to the current value of the runtime variable (zero if it does not exist), and
+returns the sum. The variable is typically set to zero first, e.g. with @code{Evaluate[$@var{variable-id} = 0]} in the @code{Resolution},
 and the function then sums values over the quadrature points or elements of a
 term.
 
@@ -3538,8 +3538,13 @@ Vector spherical harmonics.
 
 @item DyadGreenHom
 @item CurlDyadGreenHom
+@code{[@var{expression},@var{expression},@var{expression},@var{expression},@var{expression},@var{expression}]}
 
-Dyadic Green's Function for homogeneous lossless media.
+Dyadic Green's function for homogeneous lossless media, and its curl. The
+arguments are the three coordinates of the source, the point (e.g.
+@code{XYZ[]}), the wave number @code{k} and the sign @code{s} (1 or -1) of the
+time dependence @code{exp(s i w t)}: the function varies as
+@code{exp(-s i k r)}, with @code{r} the distance to the source.
 
 @item VirtualWork
 @code{[@var{expression}]}
@@ -3777,7 +3782,11 @@ and @code{Right} must be identical. (The optional @code{FunctionRef}
 function transforms the reference region, useful e.g. to avoid
 generating overlapping meshes for rotational links.) These options can be
 given in any order. @code{Function} is required; @code{Coefficient} is
-optional, with the default 1. Two points are matched if their distance is
+optional, with the default 1: it is evaluated at the reference entity (the
+position of the node, or the barycenter of the edge or of the facet) in the
+mesh, before @code{FunctionRef}. The nodes for which @code{Filter} is zero, at
+their position after @code{Function} or @code{FunctionRef}, are not linked. Two
+points are matched if their distance is
 smaller than @code{ToleranceFactor} (1e-8 by default) times the size of the
 mesh: increase it if a link finds no match.
 
@@ -5831,7 +5840,7 @@ While @var{expression} is true (nonzero), perform the operations in
 Abort an iterative loop, a time loop or a While loop.
 
 @item Exit
-(without brackets: @code{Exit;})
+@code{[]}
 
 Exit immediately, without cleanup.
 
@@ -5889,7 +5898,10 @@ the tables, in the time values of the views, and for @code{TimeValue} and
 also has the conjugates of the eigenvalues: SLEPc then computes twice the
 requested number of eigenpairs, and one eigenvector is kept for each eigenvalue
 of the complex system (the spectral shift is then real). Arpack also only uses
-the real part of the shift.
+the real part of the shift. If SLEPc stops before all the requested eigenpairs
+have converged (e.g. at the maximum number of iterations, @code{-eps_max_it}),
+those that have converged are kept, with a warning; it is an error if there are
+none.
 
 @item FourierTransform
 @code{[@var{system-id}, @var{system-id}, @{ @var{expression-cst-list} @}]}
@@ -7609,7 +7621,7 @@ Same as @code{RegionValue}, with the frequency instead of the time.
 
 @item GetDP
 For @code{OnRegion} and @code{OnGlobal}: the values in the syntax of the
-constants of the @file{.pro} files, e.g. @code{iu~@{1@} = 0.5} for a real
+constants of the @file{.pro} files, e.g. @code{iu~@{1@} = 0.5;} for a real
 scalar, or @code{iu~@{1@}() = @{ 0.5, 0 @};} for a complex one.
 
 @item Unv

@@ -328,16 +328,13 @@ void BF_DivFacet(struct Element *Element, int NumFacet, double u, double v,
   case PYRAMID_2:
   case PYRAMID_2_13N:
   case PYRAMID_3:
-    if(w == 1) { *s = 0.; }
-    else {
-      switch(NumFacet) {
-      case 1: *s = -0.25 * w / (1. - w) + 0.25 / (1. - w) + 0.5; break;
-      case 2: *s = 0.75; break;
-      case 3: *s = -0.25 * w / (1. - w) + 0.25 / (1. - w) + 0.5; break;
-      case 4: *s = -0.25 * w / (1. - w) + 0.25 / (1. - w) + 0.5; break;
-      case 5: *s = -0.25 * w / (1. - w) + 0.25 / (1. - w) + 0.5; break;
-      default: WrongNumFacet;
-      }
+    switch(NumFacet) {
+    case 1: *s = 0.75; break;
+    case 2: *s = 0.75; break;
+    case 3: *s = 0.75; break;
+    case 4: *s = 0.75; break;
+    case 5: *s = 0.75; break;
+    default: WrongNumFacet;
     }
     break;
 

@@ -68,8 +68,6 @@ approach, see "Photonics tutorials" below):
      - a bonus of tutorial 16: the mechanical equation coupled with the
        magnetic one, the rotor turning under its own torque;
      - a bonus of tutorial 15: forces in 3D;
-     - a bonus of tutorial 14: superconductors, with a power law in h-phi on
-       the model of tutorial 12;
      - movement in 3D: a sliding surface for an academic 3D machine;
      - linear elasticity, with Grad and SymGrad.
 

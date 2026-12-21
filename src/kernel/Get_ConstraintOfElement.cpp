@@ -165,9 +165,11 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
     }
     else if(Type == CST_LINK || Type == CST_LINKCPLX) {
       // (FIXME: to be validated for global quantities)
-      Get_LinkForConstraint(Constraint_P, Entity, &BF_P->CodeEntity_Link,
-                            BF_P->BasisFunction->Orient, BF_P->Value);
-      if(Entity == BF_P->CodeEntity_Link) Treatment_LinkWithItself(BF_P);
+      if(!Get_LinkForConstraint(Constraint_P, Entity, &BF_P->CodeEntity_Link,
+                                BF_P->BasisFunction->Orient, BF_P->Value))
+        BF_P->Constraint = NONE;
+      else if(Entity == BF_P->CodeEntity_Link)
+        Treatment_LinkWithItself(BF_P);
     }
     else {
       Get_PreResolutionForConstraint(Constraint_P, &BF_P->TimeFunctionIndex);
@@ -342,10 +344,11 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
                              &BF_P->TimeFunctionIndex);
     }
     else if(Type == CST_LINK || Type == CST_LINKCPLX) {
-      Get_LinkForConstraint(Constraint_P, BF_P->CodeEntity,
-                            &BF_P->CodeEntity_Link,
-                            BF_P->BasisFunction->Orient, BF_P->Value);
-      if(BF_P->CodeEntity == BF_P->CodeEntity_Link)
+      if(!Get_LinkForConstraint(Constraint_P, BF_P->CodeEntity,
+                                &BF_P->CodeEntity_Link,
+                                BF_P->BasisFunction->Orient, BF_P->Value))
+        BF_P->Constraint = NONE;
+      else if(BF_P->CodeEntity == BF_P->CodeEntity_Link)
         Treatment_LinkWithItself(BF_P);
     }
     else {
@@ -389,7 +392,9 @@ struct TwoIntOneDouble {
   double Double, Double2;
 };
 
-void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
+// Gives the entity to which Num_Entity is linked, and the coefficient of the
+// link; returns false if it has no link (e.g. a node left out by the Filter)
+bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
                            int *CodeEntity_Link, int Orient, double Value[])
 {
   // Note: Current.{u,v,w} is not defined, so we cannot interpolate expressions
@@ -423,10 +428,11 @@ void Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
     Value[1] = TwoIntOneDouble_P->Double2; // LinkCplx
     if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[1] *= -1.;
   }
-  else {
+  else if(Constraint_P->ConstraintPerRegion->Case.Link.FilterIndex < 0) {
     Message::Warning("Did not find link for entity %d", Num_Entity);
   }
   Current.Element = old;
+  return TwoIntOneDouble_P != NULL;
 }
 
 // Utility structs and classes for node, edge and face connections
@@ -789,6 +795,22 @@ public:
   }
 };
 
+// Sets Current.{x,y,z} to the barycenter of nodes, at their position in the mesh
+static void Set_BarycenterOfNodes(int n, int *nodes)
+{
+  double x[4], y[4], z[4];
+  Geo_GetNodesCoordinates(n, nodes, x, y, z);
+  Current.x = Current.y = Current.z = 0.;
+  for(int i = 0; i < n; i++) {
+    Current.x += x[i];
+    Current.y += y[i];
+    Current.z += z[i];
+  }
+  Current.x /= n;
+  Current.y /= n;
+  Current.z /= n;
+}
+
 void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
                         struct Group *RegionRef_P, struct Group *SubRegionRef_P,
                         int Index_Filter, int Index_Function,
@@ -962,6 +984,8 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
 
   List_Delete(NodeXYZ_L);
   List_Delete(NodeXYZRef_L);
+  List_Delete(ExtendedListRef_L);
+  List_Delete(ExtendedSuppListRef_L);
 }
 
 void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
@@ -1089,10 +1113,10 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
     TwoIntOneDouble.Int1 = EdgeXYZ.NumEdge;
     TwoIntOneDouble.Int2 = EdgeXYZRef.NumEdge;
 
-    // Compute coefficient based on the barycenter of the master (ref) edge
-    Current.x = EdgeXYZRef.x;
-    Current.y = EdgeXYZRef.y;
-    Current.z = EdgeXYZRef.z;
+    // Compute coefficient based on the barycenter of the master (ref) edge, at
+    // its position in the mesh (before FunctionRef), as for the nodes
+    int nodes[2] = {EdgeXYZRef.Node1, EdgeXYZRef.Node2};
+    Set_BarycenterOfNodes(2, nodes);
     struct Value Value;
     Get_ValueOfExpressionByIndex(
       Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex, NULL, 0., 0., 0.,
@@ -1125,6 +1149,10 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
 
   List_Delete(EdgeXYZ_L);
   List_Delete(EdgeXYZRef_L);
+  List_Delete(ExtendedList_L);
+  List_Delete(ExtendedSuppList_L);
+  List_Delete(ExtendedListRef_L);
+  List_Delete(ExtendedSuppListRef_L);
 
   Message::Info("====> End Link Edge");
 }
@@ -1258,10 +1286,11 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
     TwoIntOneDouble.Int1 = FacetXYZ.NumFacet;
     TwoIntOneDouble.Int2 = FacetXYZRef.NumFacet;
 
-    // Compute coefficient based on the barycenter of the master (ref) facet
-    Current.x = FacetXYZRef.x;
-    Current.y = FacetXYZRef.y;
-    Current.z = FacetXYZRef.z;
+    // Compute coefficient based on the barycenter of the master (ref) facet, at
+    // its position in the mesh (before FunctionRef), as for the nodes
+    int nodes[4] = {FacetXYZRef.Node1, FacetXYZRef.Node2,
+                    FacetXYZRef.Node3, FacetXYZRef.Node4};
+    Set_BarycenterOfNodes(FacetXYZRef.Node4 > 0 ? 4 : 3, nodes);
     struct Value Value;
     Get_ValueOfExpressionByIndex(
       Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex, NULL, 0., 0., 0.,
@@ -1285,6 +1314,10 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
 
   List_Delete(FacetXYZ_L);
   List_Delete(FacetXYZRef_L);
+  List_Delete(ExtendedList_L);
+  List_Delete(ExtendedSuppList_L);
+  List_Delete(ExtendedListRef_L);
+  List_Delete(ExtendedSuppListRef_L);
 
   Message::Info("====> End Link Facet");
 }

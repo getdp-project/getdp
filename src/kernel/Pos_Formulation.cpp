@@ -338,8 +338,9 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
 
   LinAlg_GetVectorSize(&Solution_P->x, &xLength);
 
+  // (with a tolerance: 0.3 / 0.1 is smaller than 3)
   NewNbrOfSolutions =
-    floor((ResampleTimeStop - ResampleTimeStart) / ResampleTimeStep) + 1;
+    floor((ResampleTimeStop - ResampleTimeStart) / ResampleTimeStep + 1e-6) + 1;
   if(NewNbrOfSolutions < 1)
     Message::Error(
       "Invalid ResampleTime settings - t_start: %.6g  t_stop: %.6g  "
@@ -349,7 +350,9 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
   for(int i = 0; i < NewNbrOfSolutions; i++) {
     // Create new Solutions list
     Solution_S.TimeStep = i;
-    Solution_S.Time = ResampleTimeStart + i * ResampleTimeStep;
+    // (not after the last time, where there is no interpolation)
+    Solution_S.Time =
+      std::min(ResampleTimeStart + i * ResampleTimeStep, ResampleTimeStop);
     Solution_S.SolutionExist = 1;
     LinAlg_CreateVector(&Solution_S.x, Current.DofData, xLength,
                         true); // sequential!

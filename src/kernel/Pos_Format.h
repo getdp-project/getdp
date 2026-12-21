@@ -93,6 +93,9 @@ struct ViewState {
   // element if TableStartNew...
   int TableStartNew = 0;
   std::vector<double> Table;
+  // (with Format ValueOnly and SendToServer "name" {harmonics}: the values that
+  // are sent)
+  std::vector<double> TableToSend;
   int NodeTableStartNew = 0;
   std::map<int, std::vector<double> > NodeTable;
   int ElementTableStartNew = 0;

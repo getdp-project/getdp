@@ -218,8 +218,8 @@ void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
   if(!(NbTimeStep = List_Nbr(PSO_P->TimeStep_L)))
     NbTimeStep = List_Nbr(Current.DofData->Solutions);
 
-  if((PSO_P->Format == FORMAT_GMSH || PSO_P->Format == FORMAT_GMSH_PARSED) &&
-     !Format_GmshMeshBased(PSO_P))
+  if(PSO_P->Format == FORMAT_GMSH_PARSED ||
+     (PSO_P->Format == FORMAT_GMSH && !Format_GmshMeshBased(PSO_P)))
     Gmsh_PrintLegend(PSO_P, NbTimeStep);
 
   if(PSO_P->Iso) Format_IsoValues(PSO_P, Store);
@@ -481,7 +481,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
       }
     }
 
-    if(NbrHarmonics >= 2 || Size > 1) sstream << " };";
+    sstream << ((NbrHarmonics >= 2 || Size > 1) ? " };" : ";");
 
     if(View.Stream == stdout || View.Stream == stderr)
       Message::Direct("%s", sstream.str().c_str());
@@ -497,8 +497,12 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
         "Post Format \'Gmsh\' not adapted for global quantities supported"
         " by Regions. Zero coordinates are considered.");
     }
-    GmshParsed_PrintElement(Time, 0, 1, NbrHarmonics, HarmonicToTime,
-                            POINT_ELEMENT, 1, &x, &y, &z, Value);
+    if(Opt.Binary)
+      Gmsh_PrintElement(Time, 0, 1, NbrHarmonics, HarmonicToTime,
+                        POINT_ELEMENT, 0, 1, &x, &y, &z, Value, PSO_P, 0);
+    else
+      GmshParsed_PrintElement(Time, 0, 1, NbrHarmonics, HarmonicToTime,
+                              POINT_ELEMENT, 1, &x, &y, &z, Value);
   }
   else if(Format == FORMAT_NXUNV) {
     if(View.Stream)

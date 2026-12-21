@@ -13,6 +13,7 @@
 #include "Cal_Quantity.h"
 #include "ProParser.h"
 #include "SolvingAnalyse.h"
+#include "SolvingOperations.h"
 #include "Pos_Format.h"
 #include "LinAlg.h"
 #include "OS.h"
@@ -724,6 +725,10 @@ int MainKernel(int argc, char *argv[])
 
   if(Opt.Pre || Opt.Cal || Opt.Pos) SolvingAnalyse();
 
+  // the vectors kept between the operations (before PETSc is finalized)
+  Clear_NamedVectors();
+  Clear_LineSearch();
+
   // PETSc cannot be finalized if it will be re-initialized again in the same
   // process - so just don't finalize it if we use getdp as a library with a
   // provided onelab server (e.g. for the mobile apps)
@@ -766,6 +771,8 @@ int getdp(const std::vector<std::string> &args, void *ptr)
     return MainKernel(argc, &argv[0]);
   } catch(...) {
     int errors = Message::GetErrorCount() ? Message::GetErrorCount() : 1;
+    Clear_NamedVectors();
+    Clear_LineSearch();
     Free_GlobalVariables();
     Message::Finalize(!Opt.CalledWithOnelabServer);
     return errors;

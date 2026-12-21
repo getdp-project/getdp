@@ -19,7 +19,9 @@ DefineConstant[
   TimeInit = 0, // intial time (for time-domain simulations)
   TimeFinal = 1/50, // final time (for time-domain simulations)
   DeltaTime = 1/500, // time step (for time-domain simulations)
-  FE_Order = 1, // finite element order
+  FE_Order = 1, // finite element order (2: define also the constraint
+                // MagneticVectorPotential_2D_0, zero on the regions of
+                // MagneticVectorPotential_2D, for the second order unknowns)
   Val_Rint = 0, // interior radius of annulus shell transformation region (Vol_Inf_Mag)
   Val_Rext = 0, // exterior radius of annulus shell  transformation region (Vol_Inf_Mag)
   Val_Cx = 0, // x-coordinate of center of Vol_Inf_Mag

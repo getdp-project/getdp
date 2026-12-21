@@ -77,6 +77,8 @@ void Operation_AddVector(struct Operation *Operation_P,
                          struct DofData *DofData_P);
 void Operation_ClearVectors(struct Operation *Operation_P,
                             struct DofData *DofData_P);
+// frees all the named vectors, at the end of a run
+void Clear_NamedVectors();
 
 // Operation_Debug.cpp
 
@@ -237,6 +239,9 @@ void Operation_UpdateConstraint(struct Resolution *Resolution_P,
                                 struct DofData *DofData2_P0);
 
 // Operation_Solve.cpp
+
+// frees the vectors of the line searches of SolveJac, at the end of a run
+void Clear_LineSearch();
 
 void Operation_GetNorm(struct Resolution *Resolution_P,
                        struct Operation *Operation_P,

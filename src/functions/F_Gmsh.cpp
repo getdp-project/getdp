@@ -233,7 +233,7 @@ void F_Distance(F_ARG)
 
   PView *v = PView::getViewByTag(Fct->Para[0]);
   if(!v) {
-    Message::Error("View with tag %d does not exist", Fct->Para[0]);
+    Message::Error("View with tag %d does not exist", (int)Fct->Para[0]);
     return;
   }
 

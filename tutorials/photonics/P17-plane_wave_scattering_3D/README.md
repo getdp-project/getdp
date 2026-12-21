@@ -21,7 +21,7 @@ P12, P13 and P14.
 - Cartesian PMLs around a cube (26 boxes in a single region) or a spherical
   PML around a ball
 - Plane wave of photonics tutorials P12 and P14, two polarizations solved with
-  one factorization (`Generate` and `Solve`, then `GenerateRHS` and
+  one factorization (`Generate` and `Solve`, then `GenerateRightHandSide` and
   `SolveAgain`)
 - Extinction (optical theorem), absorption and scattering (PML absorption)
   efficiencies

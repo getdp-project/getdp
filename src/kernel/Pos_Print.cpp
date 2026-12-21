@@ -223,6 +223,8 @@ void Pos_PrintGroup(struct PostSubOperation *PSO_P)
   }
 
   Destroy_PostElement(SL);
+  Destroy_PostElement(ST);
+  Destroy_PostElement(SQ);
 
   Format_PostFooter(PSO_P, 0);
 }

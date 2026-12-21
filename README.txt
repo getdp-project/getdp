@@ -8,15 +8,18 @@ See the doc/ and tutorials/ directories for documentation. The reference manual
 is located in doc/texinfo/. See the web site http://getdp.info for additional
 examples.
 
-Building a bare-bones version of GetDP from its source code requires a C++
-compiler and CMake (http://cmake.org). By default GetDP also uses the GSL
-(http://www.gnu.org/software/gsl) and PETSc (http://www.mcs.anl.gov/petsc),
-using either real or complex arithmetic. If PETSc is available, GetDP can use
-SLEPc (https://slepc.upv.es/) to solve eigenvalue problems. Instead of PETsc
+Building a bare-bones version of GetDP from its source code requires a C++17
+compiler and CMake 3.10 or later (http://cmake.org). By default GetDP also uses
+the GSL (http://www.gnu.org/software/gsl) and PETSc 3.12 or later
+(http://www.mcs.anl.gov/petsc; 3.25 for PCHPDDM), using either real or complex
+arithmetic. If PETSc is available, GetDP can use SLEPc
+(https://slepc.upv.es/) to solve eigenvalue problems. With the Gmsh library
+(http://gmsh.info), GetDP can read the fields computed by another run
+(GmshRead), which some of the tutorials need. Instead of PETSc
 (and SLEPc), GetDP can also use a built-in set of linear solvers derived from
 Sparskit Version 2 (http://www-users.cs.umn.edu/~saad/) and eigensolvers from
 Arpack (http://www.caam.rice.edu/software/ARPACK). Sparskit and Arpack, as well
-GetDP's special mathematical functions require a Fortan compiler and
+as GetDP's special mathematical functions, require a Fortran compiler and
 BLAS/LAPACK.
 
 Build GetDP using CMake's graphical user interface

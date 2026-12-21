@@ -142,12 +142,12 @@
 // same matrix: only the right-hand side (the source) changes. As for the two
 // polarizations of photonics tutorial P17, the Resolution assembles and
 // factorizes the matrix once ("Generate" and "Solve"), then, for each of the
-// other columns, assembles the right-hand side alone ("GenerateRHS") and
-// solves with the factorization of the first solve ("SolveAgain"); with many
-// columns, the gain is now substantial. The incident VSWF of each solve is
-// selected by the runtime variables "$type", "$n" and "$m", read by the
-// source term at each assembly. The time of the first solve and the mean time
-// of the others are displayed in the GUI.
+// other columns, assembles the right-hand side alone ("GenerateRightHandSide")
+// and solves with the factorization of the first solve ("SolveAgain"); with
+// many columns, the gain is now substantial. The incident VSWF of each solve is
+// selected by the runtime variables "$type", "$n" and "$m", read by the source
+// term at each assembly. The time of the first solve and the mean time of the
+// others are displayed in the GUI.
 //
 // References. For a sphere, "T" is the diagonal matrix of the Mie coefficients
 // (see above). For an ellipsoid, the driver compares "T" with the null-field
@@ -324,7 +324,7 @@ Resolution {
           Solve[Sys_Wav];
           Evaluate[ $time_first = GetWallClockTime[] - $t0 ];
         Else
-          GenerateRHS[Sys_Wav];
+          GenerateRightHandSide[Sys_Wav];
           SolveAgain[Sys_Wav];
           Evaluate[ $time_again = $time_again
             + (GetWallClockTime[] - $t0) / (2 * p_max - 1) ];
@@ -346,7 +346,7 @@ Resolution {
 PostProcessing {
   { Name Wav; NameOfFormulation Maxwell_E;
     Quantity {
-      { Name E_scat; Value { Local { [ {E} ];
+      { Name E_scat; Value { Term { [ {E} ];
             In Sur_Proj_Wav; } } }
       // Coefficients of the outgoing VSWFs of index p: formula 1 (projection
       // on the sphere), formula 2 (volume integral over the scatterer) and

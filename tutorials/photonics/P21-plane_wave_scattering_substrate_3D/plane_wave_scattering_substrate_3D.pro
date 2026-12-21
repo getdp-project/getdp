@@ -240,7 +240,7 @@ Resolution {
       Solve[Sys_Wav];
       PostOperation[Map_and_Cross_sections~{0}];
       Evaluate[ $psi0 = Pi / 2 ];
-      GenerateRHS[Sys_Wav];
+      GenerateRightHandSide[Sys_Wav];
       SolveAgain[Sys_Wav];
       PostOperation[Map_and_Cross_sections~{1}];
     }
@@ -252,10 +252,10 @@ PostProcessing {
     Quantity {
       // The reference field, and hence the total field, are only defined in
       // the physical domain:
-      { Name E_sca; Value { Local { [ {E} ]; In Vol_Wav; } } }
-      { Name E_tot; Value { Local { [ {E} + E_ref[] ];
+      { Name E_sca; Value { Term { [ {E} ]; In Vol_Wav; } } }
+      { Name E_tot; Value { Term { [ {E} + E_ref[] ];
             In Vol_Phys_Wav; } } }
-      { Name norm_E_tot; Value { Local { [ Norm[{E} + E_ref[]] ];
+      { Name norm_E_tot; Value { Term { [ Norm[{E} + E_ref[]] ];
             In Vol_Phys_Wav; } } }
       // Efficiencies (see above); the scattering is split into its parts:
       // absorbed in the substrate, and absorbed in the PMLs of the superstrate

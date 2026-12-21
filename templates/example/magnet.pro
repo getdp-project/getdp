@@ -3,10 +3,10 @@
 
    * open "magnet.pro" with Gmsh and click on "Run";
 
-   * or type "getdp test -solve Magnetostatics_phi -pos phi" on the command line
-     to solve the problem using a scalar magnetic potential formulation;
+   * or type "getdp magnet -solve Magnetostatics_phi -pos phi" on the command
+     line (after "gmsh magnet.geo -2") to solve the problem using a scalar magnetic potential formulation;
 
-   * or type "getdp test -solve Magnetostatics_a -pos a" to solve the problem
+   * or type "getdp magnet -solve Magnetostatics_a -pos a" to solve the problem
      using a vector potential formulation
 */
 
@@ -32,7 +32,7 @@ Group {
   ];
 
   // These are the generic group names that are used in the
-  // "Lib_Magnatostatics_a_phi.pro" template included below
+  // "Lib_Magnetostatics_a_phi.pro" template included below
   Vol_Mag = Region[ {Air, AirInf, Core, AirGap, Magnet} ] ;
   If(Flag_NL)
     Vol_NL_Mag = Region[ {Core} ] ;

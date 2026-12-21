@@ -2130,7 +2130,7 @@ IntegrationCaseTerm :
     { IntegrationCase_S.SubType =
 	Get_DefineForString(Integration_SubType, $2, &FlagError);
       if(FlagError){
-	Get_Valid_SXD($2, Integration_Type);
+	Get_Valid_SXD($2, Integration_SubType);
 	vyyerror(0, "Unknown subtype of Integration method: %s", $2);
       }
       Free($2);
@@ -2723,18 +2723,7 @@ BasisFunctionTerm :
 	 &BasisFunction_S.dInvFunction, &BasisFunction_S.Order,
 	 &BasisFunction_S.ElementType, &BasisFunction_S.Orient);
       BasisFunction_S.ExtendedSupport = BF_HasExtendedSupport($2);
-      // the first order nodal functions are borne by the vertices only
-      if(!strcmp($2, "BF_Node_1N") || !strcmp($2, "BF_GradNode_1N"))
-        BasisFunction_S.EntityFilter = ENTITYFILTER_VERTICES;
-      // the fourth second order facet function is borne by the quadrangular
-      // facets only (triangles have three), so that _a.._d can all be put on
-      // FacetsOf[...] of a mesh with prisms or pyramids
-      if(!strcmp($2, "BF_Edge_3F_d") || !strcmp($2, "BF_CurlEdge_3F_d"))
-        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
-      // the second order nodal facet function is the bubble of a quadrangle:
-      // on a pyramid, it is borne by the base only
-      if(!strcmp($2, "BF_Node_2F") || !strcmp($2, "BF_GradNode_2F"))
-        BasisFunction_S.EntityFilter = ENTITYFILTER_QUADRANGLES;
+      BasisFunction_S.EntityFilter = BF_GetEntityFilter($2);
       // the Legendre functions of arbitrary order are not in the table
       if(FlagError && BF_GetLegendre($2, &BasisFunction_S)) {
         BasisFunction_S.HigherOrder = 0;
@@ -2992,6 +2981,7 @@ SubSpaces :
       if (!FunctionSpace_S.SubSpace)
         FunctionSpace_S.SubSpace =
           List_Create(6, 6, sizeof (struct SubSpace));
+      Current_BasisFunction_L = FunctionSpace_S.BasisFunction;
     }
 
   | SubSpaces  '{' SubSpace '}'
@@ -3143,6 +3133,7 @@ GlobalQuantities :
       if (!FunctionSpace_S.GlobalQuantity)
         FunctionSpace_S.GlobalQuantity =
           List_Create(6, 6, sizeof (struct GlobalQuantity));
+      Current_BasisFunction_L = FunctionSpace_S.BasisFunction;
     }
 
   | GlobalQuantities  '{' GlobalQuantity '}'
@@ -4974,6 +4965,12 @@ OperationTerm :
       Operation_P->Type = OPERATION_EXIT;
     }
 
+  | tExit '[' ']' tEND
+    { Operation_P = (struct Operation*)
+  List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
+      Operation_P->Type = OPERATION_EXIT;
+    }
+
   | tBroadcastFields '[' ListOfFExpr ']' tEND
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
@@ -6706,8 +6703,8 @@ IterativeLoopDefinitions :
       IterativeLoopSystem_S.SystemILabstol = $7;
       IterativeLoopSystem_S.NormOf = Get_DefineForString(NormOf_Type, $9, &FlagError);
       if(FlagError){
-        Get_Valid_SXD($3, ChangeOfState_Type);
-        vyyerror(0, "Unknown object for error norm of IterativeLoop system: %s", $3);
+        Get_Valid_SXD($9, NormOf_Type);
+        vyyerror(0, "Unknown object for error norm of IterativeLoop system: %s", $9);
       }
       IterativeLoopSystem_S.NormOfString = $9;
       IterativeLoopSystem_S.NormType = Get_DefineForString(ErrorNorm_Type, $10, &FlagError);
@@ -8497,7 +8494,7 @@ ParserCommandsWithoutOperations :
   | tMacro LP CharExpr ',' CharExpr RP tEND
     {
       if(!MacroManager::Instance()->createStringMacro($3, $5))
-        vyyerror(0, "Redefinition of macro '%s'", $2);
+        vyyerror(0, "Redefinition of macro '%s'", $3);
       Free($3);
       Free($5);
     }
@@ -8587,7 +8584,8 @@ ParserCommandsWithoutOperations :
     }
   | tParse LP CharExpr RP tEND
     {
-      getdp_yystring = $3;
+      // (before the rest of the string that is parsed now, if any)
+      getdp_yystring = $3 + getdp_yystring;
       Free($3);
     }
   ;
@@ -10156,7 +10154,7 @@ MultiFExpr :
     {
       $$ = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)$7; i++) {
-	double d = $3 + ($5-$3)*(double)i/($7-1);
+	double d = $3 + ($5-$3)*(($7 > 1) ? (double)i/($7-1) : 0.);
 	List_Add($$, &d);
       }
     }
@@ -10165,7 +10163,7 @@ MultiFExpr :
     {
       $$ = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)$7; i++) {
-	double d = pow(10,$3 + ($5-$3)*(double)i/($7-1));
+	double d = pow(10,$3 + ($5-$3)*(($7 > 1) ? (double)i/($7-1) : 0.));
 	List_Add($$, &d);
       }
     }
@@ -10847,8 +10845,10 @@ void Alloc_ParserVariables()
         Message::Info("Adding list of strings %s", it->first.c_str());
         Constant_S.Type = VAR_LISTOFCHAR;
         Constant_S.Value.List = List_Create(v.size(), 1, sizeof(char*));
-        for(unsigned int i = 0; i < v.size(); i ++)
-          List_Add(Constant_S.Value.List, strSave(v[i].c_str()));
+        for(unsigned int i = 0; i < v.size(); i ++){
+          char *s = strSave(v[i].c_str());
+          List_Add(Constant_S.Value.List, &s);
+        }
       }
       Tree_Add(ConstantTable_L, &Constant_S);
     }
@@ -10909,6 +10909,7 @@ void Free_ParserVariables()
   List_Delete(ListOfFormulation); ListOfFormulation = 0;
   List_Delete(ListOfBasisFunction); ListOfBasisFunction = 0;
   getdp_yyname = "";
+  getdp_yystring.clear();
   strcpy(getdp_yyincludename, "");
   getdp_yylinenum = 0;
   getdp_yycolnum = 0;
@@ -11297,8 +11298,9 @@ bool Is_ExpressionPieceWiseDefined(int index)
   else if(e->Type == WHOLEQUANTITY){
     for(int i = 0; i < List_Nbr(e->Case.WholeQuantity); i++){
       struct WholeQuantity *w = (struct WholeQuantity *)List_Pointer(e->Case.WholeQuantity, i);
-      if(w->Type == WQ_EXPRESSION)
-        return Is_ExpressionPieceWiseDefined(w->Case.Expression.Index);
+      if(w->Type == WQ_EXPRESSION &&
+         Is_ExpressionPieceWiseDefined(w->Case.Expression.Index))
+        return true;
     }
   }
   return false;
@@ -11778,7 +11780,7 @@ char * Treat_Struct_FullName_String
       else {
         out = val_default;
         if (type_treat == 0)
-          vyyerror(0, "List of string Constant needed: %s", struct_name.c_str());
+          vyyerror(0, "List of string Constant needed: %s", c2);
       }
     }
     else {

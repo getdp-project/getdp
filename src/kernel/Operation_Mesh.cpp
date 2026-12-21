@@ -181,7 +181,8 @@ void Operation_GmshWrite(struct Resolution *Resolution_P,
   if(view)
     view->write(Operation_P->Case.GmshRead.FileName, 10);
   else
-    Message::Error("View %d does not exist");
+    Message::Error("View %d does not exist",
+                   Operation_P->Case.GmshRead.ViewTag);
 }
 
 #else

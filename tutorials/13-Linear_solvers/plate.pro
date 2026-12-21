@@ -43,13 +43,13 @@
 // M/dt + K (implicit Euler, with M the heat capacity and K the conductivity
 // matrices). With a constant time step this matrix does not change: it is
 // generated and factorized (or its preconditioner set up) once, and the next
-// steps only generate the right-hand side ("GenerateRHS") and solve again with
-// it ("SolveAgain"). With time steps that grow, the matrix changes at each
-// step, and the preconditioner of an iterative solver is kept as long as it
-// still converges fast enough ("-getdp_reuse_preconditioner"). The mass term
-// M/dt also makes the problem easier for the iterative solvers, the more so as
-// the time step is small: heat then only diffuses over a short distance during
-// a step, and ASM needs few iterations even without coarse space.
+// steps only generate the right-hand side ("GenerateRightHandSide") and solve
+// again with it ("SolveAgain"). With time steps that grow, the matrix changes
+// at each step, and the preconditioner of an iterative solver is kept as long
+// as it still converges fast enough ("-getdp_reuse_preconditioner"). The mass
+// term M/dt also makes the problem easier for the iterative solvers, the more
+// so as the time step is small: heat then only diffuses over a short distance
+// during a step, and ASM needs few iterations even without coarse space.
 //
 // GetDP prints the number of iterations of each solve. See the README.md file
 // for the results on several meshes and numbers of processes.
@@ -223,7 +223,7 @@ Resolution {
               Solve[A];
             }
             {
-              GenerateRHS[A];
+              GenerateRightHandSide[A];
               SolveAgain[A];
             }
           Else

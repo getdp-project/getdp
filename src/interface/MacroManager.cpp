@@ -105,6 +105,7 @@ int MacroManager::createStringMacro(const std::string &name,
 int MacroManager::enterStringMacro(const std::string &name) const
 {
   if(_macros->inString.find(name) == _macros->inString.end()) return 0;
-  getdp_yystring = (_macros->inString)[name];
+  // (before the rest of the string that is parsed now, if any)
+  getdp_yystring = (_macros->inString)[name] + getdp_yystring;
   return 1;
 }

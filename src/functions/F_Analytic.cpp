@@ -1965,8 +1965,11 @@ void F_AcousticFieldHardCylinder(F_ARG)
     nEnd = (Fct->NbrParameters > 4) ? Fct->Para[4] : nStart + 1;
   }
 
-  std::complex<double> *HnkRtab = new std::complex<double>[nEnd];
-  for(int n = nStart; n < nEnd; n++) {
+  // (from 0, and to 1 at least: the derivative at order n uses the order n - 1,
+  // or 1 if n is 0)
+  const int nTab = std::max(nEnd, 2);
+  std::complex<double> *HnkRtab = new std::complex<double>[nTab];
+  for(int n = 0; n < nTab; n++) {
     HnkRtab[n] = std::complex<double>(jn(n, kR), yn(n, kR));
   }
 
@@ -2949,9 +2952,12 @@ void F_DyadGreenHom(F_ARG)
                        std::pow((z - z_p), 2));
 
   Gsca = std::exp(-1. * siwt * I * kb * normrr_p) / (4. * M_PI * normrr_p);
-  fact_diag = 1. + (I * kb * normrr_p - 1.) / std::pow((kb * normrr_p), 2);
-  fact_glob = (3. - 3. * I * kb * normrr_p - std::pow((kb * normrr_p), 2)) /
-              std::pow((kb * std::pow(normrr_p, 2)), 2);
+  // (for siwt = -1; the conjugate for siwt = 1)
+  fact_diag =
+    1. + (-siwt * I * kb * normrr_p - 1.) / std::pow((kb * normrr_p), 2);
+  fact_glob =
+    (3. + 3. * siwt * I * kb * normrr_p - std::pow((kb * normrr_p), 2)) /
+    std::pow((kb * std::pow(normrr_p, 2)), 2);
 
   RR_xx = (x - x_p) * (x - x_p);
   RR_xy = (x - x_p) * (y - y_p);
@@ -3022,9 +3028,9 @@ void F_CurlDyadGreenHom(F_ARG)
 
   Gsca = std::exp(-1. * siwt * I * kb * normrr_p) / (4. * M_PI * normrr_p);
 
-  dx_Gsca = (I * kb - 1 / normrr_p) * Gsca * (x - x_p) / normrr_p;
-  dy_Gsca = (I * kb - 1 / normrr_p) * Gsca * (y - y_p) / normrr_p;
-  dz_Gsca = (I * kb - 1 / normrr_p) * Gsca * (z - z_p) / normrr_p;
+  dx_Gsca = (-siwt * I * kb - 1 / normrr_p) * Gsca * (x - x_p) / normrr_p;
+  dy_Gsca = (-siwt * I * kb - 1 / normrr_p) * Gsca * (y - y_p) / normrr_p;
+  dz_Gsca = (-siwt * I * kb - 1 / normrr_p) * Gsca * (z - z_p) / normrr_p;
 
   curlG_xx = 0.;
   curlG_xy = -dz_Gsca;
