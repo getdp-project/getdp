@@ -88,7 +88,8 @@ void F_Python(F_ARG)
   std::string str(Fct->String);
   if(str.size() > 3 && str.substr(str.size() - 3) == ".py") {
     PyRun_SimpleString(expr.c_str());
-    std::string file = Opt.Path + str;
+    // (relative to the directory of the main .pro file, or of -name)
+    std::string file = Fix_RelativePath(str.c_str(), Opt.Path.c_str());
     FILE *fp = fopen(file.c_str(), "r");
     if(fp) {
       PyRun_SimpleFile(fp, file.c_str());

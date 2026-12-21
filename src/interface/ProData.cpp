@@ -1085,18 +1085,6 @@ void Print_FunctionSpace()
           Message::Check(" };\n");
         }
 
-        if(BF->SubdFunction) {
-          Message::Check("      SubdFunction {");
-          Nbrj = List_Nbr(BF->SubdFunction);
-          for(j = 0; j < Nbrj; j++)
-            Message::Check(" %s",
-                           ((struct Expression *)List_Pointer(
-                              Problem_S.Expression,
-                              *((int *)List_Pointer(BF->SubdFunction, j))))
-                             ->Name);
-          Message::Check(" };\n");
-        }
-
         Message::Check(
           "      Support %s;",
           (BF->SupportIndex >= 0) ?

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <map>
+#include <set>
 #include <vector>
 #include <string>
 #include "ProData.h"
@@ -480,6 +481,8 @@ extern int getdp_yyincludenum;
 extern int level_include;
 extern int getdp_yyerrorlevel;
 extern std::map<std::string, std::vector<double> > CommandLineNumbers;
+// the names of CommandLineNumbers that are lists even with a single value
+extern std::set<std::string> CommandLineLists;
 extern std::map<std::string, std::vector<std::string> > CommandLineStrings;
 extern std::map<std::string, std::vector<double> > GetDPNumbers;
 extern std::map<std::string, std::vector<std::string> > GetDPStrings;

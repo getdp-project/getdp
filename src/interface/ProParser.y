@@ -48,6 +48,7 @@ int getdp_yyincludenum = 0;
 int getdp_yyerrorlevel = 0;
 std::string getdp_yystring = "";
 std::map<std::string, std::vector<double> > CommandLineNumbers;
+std::set<std::string> CommandLineLists;
 std::map<std::string, std::vector<std::string> > CommandLineStrings;
 std::map<std::string, std::vector<double> > GetDPNumbers;
 std::map<std::string, std::vector<std::string> > GetDPStrings;
@@ -330,7 +331,7 @@ struct doubleXstring{
 %token  tFunctionSpace
 %token    tName
 %token    tBasisFunction
-%token      tNameOfCoef tFunction tdFunction tSubFunction tSubdFunction tSupport tEntity
+%token      tNameOfCoef tFunction tdFunction tSubFunction tSupport tEntity
 %token    tSubSpace tNameOfBasisFunction
 %token    tGlobalQuantity
 %token      tEntityType tAuto tEntitySubType tNameOfConstraint
@@ -2661,7 +2662,6 @@ BasisFunction :
       BasisFunction_S.dInvFunction = NULL;
       BasisFunction_S.dPlusFunction = NULL;
       BasisFunction_S.SubFunction = NULL;
-      BasisFunction_S.SubdFunction = NULL;
       BasisFunction_S.SupportIndex = -1;
       BasisFunction_S.EntityIndex  = -1;
       BasisFunction_S.EntityFilter = ENTITYFILTER_NONE;
@@ -2891,11 +2891,6 @@ BasisFunctionTerm :
       Current_WholeQuantity_L = NULL;
       Free($7);
       List_Delete($8);
-    }
-
-  | tSubdFunction ListOfExpression tEND
-    {
-      BasisFunction_S.SubdFunction = List_Copy(ListOfInt_L);
     }
 
   | tSupport GroupRHS tEND
@@ -10825,7 +10820,7 @@ void Alloc_ParserVariables()
           CommandLineNumbers.begin(); it != CommandLineNumbers.end(); it++){
       std::vector<double> &v(it->second);
       Constant_S.Name = strSave(it->first.c_str());
-      if(v.size() == 1){
+      if(v.size() == 1 && !CommandLineLists.count(it->first)){
         Message::Info("Adding number %s = %g", it->first.c_str(), v[0]);
         Constant_S.Type = VAR_FLOAT;
         Constant_S.Value.Float = v[0];
@@ -10920,6 +10915,7 @@ void Free_ParserVariables()
   getdp_yyincludenum = 0;
   getdp_yyerrorlevel = 0;
   CommandLineNumbers.clear();
+  CommandLineLists.clear();
   CommandLineStrings.clear();
   Num_BasisFunction = 1;
   num_include = 0; level_include = 0;

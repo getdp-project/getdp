@@ -222,6 +222,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
         if(i + 1 < argc && argv[i][0] != '-') {
           CommandLineNumbers[argv[i]] =
             std::vector<double>(1, atof(argv[i + 1]));
+          CommandLineLists.erase(argv[i]);
           i += 2;
         }
         else {
@@ -258,6 +259,7 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
             Message::Error("Missing values in list (got %d instead of %d)", j,
                            s);
           CommandLineNumbers[n] = v;
+          CommandLineLists.insert(n);
         }
         else {
           Message::Error(
@@ -588,6 +590,7 @@ void getdpSetNumber(const std::string &name, double value)
 {
   GetDPNumbers[name] = std::vector<double>(1, value);
   CommandLineNumbers[name] = std::vector<double>(1, value);
+  CommandLineLists.erase(name);
 }
 
 void getdpSetNumber(const std::string &name, const std::vector<double> &value)

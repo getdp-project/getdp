@@ -221,7 +221,9 @@ void F_JnComplex(F_ARG)
   for(int k = 0; k < nh; k += 2) {
     double valr, vali;
     const double xr = (A + 1)->Val[MAX_DIM * k];
-    const double xi = (A + 1)->Val[MAX_DIM * (k + 1)];
+    // (no imaginary part in a real system)
+    const double xi =
+      (Current.NbrHar > 1) ? (A + 1)->Val[MAX_DIM * (k + 1)] : 0.;
     BesselJnComplex(n, 1, xr, xi, &valr, &vali);
     V->Val[MAX_DIM * k] = valr;
     V->Val[MAX_DIM * (k + 1)] = vali;
@@ -240,7 +242,9 @@ void F_KnComplex(F_ARG)
   for(int k = 0; k < nh; k += 2) {
     double valr, vali;
     const double xr = (A + 1)->Val[MAX_DIM * k];
-    const double xi = (A + 1)->Val[MAX_DIM * (k + 1)];
+    // (no imaginary part in a real system)
+    const double xi =
+      (Current.NbrHar > 1) ? (A + 1)->Val[MAX_DIM * (k + 1)] : 0.;
     BesselKnComplex(n, 1, xr, xi, &valr, &vali);
     V->Val[MAX_DIM * k] = valr;
     V->Val[MAX_DIM * (k + 1)] = vali;
@@ -290,10 +294,14 @@ void F_dJn(F_ARG)
   n = (int)A->Val[0];
   x = (A + 1)->Val[0];
 
-  jntab = (double *)Malloc((n + 2) * sizeof(double));
-  for(k = 0; k < n + 2; k++) { jntab[k] = jn(k, x); }
-  V->Val[0] = dBessel(jntab, n, x);
-  Free(jntab);
+  if(x == 0.) // (the limits: J_1'(0) = 1/2, J_n'(0) = 0 otherwise)
+    V->Val[0] = (n == 1) ? 0.5 : 0.;
+  else {
+    jntab = (double *)Malloc((n + 2) * sizeof(double));
+    for(k = 0; k < n + 2; k++) { jntab[k] = jn(k, x); }
+    V->Val[0] = dBessel(jntab, n, x);
+    Free(jntab);
+  }
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
@@ -371,7 +379,10 @@ void F_dJnSph(F_ARG)
   double x = (A + 1)->Val[0];
 
   V->Type = SCALAR;
-  V->Val[0] = (n / x) * Spherical_j_n(n, x) - Spherical_j_n(n + 1, x);
+  if(x == 0.) // (the limits: j_1'(0) = 1/3, j_n'(0) = 0 otherwise)
+    V->Val[0] = (n == 1) ? 1. / 3. : 0.;
+  else
+    V->Val[0] = (n / x) * Spherical_j_n(n, x) - Spherical_j_n(n + 1, x);
   if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 

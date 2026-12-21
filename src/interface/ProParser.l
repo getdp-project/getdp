@@ -471,7 +471,6 @@ SubRegion2                   return tSubRegion2;
 SubRegionRef                 return tSubRegionRef;
 SubSpace                     return tSubSpace;
 SubType                      return tSubType;
-SubdFunction                 return tSubdFunction;
 Support                      return tSupport;
 Symmetry                     return tSymmetry;
 System                       return tDefineSystem;

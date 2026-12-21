@@ -473,7 +473,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
         }
       }
 
-      break; // Out of loop 'for Num_Iteration'
+      return;
     } // if Time_LimitHi - Time_LimitLo << ...
 
     if(Operation_P->Case.IterativeTimeReduction.DivisionCoefficient > 0.) {
@@ -506,4 +506,13 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
     Cal_CompareGlobalQuantity(Operation_P, COMPARE_CHANGE, &Type_ChangeOfState,
                               &FlagIndex, 0);
   } // for Num_Iteration ...
+
+  // the time step ends with the last solution
+  Message::Warning("IterativeTimeReduction: the criterion was not reached "
+                   "after %d reductions of the time step",
+                   Operation_P->Case.IterativeTimeReduction.NbrMaxIteration);
+  Treatment_Operation(Resolution_P,
+                      Operation_P->Case.IterativeTimeReduction.OperationEnd,
+                      DofData_P0, GeoData_P0, Resolution2_P,
+                      DofData2_P0);
 }

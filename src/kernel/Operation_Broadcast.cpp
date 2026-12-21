@@ -125,9 +125,10 @@ int Operation_CheckVariables(struct Resolution *Resolution_P,
   return 0;
 }
 
-// BroadcastVariables[names]{}{from}: all the ranks get the variables (those
-// named, or all of them) of the rank from, or of all the ranks if -1 (the
-// value of the first rank that has a variable is then kept)
+// BroadcastVariables[names]{ids}{from}: all the ranks get the variables (those
+// named: name, or name_id for each id; or all of them) of the rank from, or of
+// all the ranks if -1 (the value of the first rank that has a variable is then
+// kept)
 int Operation_BroadcastVariables(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,
@@ -143,7 +144,7 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
     variables =
       _getVariables("BroadcastVariables",
                     Operation_P->Case.BroadcastVariables.Names,
-                    std::vector<std::string>(), true);
+                    _getIds(Operation_P->Case.BroadcastVariables.id), true);
   Message::Gather(variables, true);
   for(std::size_t i = variables.size(); i > 0; i--)
     _setVariable(variables[i - 1]);

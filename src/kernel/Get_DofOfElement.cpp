@@ -332,9 +332,6 @@ static void Get_GroupsOfElementaryEntitiesOfElement(
             Element->NumSubFunction[1][j + i_SF] = i_SF;
             Element->NumSubFunction[0][j + i_SF] =
               *((int *)List_Pointer(BasisFunction_P->SubFunction, i_SF));
-            if(BasisFunction_P->SubdFunction)
-              Element->NumSubFunction[2][j + i_SF] =
-                *((int *)List_Pointer(BasisFunction_P->SubdFunction, i_SF));
             Element->NumGroupsOfEntities[j + i_SF] = Key_P->Int2;
             Element->NbrEntitiesInGroups[Element->NbrGroupsOfEntities++] = 0;
             if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -435,10 +432,6 @@ static void Get_RegionForElement(struct Element *Element, int *StartingIndex,
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
                               i_SF)); // Index Expression
-      if(BasisFunction_P->SubdFunction)
-        Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
-          *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         Element->Region;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {
@@ -477,10 +470,6 @@ static void Get_GroupOfRegionsForElement(struct Element *Element,
       Element->NumSubFunction[0][Element->NbrGroupsOfEntities] =
         *((int *)List_Pointer(BasisFunction_P->SubFunction,
                               i_SF)); // Index Expression
-      if(BasisFunction_P->SubdFunction)
-        Element->NumSubFunction[2][Element->NbrGroupsOfEntities] =
-          *((int *)List_Pointer(BasisFunction_P->SubdFunction,
-                                i_SF)); // Index Expression
       Element->NumGroupsOfEntities[Element->NbrGroupsOfEntities++] =
         GroupEntity_P->Num;
       if(Element->NbrGroupsOfEntities >= NBR_MAX_GROUPS_IN_ELEMENT - 1) {

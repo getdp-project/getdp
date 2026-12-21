@@ -391,7 +391,7 @@ struct BasisFunction {
   void (*dFunction)();
   void (*dInvFunction)();
   void (*dPlusFunction)();
-  List_T *SubFunction, *SubdFunction;
+  List_T *SubFunction;
   int SupportIndex, EntityIndex;
   double Order;
   int ElementType;
@@ -2228,7 +2228,7 @@ struct Element {
   // here rather than taking one array slot per occurrence
   int CoefEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT]
                           [NBR_MAX_ENTITIES_IN_ELEMENT];
-  int NumSubFunction[3][NBR_MAX_GROUPS_IN_ELEMENT];
+  int NumSubFunction[2][NBR_MAX_GROUPS_IN_ELEMENT];
 
   struct GlobalBasisFunction *GlobalBasisFunction[NBR_MAX_GROUPS_IN_ELEMENT];
 };

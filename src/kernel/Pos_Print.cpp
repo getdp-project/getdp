@@ -65,13 +65,15 @@ void Pos_PrintExpression(struct PostSubOperation *PSO_P)
   for(iTime = 0; iTime < NbrTimeStep; iTime++) {
     Pos_InitAllSolutions(PSO_P->TimeStep_L, iTime);
     if(List_Nbr(expr) &&
-       str2) { // old style, unformatted single expession output
-      int j;
-      List_Read(expr, 0, &j);
-      Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
-      if(View.Stream) {
-        if(str) fprintf(View.Stream, "%s", str);
-        fprintf(View.Stream, "%s", Print_Value_ToString(&Value).c_str());
+       str2) { // old style, unformatted output
+      if(View.Stream && str) fprintf(View.Stream, "%s", str);
+      for(int i = 0; i < List_Nbr(expr); i++) {
+        int j;
+        List_Read(expr, i, &j);
+        Get_ValueOfExpressionByIndex(j, NULL, 0., 0., 0., &Value);
+        if(View.Stream)
+          fprintf(View.Stream, "%s%s", i ? " " : "",
+                  Print_Value_ToString(&Value).c_str());
       }
     }
     else if(List_Nbr(expr) &&

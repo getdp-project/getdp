@@ -586,8 +586,8 @@ Sets constant string @var{name} to @var{value} (which cannot begin with
 @itemx -setlistofnumbers
 @var{name} @var{n} @var{value1} @dots{} @var{valuen}
 
-Sets constant list of numbers @var{name} to the @var{n} values that follow (with
-@var{n} = 1, @var{name} is a number). The values can be negative.
+Sets constant list of numbers @var{name} to the @var{n} values that follow
+(a list also with @var{n} = 1). The values can be negative.
 
 @item -info
 
@@ -860,9 +860,11 @@ expression, and print the value of an expression for debugging purposes.
 @var{expression} with each saved solution of the current system whose time is
 in [@code{t0}, @code{t1}], in a time domain (real) system, e.g. in a
 @code{PostProcessing} after a time loop. @code{MaxOverTime} returns the
-maximum of the scalar @var{expression} over these solutions; the first
-solution of the system (e.g. the initial solution saved before the time loop)
-is not considered. @code{FourierSteinmetz} computes the Fourier series of the
+maximum of the scalar @var{expression} over these solutions, including the
+initial solution if it was saved before the time loop; it is an error if there
+is no solution in the interval, or if one of them is not in memory anymore (only
+the last ones are kept during a time loop).
+@code{FourierSteinmetz} computes the Fourier series of the
 time history of the scalar or vector @var{expression} over these solutions,
 as the @code{FourierTransform} option of @code{Print} (@pxref{PostOperation}):
 the time steps are supposed equally spaced and to cover one period (the last
@@ -2086,8 +2088,8 @@ of @var{R2} (non-automatic, i.e., both sides if both in @var{R1}) > |
   (mandatory for free skins for correct separation of side layers) > > |
 < @code{OnNegativeSideOf}: only elements on negative side of @var{R2}
   < , @code{Not}: as for @code{OnPositiveSideOf} > > |
-< @code{DisjointOf}: only elements that have no node on @var{R2} (an
-empty @var{R2} gives an empty group) > |
+< @code{DisjointOf}: only elements that have no node on @var{R2} (all the
+elements if @var{R2} is empty) > |
 < @code{ConnectedTo}: for each element of @var{R2}, the element of
 @var{R1} that has all its nodes; this group is meant for
 @code{Trace[@var{expression}, @var{group-id}]} in a term on @var{R2}, which
@@ -2403,8 +2405,8 @@ order given by the first @var{expression} for the value of the second
 
 Returns the Bessel function of the first kind of integer order given by the
 first @var{expression} for the complex value of the second
-@var{expression}, at each frequency of a complex system (in a real system, use
-@code{Jn}).
+@var{expression}, at each frequency of a complex system (in a real system, the
+imaginary part of the argument is 0).
 
 @item KnComplex
 @code{[@var{expression},@var{expression}]}
@@ -2416,8 +2418,7 @@ Same as @code{JnComplex}, for the modified Bessel function of the second kind.
 
 Returns the spherical Bessel function of the first kind of order given by the
 first @var{expression} (a nonnegative integer) for the value of the second
-@var{expression}, which must be strictly positive (the value at 0 is not a
-number); real valued only.
+@var{expression}, which must be positive or zero; real valued only.
 
 @item dJnSph
 @code{[@var{expression},@var{expression}]}
@@ -2435,7 +2436,7 @@ arguments as @code{JnSph} (at 0 it is an error).
 @code{[@var{expression},@var{expression}]}
 
 Returns the derivative of the spherical Bessel function of the second kind,
-with the same arguments as @code{JnSph}.
+with the same arguments as @code{JnSph} (at 0 it is an error).
 
 @item Rand
 @code{[@var{expression}]}
@@ -3343,7 +3344,7 @@ Dof@{u@}, @{u@} ]; @dots{} @}}).
 Evaluates the Python code @var{char-expression}, or the Python script in the
 file @var{char-expression} if it ends with @code{.py} (relative to the
 directory of the main @file{.pro} file, or of the @code{-name} option if it is
-given), and returns the value of the
+given, unless it is an absolute path), and returns the value of the
 Python variable @code{output} after the evaluation. The arguments are given to
 the code in the Python list @code{input} (@code{input[0]} being the first
 one): scalars as numbers, vectors as lists of 3 numbers, complex numbers in a
@@ -4056,8 +4057,10 @@ each value of the @code{Parameter} list, e.g. @code{SubFunction @{ Function
 FoilWindingLegendrePolynomialBF[]@{-1, x0, x1, 0@}; Parameter @{0:3@}; @}}
 for the Legendre polynomials of degree 0 to 3 across a foil winding
 (the -1 is replaced by 0, 1, 2 and 3). Only the values of these functions are
-defined: their exterior derivative (@code{@{d @var{quantity}@}}) is not that of
-the products, and must not be used.
+defined, not their exterior derivative (@code{@{d @var{quantity}@}}): with
+@code{BF_Region}, @code{BF_RegionX}, @code{BF_RegionY} and @code{BF_RegionZ} it
+is an error; with the groups of entities it leaves out the derivative of the
+expression.
 @item
 Explicit derivatives of the basis functions can be specified using
 @code{dFunction @{ @var{basis-function-type} , @var{basis-function-type}
@@ -4663,8 +4666,8 @@ integral of an expression @var{f} is that of @var{f}/@var{R}. The
 expression must thus be the regular part of an integrand that is singular as
 1/@var{R} at the first node of each element. These quadratures exist on the
 triangles and quadrangles of order 1 only, with 1, 3 or 4 points; they are
-exact for @var{f} of degree 1 with 1 point and of degree 2 with 3 points
-(and with 4 points on quadrangles).
+exact for @var{f} of degree 1 with 1 point, 2 with 3 points and 3 with 4
+points.
 @end enumerate
 
 @cindex Integration, types
@@ -5467,6 +5470,16 @@ Same as @code{GenerateRightHandSide}, with only the terms on the elements of
 the regions of @var{group-def} (@code{GenerateRightHandSideGroupCumulative}
 adds them to what is already generated).
 
+@item GenerateListOfRHS
+@code{[@var{system-id}, @var{group-def}, @var{expression-cst}]}
+
+Same as @code{GenerateGroup}, and add a copy of the right-hand side to a list
+of right-hand sides of the system, one for each @code{GenerateListOfRHS} (e.g.@:
+in a loop on the frequency of the sources). @var{expression-cst} is the total
+number of right-hand sides that will be generated, which is only printed. The
+list is used by @code{EigenSolveAndExpand}, which needs one right-hand side for
+each pulsation of the expansion.
+
 @item Update
 @code{[@var{system-id}]}
 
@@ -5661,8 +5674,8 @@ degrees of freedom of the system, i.e.@: @var{dof-basis-function-number},
 @var{dof-entity}, @var{dof-harmonic} and @var{dof-type}, as in the
 @file{.pre} file (@pxref{File pre}), followed by the number of the unknown
 (@var{dof-type} 1 and 5), the number of the associated unknown
-(@var{dof-type} 3), 0 (@var{dof-type} 2 and 4) or the reference entity of a
-link (@var{dof-type} 7 and 8). All the processes define all the degrees of
+(@var{dof-type} 3 and 6), 0 (@var{dof-type} 2 and 4) or the reference entity
+of a link (@var{dof-type} 7 and 8). All the processes define all the degrees of
 freedom (@pxref{Running GetDP in parallel}).
 
 @item AddVector
@@ -6282,9 +6295,9 @@ is then the last one (that of the time interval found), which a time loop
 with a constant time step keeps for the next time steps (see
 @code{SetDTime}); with a time step given by an expression of the time loop,
 e.g.@: of a function, the next time steps are those of the expression again.
-If the interval is still larger than @code{Criterion} after
-@code{NbrMaxIteration} reductions, the operation ends at the time of the last
-one, without performing @code{OperationEnd}.
+If @code{NbrMaxIteration} reductions are made before the interval is found
+smaller than @code{Criterion}, a warning is printed and the time step ends at
+the time of the last one, with its solution (@code{OperationEnd} is performed).
 
 Each @code{ChangeOfState} tests the global quantity @var{quantity-id} of a
 formulation of the system (a @code{Global} quantity, @pxref{Formulation}, of
@@ -6442,8 +6455,13 @@ the neighbour that does not skip it.
 Broadcast run-time variables over MPI: all the processes get the variables
 listed (all of them if the list is empty) of the process
 @var{expression-cst} (its rank), or of all the processes if it is -1 or not
-given (the value of the first process that has a variable is then kept). The
-first braces can hold a list of numbers, which is not used.
+given (the value of the first process that has a variable is then kept). With a
+list of numbers in the first braces, the variables of a process are those
+listed followed by @code{_} and each number of the list of this process, as
+for @code{MPI_GatherVariables}. Several numbers are given by a list in braces
+or by a list constant, e.g.@:
+@code{MPI_BroadcastVariables[$b]@{@{0, 2@}@}@{0@};} gives the variables
+@code{$b_0} and @code{$b_2} of the process 0 to all of them.
 
 @item MPI_GatherVariables
 @code{[ $@var{variable-id} <,@dots{}> ] < @{ < @var{expression-cst-list} > @} < @{ @var{expression-cst} @} > >}
@@ -6949,9 +6967,9 @@ point.
 values of the (scalar) expressions with the C format @var{expression-char}, as
 @code{Printf}, e.g. @code{Print[@{$Time, $I@}, Format "%g %g", File >
 "i.txt"]}; @code{Print["@var{string}", @{@var{expression-list}@}]} writes
-@var{string} followed by the value of the first expression only (the other ones
-are ignored), a vector or a tensor being written between brackets (e.g.
-@code{[1 2 3]}); @code{Echo["@var{string}"]} writes @var{string}. These three
+@var{string} followed by the values of the expressions, separated by spaces, a
+vector or a tensor being written between brackets (e.g. @code{[1 2 3]});
+@code{Echo["@var{string}"]} writes @var{string}. These three
 operations write one line at each time step selected by the @var{print-option}s
 (@code{TimeStep}, @code{LastTimeStepOnly}, @dots{}), on the terminal or in the
 @code{File}, and @code{NoNewLine} replaces the end of each line by a space.
@@ -7405,9 +7423,10 @@ whose nodes are moved to the positions given by the values of the print, e.g.
 "deformed.msh"]} with the quantity @code{position} equal to @code{XYZ[] +
 @{u@}} for a displacement @code{@{u@}}: the values are the new coordinates
 of the nodes, not their displacement. With several time steps, those of the
-last one are used. The quantity must be a vector, printed in a @code{File} in
-the @code{Gmsh} format (the default), on elements that contain all the nodes of
-the mesh. It requires GetDP to be linked with the Gmsh library.
+last one are used. The nodes where nothing is printed, e.g. those outside
+@code{Omega}, are not moved. The quantity must be a vector, printed in a
+@code{File} (which is required) in the @code{Gmsh} format (the default). It
+requires GetDP to be linked with the Gmsh library.
 
 @item ChangeOfValues
 @code{@{ @var{expression-list} @}}
@@ -8337,6 +8356,8 @@ with
     (@var{dof-type}: 4; @var{value fixed by a resolution}) |
   @var{equation-number} @var{dof-value} @var{dof-value2} @var{nnz}
     (@var{dof-type}: 5; @var{initial value for an unknown}) |
+  @var{dof-associate-dof-number} @var{dof-time-function-number}
+    (@var{dof-type}: 6; @var{associated d.o.f., value fixed by a resolution}) |
   @var{coefficient} @var{dof-entity-ref}
     (@var{dof-type}: 7; @var{link}) |
   @var{coefficient-real} @var{coefficient-imag} @var{dof-entity-ref}

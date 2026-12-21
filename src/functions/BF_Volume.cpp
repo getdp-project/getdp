@@ -5,13 +5,16 @@
 
 #include "ProData.h"
 #include "Message.h"
+#include "GeoData.h"
 
 #define WrongNumVolume Message::Error("Wrong Volume number in 'BF_Volume'")
 
 void BF_Volume(struct Element *Element, int NumVolume, double u, double v,
                double w, double *s)
 {
-  switch(Element->Type) {
+  // the constant 1/(measure of the reference element), which is the same for
+  // the elements of order 2 and more
+  switch(Geo_GetFirstOrderElementType(Element->Type)) {
   case POINT_ELEMENT:
     switch(NumVolume) {
     case 1: *s = 1.; break;

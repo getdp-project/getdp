@@ -310,14 +310,6 @@ static void Zero_System(struct DofData *DofData_P, int Flag_Jac,
       DofData_P->Flag_MHMovingInSystem = 0;
     }
     LinAlg_ZeroVector(&DofData_P->b);
-    if(DofData_P->Flag_ListOfRHS) {
-      for(int i = 0; i < DofData_P->TotalNumberOfRHS; i++) {
-        gVector m;
-        LinAlg_CreateVector(&m, DofData_P, DofData_P->NbrDof);
-        LinAlg_ZeroVector(&m);
-        DofData_P->ListOfRHS.push_back(m);
-      }
-    }
     if(DofData_P->Flag_Only) {
       for(int i = 0; i < List_Nbr(DofData_P->OnlyTheseMatrices); i++) {
         int iMat;
@@ -733,9 +725,13 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
       if(!Flag_Cumulative) Add_OnlyMatrices(DofData_P);
     }
     if(DofData_P->Flag_ListOfRHS) {
-      LinAlg_CopyVector(&DofData_P->b,
-                        &DofData_P->ListOfRHS[DofData_P->CounterOfRHS]);
-      Message::Info("There are now %d RHS terms", DofData_P->CounterOfRHS + 1);
+      gVector m;
+      LinAlg_CreateVector(&m, DofData_P, DofData_P->NbrDof);
+      LinAlg_CopyVector(&DofData_P->b, &m);
+      DofData_P->ListOfRHS.push_back(m);
+      DofData_P->CounterOfRHS = (int)DofData_P->ListOfRHS.size();
+      Message::Info("There are now %d RHS terms (of %d)",
+                    DofData_P->CounterOfRHS, DofData_P->TotalNumberOfRHS);
     }
     int n;
     LinAlg_GetVectorSize(&DofData_P->b, &n);
@@ -994,6 +990,8 @@ void UpdateConstraint_System(struct DefineSystem *DefineSystem_P,
   Run.Status = Save_TreatmentStatus;
 }
 
+// Generates the system and adds a copy of its right-hand side to the list used
+// by EigenSolveAndExpand
 void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,
@@ -1012,9 +1010,19 @@ void Operation_GenerateListOfRHS(struct Resolution *Resolution_P,
   Run.TypeAssembly = ASSEMBLY_AGGREGATE;
   DofData_P->TotalNumberOfRHS = Operation_P->Case.Generate.NumListOfRHS;
   Init_SystemData(DofData_P, 0);
+  Run.GenerateGroup = (struct Group *)List_Pointer(
+    Problem_S.Group, Operation_P->Case.Generate.GroupIndex);
+
+  // (see ReGenerate_System)
+  if(!DofData_P->GenerateGroups)
+    DofData_P->GenerateGroups = List_Create(4, 4, sizeof(struct Group *));
+  List_Reset(DofData_P->GenerateGroups);
+  List_Add(DofData_P->GenerateGroups, &Run.GenerateGroup);
+
   DofData_P->Flag_ListOfRHS = 1;
   Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 0, 0);
-  DofData_P->CounterOfRHS += 1;
+  DofData_P->Flag_ListOfRHS = 0;
+  Run.GenerateGroup = NULL;
 }
 
 // The full Jacobian J = A + JacNL, stored in Jac, and the residual

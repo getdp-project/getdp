@@ -3,7 +3,9 @@
 
    mpiexec -n 3 getdp broadcast.pro -msh parallel.msh -solve Broadcast
 
-   - BroadcastVariables: all the ranks get the variable of the rank 0;
+   - BroadcastVariables: all the ranks get the variable of the rank 0, the
+     variables of the rank 0 for a list of numbers, or the variable that each
+     rank names after itself;
    - GatherVariables: all the ranks (or the last one) get the variables that
      each rank names after itself;
    - ScatterVariables: each rank gets its variable from the rank 0, which has
@@ -54,6 +56,17 @@ Resolution {
       Evaluate[ $a = 10 + MPI_Rank ];
       BroadcastVariables[$a]{}{0};
       Test[$a != 10] { Error["Wrong variable after BroadcastVariables"]; }
+
+      If(MPI_Rank == 0)
+        Evaluate[ $g_3 = 3, $g_5 = 5 ];
+      EndIf
+      BroadcastVariables[$g]{{3, 5}}{0};
+      Test[$g_3 != 3 || $g_5 != 5] { Error["Wrong variable after BroadcastVariables with numbers"]; }
+      Evaluate[ $h~{MPI_Rank} = 400 + MPI_Rank ];
+      BroadcastVariables[$h]{MPI_Rank};
+      For r In {0:last}
+        Test[$h~{r} != 400 + r] { Error["Wrong variable after BroadcastVariables with numbers"]; }
+      EndFor
 
       Evaluate[ $b~{MPI_Rank} = 100 + MPI_Rank, $c~{MPI_Rank} = 200 + MPI_Rank ];
       GatherVariables[$b]{MPI_Rank}{-1};

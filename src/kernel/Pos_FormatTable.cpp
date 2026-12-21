@@ -196,9 +196,12 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
             View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);
           }
           else {
-            if(PSO_P->ValueName)
+            if(PSO_P->ValueName) {
+              // (each value on a line of its own)
+              if(!j && (TimeStep || k || i)) fprintf(View.Stream, "\n");
               fprintf(View.Stream, " %s_%d_%d = %.16g", PSO_P->ValueName, j,
                       PSO_P->ValueIndex, Value[i].Val[MAX_DIM * k + j]);
+            }
             else
               fprintf(View.Stream, " %.16g", Value[i].Val[MAX_DIM * k + j]);
             View.Table.push_back(Value[i].Val[MAX_DIM * k + j]);

@@ -528,8 +528,8 @@ static void Cal_AtAnteriorTimeStep(WQ_ARGS)
                         DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
 }
 
-// MaxOverTime[]: the maximum over the solutions in a time interval; returns
-// false if there is none (in a frequency domain)
+// MaxOverTime[]: the maximum over the solutions in a time interval (an error if
+// there is none); returns false in a frequency domain
 static bool Cal_MaxOverTime(WQ_ARGS)
 {
   if(Current.NbrHar != 1) {
@@ -541,9 +541,10 @@ static bool Cal_MaxOverTime(WQ_ARGS)
   double time_final = WQ_P->Case.MaxOverTime.TimeFinal;
   SavedTime Saved;
   SavedSolution SavedCurrentSolution;
-  double val_maxInTime = -1.e99;
+  double val_maxInTime = 0.;
+  bool found = false;
 
-  for(j = 1; j < List_Nbr((Current.DofData)->Solutions); j++) {
+  for(j = 0; j < List_Nbr((Current.DofData)->Solutions); j++) {
     Current.DofData->CurrentSolution =
       (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
 
@@ -554,18 +555,30 @@ static bool Cal_MaxOverTime(WQ_ARGS)
 
     //++++ test to do more accurately!
     if(Current.Time >= time_init && Current.Time <= time_final) {
+      // (only the last solutions are kept in memory during a time loop)
+      if(!Current.DofData->CurrentSolution->SolutionExist) {
+        Message::Error("The solution at time %g is not in memory anymore for "
+                       "MaxOverTime",
+                       Current.Time);
+        continue;
+      }
       evaluateWithArguments(
         Element, QuantityStorage_P0, WQ_P->Case.MaxOverTime.WholeQuantity, u, v,
         w, DofValue, NbrArguments, ExpressionName, &S[0], &M[0]);
 
       if(S[0].Type == SCALAR) {
-        if(S[0].Val[0] > val_maxInTime) { val_maxInTime = S[0].Val[0]; }
+        if(!found || S[0].Val[0] > val_maxInTime) val_maxInTime = S[0].Val[0];
+        found = true;
       }
       else {
         Message::Error("MaxOverTime can only be applied on scalar values");
       }
     }
   }
+  if(!found)
+    Message::Error("No solution in the time interval [%g, %g] of MaxOverTime",
+                   time_init, time_final);
+  S[0].Type = SCALAR;
   S[0].Val[0] = val_maxInTime;
   return true;
 }

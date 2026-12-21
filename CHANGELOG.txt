@@ -1,62 +1,52 @@
-4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial; faster
-parsing, assembly, integral quantities and post-processing, with less memory;
-improved MPI support (meshes partitioned when read, each process only handles
-its partition, .pre, .res and field maps written in parallel); hierarchical
-function spaces of arbitrary order (BF_*Legendre, with tree gauges), 2nd order
-edge elements on all element types, automatic entities, Jacobians and
-integration rules (Auto); automatic iterative solvers (-getdp_solver auto:
-BoomerAMG, AMS, PRESB), reuse of preconditioners, domain decomposition
-preconditioners on overlapping partitions (PCASM, PCHPDDM, ORAS); inexact Newton
-with line search, PETSc SNES in SolveNL; time stepping of second order also for
-nonlinear problems and circuits (theta, Newmark), new TimeLoopMidpoint and
-TimeLoopBDF; faster multi-harmonic analysis, on the common period of the
-frequencies, which can start a time stepping and read solutions with other
-frequencies; field maps on high-order elements, mesh-based in MSH 4.2 by
-default; VTU output for ParaView (NodeVTU, ElementVTU); FourierTransform of each
-region; output files relative to the main file (MainDirectory); quantities
-without Dof{} terms get their degrees of freedom; new ReadTable, SingleProcess,
-ValueFromMap, ...; SurfaceArea and GetVolume of curved elements and of lists of
-regions; SLEPc is the default eigensolver; .res format 1.2 (frequencies and
-eigenvalues stored apart from the time); Init values applied at each
-InitSolution; other systems post-processed at the same time step;
-ChangeOfCoordinates in Print starts from the mesh coordinates at each time step;
-fixes that change results: flux 1 for BF_Facet on quadrangles, BF_Node_2F on
-prisms, self-Links with coefficient != 1 (give 0), derivatives of local
-quantities in integral quantities, Print at a point between two regions
-(evaluated where the quantity is defined), Links of BF_Facet (which follow the
-orientation of the facets), Distance (signed), rectangular shell transformations
-(VolRectShell, ...), functions (Exp, Log, ...) at several frequencies,
-TransferSolution of a pre-resolution (its last solution), analytic integration
-of Helmholtz (and of Laplace on quadrangles), Symmetry of integral quantities
-with a factor, Update in TimeLoopAdaptive, variational energy-based hysteresis
-(above 1100 A/m), iso-lines through nodes, the radius of wires (a fixed
-0.154797) now a parameter of Laplace and GradLaplace, needed for the analytic
-integration on lines in 3D, where it is now divided by the length of the
-elements, as Gauss integration with BF_Volume (the field is unchanged, the
-coefficients of BF_Volume are the charges of the elements), the measure of
-SurSphShell and SurRectShell (which was refused), NSxGradHelmholtz (the
-normal and the gradient at the source, the sign of the imaginary part),
-VolAxiPlpdX (the radius is the transformed one), -name with a name shorter than
-4 characters, memory leaks of Cell_EB and Jrev_EB, IterativeTimeReduction (a
-crash with a Flag that is not a Constant[], now an error; a Flag that is the
-first function; values used before being computed), crashes of GetForcedStr
-with an undefined name and of SetCumulativeVariable without {$name}, the
-removal of regions with - in a list (all the occurrences, the order kept); renamed
+4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial;
+faster parsing, assembly, integral quantities and post-processing, with less
+memory; improved MPI support (meshes partitioned when read, .pre, .res and
+field maps written in parallel); hierarchical function spaces of arbitrary
+order (BF_*Legendre, with tree gauges), 2nd order edge elements on all element
+types; automatic entities, Jacobians and integration rules (Auto); automatic
+iterative solvers (-getdp_solver auto: BoomerAMG, AMS, PRESB), reuse of
+preconditioners, overlapping domain decomposition (PCASM, PCHPDDM, ORAS);
+inexact Newton with line search, PETSc SNES in SolveNL; 2nd order time stepping
+also for nonlinear problems and circuits, new TimeLoopMidpoint and TimeLoopBDF;
+faster multi-harmonic analysis, on the common period of the frequencies, which
+can start a time stepping and read solutions with other frequencies; field maps
+on high-order elements, mesh-based in MSH 4.2 by default; VTU output for
+ParaView (NodeVTU, ElementVTU); FourierTransform of each region; SurfaceArea
+and GetVolume of curved elements and of lists of regions; new ReadTable,
+SingleProcess, ValueFromMap, ...; changes of behavior: output files relative to
+the main file (MainDirectory), SLEPc is the default eigensolver, .res format
+1.2 (frequencies and eigenvalues stored apart from the time), .pre files with
+the data of associated unknowns fixed by a resolution, quantities without Dof{}
+terms get their degrees of freedom, Init values applied at each InitSolution,
+other systems post-processed at the same time step, ChangeOfCoordinates in
+Print starts from the mesh coordinates at each time step, the radius of wires
+is a parameter of Laplace and GradLaplace; fixes that change results: BF_Facet
+(flux 1 on quadrangles, Links that follow the orientation), BF_Node_2F on
+prisms, BF_Volume on high-order elements, self-Links with coefficient != 1,
+derivatives of local quantities in integral quantities, Symmetry of integral
+quantities with a factor, analytic integration of Laplace (lines in 3D,
+quadrangles) and Helmholtz, NSxGradHelmholtz, singular Gauss quadrature with 4
+points on triangles, shell transformations (VolRectShell, SurRectShell,
+SurSphShell, VolAxiPlpdX), variational energy-based hysteresis (above 1100
+A/m), Distance (signed), functions (Exp, Log, ...) at several frequencies,
+spherical and complex Bessel functions, MaxOverTime, Print at a point between
+two regions, iso-lines through nodes, TransferSolution of a pre-resolution (its
+last solution), Update in TimeLoopAdaptive, IterativeTimeReduction,
+GenerateListOfRHS with a group, NewCoordinates on a part of the mesh,
+DisjointOf an empty group, removal of regions with - in a list; renamed
 IterativeLoopAdvanced, SetSolverOptions, WithConstant (AlignedWith), MHFromTime
-and MHCouplingFromTime
-(the older names are reported); deprecated SaveSolutionExtendedMH,
-SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
-features (combined quantities in Print, old mesh adaptation, OpenMP with its -nt
-option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos, FourierTransformJ, the
-differential geometry functions Hodge, WedgeProduct, PullBack, ..., the
-MetricTensor of Galerkin terms and the Frequency option of Print) and unused
-or broken ones (Write[], the forms SaveMesh[A] and SaveMesh[A, group], which
-crashed, -fd_jacobian, the hysteresis functions Update_Cell_K and *_Vinch_K
-(use the *_EB ones), the basis functions that only stopped with
-an error (BF_Edge_3E, BF_Edge_3V, BF_Edge_4V, BF_Node_3V and the functions
-built on them), BF_Wire, GetNumElement (use ElementNum), the group functions
+and MHCouplingFromTime (the older names are reported); deprecated
+SaveSolutionExtendedMH, SaveSolutionMHtoTime and AddMHMoving (now automatic);
+removed deprecated features (combined quantities in Print, old mesh adaptation,
+OpenMP with its -nt option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos,
+FourierTransformJ, the differential geometry functions Hodge, WedgeProduct,
+PullBack, ..., the MetricTensor of Galerkin terms, the Frequency option of
+Print) and unused or broken ones (Write[], SaveMesh[A] and SaveMesh[A, group],
+-fd_jacobian, the hysteresis functions Update_Cell_K and *_Vinch_K (use *_EB),
+BF_Edge_3E, BF_Edge_3V, BF_Edge_4V, BF_Node_3V and the functions built on them,
+BF_Wire, SubdFunction, GetNumElement (use ElementNum), the group functions
 Dual*Of, the operators NSx, NSxd, NSxGrad and NPxGrad, Full_Matrix, the
-integration subtype Adaptative and the unused fields MaxNumberOfPoints,
+integration subtype Adaptative and the fields MaxNumberOfPoints,
 NumberOfDivisions, MaxNumberOfDivisions and StoppingCriterion); GetDP now
 requires C++17, CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 

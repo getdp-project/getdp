@@ -29,6 +29,8 @@
 #include <gmsh/GModel.h>
 #include <gmsh/PView.h>
 #include <gmsh/PViewData.h>
+#include <gmsh/PViewDataGModel.h>
+#include <gmsh/MElement.h>
 #endif
 #include "MallocUtils.h"
 #if defined(HAVE_MPI)
@@ -699,8 +701,43 @@ static void Pos_Evaluate(struct Formulation *Formulation_P,
   }
 }
 
+#if defined(HAVE_GMSH)
+// The value of a vector view at a point, at a time step, if the view has one
+static bool Pos_SearchVector(PViewData *data, int step, double x, double y,
+                             double z, double *value)
+{
+  if(!data->hasTimeStep(step)) return false;
+  PViewDataGModel *d = dynamic_cast<PViewDataGModel *>(data);
+  if(!d) return data->searchVector(x, y, z, value, step);
+
+  // the mesh of a mesh-based view can have elements without values, where
+  // searchVector gives zero: use the elements with values only
+  if(d->getNumComponents(step, 0, 0) != 3) return false;
+  const bool nodeData = d->isNodeData();
+  SPoint3 p(x, y, z);
+  for(MElement *e : d->getModel(step)->getMeshElementsByCoord(p)) {
+    const int n = e->getNumVertices();
+    std::vector<double> v(3 * n);
+    bool hasValues = true;
+    for(int i = 0; i < n && hasValues; i++)
+      for(int j = 0; j < 3 && hasValues; j++)
+        hasValues = d->getValueByIndex(
+          step, nodeData ? e->getVertex(i)->getNum() : e->getNum(), i, j,
+          v[3 * i + j]);
+    if(!hasValues) continue;
+    double xyz[3] = {x, y, z}, uvw[3];
+    e->xyz2uvw(xyz, uvw);
+    for(int j = 0; j < 3; j++)
+      value[j] = e->interpolate(&v[j], uvw[0], uvw[1], uvw[2], 3);
+    return true;
+  }
+  return false;
+}
+#endif
+
 // NewCoordinates: a new mesh, written in NewCoordinatesFile, with the
-// coordinates of its nodes given by the vector view of the Print
+// coordinates of its nodes given by the vector view of the Print (the nodes
+// where the view has no value are not moved)
 static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
 {
   if(PostSubOperation_P->NewCoordinates) {
@@ -716,6 +753,7 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
     std::vector<GEntity *> entities;
     m->getEntities(entities);
     std::map<MVertex *, std::vector<double>, MVertexPtrLessThan> newcoords;
+    int numNotFound = 0;
     for(unsigned int i = 0; i < entities.size(); i++) {
       for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
         MVertex *v = entities[i]->mesh_vertices[j];
@@ -724,16 +762,20 @@ static void Pos_WriteNewCoordinates(struct PostSubOperation *PostSubOperation_P)
         std::vector<double> xyz(3);
         bool found = false;
         for(int step = data->getNumTimeSteps() - 1; step >= 0 && !found; step--)
-          found = data->hasTimeStep(step) &&
-                  data->searchVector(v->x(), v->y(), v->z(), &xyz[0], step);
-        if(!found)
-          Message::Error(
-            "Did not find new coordinate Vector at point (%g,%g,%g) "
-            "from file %s",
-            v->x(), v->y(), v->z(), View.FileName);
-        newcoords[v] = xyz;
+          found =
+            Pos_SearchVector(data, step, v->x(), v->y(), v->z(), &xyz[0]);
+        if(found)
+          newcoords[v] = xyz;
+        else
+          numNotFound++;
       }
     }
+    if(newcoords.empty())
+      Message::Error("Did not find new coordinates (vector values) in file %s",
+                     View.FileName);
+    else if(numNotFound)
+      Message::Info("%d nodes without new coordinates are not moved",
+                    numNotFound);
 
     for(std::map<MVertex *, std::vector<double>, MVertexPtrLessThan>::iterator
           it = newcoords.begin();
@@ -794,6 +836,11 @@ void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostSubOperation *PostSubOperation_P)
 {
   if(Pos_FileOperation(PostSubOperation_P)) return;
+
+  if(PostSubOperation_P->NewCoordinates && !PostSubOperation_P->FileOut) {
+    Message::Error("NewCoordinates needs a File, where the values are read");
+    return;
+  }
 
   // a real solution has no frequency, hence no instants: HarmonicToTime is
   // ignored, and the values are printed as they are

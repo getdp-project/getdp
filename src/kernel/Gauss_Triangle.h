@@ -118,8 +118,12 @@ static const double xts3[3] = {0.16666667, 0.81742619, 0.18257381};
 static const double yts3[3] = {0.16666667, 0.18257381, 0.81742619};
 static const double pts3[3] = {0.93483790, 0.15580629, 0.15580629};
 
-// 4 integration points
+// 4 integration points: exact for the polynomials of total degree 3 (recomputed
+// by solving the equations of the exact moments)
 
-static const double xts4[4] = {0.16385495, 0.61114353, 0.04756957, 0.17753138};
-static const double yts4[4] = {0.04756957, 0.17753138, 0.16385495, 0.61114353};
-static const double pts4[4] = {0.31161231, 0.31161293, 0.31161231, 0.31161293};
+static const double xts4[4] = {0.163755457715512, 0.611143688210988,
+                               0.047569407689675, 0.177531446383825};
+static const double yts4[4] = {0.047569407689675, 0.177531446383825,
+                               0.163755457715512, 0.611143688210988};
+static const double pts4[4] = {0.311612620070115, 0.311612620070115,
+                               0.311612620070115, 0.311612620070115};

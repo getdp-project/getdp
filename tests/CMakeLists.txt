@@ -943,6 +943,17 @@ if(HAVE_GMSH)
              GETDP "print_stored.pro -msh on_positive_side.msh -solve Steps \
                     -pos Coordinates")
 
+  # NewCoordinates on a part of the mesh (the other nodes are not moved), in a
+  # mesh-based and in a list-based view, Print of a string with several
+  # expressions, ValueName with several time steps, and -setlist with one value
+  # (see print_options.pro)
+  getdp_test(NAME print_options GMSH "on_positive_side.geo -2"
+             GETDP "print_options.pro -msh on_positive_side.msh -setlist L 1 7 -solve Write"
+                   "print_options.pro -msh new_coordinates.msh -setlist L 1 7 -solve Check")
+  getdp_test(NAME print_options_list_based GMSH "on_positive_side.geo -2"
+             GETDP "print_options.pro -msh on_positive_side.msh -setlist L 1 7 -solve Write -list-based"
+                   "print_options.pro -msh new_coordinates.msh -setlist L 1 7 -solve Check")
+
   # Print with Order: a field exported on Lagrange elements of a given order
   # (in a mesh made on the fly) and read back by Gmsh; Depth on the same
   # elements, and the field given on the elements of the mesh with an
@@ -1047,6 +1058,58 @@ getdp_test(NAME hysteresis_functions GMSH "hysteresis_functions.geo -1"
 getdp_test(NAME time_reduction GMSH "time_reduction.geo -1"
            GETDP "time_reduction.pro -msh time_reduction.msh -solve R -setnumber Set 1"
                  "time_reduction.pro -msh time_reduction.msh -solve R -setnumber Set 2")
+
+# MaxOverTime over all the solutions, the first one included (see
+# max_over_time.pro)
+getdp_test(NAME max_over_time GMSH "time_schemes.geo -1"
+           GETDP "max_over_time.pro -msh time_schemes.msh -solve R")
+
+# Bessel functions at 0, and of a complex argument in a real system (see
+# bessel_functions.pro)
+getdp_test(NAME bessel_functions GMSH "time_schemes.geo -1"
+           GETDP "bessel_functions.pro -msh time_schemes.msh -solve R")
+
+# Python scripts with a relative and an absolute path (see python_path.pro)
+getdp_test(NAME python_path GMSH "time_schemes.geo -1"
+           GETDP "./python_path.pro -msh time_schemes.msh -solve R"
+           EXTRA_FILES python_path.py REQUIRES "Python")
+
+# CopyDegreesOfFreedom, with a fixed value that waits for a pre-resolution and
+# has an associated unknown (see copy_dofs.pro)
+getdp_test(NAME copy_dofs GMSH "time_reduction.geo -1"
+           GETDP "copy_dofs.pro -msh time_reduction.msh -solve R")
+
+# SaveSolutionWithEntityNum with a group that excludes entities: the file is
+# read by a second run (see save_entity_num.pro)
+getdp_test(NAME save_entity_num GMSH "save_entity_num.geo -1"
+           GETDP "save_entity_num.pro -msh save_entity_num.msh -solve Save \
+                  -name entity"
+                 "save_entity_num.pro -msh save_entity_num.msh -solve Check")
+
+# GenerateListOfRHS: its group, and the generations that follow (see
+# generate_list_of_rhs.pro)
+getdp_test(NAME generate_list_of_rhs GMSH "generate_list_of_rhs.geo -1"
+           GETDP "generate_list_of_rhs.pro -msh generate_list_of_rhs.msh \
+                  -solve R")
+
+# IterativeTimeReduction that reaches NbrMaxIteration (see
+# time_reduction_max.pro)
+getdp_test(NAME time_reduction_max GMSH "time_reduction.geo -1"
+           GETDP "time_reduction_max.pro -msh time_reduction.msh -solve R")
+
+# ElementsOf with DisjointOf and OnOneSideOf, also of an empty group (see
+# disjoint_of.pro)
+getdp_test(NAME disjoint_of GMSH "disjoint_of.geo -2"
+           GETDP "disjoint_of.pro -msh disjoint_of.msh -solve R")
+
+# BF_Volume and BF_VolumeZ on elements of order 2 (see bf_volume_order2.pro)
+getdp_test(NAME bf_volume_order2 GMSH "bf_volume_order2.geo -3 -order 2"
+           GETDP "bf_volume_order2.pro -msh bf_volume_order2.msh -solve R")
+
+# the Gauss quadratures with a 1/R singularity on triangles (see
+# gauss_singular.pro)
+getdp_test(NAME gauss_singular GMSH "gauss_singular.geo -2"
+           GETDP "gauss_singular.pro -msh gauss_singular.msh -solve R")
 
 # the force functions of F_Misc.cpp, assembled (see force_functions.pro)
 getdp_test(NAME force_functions GMSH "force_functions.geo -3"

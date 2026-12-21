@@ -259,6 +259,9 @@ void Dof_FreeDofData(struct DofData *DofData_P)
 
   List_Delete(DofData_P->OnlyTheseMatrices);
   List_Delete(DofData_P->GenerateGroups);
+  for(std::size_t i = 0; i < DofData_P->ListOfRHS.size(); i++)
+    LinAlg_DestroyVector(&DofData_P->ListOfRHS[i]);
+  std::vector<gVector>().swap(DofData_P->ListOfRHS);
 
   if(DofData_P->Flag_MHMoving) {
     LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
@@ -571,6 +574,7 @@ void Dof_ReadFilePRE0(int *Num_Resolution, int *Nbr_DofData)
 //   DOF_FIXEDWITHASSOCIATE:  a = NumDof, b = TimeFunctionIndex, d = Val
 //   DOF_FIXED:               b = TimeFunctionIndex, d = Val
 //   DOF_FIXED_SOLVE:         b = TimeFunctionIndex
+//   DOF_FIXEDWITHASSOCIATE_SOLVE: a = NumDof, b = TimeFunctionIndex
 //   DOF_UNKNOWN_INIT:        a = NumDof, b = PartitionOrNonLocal, d = Val, Val2
 //   DOF_LINK, DOF_LINKCPLX:  b = EntityRef, d = Coef, Coef2
 static int Dof_BinaryPRE = 0;
@@ -618,6 +622,10 @@ static void Dof_WriteDofBinaryPRE(struct Dof *Dof_P)
   case DOF_FIXED_SOLVE:
     i[5] = Dof_P->Case.FixedAssociate.TimeFunctionIndex;
     break;
+  case DOF_FIXEDWITHASSOCIATE_SOLVE:
+    i[4] = Dof_P->Case.FixedAssociate.NumDof;
+    i[5] = Dof_P->Case.FixedAssociate.TimeFunctionIndex;
+    break;
   case DOF_UNKNOWN_INIT:
     i[4] = Dof_P->Case.Unknown.NumDof;
     i[5] = Dof_P->Case.Unknown.PartitionOrNonLocal;
@@ -662,6 +670,10 @@ static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
     Dof_P->Case.FixedAssociate.NumDof = i[4];
     Dof_P->Case.FixedAssociate.TimeFunctionIndex = i[5];
     LinAlg_SetScalar(&Dof_P->Val, d);
+    break;
+  case DOF_FIXEDWITHASSOCIATE_SOLVE:
+    Dof_P->Case.FixedAssociate.NumDof = i[4];
+    Dof_P->Case.FixedAssociate.TimeFunctionIndex = i[5];
     break;
   case DOF_FIXED:
   case DOF_FIXED_SOLVE:
@@ -840,6 +852,10 @@ static void Dof_WriteDofPRE(void *a, void *b)
   case DOF_FIXED_SOLVE:
     Dof_PrintfPRE("%d\n", Dof_P->Case.FixedAssociate.TimeFunctionIndex);
     break;
+  case DOF_FIXEDWITHASSOCIATE_SOLVE:
+    Dof_PrintfPRE("%d %d\n", Dof_P->Case.FixedAssociate.NumDof,
+            Dof_P->Case.FixedAssociate.TimeFunctionIndex);
+    break;
   case DOF_UNKNOWN_INIT:
     Dof_PrintfPRE("%d ", Dof_P->Case.Unknown.NumDof);
     Dof_PrintScalarPRE(&Dof_P->Val);
@@ -899,6 +915,13 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
     if(fscanf(File_PRE, "%d", &Dof_P->Case.FixedAssociate.TimeFunctionIndex) !=
        1) {
       Message::Error("Could not read DOF_FIXED_SOLVED");
+      return false;
+    }
+    break;
+  case DOF_FIXEDWITHASSOCIATE_SOLVE:
+    if(fscanf(File_PRE, "%d %d", &Dof_P->Case.FixedAssociate.NumDof,
+              &Dof_P->Case.FixedAssociate.TimeFunctionIndex) != 2) {
+      Message::Error("Could not read DOF_FIXEDWITHASSOCIATE_SOLVE");
       return false;
     }
     break;
@@ -1390,40 +1413,44 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
       // meshes)
       List_Delete(Group_P->ExtendedList);
       Generate_ExtendedGroup(Group_P);
-      int n = List_Nbr(Group_P->ExtendedList);
+      // the entities to write (SuppList assumed to be "Not"!)
+      std::vector<int> nums;
+      for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
+        int num;
+        List_Read(Group_P->ExtendedList, i, &num);
+        if(!Group_P->InitialSuppList ||
+           (!List_Search(Group_P->ExtendedSuppList, &num, fcmp_int)))
+          nums.push_back(num);
+      }
+      int n = (int)nums.size();
       fprintf(fpRe, "%d\n", n);
       exportRe.push_back(n);
       if(fpIm) {
         fprintf(fpIm, "%d\n", n);
         exportIm.push_back(n);
       }
-      for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
-        int num;
-        List_Read(Group_P->ExtendedList, i, &num);
-        if(!Group_P->InitialSuppList ||
-           (!List_Search(Group_P->ExtendedSuppList, &num, fcmp_int))) {
-          // SuppList assumed to be "Not"!
-          if(it->second.count(num)) {
-            std::complex<double> s = it->second[num];
-            fprintf(fpRe, "%d %.16g\n", num, s.real());
-            exportRe.push_back(num);
-            exportRe.push_back(s.real());
-            if(fpIm) {
-              fprintf(fpIm, "%d %.16g\n", num, s.imag());
-              exportIm.push_back(num);
-              exportIm.push_back(s.imag());
-            }
+      for(int i = 0; i < n; i++) {
+        int num = nums[i];
+        if(it->second.count(num)) {
+          std::complex<double> s = it->second[num];
+          fprintf(fpRe, "%d %.16g\n", num, s.real());
+          exportRe.push_back(num);
+          exportRe.push_back(s.real());
+          if(fpIm) {
+            fprintf(fpIm, "%d %.16g\n", num, s.imag());
+            exportIm.push_back(num);
+            exportIm.push_back(s.imag());
           }
-          else {
-            // yes, write zero: that's on purpose for the iterative schemes
-            fprintf(fpRe, "%d 0\n", num);
-            exportRe.push_back(num);
-            exportRe.push_back(0);
-            if(fpIm) {
-              fprintf(fpIm, "%d 0\n", num);
-              exportIm.push_back(num);
-              exportIm.push_back(0);
-            }
+        }
+        else {
+          // yes, write zero: that's on purpose for the iterative schemes
+          fprintf(fpRe, "%d 0\n", num);
+          exportRe.push_back(num);
+          exportRe.push_back(0);
+          if(fpIm) {
+            fprintf(fpIm, "%d 0\n", num);
+            exportIm.push_back(num);
+            exportIm.push_back(0);
           }
         }
       }

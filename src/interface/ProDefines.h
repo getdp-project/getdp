@@ -999,11 +999,11 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_OneZ", (CAST)BF_OneZ, (CAST)BF_Zero, (CAST)BF_One, 0., ALL, 0},
 
   {"BF_Region", (CAST)BF_Region, (CAST)BF_dRegion, (CAST)BF_Zero, 0., ALL, 0},
-  {"BF_RegionX", (CAST)BF_RegionX, (CAST)BF_dRegionX, (CAST)BF_Zero, 0., ALL,
+  {"BF_RegionX", (CAST)BF_RegionX, (CAST)BF_dRegion, (CAST)BF_Zero, 0., ALL,
    0},
-  {"BF_RegionY", (CAST)BF_RegionY, (CAST)BF_dRegionY, (CAST)BF_Zero, 0., ALL,
+  {"BF_RegionY", (CAST)BF_RegionY, (CAST)BF_dRegion, (CAST)BF_Zero, 0., ALL,
    0},
-  {"BF_RegionZ", (CAST)BF_RegionZ, (CAST)BF_dRegionZ, (CAST)BF_Zero, 0., ALL,
+  {"BF_RegionZ", (CAST)BF_RegionZ, (CAST)BF_dRegion, (CAST)BF_Zero, 0., ALL,
    0},
 
   {"BF_Global", (CAST)BF_Global, (CAST)BF_dGlobal, (CAST)BF_dInvGlobal, 0., ALL,

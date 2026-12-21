@@ -42,15 +42,17 @@ void BF_Region(struct Element *Element, int NumRegion, double u, double v,
     BF_SubFunction(Element, Element->NumSubFunction[0][NumRegion - 1], 1, s);
 }
 
+// Exterior derivative of BF_Region, BF_RegionX, BF_RegionY and BF_RegionZ,
+// which are constant without SubFunction
+
 void BF_dRegion(struct Element *Element, int NumRegion, double u, double v,
                 double w, double *s)
 {
-  *s = 1.;
+  s[0] = s[1] = s[2] = 0.;
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
-    BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 1, s);
-  else
-    *s = 0.;
+    Message::Error("The derivative of BF_Region with a SubFunction is not "
+                   "available");
 }
 
 // BF_RegionX, Y, Z
@@ -83,44 +85,6 @@ void BF_RegionZ(struct Element *Element, int NumRegion, double u, double v,
 
   if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
     BF_SubFunction(Element, Element->NumSubFunction[0][NumRegion - 1], 3, s);
-}
-
-void BF_dRegionX(struct Element *Element, int NumRegion, double u, double v,
-                 double w, double s[])
-{
-  s[1] = s[2] = 0.;
-  s[0] = 1.; // TODO: to be finalized
-
-  if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
-    BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
-  else
-    s[0] = 0.;
-}
-
-void BF_dRegionY(struct Element *Element, int NumRegion, double u, double v,
-                 double w, double s[])
-{
-  s[0] = s[2] = 0.;
-  s[1] = 1.; // TODO: to be finalized
-
-  if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
-    BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
-  else
-    s[1] = 0.;
-}
-
-void BF_dRegionZ(struct Element *Element, int NumRegion, double u, double v,
-                 double w, double s[])
-{
-  // TODO: to be finalized
-  // s[0] = s[1] = 0. ;  s[2] = 1. ;
-  s[0] = s[2] = 0.;
-  s[1] = -1.;
-
-  if(Element->NumSubFunction[0][NumRegion - 1] >= 0)
-    BF_SubFunction(Element, Element->NumSubFunction[2][NumRegion - 1], 3, s);
-  else
-    s[1] = 0.;
 }
 
 void BF_Zero(struct Element *Element, int Num, double u, double v, double w,

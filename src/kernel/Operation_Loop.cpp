@@ -528,6 +528,10 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
 
     if(Operation_TakeBreak()) break;
   }
+
+  LinAlg_DestroyVector(&xn);
+  LinAlg_DestroyVector(&rhs);
+  for(int i = 0; i < numStepRK; i++) LinAlg_DestroyVector(&ki[i]);
 }
 
 void Operation_Sleep(struct Resolution *Resolution_P,

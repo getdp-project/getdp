@@ -113,6 +113,11 @@ int BesselKnComplex(double n, int num, double xr, double xi, double *valr,
 
 int BesselSphericalJn(double n, int num, double x, double *val)
 {
+  if(x == 0. && n >= 0) {
+    // (the limits: j_0(0) = 1, j_n(0) = 0 for n > 0)
+    for(int i = 0; i < num; i++) val[i] = (n + i == 0) ? 1. : 0.;
+    return 0;
+  }
   int ierr = BesselJn(n + 0.5, num, x, val);
   double coef = sqrt(0.5 * M_PI / x);
   for(int i = 0; i < num; i++) { val[i] *= coef; }

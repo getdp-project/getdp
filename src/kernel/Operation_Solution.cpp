@@ -410,6 +410,7 @@ void Operation_CopyDofs(struct Resolution *Resolution_P,
       switch(Dof_P->Type) {
       case DOF_UNKNOWN: v.push_back(Dof_P->Case.Unknown.NumDof); break;
       case DOF_FIXEDWITHASSOCIATE:
+      case DOF_FIXEDWITHASSOCIATE_SOLVE:
         v.push_back(Dof_P->Case.FixedAssociate.NumDof);
         break;
       case DOF_FIXED:
