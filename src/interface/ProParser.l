@@ -132,7 +132,6 @@ CallTest                     return tCallTest;
 Case                         return tCase;
 Ceil                         return tCeil;
 ChangeOfCoordinates          return tChangeOfCoordinates;
-ChangeOfCoordinates2         return tChangeOfCoordinates2;
 ChangeOfState                return tChangeOfState;
 ChangeOfValues               return tChangeOfValues;
 CheckVariables               return tCheckVariables;
@@ -187,7 +186,6 @@ DimNameSpace                 return tDimNameSpace;
 DirName                      return tDirName;
 Distributed                  { Pro_NoteOlderName(NULL, yytext); return tSingleProcess; }
 DivisionCoefficient          return tDivisionCoefficient;
-DofValue                     return tDofValue;
 Dt                           return tDt;
 DtDof                        return tDtDof;
 DtDofJacNL                   return tDtDofJacNL;
@@ -225,7 +223,6 @@ FixRelativePath              return tFixRelativePath;
 Flag                         return tFlag;
 Floor                        return tFloor;
 Fmod                         return tFmod;
-Footer                       return tFooter;
 For                          return tFor;
 Format                       return tFormat;
 Formulation                  return tFormulation;
@@ -234,7 +231,6 @@ Frequency                    return tFrequency;
 FrequencyLegend              return tFrequencyLegend;
 FrequencySpectrum            return tFrequencySpectrum;
 DummyFrequencies             { Pro_NoteOlderName(NULL, yytext); return tFrequencySpectrum; }
-Full_Matrix                  return tFull_Matrix;
 Function                     return tFunction;
 FunctionRef                  return tFunctionRef;
 FunctionSpace                return tFunctionSpace;
@@ -283,7 +279,6 @@ GETDP_MINOR_VERSION          return tGETDP_MINOR_VERSION;
 GETDP_PATCH_VERSION          return tGETDP_PATCH_VERSION;
 
 HarmonicToTime               return tHarmonicToTime;
-Header                       return tHeader;
 Hidden                       return tHidden;
 Hypot                        return tHypot;
 
@@ -339,8 +334,6 @@ MPI_Size                     return tMPI_Size;
 Min                          return tMin;
 Macro                        return tMacro;
 Max                          return tMax;
-MaxNumberOfDivisions         return tMaxNumberOfDivisions;
-MaxNumberOfPoints            return tMaxNumberOfPoints;
 MeshMovingBand2D             return tMeshMovingBand2D;
 Modulo                       return tModulo;
 MovingBand2D                 return tMovingBand2D;
@@ -365,7 +358,6 @@ NeverDt                      return tNeverDt;
 NoMesh                       return tNoMesh;
 NoNewLine                    return tNoNewLine;
 NoTitle                      return tNoTitle;
-NumberOfDivisions            return tNumberOfDivisions;
 NumberOfPoints               return tNumberOfPoints;
 NumInclude                   return tNumInclude;
 
@@ -448,7 +440,6 @@ Solver                       return tSolver;
 Sort                         return tSort;
 Sprintf                      return tSprintf;
 Sqrt                         return tSqrt;
-StoppingCriterion            return tStoppingCriterion;
 Store                        { Pro_NoteOlderName(NULL, yytext); return tStoreInRegister; }
 StoreInVariable              return tStoreInVariable;
 StoreInField                 return tStoreInField;
@@ -470,7 +461,6 @@ StrChoice                    return tStrChoice;
 StrCmp                       return tStrCmp;
 StrFind                      return tStrFind;
 StrLen                       return tStrLen;
-StrList                      return tStrList;
 StrSub                       return tStrSub;
 StringToName                 return tStringToName;
 S2N                          { Pro_NoteOlderName(NULL, yytext); return tStringToName; }
@@ -527,7 +517,6 @@ ValueName                    return tValueName;
 WithArgument                 return tWithArgument;
 WithConstant                 return tWithConstant;
 While                        return tWhile;
-Write                        return tWrite;
 
 {digit}+                     { // (a real number if it is too large for an int)
                                double d = atof(yytext);
@@ -823,15 +812,6 @@ void skipUntil_test(const char *skip, const char *until,
     }
 
   }
-}
-
-void hack_fsetpos_printf()
-{
-  char chars[5];
-  int c = input(), c2 = input(), c3 = input();
-  unput(c3); unput(c2); unput(c);
-  chars[0] = c; chars[1] = c2; chars[2] = c3; chars[3] = 0;
-  printf("++++++ c: %d %d %d /%s/\n", (int)c, (int)c2, (int)c3, chars);
 }
 
 void hack_fsetpos()

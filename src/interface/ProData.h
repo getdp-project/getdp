@@ -166,15 +166,6 @@ struct MovingBand2D {
 #define EDGESOFTREEIN 21
 #define FACETSOFTREEIN 22
 
-#define DUALNODESOF 30
-#define DUALEDGESOF 31
-#define DUALFACETSOF 32
-#define DUALVOLUMESOF 33
-
-#define BOUNDARYOFDUALNODESOF 40
-#define BOUNDARYOFDUALEDGESOF 41
-#define BOUNDARYOFDUALFACETSOF 42
-
 // the boundary of the subdomains of the overlapping domain decomposition
 #define OVERLAPBOUNDARY 50
 
@@ -371,13 +362,10 @@ struct IntegrationCase {
 // IntegrationCase.SubType
 #define STANDARD 1
 #define SINGULAR 2
-#define ADAPTATIVE 3
 
 struct Quadrature {
   int ElementType;
-  int NumberOfPoints, MaxNumberOfPoints;
-  int NumberOfDivisions, MaxNumberOfDivisions;
-  double StoppingCriterion;
+  int NumberOfPoints;
   void (*Function)();
 };
 
@@ -755,7 +743,6 @@ struct EquationTerm {
       } Term;
 
       int InIndex, SubRegion;
-      int Full_Matrix;
       int IntegrationMethodIndex, JacobianMethodIndex;
 
       int MatrixIndex; // block of the system (-1 if not given, see GenerateOnly)
@@ -1500,7 +1487,6 @@ struct IterativeLoopSystem {
 #define OPERATION_TRANSFERSOLUTION 80
 #define OPERATION_UPDATE 81
 #define OPERATION_UPDATECONSTRAINT 82
-#define OPERATION_WRITE 83
 #define OPERATION_GETRESIDUAL 84
 #define OPERATION_RENAMEFILE 85
 #define OPERATION_WHILE 86

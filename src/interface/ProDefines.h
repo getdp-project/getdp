@@ -45,13 +45,6 @@ const struct StringXDefine FunctionForGroup_Type[] = {
   {"GroupOfRegionsOf", GROUPOFREGIONSOF},
   {"EdgesOfTreeIn", EDGESOFTREEIN},
   {"FacetsOfTreeIn", FACETSOFTREEIN},
-  {"DualNodesOf", DUALNODESOF},
-  {"DualEdgesOf", DUALEDGESOF},
-  {"DualFacetsOf", DUALFACETSOF},
-  {"DualVolumesOf", DUALVOLUMESOF},
-  {"BoundaryOfDualNodesOf", BOUNDARYOFDUALNODESOF},
-  {"BoundaryOfDualEdgesOf", BOUNDARYOFDUALEDGESOF},
-  {"BoundaryOfDualFacetsOf", BOUNDARYOFDUALFACETSOF},
   {"MovingBand2D", MOVINGBAND2D},
   {"OverlapBoundary", OVERLAPBOUNDARY},
   {NULL, 0}};
@@ -102,7 +95,6 @@ const struct StringXDefine Integration_Type[] = {
 
 const struct StringXDefine Integration_SubType[] = {{"Standard", STANDARD},
                                                     {"Singular", SINGULAR},
-                                                    {"Adaptative", ADAPTATIVE},
                                                     {NULL, STANDARD}};
 
 const struct StringXDefine Element_Type[] = {
@@ -190,10 +182,6 @@ const struct StringXDefine Operator_Type[] = {{"NoOp", NOOP},
                                               {"DivInv", DIVINV},
 
                                               // unused
-                                              {"NSx", NSx},
-                                              {"NSxd", NSxEXTDER},
-                                              {"NSxGrad", NSxGRAD},
-                                              {"NPxGrad", NPxGRAD},
 
                                               {"D1", OP_D1},
                                               {"D2", OP_D2},
@@ -566,8 +554,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    1},
   {"BF_Node_3F", (CAST)BF_Node_3F, (CAST)BF_GradNode_3F, (CAST)BF_Zero, 3.,
    TRI | QUA | TET | HEX | PRI | PYR, 0},
-  {"BF_Node_3V", (CAST)BF_Node_3V, (CAST)BF_GradNode_3V, (CAST)BF_Zero, 3.,
-   HEX | PRI | PYR, 0},
 
   {"BF_GradNodeRealCoord", (CAST)BF_GradNodeRealCoord, (CAST)BF_Zero,
    (CAST)BF_Node, 0., ALL, 0},
@@ -584,8 +570,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    ALL, 1},
   {"BF_GradNode_3F", (CAST)BF_GradNode_3F, (CAST)BF_Zero, (CAST)BF_Node_3F, 2.,
    TRI | QUA | TET | HEX | PRI | PYR, 0},
-  {"BF_GradNode_3V", (CAST)BF_GradNode_3V, (CAST)BF_Zero, (CAST)BF_Node_3V, 2.,
-   HEX | PRI | PYR, 0},
 
   {"BF_GroupOfNodes", (CAST)BF_GroupOfNodes, (CAST)BF_GradGroupOfNodes,
    (CAST)BF_Zero, 1., ALL, 0},
@@ -601,8 +585,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_Zero, 3., ALL, 1},
   {"BF_GroupOfNodes_3F", (CAST)BF_GroupOfNodes_3F, (CAST)BF_GradGroupOfNodes_3F,
    (CAST)BF_Zero, 3., HEX | PRI | TET | HEX | PRI | PYR, 0},
-  {"BF_GroupOfNodes_3V", (CAST)BF_GroupOfNodes_3V, (CAST)BF_GradGroupOfNodes_3V,
-   (CAST)BF_Zero, 3., HEX | PRI | PYR, 0},
 
   {"BF_GradGroupOfNodes", (CAST)BF_GradGroupOfNodes, (CAST)BF_Zero,
    (CAST)BF_GroupOfNodes, 0., ALL, 0},
@@ -618,8 +600,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_GroupOfNodes_3E, 2., ALL, 1},
   {"BF_GradGroupOfNodes_3F", (CAST)BF_GradGroupOfNodes_3F, (CAST)BF_Zero,
    (CAST)BF_GroupOfNodes_3F, 2., HEX | PRI | TET | HEX | PRI | PYR, 0},
-  {"BF_GradGroupOfNodes_3V", (CAST)BF_GradGroupOfNodes_3V, (CAST)BF_Zero,
-   (CAST)BF_GroupOfNodes_3V, 2., HEX | PRI | PYR, 0},
 
   // H(curl) basis Functions and their curls
 
@@ -627,8 +607,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_Edge_1E", (CAST)BF_Edge, (CAST)BF_CurlEdge, (CAST)BF_Zero, 0.5, ALL, 1},
   {"BF_Edge_2E", (CAST)BF_Edge_2E, (CAST)BF_CurlEdge_2E, (CAST)BF_Zero, 1.,
    LIN | TRI | TET | QUA | HEX, 0},
-  {"BF_Edge_3E", (CAST)BF_Edge_3E, (CAST)BF_CurlEdge_3E, (CAST)BF_Zero, 1.5,
-   LIN | TRI | TET, 0},
   {"BF_Edge_3F_a", (CAST)BF_Edge_3F_a, (CAST)BF_CurlEdge_3F_a, (CAST)BF_Zero,
    1.5, LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_Edge_3F_b", (CAST)BF_Edge_3F_b, (CAST)BF_CurlEdge_3F_b, (CAST)BF_Zero,
@@ -649,13 +627,9 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_Zero, 1.5, HEX | PYR, 0},
   {"BF_Edge_3V_f", (CAST)BF_Edge_3V_f, (CAST)BF_CurlEdge_3V_f,
    (CAST)BF_Zero, 1.5, HEX | PYR, 0},
-  {"BF_Edge_3V", (CAST)BF_Edge_3V, (CAST)BF_CurlEdge_3V, (CAST)BF_Zero, 1.5,
-   LIN | TRI | TET, 0},
   {"BF_Edge_4E", (CAST)BF_Edge_4E, (CAST)BF_CurlEdge_4E, (CAST)BF_Zero, 2., ALL,
    1},
   {"BF_Edge_4F", (CAST)BF_Edge_4F, (CAST)BF_CurlEdge_4F, (CAST)BF_Zero, 2.,
-   LIN | TRI | TET, 0},
-  {"BF_Edge_4V", (CAST)BF_Edge_4V, (CAST)BF_CurlEdge_4V, (CAST)BF_Zero, 2.,
    LIN | TRI | TET, 0},
 
   {"BF_CurlEdge", (CAST)BF_CurlEdge, (CAST)BF_Zero, (CAST)BF_Edge, 0., ALL, 1},
@@ -663,8 +637,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    1},
   {"BF_CurlEdge_2E", (CAST)BF_CurlEdge_2E, (CAST)BF_Zero, (CAST)BF_Edge_2E, 0.,
    LIN | TRI | TET | QUA | HEX, 0},
-  {"BF_CurlEdge_3E", (CAST)BF_CurlEdge_3E, (CAST)BF_Zero, (CAST)BF_Edge_3E, 1.,
-   LIN | TRI | TET, 0},
   {"BF_CurlEdge_3F_a", (CAST)BF_CurlEdge_3F_a, (CAST)BF_Zero,
    (CAST)BF_Edge_3F_a, 1., LIN | TRI | TET | QUA | HEX | PRI | PYR, 0},
   {"BF_CurlEdge_3F_b", (CAST)BF_CurlEdge_3F_b, (CAST)BF_Zero,
@@ -685,13 +657,9 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_Edge_3V_e, 1., HEX | PYR, 0},
   {"BF_CurlEdge_3V_f", (CAST)BF_CurlEdge_3V_f, (CAST)BF_Zero,
    (CAST)BF_Edge_3V_f, 1., HEX | PYR, 0},
-  {"BF_CurlEdge_3V", (CAST)BF_CurlEdge_3V, (CAST)BF_Zero, (CAST)BF_Edge_3V, 1.,
-   LIN | TRI | TET, 0},
   {"BF_CurlEdge_4E", (CAST)BF_CurlEdge_4E, (CAST)BF_Zero, (CAST)BF_Edge_4E, 1.,
    ALL, 1},
   {"BF_CurlEdge_4F", (CAST)BF_CurlEdge_4F, (CAST)BF_Zero, (CAST)BF_Edge_4F, 1.,
-   LIN | TRI | TET, 0},
-  {"BF_CurlEdge_4V", (CAST)BF_CurlEdge_4V, (CAST)BF_Zero, (CAST)BF_Edge_4V, 1.,
    LIN | TRI | TET, 0},
 
   {"BF_GroupOfEdges", (CAST)BF_GroupOfEdges, (CAST)BF_CurlGroupOfEdges,
@@ -700,21 +668,15 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_Zero, 0.5, ALL, 1},
   {"BF_GroupOfEdges_2E", (CAST)BF_GroupOfEdges_2E, (CAST)BF_CurlGroupOfEdges_2E,
    (CAST)BF_Zero, 1., LIN | TRI | TET, 0},
-  {"BF_GroupOfEdges_3E", (CAST)BF_GroupOfEdges_3E, (CAST)BF_CurlGroupOfEdges_3E,
-   (CAST)BF_Zero, 1.5, LIN | TRI | TET, 0},
   {"BF_GroupOfEdges_3F_a", (CAST)BF_GroupOfEdges_3F_a,
    (CAST)BF_CurlGroupOfEdges_3F_a, (CAST)BF_Zero, 1.5, LIN | TRI | TET, 0},
   {"BF_GroupOfEdges_3F_b", (CAST)BF_GroupOfEdges_3F_b,
    (CAST)BF_CurlGroupOfEdges_3F_b, (CAST)BF_Zero, 1.5, LIN | TRI | TET, 0},
   {"BF_GroupOfEdges_3F_c", (CAST)BF_GroupOfEdges_3F_c,
    (CAST)BF_CurlGroupOfEdges_3F_c, (CAST)BF_Zero, 1.5, LIN | TRI | TET, 0},
-  {"BF_GroupOfEdges_3V", (CAST)BF_GroupOfEdges_3V, (CAST)BF_CurlGroupOfEdges_3V,
-   (CAST)BF_Zero, 1.5, LIN | TRI | TET, 0},
   {"BF_GroupOfEdges_4E", (CAST)BF_GroupOfEdges_4E, (CAST)BF_CurlGroupOfEdges_4E,
    (CAST)BF_Zero, 2., ALL, 1},
   {"BF_GroupOfEdges_4F", (CAST)BF_GroupOfEdges_4F, (CAST)BF_CurlGroupOfEdges_4F,
-   (CAST)BF_Zero, 2., LIN | TRI | TET, 0},
-  {"BF_GroupOfEdges_4V", (CAST)BF_GroupOfEdges_4V, (CAST)BF_CurlGroupOfEdges_4V,
    (CAST)BF_Zero, 2., LIN | TRI | TET, 0},
 
   {"BF_CurlGroupOfEdges", (CAST)BF_CurlGroupOfEdges, (CAST)BF_Zero,
@@ -723,22 +685,16 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_GroupOfEdges, 0., ALL, 1},
   {"BF_CurlGroupOfEdges_2E", (CAST)BF_CurlGroupOfEdges_2E, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_2E, 0., LIN | TRI | TET, 0},
-  {"BF_CurlGroupOfEdges_3E", (CAST)BF_CurlGroupOfEdges_3E, (CAST)BF_Zero,
-   (CAST)BF_GroupOfEdges_3E, 1., LIN | TRI | TET, 0},
   {"BF_CurlGroupOfEdges_3F_a", (CAST)BF_CurlGroupOfEdges_3F_a, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_3F_a, 1., LIN | TRI | TET, 0},
   {"BF_CurlGroupOfEdges_3F_b", (CAST)BF_CurlGroupOfEdges_3F_b, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_3F_b, 1., LIN | TRI | TET, 0},
   {"BF_CurlGroupOfEdges_3F_c", (CAST)BF_CurlGroupOfEdges_3F_c, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_3F_c, 1., LIN | TRI | TET, 0},
-  {"BF_CurlGroupOfEdges_3V", (CAST)BF_CurlGroupOfEdges_3V, (CAST)BF_Zero,
-   (CAST)BF_GroupOfEdges_3V, 1., LIN | TRI | TET, 0},
   {"BF_CurlGroupOfEdges_4E", (CAST)BF_CurlGroupOfEdges_4E, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_4E, 1., ALL, 1},
   {"BF_CurlGroupOfEdges_4F", (CAST)BF_CurlGroupOfEdges_4F, (CAST)BF_Zero,
    (CAST)BF_GroupOfEdges_4F, 1., LIN | TRI | TET, 0},
-  {"BF_CurlGroupOfEdges_4V", (CAST)BF_CurlGroupOfEdges_4V, (CAST)BF_Zero,
-   (CAST)BF_GroupOfEdges_4V, 1., LIN | TRI | TET, 0},
 
   // H(curl, perp) basis Functions and their curls
 
@@ -757,8 +713,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_PerpendicularEdge_3F", (CAST)BF_PerpendicularEdge_3F,
    (CAST)BF_CurlPerpendicularEdge_3F, (CAST)BF_Zero, 3.,
    TRI | QUA | TET | HEX | PRI, 0},
-  {"BF_PerpendicularEdge_3V", (CAST)BF_PerpendicularEdge_3V,
-   (CAST)BF_CurlPerpendicularEdge_3V, (CAST)BF_Zero, 3., HEX | PRI, 0},
 
   {"BF_CurlPerpendicularEdge", (CAST)BF_CurlPerpendicularEdge, (CAST)BF_Zero,
    (CAST)BF_PerpendicularEdge, 0., ALL, 0},
@@ -775,8 +729,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_CurlPerpendicularEdge_3F", (CAST)BF_CurlPerpendicularEdge_3F,
    (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_3F, 2.,
    TRI | QUA | TET | HEX | PRI, 0},
-  {"BF_CurlPerpendicularEdge_3V", (CAST)BF_CurlPerpendicularEdge_3V,
-   (CAST)BF_Zero, (CAST)BF_PerpendicularEdge_3V, 2., HEX | PRI, 0},
 
   {"BF_GroupOfPerpendicularEdges", (CAST)BF_GroupOfPerpendicularEdges,
    (CAST)BF_CurlGroupOfPerpendicularEdges, (CAST)BF_Zero, 1., ALL, 0},
@@ -794,8 +746,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_GroupOfPerpendicularEdges_3F", (CAST)BF_GroupOfPerpendicularEdges_3F,
    (CAST)BF_CurlGroupOfPerpendicularEdges_3F, (CAST)BF_Zero, 3.,
    TRI | QUA | TET | HEX | PRI, 0},
-  {"BF_GroupOfPerpendicularEdges_3V", (CAST)BF_GroupOfPerpendicularEdges_3V,
-   (CAST)BF_CurlGroupOfPerpendicularEdges_3V, (CAST)BF_Zero, 3., HEX | PRI, 0},
 
   {"BF_CurlGroupOfPerpendicularEdges", (CAST)BF_CurlGroupOfPerpendicularEdges,
    (CAST)BF_Zero, (CAST)BF_GroupOfPerpendicularEdges, 0., ALL, 0},
@@ -817,9 +767,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_CurlGroupOfPerpendicularEdges_3F",
    (CAST)BF_CurlGroupOfPerpendicularEdges_3F, (CAST)BF_Zero,
    (CAST)BF_GroupOfPerpendicularEdges_3F, 2., TRI | QUA | TET | HEX | PRI, 0},
-  {"BF_CurlGroupOfPerpendicularEdges_3V",
-   (CAST)BF_CurlGroupOfPerpendicularEdges_3V, (CAST)BF_Zero,
-   (CAST)BF_GroupOfPerpendicularEdges_3V, 2., HEX | PRI, 0},
 
   // H(div) basis Functions and their divergences
 
@@ -834,8 +781,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_GroupOfFacets, 0., ALL, 1},
 
   // Current along wire
-  {"BF_Wire", (CAST)BF_Wire, (CAST)BF_DivWire, (CAST)BF_Zero, 1., LIN, 0},
-  {"BF_DivWire", (CAST)BF_DivWire, (CAST)BF_Zero, (CAST)BF_Wire, 0., LIN, 0},
 
   // H(div, perp) basis Functions and their divergences
 
@@ -845,22 +790,16 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_DivPerpendicularFacet, (CAST)BF_Zero, 0.5, ALL, 1},
   {"BF_PerpendicularFacet_2E", (CAST)BF_PerpendicularFacet_2E,
    (CAST)BF_DivPerpendicularFacet_2E, (CAST)BF_Zero, 1., ALL, 0},
-  {"BF_PerpendicularFacet_3E", (CAST)BF_PerpendicularFacet_3E,
-   (CAST)BF_DivPerpendicularFacet_3E, (CAST)BF_Zero, 1.5, ALL, 0},
   {"BF_PerpendicularFacet_3F_a", (CAST)BF_PerpendicularFacet_3F_a,
    (CAST)BF_DivPerpendicularFacet_3F_a, (CAST)BF_Zero, 1.5, ALL, 0},
   {"BF_PerpendicularFacet_3F_b", (CAST)BF_PerpendicularFacet_3F_b,
    (CAST)BF_DivPerpendicularFacet_3F_b, (CAST)BF_Zero, 1.5, ALL, 0},
   {"BF_PerpendicularFacet_3F_c", (CAST)BF_PerpendicularFacet_3F_c,
    (CAST)BF_DivPerpendicularFacet_3F_c, (CAST)BF_Zero, 1.5, ALL, 0},
-  {"BF_PerpendicularFacet_3V", (CAST)BF_PerpendicularFacet_3V,
-   (CAST)BF_DivPerpendicularFacet_3V, (CAST)BF_Zero, 1.5, ALL, 0},
   {"BF_PerpendicularFacet_4E", (CAST)BF_PerpendicularFacet_4E,
    (CAST)BF_DivPerpendicularFacet_4E, (CAST)BF_Zero, 2., ALL, 1},
   {"BF_PerpendicularFacet_4F", (CAST)BF_PerpendicularFacet_4F,
    (CAST)BF_DivPerpendicularFacet_4F, (CAST)BF_Zero, 2., ALL, 0},
-  {"BF_PerpendicularFacet_4V", (CAST)BF_PerpendicularFacet_4V,
-   (CAST)BF_DivPerpendicularFacet_4V, (CAST)BF_Zero, 2., ALL, 0},
 
   {"BF_DivPerpendicularFacet", (CAST)BF_DivPerpendicularFacet, (CAST)BF_Zero,
    (CAST)BF_PerpendicularFacet, 0., ALL, 1},
@@ -868,22 +807,16 @@ const struct StringX3Function3Nbr BF_Function[] = {
    (CAST)BF_PerpendicularFacet, 0., ALL, 1},
   {"BF_DivPerpendicularFacet_2E", (CAST)BF_DivPerpendicularFacet_2E,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_2E, 0., ALL, 0},
-  {"BF_DivPerpendicularFacet_3E", (CAST)BF_DivPerpendicularFacet_3E,
-   (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_3E, 1., ALL, 0},
   {"BF_DivPerpendicularFacet_3F_a", (CAST)BF_DivPerpendicularFacet_3F_a,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_3F_a, 1., ALL, 0},
   {"BF_DivPerpendicularFacet_3F_b", (CAST)BF_DivPerpendicularFacet_3F_b,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_3F_b, 1., ALL, 0},
   {"BF_DivPerpendicularFacet_3F_c", (CAST)BF_DivPerpendicularFacet_3F_c,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_3F_c, 1., ALL, 0},
-  {"BF_DivPerpendicularFacet_3V", (CAST)BF_DivPerpendicularFacet_3V,
-   (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_3V, 1., ALL, 0},
   {"BF_DivPerpendicularFacet_4E", (CAST)BF_DivPerpendicularFacet_4E,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_4E, 1., ALL, 1},
   {"BF_DivPerpendicularFacet_4F", (CAST)BF_DivPerpendicularFacet_4F,
    (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_4F, 1., ALL, 0},
-  {"BF_DivPerpendicularFacet_4V", (CAST)BF_DivPerpendicularFacet_4V,
-   (CAST)BF_Zero, (CAST)BF_PerpendicularFacet_4V, 1., ALL, 0},
 
   // L^2 basis Functions
 
@@ -936,12 +869,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_NodeZ_3F", (CAST)BF_NodeZ_3F, (CAST)BF_NodeZ_D1_3F, (CAST)BF_NodeZ_D2_3F,
    3., TRI | QUA | TET | HEX | PRI, 0},
 
-  {"BF_NodeX_3V", (CAST)BF_NodeX_3V, (CAST)BF_NodeX_D1_3V, (CAST)BF_NodeX_D2_3V,
-   3., HEX | PRI, 0},
-  {"BF_NodeY_3V", (CAST)BF_NodeY_3V, (CAST)BF_NodeY_D1_3V, (CAST)BF_NodeY_D2_3V,
-   3., HEX | PRI, 0},
-  {"BF_NodeZ_3V", (CAST)BF_NodeZ_3V, (CAST)BF_NodeZ_D1_3V, (CAST)BF_NodeZ_D2_3V,
-   3., HEX | PRI, 0},
 
   {"BF_NodeX_D1", (CAST)BF_NodeX_D1, (CAST)BF_Zero, (CAST)BF_Zero, 0., ALL, 0},
   {"BF_NodeY_D1", (CAST)BF_NodeY_D1, (CAST)BF_Zero, (CAST)BF_Zero, 0., ALL, 0},
@@ -982,12 +909,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_NodeZ_D1_3F", (CAST)BF_NodeZ_D1_3F, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
    TRI | QUA | TET | HEX | PRI, 0},
 
-  {"BF_NodeX_D1_3V", (CAST)BF_NodeX_D1_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
-  {"BF_NodeY_D1_3V", (CAST)BF_NodeY_D1_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
-  {"BF_NodeZ_D1_3V", (CAST)BF_NodeZ_D1_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
 
   {"BF_NodeX_D2", (CAST)BF_NodeX_D2, (CAST)BF_Zero, (CAST)BF_Zero, 0., ALL, 0},
   {"BF_NodeY_D2", (CAST)BF_NodeY_D2, (CAST)BF_Zero, (CAST)BF_Zero, 0., ALL, 0},
@@ -1028,12 +949,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
   {"BF_NodeZ_D2_3F", (CAST)BF_NodeZ_D2_3F, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
    TRI | QUA | TET | HEX | PRI, 0},
 
-  {"BF_NodeX_D2_3V", (CAST)BF_NodeX_D2_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
-  {"BF_NodeY_D2_3V", (CAST)BF_NodeY_D2_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
-  {"BF_NodeZ_D2_3V", (CAST)BF_NodeZ_D2_3V, (CAST)BF_Zero, (CAST)BF_Zero, 2.,
-   HEX | PRI, 0},
 
   {"BF_NodeX_D12", (CAST)BF_NodeX_D12, (CAST)BF_Zero, (CAST)BF_Zero, 0., ALL,
    0},
@@ -1226,7 +1141,6 @@ const struct StringXFunction2Nbr F_Function[] = {
   {"ElementVol", (CAST)F_ElementVol, 0, 0},
   {"SurfaceArea", (CAST)F_SurfaceArea, -1, 0},
   {"GetVolume", (CAST)F_GetVolume, -1, 0},
-  {"GetNumElement", (CAST)F_GetNumElement, 0, 0},
   {"GetNumElements", (CAST)F_GetNumElements, -1, 0},
   {"GetNumNodes", (CAST)F_GetNumNodes, 0, 0},
   {"CellSize", (CAST)F_CellSize, -1, 0},
@@ -1303,7 +1217,6 @@ const struct StringXFunction2Nbr F_Function[] = {
   {"dhdb_Ducharne", (CAST)F_dhdb_Ducharne, -1, 3},
   {"h_Ducharne", (CAST)F_h_Ducharne, -1, 3},
   {"nu_Ducharne", (CAST)F_nu_Ducharne, -1, 3},
-  {"Update_Cell_K", (CAST)F_Update_Cell_K, -1, 4},
   {"Cell_EB", (CAST)F_Cell_EB, -1, 3},
   {"b_EB", (CAST)F_b_EB, -1, -1},
   {"hrev_EB", (CAST)F_hrev_EB, -1, -1},
@@ -1311,14 +1224,6 @@ const struct StringXFunction2Nbr F_Function[] = {
   {"h_EB", (CAST)F_h_EB, -1, -1},
   {"dbdh_EB", (CAST)F_dbdh_EB, -1, -1},
   {"dhdb_EB", (CAST)F_dhdb_EB, -1, -1},
-
-  // for backward compatibility:
-  {"b_Vinch_K", (CAST)F_b_Vinch_K, -1, -1},
-  {"hr_Vinch_K", (CAST)F_hr_Vinch_K, -1, -1},
-  {"Jr_Vinch_K", (CAST)F_Jr_Vinch_K, -1, -1},
-  {"h_Vinch_K", (CAST)F_h_Vinch_K, -1, -1},
-  {"dbdh_Vinch_K", (CAST)F_dbdh_Vinch_K, -1, -1},
-  {"dhdb_Vinch_K", (CAST)F_dhdb_Vinch_K, -1, -1},
 
   // F_MultiHar
   {"MHToTime", (CAST)F_MHToTime, 0, 2},

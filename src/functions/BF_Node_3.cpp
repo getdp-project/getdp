@@ -174,55 +174,6 @@ void BF_Node_3F(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-// Volume
-void BF_Node_3V(struct Element *Element, int NumEntity, double u, double v,
-                double w, double *s)
-{
-  switch(Element->Type) {
-  case LINE:
-  case LINE_2:
-  case LINE_3:
-  case LINE_4:
-  case TRIANGLE:
-  case TRIANGLE_2:
-  case TRIANGLE_3:
-  case TRIANGLE_4:
-  case QUADRANGLE:
-  case QUADRANGLE_2:
-  case QUADRANGLE_2_8N:
-  case QUADRANGLE_3:
-  case QUADRANGLE_4:
-  case TETRAHEDRON:
-  case TETRAHEDRON_2:
-  case TETRAHEDRON_3:
-  case TETRAHEDRON_4:
-    Message::Error("BF_Node_3V cannot be associated with this type of element");
-    break;
-
-  case HEXAHEDRON:
-  case HEXAHEDRON_2:
-  case HEXAHEDRON_2_20N:
-  case HEXAHEDRON_3:
-  case HEXAHEDRON_4:
-    switch(NumEntity) {
-    default: Message::Error("BF_Node_3V not ready for HEXAHEDRON");
-    }
-    break;
-
-  case PRISM:
-  case PRISM_2:
-  case PRISM_2_15N:
-  case PRISM_3:
-  case PRISM_4:
-    switch(NumEntity) {
-    default: Message::Error("BF_Node_3V not ready for PRISM");
-    }
-    break;
-
-  default: Message::Error("Unknown type of Element in BF_Node_3V"); break;
-  }
-}
-
 // BF_GradNode_3
 
 // Edges
@@ -450,52 +401,3 @@ void BF_GradNode_3F(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-// Volume
-void BF_GradNode_3V(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  switch(Element->Type) {
-  case LINE:
-  case LINE_2:
-  case LINE_3:
-  case LINE_4:
-  case TRIANGLE:
-  case TRIANGLE_2:
-  case TRIANGLE_3:
-  case TRIANGLE_4:
-  case QUADRANGLE:
-  case QUADRANGLE_2:
-  case QUADRANGLE_2_8N:
-  case QUADRANGLE_3:
-  case QUADRANGLE_4:
-  case TETRAHEDRON:
-  case TETRAHEDRON_2:
-  case TETRAHEDRON_3:
-  case TETRAHEDRON_4:
-    Message::Error(
-      "BF_GradNode_3V cannot be associated with this type of element");
-    break;
-
-  case HEXAHEDRON:
-  case HEXAHEDRON_2:
-  case HEXAHEDRON_2_20N:
-  case HEXAHEDRON_3:
-  case HEXAHEDRON_4:
-    switch(NumEntity) {
-    default: Message::Error("BF_GradNode_3V not ready for HEXAHEDRON");
-    }
-    break;
-
-  case PRISM:
-  case PRISM_2:
-  case PRISM_2_15N:
-  case PRISM_3:
-  case PRISM_4:
-    switch(NumEntity) {
-    default: Message::Error("BF_GradNode_3V not ready for PRISM");
-    }
-    break;
-
-  default: Message::Error("Unknown type of Element in BF_GradNode_3V"); break;
-  }
-}

@@ -657,18 +657,6 @@ static int Pri_FacetFunction(struct Element *Element, int NumEntity, int Index,
 
 // BF_Edge_3
 
-// Edges
-
-#define WrongNumEntity Message::Error("Wrong Edge number in 'BF_Edge_3E'")
-
-void BF_Edge_3E(struct Element *Element, int NumEntity, double u, double v,
-                double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
-#undef WrongNumEntity
-
 // Facets
 
 #define WrongNumEntity Message::Error("Wrong Face number in 'BF_Edge_3F'")
@@ -914,13 +902,6 @@ void BF_Edge_3F_d(struct Element *Element, int NumEntity, double u, double v,
   BF_Edge_3F(Element, NumEntity, 4, u, v, w, s);
 }
 
-// Volume
-void BF_Edge_3V(struct Element *Element, int NumEntity, double u, double v,
-                double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
 // The six interior functions of the hexahedron, which complete the second
 // order Nedelec space of the first kind, Q(1,2,2) x Q(2,1,2) x Q(2,2,1), of
 // dimension 54 = 12 BF_Edge + 12 BF_Edge_2E (or BF_GradNode_2E) + 24
@@ -1073,18 +1054,6 @@ BF_EDGE_3V(f, 6)
 #undef BF_EDGE_3V
 
 // BF_CurlEdge_3
-
-// Edges
-
-#define WrongNumEntity Message::Error("Wrong Edge number in 'BF_CurlEdge_3E'")
-
-void BF_CurlEdge_3E(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
-#undef WrongNumEntity
 
 // Facets
 
@@ -1329,9 +1298,3 @@ void BF_CurlEdge_3F_d(struct Element *Element, int NumEntity, double u,
   BF_CurlEdge_3F(Element, NumEntity, 4, u, v, w, s);
 }
 
-// Volume
-void BF_CurlEdge_3V(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}

@@ -65,8 +65,8 @@ static List_T *ListOfInt_L = 0;
 // the regions of the groups of a piece-wise function, saved before its
 // expression is parsed (which can overwrite Group_S, e.g. with SurfaceArea[]{})
 static std::vector<List_T *> PieceWiseRegions;
-static List_T *ListOfPointer_L = 0, *ListOfPointer2_L = 0, *ListOfChar_L = 0;
-static List_T *ListOfFormulation = 0, *ListOfBasisFunction = 0, *ListOfEntityIndex = 0;
+static List_T *ListOfPointer_L = 0, *ListOfPointer2_L = 0;
+static List_T *ListOfFormulation = 0, *ListOfBasisFunction = 0;
 
 static List_T *Operation_L = 0;
 static List_T *Current_BasisFunction_L = 0;
@@ -186,7 +186,6 @@ void erase_Index(std::map<std::string, int> &m, const std::string &name)
 
 // External lexer functions
 void hack_fsetpos();
-void hack_fsetpos_printf();
 int  getdp_yylex();
 
 // Forward function declarations
@@ -281,7 +280,7 @@ struct doubleXstring{
 %type <l>  IterativeLoopPOs
 %type <c2> Struct_FullName
 %token  tEND tDOTS tSCOPE
-%token  tStr tStrPrefix tStrRelative tStrList
+%token  tStr tStrPrefix tStrRelative
 %token  tStrCat tSprintf tPrintf tMPI_Printf tRead tPrintConstants
 %token  tStrCmp tStrFind tStrLen
 %token  tStrChoice tStrSub tUpperCase tLowerCase tLowerCaseIn
@@ -305,7 +304,7 @@ struct doubleXstring{
 %token  tExp tLog tLog10 tSqrt tSin tAsin tCos tAcos tTan tMin tMax
 %token    tAtan tAtan2 tSinh tCosh tTanh tAtanh tFabs tFloor tCeil tRound tSign
 %token    tFmod tModulo tHypot tRand
-%token    tSolidAngle tTrace tOrder tCrossProduct tDofValue tRational
+%token    tSolidAngle tTrace tOrder tCrossProduct tRational
 %token    tMHFromTime tMHCouplingFromTime
 
 %token  tAppend
@@ -326,9 +325,7 @@ struct doubleXstring{
 
 %token  tIntegration
 %token    tType tSubType tCriterion tGeoElement
-%token      tNumberOfPoints tMaxNumberOfPoints
-%token        tNumberOfDivisions tMaxNumberOfDivisions
-%token          tStoppingCriterion
+%token      tNumberOfPoints
 
 %token  tFunctionSpace
 %token    tName
@@ -347,7 +344,6 @@ struct doubleXstring{
 %token        tJacNL tDtDofJacNL tNeverDt tDtNL tEig
 %token        tAtAnteriorTimeStep tMaxOverTime tFourierSteinmetz
 %token        tIn
-%token        tFull_Matrix
 
 %token  tResolution tHidden
 %token    tDefineSystem
@@ -381,7 +377,7 @@ struct doubleXstring{
 %token        tSetExtrapolationOrder
 %token      tSleep
 %token      tDivisionCoefficient tChangeOfState
-%token      tChangeOfCoordinates tChangeOfCoordinates2 tSystemCommand tError
+%token      tChangeOfCoordinates tSystemCommand tError
 %token        tGmshRead tGmshMerge tGmshOpen tGmshWrite tGmshClearAll
 %token        tDelete tDeleteFile tRenameFile tCreateDir tReadTable
 %token      tGenerateOnly tGenerateOnlyJac
@@ -399,14 +395,14 @@ struct doubleXstring{
 
 %token  tPostOperation
 %token    tNameOfPostProcessing tUsingPost tResampleTime
-%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest tWrite
+%token      tPlot tPrint tPrintGroup tEcho tSendMergeFileRequest
 %token        tOnGlobal tOnRegion tOnElementsOf
 %token        tOnGrid tOnSection tOnPoint tOnLine tOnPlane tOnBox
 %token        tWithArgument
 %token        tFile tDepth tDimension tComma tTimeStep tHarmonicToTime
 %token        tCosineTransform tTimeToHarmonic
 %token        tValueIndex tValueName
-%token        tFormat tHeader tFooter tSkin tSmoothing
+%token        tFormat tSkin tSmoothing
 %token        tSort tIso tNoNewLine tNoTitle tDecomposeInSimplex tChangeOfValues
 %token        tTimeLegend tFrequencyLegend tEigenvalueLegend
 %token        tStoreInRegister tStoreInVariable
@@ -598,10 +594,7 @@ GroupRHS :
   | String__Index
     {
       int i;
-      if(!strcmp($1, "All")) { // Never considered because token tAll exists!
-        $$ = -3;
-      }
-      else if((i = find_Index(Problem_S.GroupIndices, $1)) >= 0) {
+      if((i = find_Index(Problem_S.GroupIndices, $1)) >= 0) {
         List_Read(Problem_S.Group, i, &Group_S); $$ = i;
       }
       else {
@@ -2156,10 +2149,6 @@ QuadratureCase :
     // none
     { QuadratureCase_S.ElementType = TRIANGLE;
       QuadratureCase_S.NumberOfPoints = 4;
-      QuadratureCase_S.MaxNumberOfPoints = 4;
-      QuadratureCase_S.NumberOfDivisions = 1;
-      QuadratureCase_S.MaxNumberOfDivisions = 1;
-      QuadratureCase_S.StoppingCriterion = 1.E-4;
       QuadratureCase_S.Function = NULL;
     }
 
@@ -2223,18 +2212,6 @@ QuadratureCaseTerm :
 
   | tNumberOfPoints FExpr tEND
     { QuadratureCase_S.NumberOfPoints = (int)$2; }
-
-  | tMaxNumberOfPoints FExpr tEND
-    { QuadratureCase_S.MaxNumberOfPoints = (int)$2; }
-
-  | tNumberOfDivisions FExpr tEND
-    { QuadratureCase_S.NumberOfDivisions = (int)$2; }
-
-  | tMaxNumberOfDivisions FExpr tEND
-    { QuadratureCase_S.MaxNumberOfDivisions = (int)$2; }
-
-  | tStoppingCriterion FExpr tEND
-    { QuadratureCase_S.StoppingCriterion = $2; }
  ;
 
 // Constraint
@@ -4089,7 +4066,6 @@ LocalTerm :
       EquationTerm_S.Case.LocalTerm.MatrixIndex = -1;
       EquationTerm_S.Case.LocalTerm.JacobianMethodIndex = -1;
       EquationTerm_S.Case.LocalTerm.Active = NULL;
-      EquationTerm_S.Case.LocalTerm.Full_Matrix = 0;
     }
 
   | LocalTerm LocalTermTerm
@@ -4289,11 +4265,6 @@ LocalTermTerm  :
       else
 	EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex = i;
       Free($2);
-    }
-
-  | tFull_Matrix tEND
-    {
-      EquationTerm_S.Case.LocalTerm.Full_Matrix = 1;
     }
 
   | tSTRING '[' tINT ']' tEND
@@ -5803,15 +5774,6 @@ OperationTerm :
     { Operation_P = (struct Operation*)
 	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
       Operation_P->Type = OPERATION_PRINT;
-      Operation_P->Case.Print.Expressions = NULL;
-      Operation_P->DefineSystemIndex = -1;
-    }
-   '[' PrintOperation PrintOperationOptions ']' tEND
-
-  | tWrite
-    { Operation_P = (struct Operation*)
-	List_Pointer(Operation_L, List_Nbr(Operation_L)-1);
-      Operation_P->Type = OPERATION_WRITE;
       Operation_P->Case.Print.Expressions = NULL;
       Operation_P->DefineSystemIndex = -1;
     }
@@ -10919,10 +10881,8 @@ void Alloc_ParserVariables()
     ListOfInt_L     = List_Create(20, 10, sizeof(int));
     ListOfPointer_L = List_Create(10, 10, sizeof(void *));
     ListOfPointer2_L= List_Create(10, 10, sizeof(void *));
-    ListOfChar_L    = List_Create(128, 128, sizeof(char));
     ListOfFormulation   = List_Create(5,5, sizeof(int));
     ListOfBasisFunction = List_Create(5,5, sizeof(List_T *));
-    ListOfEntityIndex   = List_Create(5,5, sizeof(int));
   }
 }
 
@@ -10971,10 +10931,8 @@ void Free_ParserVariables()
   List_Delete(ListOfInt_L); ListOfInt_L = 0;
   List_Delete(ListOfPointer_L); ListOfPointer_L = 0;
   List_Delete(ListOfPointer2_L); ListOfPointer2_L = 0;
-  List_Delete(ListOfChar_L); ListOfChar_L = 0;
   List_Delete(ListOfFormulation); ListOfFormulation = 0;
   List_Delete(ListOfBasisFunction); ListOfBasisFunction = 0;
-  List_Delete(ListOfEntityIndex); ListOfEntityIndex = 0;
   getdp_yyname = "";
   strcpy(getdp_yyincludename, "");
   getdp_yylinenum = 0;

@@ -256,9 +256,7 @@ struct Quadrature *Get_AutomaticQuadrature(int ElementType, int Degree)
   }
   struct Quadrature Q;
   Q.ElementType = ElementType;
-  Q.NumberOfPoints = Q.MaxNumberOfPoints = n;
-  Q.NumberOfDivisions = Q.MaxNumberOfDivisions = 1;
-  Q.StoppingCriterion = 1.e-12;
+  Q.NumberOfPoints = n;
   Q.Function = (void (*)())rule;
   return &quadratures.insert(std::make_pair(key, Q)).first->second;
 }

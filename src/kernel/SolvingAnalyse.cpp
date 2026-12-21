@@ -122,14 +122,10 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
         switch(((struct Group *)List_Pointer(Problem_S.Group, g))->FunctionType) {
         case EDGESOF:
         case EDGESOFTREEIN:
-        case DUALEDGESOF:
-        case BOUNDARYOFDUALEDGESOF:
         case GROUPSOFEDGESOF:
         case GROUPSOFEDGESONNODESOF: edges = true; break;
         case FACETSOF:
         case FACETSOFTREEIN:
-        case DUALFACETSOF:
-        case BOUNDARYOFDUALFACETSOF:
         case GROUPSOFFACETSOF: edges = facets = true; break;
         default: break;
         }
@@ -657,7 +653,7 @@ static const char *WhatNeedsAllDofs()
          return o->Type == OPERATION_SAVESOLUTIONEXTENDEDMH ||
                 o->Type == OPERATION_SAVESOLUTIONMHTOTIME ||
                 o->Type == OPERATION_SAVESOLUTION_WITH_ENTITY_NUM ||
-                ((o->Type == OPERATION_PRINT || o->Type == OPERATION_WRITE) &&
+                (o->Type == OPERATION_PRINT &&
                  o->Case.Print.DofNumber) ||
                 ((o->Type == OPERATION_COPYSOLUTION ||
                   o->Type == OPERATION_COPYRHS ||

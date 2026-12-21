@@ -210,11 +210,6 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab,
   formatted_write_matrix(file, &M->M, KUL);
 }
 
-void LinAlg_WriteScalar(FILE *file, gScalar *S)
-{
-  Message::Error("'LinAlg_WriteScalar' not yet implemented");
-}
-
 bool LinAlg_PrintOwnedEntries(gVector *V, bool binary, std::string &text)
 {
   if(binary)
@@ -233,11 +228,6 @@ void LinAlg_WriteVector(FILE *file, gVector *V)
 {
   fwrite(V->V, sizeof(double), V->N, file);
   fprintf(file, "\n");
-}
-
-void LinAlg_WriteMatrix(FILE *file, gMatrix *M)
-{
-  binary_write_matrix(&M->M, "A", ".mat");
 }
 
 void LinAlg_GetVectorSize(gVector *V, int *i) { *i = V->N; }

@@ -110,7 +110,7 @@ static void Print_Expressions(struct Operation *Operation_P, FILE *fp)
 // The values of some Dofs of the system, in the current solution or in the
 // solutions of some time steps
 static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
-                       FILE *fp, bool Binary)
+                       FILE *fp)
 {
   auto &Print = Operation_P->Case.Print;
   // (written by the first rank only, as the expressions)
@@ -119,11 +119,8 @@ static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
     gScalar tmp;
     LinAlg_GetScalarInVector(&tmp, x, j);
     if(!root) return;
-    if(Binary) { LinAlg_WriteScalar(fp, &tmp); }
-    else {
-      LinAlg_PrintScalar(fp, &tmp);
-      fprintf(fp, " ");
-    }
+    LinAlg_PrintScalar(fp, &tmp);
+    fprintf(fp, " ");
   };
   for(int i = 0; i < List_Nbr(Print.DofNumber); i++) {
     int j = *(int *)List_Pointer(Print.DofNumber, i);
@@ -227,7 +224,6 @@ void Operation_Print(struct Resolution *Resolution_P,
                      struct DofData *DofData2_P0)
 {
   auto &Print = Operation_P->Case.Print;
-  const bool Binary = (Operation_P->Type == OPERATION_WRITE);
   char FileName[GETDP_MAX_PATH];
   FILE *fp = stdout;
 
@@ -246,11 +242,7 @@ void Operation_Print(struct Resolution *Resolution_P,
   if(Print.Expressions)
     Print_Expressions(Operation_P, fp);
   else if(Print.DofNumber)
-    Print_Dofs(Operation_P, DofData_P, fp, Binary);
-  else if(Binary) {
-    LinAlg_WriteMatrix(fp, &DofData_P->A);
-    LinAlg_WriteVector(fp, &DofData_P->b);
-  }
+    Print_Dofs(Operation_P, DofData_P, fp);
   else
     Print_System((struct DefineSystem *)List_Pointer(
                    Resolution_P->DefineSystem, Operation_P->DefineSystemIndex),

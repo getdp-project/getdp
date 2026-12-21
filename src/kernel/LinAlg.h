@@ -163,14 +163,12 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab = false,
                         const char *fileName = "matrix.m",
                         const char *varName = "Mat_0");
 
-void LinAlg_WriteScalar(FILE *file, gScalar *S);
 void LinAlg_WriteVector(FILE *file, gVector *V);
 // Appends to text the entries of the vector that the rank owns, as
 // LinAlg_WriteVector (binary) or LinAlg_PrintVector do. Returns true if the
 // vector is distributed over the ranks; the text has all its entries
 // otherwise.
 bool LinAlg_PrintOwnedEntries(gVector *V, bool binary, std::string &text);
-void LinAlg_WriteMatrix(FILE *file, gMatrix *M);
 
 void LinAlg_GetVectorSize(gVector *V, int *i);
 // The entries of the vector and the rows of the matrix that the rank owns: low

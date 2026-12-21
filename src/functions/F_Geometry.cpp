@@ -463,20 +463,6 @@ void F_GetVolume(F_ARG)
 #endif
 }
 
-void F_GetNumElement(F_ARG)
-{
-  int k;
-
-  V->Type = SCALAR;
-  V->Val[0] = (double)Current.Element->Num;
-  V->Val[MAX_DIM] = 0.;
-
-  for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0;
-  }
-}
-
 void F_GetNumElements(F_ARG)
 {
 #if !defined(HAVE_KERNEL)

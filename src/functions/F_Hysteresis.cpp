@@ -10,6 +10,7 @@
 
 #include <string.h>
 #include <math.h>
+#include <vector>
 #include "ProData.h"
 #include "F.h"
 #include "Message.h"
@@ -420,9 +421,7 @@ double Fi_h_Ducharne(double *hi, double *bi, double *M, int NL, int NC,
   db = (b - b0) / N;
   s = (b - b0 < 0) ? -1. : 1.;
   for(i = 0; i < N; ++i) {
-    bool IsInGrid =
-      Fi_InterpolationBilinear(hi, bi, M, NL, NC, s * h0, s * b0, &dHdB);
-    if(!IsInGrid) dHdB = MU0;
+    Fi_InterpolationBilinear(hi, bi, M, NL, NC, s * h0, s * b0, &dHdB);
     dh = dHdB * db;
     h0 += dh;
     b0 += db;
@@ -518,9 +517,7 @@ void F_dhdb_Ducharne(F_ARG)
     b[i] = (A + 2)->Val[i];
     s = (b[i] - b0 < 0) ? -1 : +1;
 
-    bool IsInGrid =
-      Fi_InterpolationBilinear(hi, bi, M, NL, NC, s * h0, s * b0, &(dHdB[i]));
-    if(!IsInGrid) dHdB[i] = MU0;
+    Fi_InterpolationBilinear(hi, bi, M, NL, NC, s * h0, s * b0, &(dHdB[i]));
   }
 
   V->Type = TENSOR_SYM;
@@ -542,8 +539,6 @@ double norm(const double a[3])
 // SENSITIVE PARAMETERS SET AS GLOBAL VALUES
 
 static int FLAG_DIM;
-static int FLAG_SYM;
-static int FLAG_CENTRAL_DIFF;
 static int FLAG_INVMETHOD;
 static int FLAG_JACEVAL;
 static int FLAG_APPROACH;
@@ -562,13 +557,10 @@ static double DELTA_0;
 static double DELTAJ_0;
 static double SLOPE_FACTOR;
 static int FLAG_HOMO;
-static int NCOMP;
 
 void set_sensi_param(struct FunctionActive *D)
 {
   ::FLAG_DIM = D->Case.Interpolation.x[0];
-  ::FLAG_SYM = 0;
-  ::FLAG_CENTRAL_DIFF = 1;
   int j = 5 + 2 * D->Case.Interpolation.x[1];
   ::FLAG_INVMETHOD = D->Case.Interpolation.x[j + 1];
   // FLAG_INVMETHOD = 1 --> NR_ana (homemade)
@@ -628,21 +620,12 @@ void set_sensi_param(struct FunctionActive *D)
                      // the hessian dd_omega is called in Taylor approx
   ::SLOPE_FACTOR = 1; // or 1e2 for better convergence
   ::FLAG_HOMO = D->Case.Interpolation.x[j + 16];
-
-  switch(::FLAG_SYM) {
-  case 1: ::NCOMP = 6; break;
-  case 0: ::NCOMP = 9; break;
-  default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1) for function "
-                   "'set_sensi_param'.\n");
-    break;
-  }
 }
 
 struct params_Cells_EB {
   int idcell, N;
   double Ja, ha, Jb, hb;
-  double *kappa, *w, *Xp;
+  std::vector<double> kappa, w, Xp;
   double h[3];
   int compout;
   double Jp[3];
@@ -669,27 +652,15 @@ double Mul_VecVec(const double *v1, const double *v2)
 void Mul_TensorVec(const double *M, const double *v, double *Mv,
                    const int transpose_M)
 {
-  switch(::FLAG_SYM) {
-  case 1:
+  if(transpose_M == 1) {
+    Mv[0] = M[0] * v[0] + M[3] * v[1] + M[6] * v[2];
+    Mv[1] = M[1] * v[0] + M[4] * v[1] + M[7] * v[2];
+    Mv[2] = M[2] * v[0] + M[5] * v[1] + M[8] * v[2];
+  }
+  else {
     Mv[0] = M[0] * v[0] + M[1] * v[1] + M[2] * v[2];
-    Mv[1] = M[1] * v[0] + M[3] * v[1] + M[4] * v[2];
-    Mv[2] = M[2] * v[0] + M[4] * v[1] + M[5] * v[2];
-    break;
-  case 0:
-    if(transpose_M == 1) {
-      Mv[0] = M[0] * v[0] + M[3] * v[1] + M[6] * v[2];
-      Mv[1] = M[1] * v[0] + M[4] * v[1] + M[7] * v[2];
-      Mv[2] = M[2] * v[0] + M[5] * v[1] + M[8] * v[2];
-    }
-    else {
-      Mv[0] = M[0] * v[0] + M[1] * v[1] + M[2] * v[2];
-      Mv[1] = M[3] * v[0] + M[4] * v[1] + M[5] * v[2];
-      Mv[2] = M[6] * v[0] + M[7] * v[1] + M[8] * v[2];
-    }
-    break;
-  default:
-    Message::Error("Invalid parameter for function 'Mul_TensorVec'");
-    break;
+    Mv[1] = M[3] * v[0] + M[4] * v[1] + M[5] * v[2];
+    Mv[2] = M[6] * v[0] + M[7] * v[1] + M[8] * v[2];
   }
 }
 
@@ -707,122 +678,29 @@ void Mul_TensorSymTensorSym(double *A, double *B, double *C)
   C[8] = A[2] * B[2] + A[4] * B[4] + A[5] * B[5];
 }
 
-void Mul_TensorNonSymTensorNonSym(double *A, double *B, double *C) // NOT USED
-{
-  // What is done actually: C[9] = A[9] . B[9]
-  C[0] = A[0] * B[0] + A[1] * B[3] + A[2] * B[6];
-  C[1] = A[0] * B[1] + A[1] * B[4] + A[2] * B[7];
-  C[2] = A[0] * B[2] + A[1] * B[5] + A[2] * B[8];
-  C[3] = A[3] * B[0] + A[4] * B[3] + A[5] * B[6];
-  C[4] = A[3] * B[1] + A[4] * B[4] + A[5] * B[7];
-  C[5] = A[3] * B[2] + A[4] * B[5] + A[5] * B[8];
-  C[6] = A[6] * B[0] + A[7] * B[3] + A[8] * B[6];
-  C[7] = A[6] * B[1] + A[7] * B[4] + A[8] * B[7];
-  C[8] = A[6] * B[2] + A[7] * B[5] + A[8] * B[8];
-}
-
-void Mul_TensorNonSymTensorSym(double *A, double *B, double *C) // NOT USED
-{
-  // What is done actually: C[9] = A[9] . B[6]
-
-  C[0] = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; // xx
-  C[1] = A[0] * B[1] + A[1] * B[3] + A[2] * B[4]; // xy
-  switch(::FLAG_SYM) {
-  case 1: // Symmetrical Tensor
-    C[3] = A[3] * B[1] + A[4] * B[3] + A[5] * B[4]; // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      C[5] = 1.; // zz
-      C[2] = C[4] = 0.; // xz //yz
-      break;
-    case 3: // 3D case
-      C[2] = A[0] * B[2] + A[1] * B[4] + A[2] * B[5]; // xz
-      C[4] = A[3] * B[2] + A[4] * B[4] + A[5] * B[5]; // yz
-      C[5] = A[6] * B[2] + A[7] * B[4] + A[8] * B[5]; // zz
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3) for function "
-                     "'Mul_TensorSymTensorNonSym'.");
-      break;
-    }
-    break;
-  case 0: // Non Symmetrical Tensor
-    C[3] = A[3] * B[0] + A[4] * B[1] + A[5] * B[2]; // yx
-    C[4] = A[3] * B[1] + A[4] * B[3] + A[5] * B[4]; // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      C[8] = 1.; // zz
-      C[2] = C[5] = C[6] = C[7] = 0.; // xz //yz //zx //zy
-      break;
-    case 3: // 3D case
-      C[2] = A[0] * B[2] + A[1] * B[4] + A[2] * B[5]; // xz
-      C[5] = A[3] * B[2] + A[4] * B[4] + A[5] * B[5]; // yz
-      C[6] = A[6] * B[0] + A[7] * B[1] + A[8] * B[2]; // zx
-      C[7] = A[6] * B[1] + A[7] * B[3] + A[8] * B[4]; // zy
-      C[8] = A[6] * B[2] + A[7] * B[4] + A[8] * B[5]; // zz
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3) for function "
-                     "'Mul_TensorSymTensorNonSym'.");
-      break;
-    }
-    break;
-  default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1) for function "
-                   "'Mul_TensorSymTensorNonSym'.\n");
-    break;
-  }
-}
-
 void Mul_TensorSymTensorNonSym(double *A, double *B, double *C)
 {
   // What is done actually: C[9] = A[6] . B[9]
 
   C[0] = A[0] * B[0] + A[1] * B[3] + A[2] * B[6]; // xx
   C[1] = A[0] * B[1] + A[1] * B[4] + A[2] * B[7]; // xy
-  switch(::FLAG_SYM) {
-  case 1: // Symmetrical Tensor
-    C[3] = A[1] * B[1] + A[3] * B[4] + A[4] * B[7]; // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      C[5] = 1.; // zz
-      C[2] = C[4] = 0.; // xz //yz
-      break;
-    case 3: // 3D case
-      C[2] = A[0] * B[2] + A[1] * B[5] + A[2] * B[8]; // xz
-      C[4] = A[1] * B[2] + A[3] * B[5] + A[4] * B[8]; // yz
-      C[5] = A[2] * B[2] + A[4] * B[5] + A[5] * B[8]; // zz
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3) for function "
-                     "'Mul_TensorSymTensorNonSym'.");
-      break;
-    }
+  C[3] = A[1] * B[0] + A[3] * B[3] + A[4] * B[6]; // yx
+  C[4] = A[1] * B[1] + A[3] * B[4] + A[4] * B[7]; // yy
+  switch(::FLAG_DIM) {
+  case 2: // 2D case
+    C[8] = 1.; // zz
+    C[2] = C[5] = C[6] = C[7] = 0.; // xz //yz //zx //zy
     break;
-  case 0: // Non Symmetrical Tensor
-    C[3] = A[1] * B[0] + A[3] * B[3] + A[4] * B[6]; // yx
-    C[4] = A[1] * B[1] + A[3] * B[4] + A[4] * B[7]; // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      C[8] = 1.; // zz
-      C[2] = C[5] = C[6] = C[7] = 0.; // xz //yz //zx //zy
-      break;
-    case 3: // 3D case
-      C[2] = A[0] * B[2] + A[1] * B[5] + A[2] * B[8]; // xz
-      C[5] = A[1] * B[2] + A[3] * B[5] + A[4] * B[8]; // yz
-      C[6] = A[2] * B[0] + A[4] * B[3] + A[5] * B[6]; // zx
-      C[7] = A[2] * B[1] + A[4] * B[4] + A[5] * B[7]; // zy
-      C[8] = A[2] * B[2] + A[4] * B[5] + A[5] * B[8]; // zz
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3) for function "
-                     "'Mul_TensorSymTensorNonSym'.");
-      break;
-    }
+  case 3: // 3D case
+    C[2] = A[0] * B[2] + A[1] * B[5] + A[2] * B[8]; // xz
+    C[5] = A[1] * B[2] + A[3] * B[5] + A[4] * B[8]; // yz
+    C[6] = A[2] * B[0] + A[4] * B[3] + A[5] * B[6]; // zx
+    C[7] = A[2] * B[1] + A[4] * B[4] + A[5] * B[7]; // zy
+    C[8] = A[2] * B[2] + A[4] * B[5] + A[5] * B[8]; // zz
     break;
   default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1) for function "
-                   "'Mul_TensorSymTensorNonSym'.\n");
+    Message::Error("Invalid parameter (dimension = 2 or 3) for function "
+                   "'Mul_TensorSymTensorNonSym'.");
     break;
   }
 }
@@ -947,15 +825,6 @@ double dXanhy(double nhr, double Js, double alpha)
     return 2. / 3. * Js * y / alpha; // DOUBT : need to add .../ fxc ??
   else
     return (dJanhy(nhr, Js, alpha) - Xanhy(nhr, Js, alpha)) / nhr;
-}
-
-double IJanhy(double nhr, double Js, double alpha) // = Co-energy
-{
-  double y = nhr / alpha;
-  if(fabs(y) < (::TOLERANCE_0))
-    return Js * alpha * SQU(y) / 2.;
-  else
-    return Js * alpha * log(cosh(y));
 }
 
 double InvJanhy(double nJ, double Js,
@@ -1381,75 +1250,36 @@ void fct_dd_omega_VAR(const double h[3], const double Jk[3], void *params,
     ddfdJ2[1] = dhrdJkOvernJk2 * (Jk[1] * Jk[0]) +
                 nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[1] * Jk[0])) +
                 kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[1] * dJk[0])); // xy
-    switch(::FLAG_SYM) {
-    case 1: // Symmetric tensor
-      ddfdJ2[3] =
-        dhrdJkOvernJk2 * (Jk[1] * Jk[1]) +
-        nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[1] * Jk[1])) +
-        kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[1] * dJk[1])); // yy
-      switch(::FLAG_DIM) {
-      case 2: // 2D case
-        ddfdJ2[5] = 1.;
-        ddfdJ2[2] = ddfdJ2[4] = 0.;
-        break;
-      case 3: // 3D case
-        ddfdJ2[5] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[2]) +
-          nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[2] * Jk[2])) +
-          kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[2] * dJk[2])); // zz
-        ddfdJ2[2] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[0]) +
-          nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[0])) +
-          kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[0])); // xz
-        ddfdJ2[4] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[1]) +
-          nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[1])) +
-          kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[1])); // yz
-        break;
-      default:
-        Message::Error(
-          "Invalid parameter (dimension = 2 or 3)"
-          "for function 'fct_dd_omega_VAR'. Analytic Jacobian computation.");
-        break;
-      }
+    ddfdJ2[3] = ddfdJ2[1]; // yx
+    ddfdJ2[4] =
+      dhrdJkOvernJk2 * (Jk[1] * Jk[1]) +
+      nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[1] * Jk[1])) +
+      kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[1] * dJk[1])); // yy
+    switch(::FLAG_DIM) {
+    case 2: // 2D case
+      ddfdJ2[8] = 1.; // zz
+      ddfdJ2[2] = ddfdJ2[5] = ddfdJ2[6] = ddfdJ2[7] = 0.; // xz //yz //zx //zy
       break;
-    case 0: // Non Symmetric Tensor
-      ddfdJ2[3] = ddfdJ2[1]; // yx
-      ddfdJ2[4] =
-        dhrdJkOvernJk2 * (Jk[1] * Jk[1]) +
-        nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[1] * Jk[1])) +
-        kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[1] * dJk[1])); // yy
-      switch(::FLAG_DIM) {
-      case 2: // 2D case
-        ddfdJ2[8] = 1.; // zz
-        ddfdJ2[2] = ddfdJ2[5] = ddfdJ2[6] = ddfdJ2[7] = 0.; // xz //xy //zx //zy
-        break;
-      case 3: // 3D case
-        ddfdJ2[8] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[2]) +
-          nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[2] * Jk[2])) +
-          kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[2] * dJk[2])); // zz
-        ddfdJ2[2] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[0]) +
-          nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[0])) +
-          kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[0])); // xz
-        ddfdJ2[5] =
-          dhrdJkOvernJk2 * (Jk[2] * Jk[1]) +
-          nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[1])) +
-          kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[1])); // yz
-        ddfdJ2[6] = ddfdJ2[2]; // zx
-        ddfdJ2[7] = ddfdJ2[5]; // zy
-        break;
-      default:
-        Message::Error(
-          "Invalid parameter (dimension = 2 or 3)"
-          "for function 'fct_dd_omega_VAR'. Analytic Jacobian computation.");
-        break;
-      }
+    case 3: // 3D case
+      ddfdJ2[8] =
+        dhrdJkOvernJk2 * (Jk[2] * Jk[2]) +
+        nhrOvernJk * (1. - (1 / SQU(nJk)) * (Jk[2] * Jk[2])) +
+        kappaOverndJk * (1. - (1 / SQU(ndJk)) * (dJk[2] * dJk[2])); // zz
+      ddfdJ2[2] =
+        dhrdJkOvernJk2 * (Jk[2] * Jk[0]) +
+        nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[0])) +
+        kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[0])); // xz
+      ddfdJ2[5] =
+        dhrdJkOvernJk2 * (Jk[2] * Jk[1]) +
+        nhrOvernJk * (-(1 / SQU(nJk)) * (Jk[2] * Jk[1])) +
+        kappaOverndJk * (-(1 / SQU(ndJk)) * (dJk[2] * dJk[1])); // yz
+      ddfdJ2[6] = ddfdJ2[2]; // zx
+      ddfdJ2[7] = ddfdJ2[5]; // zy
       break;
     default:
-      Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                     "for function 'fct_dd_omega_VAR'.\n");
+      Message::Error(
+        "Invalid parameter (dimension = 2 or 3)"
+        "for function 'fct_dd_omega_VAR'. Analytic Jacobian computation.");
       break;
     }
   }
@@ -1728,7 +1558,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
   {
     // NEW Updating Jk with a steepest descent algorithm
 
-    int FLAG_TAYLORCRIT = 1;
     double GTOL = 1e-7;
     double TOL_DX = ::TOLERANCE_OM;
     double TOL_TAYLOR = 1e-8;
@@ -1755,9 +1584,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
     gnorm = norm(gfk);
     pknorm = norm(pk);
 
-    int ncomp = ::NCOMP;
-    double *ddfdJ2;
-    ddfdJ2 = new double[ncomp];
+    double ddfdJ2[9];
 
     int k = 1;
     const int MAX_ITER = ::MAX_ITER_OM;
@@ -1776,7 +1603,7 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
 
         alpha = (alpha < alpha_max) ? alpha : alpha_max;
 
-        if(FLAG_TAYLORCRIT && alpha * pknorm <= TOL_TAYLOR) // taylorcrit
+        if(alpha * pknorm <= TOL_TAYLOR) // taylorcrit
         {
           fct_dd_omega_VAR(h, xk, params, ddfdJ2);
           // compute pkpkT
@@ -1787,25 +1614,11 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
           pkpkT[4] = pk[1] * pk[2]; // yz
           pkpkT[5] = pk[2] * pk[2]; // zz
           // compute new alpha
-          switch(::FLAG_SYM) {
-          case 1: // ddfdJ2 Symmetric tensor
-            sum_ddfdJ2_pkpkT = ddfdJ2[0] * pkpkT[0] + ddfdJ2[3] * pkpkT[3] +
-                               ddfdJ2[5] * pkpkT[5] + 2 * ddfdJ2[1] * pkpkT[1] +
-                               2 * ddfdJ2[2] * pkpkT[2] +
-                               2 * ddfdJ2[4] * pkpkT[4];
-            break;
-          case 0: // ddfdJ2 Non Symmetric tensor
-            sum_ddfdJ2_pkpkT = ddfdJ2[0] * pkpkT[0] + ddfdJ2[1] * pkpkT[1] +
-                               ddfdJ2[2] * pkpkT[2] + ddfdJ2[3] * pkpkT[1] +
-                               ddfdJ2[4] * pkpkT[3] + ddfdJ2[5] * pkpkT[4] +
-                               ddfdJ2[6] * pkpkT[2] + ddfdJ2[7] * pkpkT[4] +
-                               ddfdJ2[8] * pkpkT[5];
-            break;
-          default:
-            Message::Error("Invalid parameter (sym = 0 or 1)"
-                           "for function 'Vector_Update_Jk_VAR'.");
-            break;
-          }
+          sum_ddfdJ2_pkpkT = ddfdJ2[0] * pkpkT[0] + ddfdJ2[1] * pkpkT[1] +
+                             ddfdJ2[2] * pkpkT[2] + ddfdJ2[3] * pkpkT[1] +
+                             ddfdJ2[4] * pkpkT[3] + ddfdJ2[5] * pkpkT[4] +
+                             ddfdJ2[6] * pkpkT[2] + ddfdJ2[7] * pkpkT[4] +
+                             ddfdJ2[8] * pkpkT[5];
           alpha = ((sum_ddfdJ2_pkpkT) != 0) ? -gfkpk / sum_ddfdJ2_pkpkT : 0.;
 
           if(alpha > alpha_max) {
@@ -1821,8 +1634,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
 
           break;
         } // end taylorcrit
-
-        if(!FLAG_TAYLORCRIT && alpha * pknorm < TOL_LOOSECRIT) break;
 
         for(int n = 0; n < 3; n++) min_xk[n] = xk[n] + alpha * pk[n];
         min_fval = fct_omega_VAR(h, min_xk, params); // updating omega
@@ -1903,35 +1714,14 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
         fct_d_omega_VAR(xk, gfk, hcopy, params); // update the derivative
                                                  // d_omega
         fct_dd_omega_VAR(h, xk, params, ddfdJ2);
-        int ncomp = ::NCOMP;
-        double *iddfdJ2;
-        iddfdJ2 = new double[ncomp];
-        switch(::FLAG_SYM) {
-        case 1: // Symmetric tensor
-          Inv_TensorSym3x3(ddfdJ2, iddfdJ2); // T, invT
-          pk[0] =
-            -(iddfdJ2[0] * gfk[0] + iddfdJ2[1] * gfk[1] + iddfdJ2[2] * gfk[2]);
-          pk[1] =
-            -(iddfdJ2[1] * gfk[0] + iddfdJ2[3] * gfk[1] + iddfdJ2[4] * gfk[2]);
-          pk[2] =
-            -(iddfdJ2[2] * gfk[0] + iddfdJ2[4] * gfk[1] + iddfdJ2[6] * gfk[2]);
-          break;
-        case 0: // Non Symmetric Tensor
-          Inv_Tensor3x3(ddfdJ2, iddfdJ2); // T, invT
-          pk[0] =
-            -(iddfdJ2[0] * gfk[0] + iddfdJ2[1] * gfk[1] + iddfdJ2[2] * gfk[2]);
-          pk[1] =
-            -(iddfdJ2[3] * gfk[0] + iddfdJ2[4] * gfk[1] + iddfdJ2[5] * gfk[2]);
-          pk[2] =
-            -(iddfdJ2[6] * gfk[0] + iddfdJ2[7] * gfk[1] + iddfdJ2[8] * gfk[2]);
-          break;
-        default:
-          Message::Error("Invalid parameter (FLAG_SYM = 0 or 1) for newton"
-                         "in function 'Vector_Update_Jk_VAR'.\n");
-          break;
-        }
-
-        delete[] iddfdJ2;
+        double iddfdJ2[9];
+        Inv_Tensor3x3(ddfdJ2, iddfdJ2); // T, invT
+        pk[0] =
+          -(iddfdJ2[0] * gfk[0] + iddfdJ2[1] * gfk[1] + iddfdJ2[2] * gfk[2]);
+        pk[1] =
+          -(iddfdJ2[3] * gfk[0] + iddfdJ2[4] * gfk[1] + iddfdJ2[5] * gfk[2]);
+        pk[2] =
+          -(iddfdJ2[6] * gfk[0] + iddfdJ2[7] * gfk[1] + iddfdJ2[8] * gfk[2]);
       } break;
       default: break;
       }
@@ -1939,7 +1729,6 @@ void Vector_Update_Jk_VAR(const double h[3], double Jk[3], double Jk0[3],
       pknorm = norm(pk);
       k++;
     } // end second while
-    delete[] ddfdJ2;
     if(::FLAG_WARNING >= FLAG_WARNING_INFO_APPROACH && k >= MAX_ITER)
       Message::Warning(
         "\t\tMinimization status : the minimization has not converged yet,"
@@ -2424,15 +2213,8 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
   double dx[3] = {0, 0, 0}, df[3] = {0, 0, 0}, res[3] = {0, 0, 0},
          b_bc[3] = {0, 0, 0};
 
-  int ncomp = ::NCOMP;
-  double *dbdh;
-  dbdh = new double[ncomp];
-  double *dhdb;
-  dhdb = new double[ncomp];
-  for(int n = 0; n < ncomp; n++) {
-    dbdh[n] = 0.;
-    dhdb[n] = 0.;
-  }
+  double dbdh[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+  double dhdb[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
 
   double dh[3];
   for(int n = 0; n < 3; n++) dh[n] = 10. * ::DELTA_0;
@@ -2449,27 +2231,13 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
     case 1: // NR
     {
       Tensor_dbdh_ana(h, Xk_all, params, dbdh); // eval dbdh
-      switch(::FLAG_SYM) {
-      case 1: Inv_TensorSym3x3(dbdh, dhdb); break;
-      case 0: Inv_Tensor3x3(dbdh, dhdb); break;
-      default:
-        Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                       "for function 'Vector_h_EB'.\n");
-        break;
-      }
+      Inv_Tensor3x3(dbdh, dhdb);
     } break;
     // CASE 2 : NR_num
     case 2: // NR_num
     {
       Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all, params, dbdh);
-      switch(::FLAG_SYM) {
-      case 1: Inv_TensorSym3x3(dbdh, dhdb); break;
-      case 0: Inv_Tensor3x3(dbdh, dhdb); break;
-      default:
-        Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                       "for function 'Vector_h_EB'.\n");
-        break;
-      }
+      Inv_Tensor3x3(dbdh, dhdb);
     } break;
     // CASE 3 : Good_BFGS
     case 3: // Good_BFGS
@@ -2478,14 +2246,7 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
         Tensor_dhdb_GoodBFGS(dx, df, dhdb);
       else {
         Tensor_dbdh_ana(h, Xk_all, params, dbdh); // eval dbdh analytically
-        switch(::FLAG_SYM) {
-        case 1: Inv_TensorSym3x3(dbdh, dhdb); break;
-        case 0: Inv_Tensor3x3(dbdh, dhdb); break;
-        default:
-          Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                         "for function 'Vector_h_EB'.\n");
-          break;
-        }
+        Inv_Tensor3x3(dbdh, dhdb);
       }
     } break;
     default:
@@ -2559,9 +2320,6 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
       }
     }
   }
-
-  delete[] dbdh;
-  delete[] dhdb;
 }
 
 // Energy-Based Model - Tensor Construction
@@ -2583,23 +2341,9 @@ void Tensor_dJkdh_VAR(const double h[3], const double Jk[3], void *params,
   if((::FLAG_ANA) && (nJk > (::TOLERANCE_NJ) && ndJk > (::TOLERANCE_NJ))) {
     Message::Debug("--- Tensor_dJkdh_VAR: Analytical Jacobian ---");
 
-    int ncomp = ::NCOMP;
-    double *idJkdh;
-    idJkdh = new double[ncomp];
+    double idJkdh[9];
     fct_dd_omega_VAR(h, Jk, params, idJkdh);
-    switch(::FLAG_SYM) {
-    case 1: // Symmetric tensor
-      Inv_TensorSym3x3(idJkdh, dJkdh); // T, invT
-      break;
-    case 0: // Non Symmetric Tensor
-      Inv_Tensor3x3(idJkdh, dJkdh); // T, invT
-      break;
-    default:
-      Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                     "for function 'Tensor_dJkdh_VAR'.\n");
-      break;
-    }
-    delete[] idJkdh;
+    Inv_Tensor3x3(idJkdh, dJkdh); // T, invT
   }
   else {
     Message::Debug("--- Tensor_dJkdh_VAR: Numerical Jacobian ---");
@@ -2781,30 +2525,11 @@ void Tensor_dbdh_ana(const double h[3], const double *Xk_all, void *params,
     hrk[n] = 0.;
   }
 
-  switch(::FLAG_SYM) {
-  case 1:
-    dbdh[0] = dbdh[3] = dbdh[5] = ::SLOPE_FACTOR * MU0; // Slope forcing
-    dbdh[1] = dbdh[2] = dbdh[4] = 0.;
-    break;
-  case 0:
-    dbdh[0] = dbdh[4] = dbdh[8] = ::SLOPE_FACTOR * MU0; // Slope forcing
-    dbdh[1] = dbdh[2] = dbdh[3] = dbdh[5] = dbdh[6] = dbdh[7] = 0.;
-    break;
-  default:
-    Message::Error("Invalid parameter (sym = 0 or 1)"
-                   "for function 'Tensor_dbdh_ana'.");
-    break;
-  }
+  dbdh[0] = dbdh[4] = dbdh[8] = ::SLOPE_FACTOR * MU0; // Slope forcing
+  dbdh[1] = dbdh[2] = dbdh[3] = dbdh[5] = dbdh[6] = dbdh[7] = 0.;
 
-  int ncomp = ::NCOMP;
-  double *dJkdh;
-  dJkdh = new double[ncomp];
-  double *dJtotdh;
-  dJtotdh = new double[ncomp];
-  for(int n = 0; n < ncomp; n++) {
-    dJkdh[n] = 0.;
-    dJtotdh[n] = 0.;
-  }
+  double dJkdh[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+  double dJtotdh[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
 
   double mutgtot[6], mutg[6], dhrkdJk[6];
   double dhrkdh[9], dhrtotdh[9];
@@ -2833,7 +2558,7 @@ void Tensor_dbdh_ana(const double h[3], const double *Xk_all, void *params,
           "FLAG_APPROACH = 3 --> Full Differential Approach (gsl)");
         break;
       }
-      for(int n = 0; n < ncomp; n++) dbdh[n] += dJkdh[n];
+      for(int n = 0; n < 9; n++) dbdh[n] += dJkdh[n];
     } break;
     case 1: {
       switch(::FLAG_APPROACH) {
@@ -2904,8 +2629,6 @@ void Tensor_dbdh_ana(const double h[3], const double *Xk_all, void *params,
     // dbdh= dbdh+dJtotdh
     for(int n = 0; n < 9; n++) dbdh[n] += dJtotdh[n];
   }
-  delete[] dJkdh;
-  delete[] dJtotdh;
 }
 
 void Tensor_num(void (*f)(const double *, double *, double *, void *),
@@ -2929,29 +2652,18 @@ void Tensor_num(void (*f)(const double *, double *, double *, void *),
   f(xxr, fxr, Xk_all, params);
   f(xyr, fyr, Xk_all, params);
 
+  // central differences
   double xxl[3], xyl[3], xzl[3];
   for(int n = 0; n < 3; n++) {
     xxl[n] = x[n];
     xyl[n] = x[n];
     xzl[n] = x[n];
   }
-  switch(::FLAG_CENTRAL_DIFF) {
-  case 1: // Central Differences
-    xxl[0] = x[0] - delta[0];
-    xyl[1] = x[1] - delta[1];
-    xzl[2] = x[2] - delta[2];
-    f(xxl, fxl, Xk_all, params);
-    f(xyl, fyl, Xk_all, params);
-    break;
-  case 0: // Forward Differences
-    f(x, fxl, Xk_all, params);
-    for(int n = 0; n < 3; n++) fyl[n] = fxl[n];
-    break;
-  default:
-    Message::Error("Invalid parameter (central diff = 0 or 1)"
-                   "for function 'Tensor_num'.");
-    break;
-  }
+  xxl[0] = x[0] - delta[0];
+  xyl[1] = x[1] - delta[1];
+  xzl[2] = x[2] - delta[2];
+  f(xxl, fxl, Xk_all, params);
+  f(xyl, fyl, Xk_all, params);
 
   dfdx[0] = (fxr[0] - fxl[0]) / (xxr[0] - xxl[0]); // xx
 
@@ -2959,80 +2671,24 @@ void Tensor_num(void (*f)(const double *, double *, double *, void *),
   // originally
   dfdx[1] = (fyr[0] - fyl[0]) /
             (xyr[1] - xyl[1]); // xy // other possibility (more natural)
-  switch(::FLAG_SYM) {
-  case 1: // Symmetric tensor
-    dfdx[3] = (fyr[1] - fyl[1]) / (xyr[1] - xyl[1]); // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      dfdx[5] = 1.; // zz
-      dfdx[2] = dfdx[4] = 0.; // xz // yz
-      break;
-    case 3: // 3D case
-      f(xzr, fzr, Xk_all, params);
-      switch(::FLAG_CENTRAL_DIFF) {
-      case 1: // Central Differences
-        f(xzl, fzl, Xk_all, params);
-        break;
-      case 0: // Forward Differences
-        for(int n = 0; n < 3; n++) fzl[n] = fxl[n];
-        break;
-      default:
-        Message::Error("Invalid parameter (central diff = 0 or 1)"
-                       "for function 'Tensor_num'.");
-        break;
-      }
-      dfdx[5] = (fzr[2] - fzl[2]) / (xzr[2] - xzl[2]); // zz
-      // dfdx[2]= (fxr[2]-fxl[2])/(xxr[0]-xxl[0]); //zx // This one was used
-      // originally
-      dfdx[2] = (fzr[0] - fzl[0]) /
-                (xzr[2] - xzl[2]); // xz //other possibility (more natural)
-      // dfdx[4]= (fyr[2]-fyl[2])/(xyr[1]-xyl[1]); //zy // This one was used
-      // originally
-      dfdx[4] = (fzr[1] - fzl[1]) /
-                (xzr[2] - xzl[2]); // yz //other possibility (more natural)
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3)"
-                     "for function 'Tensor_num'.");
-      break;
-    }
+  dfdx[3] = (fxr[1] - fxl[1]) / (xxr[0] - xxl[0]); // yx
+  dfdx[4] = (fyr[1] - fyl[1]) / (xyr[1] - xyl[1]); // yy
+  switch(::FLAG_DIM) {
+  case 2: // 2D case
+    dfdx[8] = 1.; // zz
+    dfdx[2] = dfdx[5] = dfdx[6] = dfdx[7] = 0.; // xz //yz //zx //zy
     break;
-  case 0: // Non Symmetric tensor
-    dfdx[3] = (fxr[1] - fxl[1]) / (xxr[0] - xxl[0]); // yx
-    dfdx[4] = (fyr[1] - fyl[1]) / (xyr[1] - xyl[1]); // yy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      dfdx[8] = 1.; // zz
-      dfdx[2] = dfdx[5] = dfdx[6] = dfdx[7] = 0.; // xz //yz //zx //zy
-      break;
-    case 3: // 3D case
-      f(xzr, fzr, Xk_all, params);
-      switch(::FLAG_CENTRAL_DIFF) {
-      case 1: // Central Differences
-        f(xzl, fzl, Xk_all, params);
-        break;
-      case 0: // Forward Differences
-        for(int n = 0; n < 3; n++) fzl[n] = fxl[n];
-        break;
-      default:
-        Message::Error("Invalid parameter (central diff = 0 or 1)"
-                       "for function 'Tensor_num'.");
-        break;
-      }
-      dfdx[8] = (fzr[2] - fzl[2]) / (xzr[2] - xzl[2]); // zz
-      dfdx[2] = (fzr[0] - fzl[0]) / (xzr[2] - xzl[2]); // xz
-      dfdx[5] = (fzr[1] - fzl[1]) / (xzr[2] - xzl[2]); // yz
-      dfdx[6] = (fxr[2] - fxl[2]) / (xxr[0] - xxl[0]); // zx
-      dfdx[7] = (fyr[2] - fyl[2]) / (xyr[1] - xyl[1]); // zy
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3)"
-                     "for function 'Tensor_num'.");
-      break;
-    }
+  case 3: // 3D case
+    f(xzr, fzr, Xk_all, params);
+    f(xzl, fzl, Xk_all, params);
+    dfdx[8] = (fzr[2] - fzl[2]) / (xzr[2] - xzl[2]); // zz
+    dfdx[2] = (fzr[0] - fzl[0]) / (xzr[2] - xzl[2]); // xz
+    dfdx[5] = (fzr[1] - fzl[1]) / (xzr[2] - xzl[2]); // yz
+    dfdx[6] = (fxr[2] - fxl[2]) / (xxr[0] - xxl[0]); // zx
+    dfdx[7] = (fyr[2] - fyl[2]) / (xyr[1] - xyl[1]); // zy
     break;
   default:
-    Message::Error("Invalid parameter (sym = 0 or 1)"
+    Message::Error("Invalid parameter (dimension = 2 or 3)"
                    "for function 'Tensor_num'.");
     break;
   }
@@ -3049,73 +2705,104 @@ void Tensor_dhdb_GoodBFGS(const double dx[3], const double df[3], double *dhdb)
   dxdf = Mul_VecVec(dx, df);
   dfiJn_1df = Mul_VecVec(df, iJn_1df);
 
-  switch(::FLAG_SYM) {
-  case 1: // Symmetric tensor
-    dhdb[0] = dhdb[0] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[0]) -
-              (iJn_1df[0] * dx[0] + dx[0] * dfiJn_1[0]) / dxdf; // xx
-    dhdb[3] = dhdb[3] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[1]) -
-              (iJn_1df[1] * dx[1] + dx[1] * dfiJn_1[1]) / dxdf; // yy
-    dhdb[1] = dhdb[1] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[1]) -
-              (iJn_1df[0] * dx[1] + dx[0] * dfiJn_1[1]) / dxdf; // xy
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      dhdb[5] = 1.; // zz
-      dhdb[2] = dhdb[4] = 0.; // xz //yz
-      break;
-    case 3: // 3D case
-      dhdb[5] = dhdb[5] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[2]) -
-                (iJn_1df[2] * dx[2] + dx[2] * dfiJn_1[2]) / dxdf; // zz
-      dhdb[2] = dhdb[2] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[2]) -
-                (iJn_1df[0] * dx[2] + dx[0] * dfiJn_1[2]) / dxdf; // xz
-      dhdb[4] = dhdb[4] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[2]) -
-                (iJn_1df[1] * dx[2] + dx[1] * dfiJn_1[2]) / dxdf; // yz
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3)"
-                     "for function 'Tensor_dhdb_GoodBFGS'.");
-      break;
-    }
+  dhdb[0] = dhdb[0] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[0]) -
+            (iJn_1df[0] * dx[0] + dx[0] * dfiJn_1[0]) / dxdf; // xx
+  dhdb[4] = dhdb[4] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[1]) -
+            (iJn_1df[1] * dx[1] + dx[1] * dfiJn_1[1]) / dxdf; // yy
+  dhdb[1] = dhdb[1] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[1]) -
+            (iJn_1df[0] * dx[1] + dx[0] * dfiJn_1[1]) / dxdf; // xy
+  dhdb[3] = dhdb[3] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[0]) -
+            (iJn_1df[1] * dx[0] + dx[1] * dfiJn_1[0]) / dxdf; // yx
+  switch(::FLAG_DIM) {
+  case 2: // 2D case
+    dhdb[8] = 1.; // zz
+    dhdb[2] = dhdb[5] = dhdb[6] = dhdb[7] = 0.; // xz //yz //zx //zy
     break;
-  case 0: // Non Symmetric tensor
-    dhdb[0] = dhdb[0] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[0]) -
-              (iJn_1df[0] * dx[0] + dx[0] * dfiJn_1[0]) / dxdf; // xx
-    dhdb[4] = dhdb[4] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[1]) -
-              (iJn_1df[1] * dx[1] + dx[1] * dfiJn_1[1]) / dxdf; // yy
-    dhdb[1] = dhdb[1] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[1]) -
-              (iJn_1df[0] * dx[1] + dx[0] * dfiJn_1[1]) / dxdf; // xy
-    dhdb[3] = dhdb[3] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[0]) -
-              (iJn_1df[1] * dx[0] + dx[1] * dfiJn_1[0]) / dxdf; // yx
-    switch(::FLAG_DIM) {
-    case 2: // 2D case
-      dhdb[8] = 1.; // zz
-      dhdb[2] = dhdb[5] = dhdb[6] = dhdb[7] = 0.; // xz //yz //zx //zy
-      break;
-    case 3: // 3D case
-      dhdb[8] = dhdb[8] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[2]) -
-                (iJn_1df[2] * dx[2] + dx[2] * dfiJn_1[2]) / dxdf; // zz
-      dhdb[2] = dhdb[2] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[2]) -
-                (iJn_1df[0] * dx[2] + dx[0] * dfiJn_1[2]) / dxdf; // xz
-      dhdb[5] = dhdb[5] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[2]) -
-                (iJn_1df[1] * dx[2] + dx[1] * dfiJn_1[2]) / dxdf; // yz
-      dhdb[6] = dhdb[6] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[0]) -
-                (iJn_1df[2] * dx[0] + dx[2] * dfiJn_1[0]) / dxdf; // zx
-      dhdb[7] = dhdb[7] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[1]) -
-                (iJn_1df[2] * dx[1] + dx[2] * dfiJn_1[1]) / dxdf; // zy
-      break;
-    default:
-      Message::Error("Invalid parameter (dimension = 2 or 3)"
-                     "for function 'Tensor_dhdb_GoodBFGS'.");
-      break;
-    }
+  case 3: // 3D case
+    dhdb[8] = dhdb[8] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[2]) -
+              (iJn_1df[2] * dx[2] + dx[2] * dfiJn_1[2]) / dxdf; // zz
+    dhdb[2] = dhdb[2] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[0] * dx[2]) -
+              (iJn_1df[0] * dx[2] + dx[0] * dfiJn_1[2]) / dxdf; // xz
+    dhdb[5] = dhdb[5] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[1] * dx[2]) -
+              (iJn_1df[1] * dx[2] + dx[1] * dfiJn_1[2]) / dxdf; // yz
+    dhdb[6] = dhdb[6] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[0]) -
+              (iJn_1df[2] * dx[0] + dx[2] * dfiJn_1[0]) / dxdf; // zx
+    dhdb[7] = dhdb[7] + ((dxdf + dfiJn_1df) / (SQU(dxdf))) * (dx[2] * dx[1]) -
+              (iJn_1df[2] * dx[1] + dx[2] * dfiJn_1[1]) / dxdf; // zy
     break;
   default:
-    Message::Error("Invalid parameter (sym = 0 or 1)"
+    Message::Error("Invalid parameter (dimension = 2 or 3)"
                    "for function 'Tensor_dhdb_GoodBFGS'.");
     break;
   }
 }
 
 // Functions usable in a .pro file
+
+// Set-up common to the EB functions: the parameters of the model (see
+// set_sensi_param), the weights w_k and pinning fields kappa_k of the N cells,
+// the number of the cell in argument 0 if cell is true, and the past states Xp
+// of the cells: none if past < 0, that of the given cell in argument past if
+// cell is true, those of the N cells in arguments past to past + N - 1
+// otherwise
+static void EB_Init(F_ARG, params_Cells_EB &p, int past, bool cell)
+{
+  if(!Fct->Active) Fi_InitListX(Fct, A, V);
+  struct FunctionActive *D = Fct->Active;
+  set_sensi_param(D);
+
+  const double *x = D->Case.Interpolation.x;
+  p.idcell = cell ? (A + 0)->Val[0] - 1 : -1;
+  p.N = x[1];
+  p.Ja = x[2];
+  p.ha = x[3];
+  p.Jb = x[4];
+  p.hb = x[5];
+
+  p.w.resize(p.N);
+  p.kappa.resize(p.N);
+  for(int k = 0; k < p.N; k++) {
+    p.w[k] = x[6 + 2 * k];
+    p.kappa[k] = x[7 + 2 * k];
+  }
+
+  if(past < 0) return;
+  p.Xp.assign(3 * p.N, 0.);
+  if(cell) {
+    for(int n = 0; n < 3; n++) p.Xp[n + 3 * p.idcell] = (A + past)->Val[n];
+  }
+  else {
+    for(int k = 0; k < p.N; k++)
+      for(int n = 0; n < 3; n++) p.Xp[n + 3 * k] = (A + past + k)->Val[n];
+  }
+}
+
+// dbdh at h (9 components), from the past states in p
+static void EB_dbdh(params_Cells_EB &p, double h[3], double dbdh[9],
+                    const char *name)
+{
+  // update the states of the cells
+  std::vector<double> Xk_all(3 * p.N, 0.);
+  double bdummy[3] = {0., 0., 0.};
+  Vector_b_EB(h, bdummy, Xk_all.data(), &p);
+
+  for(int n = 0; n < 9; n++) dbdh[n] = 0.;
+  switch(::FLAG_JACEVAL) {
+  case 1:
+    Tensor_dbdh_ana(h, Xk_all.data(), &p, dbdh); // eval dbdh
+    break;
+  case 2:
+    Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all.data(), &p,
+               dbdh); // eval dbdh numerically
+    break;
+  default:
+    Message::Error("Invalid parameter (FLAG_JACEVAL = 1,2) for function '%s'.\n"
+                   "FLAG_JACEVAL = 1 --> analytical Jacobian dbdh\n"
+                   "FLAG_JACEVAL = 2 --> numerical Jacobian dbdh",
+                   name);
+    break;
+  }
+}
 
 void F_Cell_EB(F_ARG)
 {
@@ -3126,46 +2813,24 @@ void F_Cell_EB(F_ARG)
   // (A+0)->Val = number corresponding to the cell studied -- k
   // (A+1)->Val = magnetic field -- h
   // (A+2)->Val = material magnetization (var) or reversible magnetic field
-  // (diff) at previous time step -- xkp Material parameters: e.g.
-  // param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==>
-  // struct FunctionActive *D
+  // (diff) at previous time step -- xkp
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: updated Jk
-
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
 
   if((A + 0)->Type != SCALAR || (A + 1)->Type != VECTOR ||
      (A + 2)->Type != VECTOR)
     Message::Error("Function 'Cell_EB' requires one scalar argument (n)"
                    "and two vector arguments (h, Jkp)");
 
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.idcell = ((A + 0)->Val[0]) - 1;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
-
-  params.kappa = new double[params.N];
-  params.w = new double[params.N];
-
-  params.w[params.idcell] = D->Case.Interpolation.x[6 + 2 * params.idcell];
-  params.kappa[params.idcell] = D->Case.Interpolation.x[7 + 2 * params.idcell];
+  EB_Init(Fct, A, V, params, 2, true);
 
   double h[3];
   for(int n = 0; n < 3; n++) h[n] = (A + 1)->Val[n];
 
-  params.Xp = new double[3 * params.N];
-  for(int n = 0; n < 3; n++) params.Xp[n + 3 * params.idcell] = (A + 2)->Val[n];
-
-  // End Creation of EB parameters structure
   double Xk[3];
-
   switch(::FLAG_APPROACH) {
   case 1: // Variational Case
     Vector_Update_Jk_VAR(h, Xk, Xk, &params);
@@ -3192,43 +2857,18 @@ void F_h_EB(F_ARG)
 {
   // input :
   // (A+0)    ->Val = last computed magnetic field (for example at previous time
-  // step -- hp) // usefull for initialization (A+1)    ->Val = magnetic
-  // induction -- b (A+2+1*k)->Val = material magnetization at previous time
-  // step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha,
-  // w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
+  // step -- hp) // usefull for initialization
+  // (A+1)    ->Val = magnetic induction -- b
+  // (A+2+1*k)->Val = material magnetization at previous time step -- Jkp
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: magnetic field -- h
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
+  EB_Init(Fct, A, V, params, 2, false);
 
-  params.kappa = new double[params.N];
-  params.w = new double[params.N];
-  for(int k = 0; k < params.N; k++) {
-    params.w[k] = D->Case.Interpolation.x[6 + 2 * k];
-    params.kappa[k] = D->Case.Interpolation.x[7 + 2 * k];
-  }
-
-  params.Xp = new double[3 * params.N];
-  for(int k = 0; k < params.N; k++) {
-    for(int n = 0; n < 3; n++) {
-      params.Xp[n + 3 * k] = (A + 2 + 1 * k)->Val[n];
-    }
-  }
-  // End Creation of EB parameters structure
-
-  double *Xk_all = new double[3 * params.N];
-  for(int n = 0; n < 3 * params.N; n++) Xk_all[n] = 0.;
+  std::vector<double> Xk_all(3 * params.N, 0.);
   double h[3], b[3], bc[3];
   for(int n = 0; n < 3; n++) {
     h[n] = (A + 0)->Val[n]; // h is initialized at hp
@@ -3236,15 +2876,10 @@ void F_h_EB(F_ARG)
     bc[n] = 0.;
   }
 
-  Vector_h_EB(b, bc, h, Xk_all, &params); // Update h
+  Vector_h_EB(b, bc, h, Xk_all.data(), &params); // Update h
 
   V->Type = VECTOR;
   for(int n = 0; n < 3; n++) V->Val[n] = h[n];
-
-  delete[] Xk_all;
-  delete[] params.kappa;
-  delete[] params.w;
-  delete[] params.Xp;
 }
 
 void F_b_EB(F_ARG)
@@ -3252,84 +2887,37 @@ void F_b_EB(F_ARG)
   // input :
   // (A+0)    ->Val = magnetic field  -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
-  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
-  // ..., w_N, kappa_N};==> struct FunctionActive *D
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: magnetic induction -- b
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
+  EB_Init(Fct, A, V, params, 1, false);
 
-  params.kappa = new double[params.N];
-  params.w = new double[params.N];
-  for(int k = 0; k < params.N; k++) {
-    params.w[k] = D->Case.Interpolation.x[6 + 2 * k];
-    params.kappa[k] = D->Case.Interpolation.x[7 + 2 * k];
-  }
-
-  params.Xp = new double[3 * params.N];
-  for(int k = 0; k < params.N; k++) {
-    for(int n = 0; n < 3; n++) {
-      params.Xp[n + 3 * k] = (A + 1 + 1 * k)->Val[n];
-    }
-  }
-  // End Creation of EB parameters structure
-
-  double *Xk_all = new double[3 * params.N];
-  for(int n = 0; n < 3 * params.N; n++) Xk_all[n] = 0.;
-
+  std::vector<double> Xk_all(3 * params.N, 0.);
   double h[3], b[3];
   for(int n = 0; n < 3; n++) h[n] = (A + 0)->Val[n];
 
-  Vector_b_EB(h, b, Xk_all, &params);
+  Vector_b_EB(h, b, Xk_all.data(), &params);
 
   V->Type = VECTOR;
   for(int n = 0; n < 3; n++) V->Val[n] = b[n];
-
-  delete[] Xk_all;
-  delete[] params.kappa;
-  delete[] params.w;
-  delete[] params.Xp;
 }
 
 void F_hrev_EB(F_ARG)
 {
   // input :
   // (A+0)->Val = number corresponding to the cell studied -- k
-  // (A+1+1*k)->Val = magnetic material field variable xk (either J if Var
-  // approach or hr if Diff approach) Material parameters: e.g. param_EnergHyst
-  // = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct
-  // FunctionActive *D
+  // (A+1)->Val = magnetic material field variable xk (either J if Var
+  // approach or hr if Diff approach)
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: reversible magnetic field -- hr
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.idcell = ((A + 0)->Val[0]) - 1;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
-
-  params.w = new double[params.N];
-  params.w[params.idcell] = D->Case.Interpolation.x[6 + 2 * params.idcell];
-  // End Creation of EB parameters structure
+  EB_Init(Fct, A, V, params, -1, true);
 
   double hrk[3] = {0., 0., 0.}, xk[3];
   switch(::FLAG_APPROACH) {
@@ -3352,38 +2940,21 @@ void F_hrev_EB(F_ARG)
 
   V->Type = VECTOR;
   for(int n = 0; n < 3; n++) V->Val[n] = hrk[n];
-
-  delete[] params.w;
 }
 
 void F_Jrev_EB(F_ARG)
 {
   // input :
   // (A+0)->Val = number corresponding to the cell studied -- k
-  // (A+1+1*k)->Val = magnetic material field variable xk (either J if Var
-  // approach or hr if Diff approach) Material parameters: e.g. param_EnergHyst
-  // = { dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct
-  // FunctionActive *D
+  // (A+1)->Val = magnetic material field variable xk (either J if Var
+  // approach or hr if Diff approach)
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: magnetic magnetization -- J
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.idcell = ((A + 0)->Val[0]) - 1;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
-
-  params.w = new double[params.N];
-  params.w[params.idcell] = D->Case.Interpolation.x[6 + 2 * params.idcell];
-  // End Creation of EB parameters structure
+  EB_Init(Fct, A, V, params, -1, true);
 
   double Jk[3] = {0., 0., 0.}, xk[3];
   switch(::FLAG_APPROACH) {
@@ -3413,85 +2984,22 @@ void F_dbdh_EB(F_ARG)
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
-  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
-  // ..., w_N, kappa_N};==> struct FunctionActive *D
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
-  // output: differential reluctivity -- dbdh
+  // output: differential permeability -- dbdh
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
-
-  params.kappa = new double[params.N];
-  params.w = new double[params.N];
-  for(int k = 0; k < params.N; k++) {
-    params.w[k] = D->Case.Interpolation.x[6 + 2 * k];
-    params.kappa[k] = D->Case.Interpolation.x[7 + 2 * k];
-  }
-
-  params.Xp = new double[3 * params.N];
-  for(int k = 0; k < params.N; k++) {
-    for(int n = 0; n < 3; n++) {
-      params.Xp[n + 3 * k] = (A + 1 + 1 * k)->Val[n];
-    }
-  }
-  // End Creation of EB parameters structure
+  EB_Init(Fct, A, V, params, 1, false);
 
   double h[3];
   for(int n = 0; n < 3; n++) h[n] = (A + 0)->Val[n];
 
-  double bdummy[3] = {0., 0., 0.};
-  double *Xk_all = new double[3 * params.N];
-  for(int n = 0; n < 3 * params.N; n++) Xk_all[n] = 0.;
+  double dbdh[9];
+  EB_dbdh(params, h, dbdh, "F_dbdh_EB");
 
-  Vector_b_EB(h, bdummy, Xk_all, &params); // to update Xk_all
-
-  // Init dbdh
-  int ncomp = ::NCOMP;
-  switch(::FLAG_SYM) {
-  case 1: V->Type = TENSOR_SYM; break;
-  case 0: V->Type = TENSOR; break;
-  default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                   "for function 'F_dhdb_EB'.\n");
-    break;
-  }
-  double *dbdh;
-  dbdh = new double[ncomp];
-  for(int n = 0; n < ncomp; n++) dbdh[n] = 0.;
-
-  switch(::FLAG_JACEVAL) {
-  case 1:
-    Tensor_dbdh_ana(h, Xk_all, &params, dbdh); // eval dbdh
-    break;
-  case 2:
-    Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all, &params,
-               dbdh); // eval dbdh numerically
-    break;
-  default:
-    Message::Error(
-      "Invalid parameter (FLAG_JACEVAL = 1,2) for function 'F_dhdb_EB'.\n"
-      "FLAG_JACEVAL = 1 --> analytical Jacobian dbdh\n"
-      "FLAG_JACEVAL = 2 --> numerical Jacobian dbdh");
-    break;
-  }
-
-  for(int k = 0; k < ncomp; k++) V->Val[k] = dbdh[k];
-
-  delete[] Xk_all;
-  delete[] dbdh;
-  delete[] params.kappa;
-  delete[] params.w;
-  delete[] params.Xp;
+  V->Type = TENSOR;
+  for(int k = 0; k < 9; k++) V->Val[k] = dbdh[k];
 }
 
 void F_dhdb_EB(F_ARG)
@@ -3499,235 +3007,21 @@ void F_dhdb_EB(F_ARG)
   // input :
   // (A+0)    ->Val = magnetic field -- h
   // (A+1+1*k)->Val = material magnetization at previous time step -- Jkp
-  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1, kappa_1,
-  // ..., w_N, kappa_N};==> struct FunctionActive *D
+  // Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, Jb, hb,
+  // w_1, kappa_1, ..., w_N, kappa_N, ...}
   //
   // output: differential reluctivity -- dhdb
 
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-  set_sensi_param(D);
-
-  // Creation of EB parameters structure
   struct params_Cells_EB params;
-  params.N = D->Case.Interpolation.x[1];
-  params.Ja = D->Case.Interpolation.x[2];
-  params.ha = D->Case.Interpolation.x[3];
-  params.Jb = D->Case.Interpolation.x[4];
-  params.hb = D->Case.Interpolation.x[5];
-
-  params.kappa = new double[params.N];
-  params.w = new double[params.N];
-  for(int k = 0; k < params.N; k++) {
-    params.w[k] = D->Case.Interpolation.x[6 + 2 * k];
-    params.kappa[k] = D->Case.Interpolation.x[7 + 2 * k];
-  }
-
-  params.Xp = new double[3 * params.N];
-  for(int k = 0; k < params.N; k++) {
-    for(int n = 0; n < 3; n++) {
-      params.Xp[n + 3 * k] = (A + 1 + 1 * k)->Val[n];
-    }
-  }
-  // End Creation of EB parameters structure
+  EB_Init(Fct, A, V, params, 1, false);
 
   double h[3];
   for(int n = 0; n < 3; n++) h[n] = (A + 0)->Val[n];
 
-  double bdummy[3] = {0., 0., 0.};
-  double *Xk_all = new double[3 * params.N];
-  for(int n = 0; n < 3 * params.N; n++) Xk_all[n] = 0.;
-  Vector_b_EB(h, bdummy, Xk_all, &params); // to update Xk_all
+  double dbdh[9], dhdb[9];
+  EB_dbdh(params, h, dbdh, "F_dhdb_EB");
+  Inv_Tensor3x3(dbdh, dhdb); // dimension, T, invT
 
-  // Init dbdh
-  int ncomp = ::NCOMP;
-  switch(::FLAG_SYM) {
-  case 1: V->Type = TENSOR_SYM; break;
-  case 0: V->Type = TENSOR; break;
-  default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                   "for function 'F_dhdb_EB'.\n");
-    break;
-  }
-  double *dbdh;
-  dbdh = new double[ncomp];
-  double *dhdb;
-  dhdb = new double[ncomp];
-  for(int n = 0; n < ncomp; n++) {
-    dbdh[n] = 0.;
-    dhdb[n] = 0.;
-  }
-
-  switch(::FLAG_JACEVAL) {
-  case 1:
-    Tensor_dbdh_ana(h, Xk_all, &params, dbdh); // eval dbdh
-    break;
-  case 2:
-    Tensor_num(Vector_b_EB, h, ::DELTA_0, Xk_all, &params,
-               dbdh); // eval dbdh numerically
-    break;
-  default:
-    Message::Error(
-      "Invalid parameter (FLAG_JACEVAL = 1,2) for function 'F_dhdb_EB'.\n"
-      "FLAG_JACEVAL = 1 --> analytical Jacobian dhdb\n"
-      "FLAG_JACEVAL = 2 --> numerical Jacobian dhdb");
-    break;
-  }
-
-  switch(::FLAG_SYM) {
-  case 1:
-    Inv_TensorSym3x3(dbdh, dhdb); // dimension, T, invT
-    break;
-  case 0:
-    Inv_Tensor3x3(dbdh, dhdb); // dimension, T, invT
-    break;
-  default:
-    Message::Error("Invalid parameter (FLAG_SYM = 0 or 1)"
-                   "for function 'F_dhdb_EB'.\n");
-    break;
-  }
-
-  for(int k = 0; k < ncomp; k++) V->Val[k] = dhdb[k];
-
-  delete[] Xk_all;
-  delete[] dhdb;
-  delete[] dbdh;
-  delete[] params.kappa;
-  delete[] params.w;
-  delete[] params.Xp;
-}
-
-// Energy-Based Model - GetDP Functions (DEPRECIATED):
-
-void F_Update_Cell_K(F_ARG)
-{
-  // Updating the Cell variable : Jk (for variational approach) or hrk (for
-  // differential approach)
-  //
-  // input:
-  // (A+0)->Val = number corresponding to the cell studied -- k
-  // (A+1)->Val = magnetic field -- h
-  // (A+2)->Val = material magnetization (var) or reversible magnetic field
-  // (diff) -- xk // USELESS recomputed inside (A+3)->Val = material
-  // magnetization (var) or reversible magnetic field (diff) at previous time
-  // step -- xkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha,
-  // w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  //
-  // output: updated Jk
-
-  // deprecated: use Cell_EB[k, {h}, {xk}[1]] instead
-  for(int n = 0; n < 3; n++) { (A + 2)->Val[n] = (A + 3)->Val[n]; }
-  F_Cell_EB(Fct, A, V);
-}
-
-void F_h_Vinch_K(F_ARG)
-{
-  // input :
-  // (A+0)    ->Val = last computed magnetic field (for example at previous time
-  // step -- hp) // usefull for initialization (A+1)    ->Val = magnetic
-  // induction -- b (A+2)    ->Val = magnetic induction corresponding to the
-  // last computed magnetic field (for example at previous time step -- bp) //
-  // USELESS hp is enhough (A+3+2*k)->Val = material magnetization -- Jk //
-  // USELESS because recomputed (A+4+2*k)->Val = material magnetization at
-  // previous time step -- Jkp Material parameters: e.g. param_EnergHyst = {
-  // dim, N, Ja, ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive
-  // *D
-  //
-  // output: magnetic field -- h
-
-  // deprecated: use h_EB[{h},{b}, {xk}[1], ...] instead
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-
-  int N = D->Case.Interpolation.x[1];
-  for(int k = 0; k < N; k++) {
-    for(int n = 0; n < 3; n++)
-      (A + 2 + 1 * k)->Val[n] = (A + 4 + 2 * k)->Val[n];
-  }
-  F_h_EB(Fct, A, V);
-}
-
-void F_b_Vinch_K(F_ARG)
-{
-  // input :
-  // (A+0)    ->Val = magnetic field  -- h
-  // (A+1+2*k)->Val = material magnetization -- Jk  // USELESS because
-  // recomputed (A+2+2*k)->Val = material magnetization at previous time step --
-  // Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja, ha, w_1,
-  // kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  //
-  // output: magnetic induction -- b
-  //
-  // deprecated: use b_EB[{h}, {xk}[1]] instead
-
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-
-  int N = D->Case.Interpolation.x[1];
-  for(int k = 0; k < N; k++) {
-    for(int n = 0; n < 3; n++)
-      (A + 1 + 1 * k)->Val[n] = (A + 2 + 2 * k)->Val[n];
-  }
-  F_b_EB(Fct, A, V);
-}
-
-void F_hr_Vinch_K(F_ARG)
-{
-  // deprecated: use hr_EB[...] instead
-  F_hrev_EB(Fct, A, V);
-}
-void F_Jr_Vinch_K(F_ARG)
-{
-  // deprecated: use Jrev_EB[...] instead
-  F_Jrev_EB(Fct, A, V);
-}
-void F_dbdh_Vinch_K(F_ARG)
-{
-  // input :
-  // (A+0)    ->Val = magnetic field -- h
-  // (A+1+2*k)->Val = material magnetization -- Jk // USELESS if recomputed with
-  // Vector_b_EB here after (A+2+2*k)->Val = material magnetization at previous
-  // time step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja,
-  // ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  //
-  // output: differential reluctivity -- dbdh
-
-  // deprecated: use dbdh_EB[{h}, {xk}[1], ...] instead
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-
-  int N = D->Case.Interpolation.x[1];
-  for(int k = 0; k < N; k++) {
-    for(int n = 0; n < 3; n++)
-      (A + 1 + 1 * k)->Val[n] = (A + 2 + 2 * k)->Val[n];
-  }
-  F_dbdh_EB(Fct, A, V);
-}
-void F_dhdb_Vinch_K(F_ARG)
-{
-  // input :
-  // (A+0)    ->Val = magnetic field -- h
-  // (A+1+2*k)->Val = material magnetization -- Jk // USELESS if recomputed with
-  // Vector_b_EB here after (A+2+2*k)->Val = material magnetization at previous
-  // time step -- Jkp Material parameters: e.g. param_EnergHyst = { dim, N, Ja,
-  // ha, w_1, kappa_1, ..., w_N, kappa_N};==> struct FunctionActive *D
-  //
-  // output: differential reluctivity -- dhdb
-
-  // deprecated: use dhdb_EB[{h}, {xk}[1], ...] instead
-
-  struct FunctionActive *D;
-  if(!Fct->Active) Fi_InitListX(Fct, A, V);
-  D = Fct->Active;
-
-  int N = D->Case.Interpolation.x[1];
-  for(int k = 0; k < N; k++) {
-    for(int n = 0; n < 3; n++)
-      (A + 1 + 1 * k)->Val[n] = (A + 2 + 2 * k)->Val[n];
-  }
-  F_dhdb_EB(Fct, A, V);
+  V->Type = TENSOR;
+  for(int k = 0; k < 9; k++) V->Val[k] = dhdb[k];
 }

@@ -242,13 +242,6 @@ void BF_Edge_4F(struct Element *Element, int NumEntity, double u, double v,
 
 #undef WrongNumEntity
 
-// Volume
-void BF_Edge_4V(struct Element *Element, int NumEntity, double u, double v,
-                double w, double s[])
-{
-  Message::Error("You should never end up here!");
-}
-
 // BF_CurlEdge_4
 
 // Edges
@@ -269,11 +262,3 @@ void BF_CurlEdge_4F(struct Element *Element, int NumEntity, double u, double v,
   s[2] = 0.;
 }
 
-// Volume
-void BF_CurlEdge_4V(struct Element *Element, int NumEntity, double u, double v,
-                    double w, double s[])
-{
-  s[0] = 0.;
-  s[1] = 0.;
-  s[2] = 0.;
-}

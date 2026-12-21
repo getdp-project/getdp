@@ -43,8 +43,15 @@ SaveSolutionMHtoTime and AddMHMoving (now automatic); removed deprecated
 features (combined quantities in Print, old mesh adaptation, OpenMP with its -nt
 option, Zitsol, BF_Edge_2F and BF_Edge_2V, Lanczos, FourierTransformJ, the
 differential geometry functions Hodge, WedgeProduct, PullBack, ..., the
-MetricTensor of Galerkin terms and the Frequency option of Print); GetDP now requires C++17, CMake 3.10
-and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
+MetricTensor of Galerkin terms and the Frequency option of Print) and unused
+or broken ones (Write[], -fd_jacobian, the hysteresis functions Update_Cell_K
+and *_Vinch_K (use the *_EB ones), the basis functions that only stopped with
+an error (BF_Edge_3E, BF_Edge_3V, BF_Edge_4V, BF_Node_3V and the functions
+built on them), BF_Wire, GetNumElement (use ElementNum), the group functions
+Dual*Of, the operators NSx, NSxd, NSxGrad and NPxGrad, Full_Matrix, the
+integration subtype Adaptative and the unused fields MaxNumberOfPoints,
+NumberOfDivisions, MaxNumberOfDivisions and StoppingCriterion); GetDP now
+requires C++17, CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

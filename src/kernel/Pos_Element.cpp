@@ -522,9 +522,7 @@ Get_LagrangePostElement(struct Geo_Element *GE, int Order)
     return NULL;
   }
   L.Points.ElementType = GE->Type;
-  L.Points.NumberOfPoints = L.Points.MaxNumberOfPoints = basis->points.size1();
-  L.Points.NumberOfDivisions = L.Points.MaxNumberOfDivisions = 1;
-  L.Points.StoppingCriterion = 0.;
+  L.Points.NumberOfPoints = basis->points.size1();
   L.Points.Function = (void (*)())Get_LagrangePostPoint;
   L.Dimension = basis->dimension;
   L.NbrNodes = basis->points.size1();

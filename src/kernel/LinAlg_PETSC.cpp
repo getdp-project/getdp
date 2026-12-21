@@ -1290,11 +1290,6 @@ void LinAlg_PrintMatrix(FILE *file, gMatrix *M, bool matlab,
   }
 }
 
-void LinAlg_WriteScalar(FILE *file, gScalar *S)
-{
-  Message::Error("WriteScalar not yet implemented");
-}
-
 bool LinAlg_PrintOwnedEntries(gVector *V, bool binary, std::string &text)
 {
   PetscInt n;
@@ -1324,11 +1319,6 @@ void LinAlg_WriteVector(FILE *file, gVector *V)
   if(!_gather(V, tmp) || !file) return;
   fwrite(tmp.data(), sizeof(PetscScalar), tmp.size(), file);
   fprintf(file, "\n");
-}
-
-void LinAlg_WriteMatrix(FILE *file, gMatrix *M)
-{
-  Message::Error("WriteMatrix not yet implemented");
 }
 
 void LinAlg_GetVectorSize(gVector *V, int *i)
@@ -2900,10 +2890,9 @@ static int _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
     _try(SNESSetTolerances(Solver->snes[solverIndex], 1.e-12, PETSC_DEFAULT,
                            PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
 
-    PetscBool fd_jacobian = PETSC_FALSE, snes_fd = PETSC_FALSE;
+    PetscBool snes_fd = PETSC_FALSE;
     PetscBool snes_fd_color = PETSC_FALSE;
     PetscBool snes_mf = PETSC_FALSE, snes_mf_operator = PETSC_FALSE;
-    PetscOptionsGetBool(NULL, NULL, "-fd_jacobian", &fd_jacobian, 0);
     PetscOptionsGetBool(NULL, NULL, "-snes_fd", &snes_fd, 0);
     PetscOptionsGetBool(NULL, NULL, "-snes_fd_color", &snes_fd_color, 0);
     PetscOptionsGetBool(NULL, NULL, "-snes_mf", &snes_mf, 0);
@@ -2930,7 +2919,7 @@ static int _solveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,
     // the Jacobian is set after the options, which would otherwise replace
     // the routines below by those of PETSc (the matrix has no nonzero pattern
     // yet, which the coloring needs)
-    if(fd_jacobian || snes_fd) {
+    if(snes_fd) {
       Message::Info("Jacobian computed by finite differences");
       _try(SNESSetJacobian(Solver->snes[solverIndex], J->M, J->M,
                            SNESComputeJacobianDefault, NULL));

@@ -91,7 +91,6 @@ void F_ElementVol(F_ARG);
 void F_ComputeRegionMeasures();
 void F_SurfaceArea(F_ARG);
 void F_GetVolume(F_ARG);
-void F_GetNumElement(F_ARG);
 void F_GetNumElements(F_ARG);
 void F_GetNumNodes(F_ARG);
 void F_CellSize(F_ARG);
@@ -312,8 +311,6 @@ double Mul_VecVec(const double *v1, const double *v2);
 void Mul_TensorVec(const double *M, const double *v, double *Mv,
                    const int transpose_M);
 void Mul_TensorSymTensorSym(double *A, double *B, double *C);
-void Mul_TensorNonSymTensorNonSym(double *A, double *B, double *C);
-void Mul_TensorNonSymTensorSym(double *A, double *B, double *C);
 void Mul_TensorSymTensorNonSym(double *A, double *B, double *C);
 void Inv_Tensor3x3(double *T, double *invT);
 void Inv_TensorSym3x3(double *T, double *invT);
@@ -329,7 +326,6 @@ double Janhy(double nhr, double Ja, double ha);
 double dJanhy(double nhr, double Js, double alpha);
 double Xanhy(double nhr, double Js, double alpha);
 double dXanhy(double nhr, double Js, double alpha);
-double IJanhy(double nhr, double Js, double alpha);
 double InvJanhy(double nJ, double Js, double alpha);
 double dInvJanhy(double nJ, double Js, double alpha);
 
@@ -419,13 +415,6 @@ void F_dbdh_EB(F_ARG);
 void F_dhdb_EB(F_ARG);
 
 // Energy-Based Model - GetDP Functions (DEPRECIATED):
-void F_Update_Cell_K(F_ARG);
-void F_h_Vinch_K(F_ARG);
-void F_b_Vinch_K(F_ARG);
-void F_hr_Vinch_K(F_ARG);
-void F_Jr_Vinch_K(F_ARG);
-void F_dbdh_Vinch_K(F_ARG);
-void F_dhdb_Vinch_K(F_ARG);
 
 // F_MultiHar
 
