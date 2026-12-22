@@ -817,6 +817,16 @@ if(HAVE_GMSH_HIERARCHICAL)
              GETDP "auto_degree.pro -msh legendre.msh -solve Edges")
 endif()
 
+# the Jacobian and its inverse for the quantities in the coefficient of a term
+# whose test and shape functions do not need them, on distorted hexahedra (see
+# coefficient_inverse_jacobian.pro)
+getdp_test(NAME coefficient_inverse_jacobian
+           GMSH "coefficient_inverse_jacobian.geo -3"
+           GETDP "coefficient_inverse_jacobian.pro \
+                  -msh coefficient_inverse_jacobian.msh -solve Check -pos Check"
+                 "coefficient_inverse_jacobian.pro \
+                  -msh coefficient_inverse_jacobian.msh -solve Mixed")
+
 # SurAxi at a node on the axis (a Form1P field), and VolAxiSqu on an 8-node
 # quadrangle near the axis (see axi_axis.pro)
 getdp_test(NAME axi_axis_sur GMSH "axi_axis.geo -2"

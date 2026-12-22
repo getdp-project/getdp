@@ -329,6 +329,53 @@ static void Cal_AddTransposeProduct(int numRows, int numA, int numB, double *A,
 
 // Initialization of a term
 
+// Whether an expression interpolates a quantity in the element, i.e. has a
+// quantity other than its Dof (e.g. {h} in [ f[{h}] * Dof{d h}, {d h} ]),
+// whose change of coordinates needs the Jacobian and its inverse
+static bool InterpolatesQuantity(List_T *WholeQuantity_L)
+{
+  for(int i = 0; i < List_Nbr(WholeQuantity_L); i++) {
+    struct WholeQuantity *WQ =
+      (struct WholeQuantity *)List_Pointer(WholeQuantity_L, i);
+    List_T *sub[2] = {NULL, NULL};
+    switch(WQ->Type) {
+    case WQ_OPERATORANDQUANTITY:
+    case WQ_OPERATORANDQUANTITYEVAL:
+      if(WQ->Case.OperatorAndQuantity.TypeQuantity != QUANTITY_DOF)
+        return true;
+      break;
+    case WQ_MHTRANSFORM:
+    case WQ_MHBILINEAR: {
+      List_T *L = (WQ->Type == WQ_MHTRANSFORM) ?
+                    WQ->Case.MHTransform.WholeQuantity_L :
+                    WQ->Case.MHBilinear.WholeQuantity_L;
+      for(int j = 0; j < List_Nbr(L); j++) {
+        List_T *WQ_L;
+        List_Read(L, j, &WQ_L);
+        if(InterpolatesQuantity(WQ_L)) return true;
+      }
+    } break;
+    case WQ_TIMEDERIVATIVE:
+      sub[0] = WQ->Case.TimeDerivative.WholeQuantity;
+      break;
+    case WQ_ATANTERIORTIMESTEP:
+    case WQ_MAXOVERTIME:
+    case WQ_FOURIERSTEINMETZ:
+      sub[0] = WQ->Case.AtAnteriorTimeStep.WholeQuantity;
+      break;
+    case WQ_CAST: sub[0] = WQ->Case.Cast.WholeQuantity; break;
+    case WQ_TRACE: sub[0] = WQ->Case.Trace.WholeQuantity; break;
+    case WQ_TEST:
+      sub[0] = WQ->Case.Test.WholeQuantity_True;
+      sub[1] = WQ->Case.Test.WholeQuantity_False;
+      break;
+    }
+    for(int j = 0; j < 2; j++)
+      if(sub[j] && InterpolatesQuantity(sub[j])) return true;
+  }
+  return false;
+}
+
 // How the term is computed (FI), for all the elements: according to its test
 // and shape functions, its integration and Jacobian methods, and its time
 // derivative
@@ -458,13 +505,15 @@ void Cal_InitGalerkinTermOfFemEquation(
     (FI->Type_FormEqu == VECTOR || FI->Type_FormDof == VECTOR) ||
     (FI->Type_DefineQuantityDof == INTEGRALQUANTITY);
 
-  if(FI->Flag_ChangeCoord) {
-    FI->Flag_InvJac =
-      ((FI->Type_FormEqu == FORM1) || (FI->Type_FormDof == FORM1) ||
-       // For operators on VECTOR's (To be extended)
-       (FI->Type_FormEqu == VECTOR || FI->Type_FormDof == VECTOR) ||
-       (EquationTerm_P->Case.LocalTerm.Term.QuantityIndexPost == 1));
-  }
+  // (also without change of coordinates of the test and shape functions, the
+  // quantities of the expression are mapped with the Jacobian of the element)
+  FI->Flag_InvJac =
+    (FI->Flag_ChangeCoord &&
+     ((FI->Type_FormEqu == FORM1) || (FI->Type_FormDof == FORM1) ||
+      // For operators on VECTOR's (To be extended)
+      (FI->Type_FormEqu == VECTOR || FI->Type_FormDof == VECTOR) ||
+      (EquationTerm_P->Case.LocalTerm.Term.QuantityIndexPost == 1))) ||
+    InterpolatesQuantity(EquationTerm_P->Case.LocalTerm.Term.WholeQuantity);
 
   // Get ChangeOfCoordinates
 
@@ -982,7 +1031,8 @@ namespace {
       }
       Cal_SetReferencePointCoordinates(Current.x, Current.y, Current.z);
 
-      if(FI->Flag_ChangeCoord && !(ConstantJacobian && i_IntPoint)) {
+      if((FI->Flag_ChangeCoord || FI->Flag_InvJac) &&
+         !(ConstantJacobian && i_IntPoint)) {
         Element->DetJac = Get_Jacobian(Element, &Element->Jac);
         if(FI->Flag_InvJac)
           Get_InverseMatrix(Type_Dimension, Element->Type, Element->DetJac,
