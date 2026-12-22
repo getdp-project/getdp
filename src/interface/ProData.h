@@ -294,7 +294,6 @@ struct JacobianCase {
 // JacobianCase.TypeJacobian
 // WARNING! The numbering is important (boundary operator -> -1)
 
-#define JACOBIAN_PNT 0
 #define JACOBIAN_LIN 1
 #define JACOBIAN_SUR 2
 #define JACOBIAN_VOL 3
@@ -452,7 +451,6 @@ struct GlobalBasisFunction {
 #define TENSOR_SYM 23
 #define TENSOR_DIAG 24
 
-#define TENSOR_MH 25
 
 // VECTOR  TENSOR_DIAG  TENSOR_SYM  TENSOR
 // |0|     |0    |      |0 1 2|     |0 1 2|
@@ -498,7 +496,7 @@ struct ConstraintInFS {
 struct Function {
   void (*Fct)(); // ANSI C++ forbids data member `Function' with
                  // same name as enclosing class
-  int TypeOfValue, NbrArguments, NbrParameters;
+  int NbrArguments, NbrParameters;
   double *Para;
   char *String;
   struct FunctionActive *Active;
@@ -819,10 +817,9 @@ struct FemGlobalTermActive {
 };
 
 struct GlobalQuantityStorage {
-  int NumEquation;
   int NumDof;
 
-  int CodeGlobalQuantity, CodeAssociateBasisFunction;
+  int CodeAssociateBasisFunction;
 
   int CodeEntity;
   int Constraint;
@@ -879,21 +876,6 @@ struct GlobalEquationTerm {
 #define GRADINV 6
 #define CURLINV 7
 #define DIVINV 8
-
-// None of these trace operators is used for the moment. Moreover, the 'x' are
-// ambiguous. Trace operators (T or T*) should be defined, which must carry,
-// besides \Gamma=\partial\Omega, the information about \Omega.
-#define NPx 9
-#define NPxEXTDER 10
-#define NPxGRAD 11
-#define NPxCURL 12
-#define NPxDIV 13
-
-#define NSx 14
-#define NSxEXTDER 15
-#define NSxGRAD 16
-#define NSxCURL 17
-#define NSxDIV 18
 
 #define OP_D1 21
 #define OP_D2 22
@@ -996,7 +978,6 @@ struct WholeQuantity {
       int InIndex, DofIndexInWholeQuantity;
     } Trace;
     struct {
-      char *SystemName;
       int DefineSystemIndex;
       int DofNumber;
     } DofValue;
@@ -1030,11 +1011,9 @@ struct WholeQuantity {
 #define WQ_SOLIDANGLE 16
 #define WQ_TRACE 17
 #define WQ_ORDER 18
-#define WQ_MHTIMEINTEGRATION 19
 #define WQ_MHTRANSFORM 20
 #define WQ_SHOWVALUE 21
 #define WQ_MHBILINEAR 23
-#define WQ_POSTSAVE 24
 #define WQ_ATANTERIORTIMESTEP 25
 #define WQ_CHANGECURRENTPOSITION 26
 #define WQ_MAXOVERTIME 27
@@ -1173,13 +1152,6 @@ struct Operation {
     struct {
       double Alpha;
     } MultiplySolution;
-    struct {
-      int Size;
-      List_T *Save;
-      double Shift;
-      int PertFreq;
-      int DefineSystemIndex2, DefineSystemIndex3;
-    } Perturbation;
     struct {
       double Time0, TimeMax;
       int DTimeIndex, ThetaIndex;
@@ -1567,7 +1539,6 @@ struct PostProcessing {
   List_T *OriginSystemIndex;
   char *NameOfSystem;
   List_T *PostQuantity;
-  int Rank;
 };
 
 struct PostQuantity {
@@ -1597,11 +1568,10 @@ struct PostQuantityTerm {
 // PostOperation
 
 struct PostOperation {
-  char *Name, *AppendString, *Comma;
+  char *Name, *Comma;
   bool Hidden;
   int PostProcessingIndex, Format;
   List_T *PostSubOperation;
-  int Rank;
   double ResampleTimeStart, ResampleTimeStop, ResampleTimeStep;
   bool ResampleTime;
   List_T *TimeValue_L, *TimeImagValue_L;
@@ -1656,7 +1626,6 @@ struct PostSubOperation {
   int TimeInterval_Flag;
   double TimeInterval[2];
   List_T *ChangeOfValues;
-  List_T *EvaluationPoints;
   int Gauss;
   union {
     struct {
@@ -1823,8 +1792,6 @@ struct Options {
   // (-list-based)
   bool GmshListBased = false;
   // whether the edges and the facets of the mesh are saved in the .pre file
-  // (-xdata)
-  bool XData = false;
 
   // --- Embedding
 
@@ -1915,12 +1882,11 @@ struct RunState {
   // the Flag given to IterativeLoop (experimental: a non-zero value selects
   // another way of accepting the iterates in SolveJac)
   int IterativeLoopFlag = 0;
-  // whether the last IterativeLoop (or IterativeLoopN, or SolveNL) has
-  // converged; read by
-  // TimeLoopAdaptive to accept or reject a time step
+  // whether the last IterativeLoop, IterativeLoopAdvanced or SolveNL has
+  // converged; read by TimeLoopAdaptive to accept or reject a time step
   int IterativeLoopConverged = 1;
-  // set while the operations of an IterativeLoopN are performed: SolveJac
-  // then leaves the measure of the error to the loop
+  // set while the operations of an IterativeLoopAdvanced are performed:
+  // SolveJac then leaves the measure of the error to the loop
   int IterativeLoopAdvanced = 0;
   // the LinearSolverTolerance of the running IterativeLoopAdvanced (see
   // struct Operation), and the number of the loops started so far (each solve
@@ -1938,8 +1904,8 @@ struct RunState {
   // down to the smallest factor: the loop then stops, as not converged
   int LineSearchFailed = 0;
   // the solutions of the post-operations that measure the error of
-  // TimeLoopAdaptive and IterativeLoopN (struct PostOpSolutions), and the
-  // index of the one that is being computed (-1 if none)
+  // TimeLoopAdaptive and IterativeLoopAdvanced (struct PostOpSolutions), and
+  // the index of the one that is being computed (-1 if none)
   List_T *PostOpData_L = NULL;
   int PostOpDataIndex = 0;
 
@@ -2112,8 +2078,9 @@ struct CurrentData {
   double RelaxationFactor = 0., Residual = 0., ResidualN = 0.;
   double Residual_Iter1 = 1.; // (never set: $Residual_Iter1 is always 1)
   double RelaxFac = 0., NbrTestedFac = 0., SolveJacAdaptFailed = 0.;
-  // whether the last nonlinear loop that ended (IterativeLoop, IterativeLoopN
-  // or SolveNL) has converged ($NonlinearConverged: 1 or 0; 0 before any)
+  // whether the last nonlinear loop that ended (IterativeLoop,
+  // IterativeLoopAdvanced or SolveNL) has converged ($NonlinearConverged: 1 or
+  // 0; 0 before any)
   double NonlinearConverged = 0.;
 
   // the iterative linear solvers ($KSPIterations, ...)

@@ -17,9 +17,10 @@ and of lists of regions; new ReadTable, SingleProcess and ValueFromMap.
 Incompatible changes: output files are relative to the main file
 (MainDirectory); SLEPc is the default eigensolver; .res format 1.2 (frequencies
 and eigenvalues stored apart from the time) and .pre files with the unknowns
-fixed by a resolution; quantities without Dof{} terms get their degrees of
-freedom; Init values are applied at each InitSolution; ranges and For loops with
-a fractional step include their last value; a Print at time values or time steps
+fixed by a resolution (the .pre files of older versions with edges or facets are
+not read any more); quantities without Dof{} terms get their degrees of freedom;
+Init values are applied at each InitSolution; ranges and For loops with a
+fractional step include their last value; a Print at time values or time steps
 without solution prints nothing; element supports of integral quantities are
 intersected with the domain of the quantity; ChangeOfCoordinates in Print starts
 from the mesh coordinates at each time step; the radius of wires is a parameter
@@ -28,12 +29,12 @@ AcousticFieldHardCylinder has the opposite sign; errors in Python code stop the
 run; renamed IterativeLoopAdvanced, SetSolverOptions, WithConstant
 (AlignedWith), MHFromTime and MHCouplingFromTime (the older names are reported);
 removed the deprecated or broken combined quantities in Print, old mesh
-adaptation, OpenMP (-nt), Zitsol, Lanczos, Write[], -fd_jacobian, differential
-geometry functions (Hodge, WedgeProduct, PullBack, ...), *_Vinch_K hysteresis
-functions (use *_EB), NSx and NPxGrad operators, and the basis functions
-BF_Edge_2F, _2V, _3E, _3V, _4V, BF_Node_3V and BF_Wire; GetDP now requires
-C++17, CMake 3.10 and PETSc 3.12 (3.17 in real arithmetic with hypre, 3.25 for
-PCHPDDM); many bug fixes.
+adaptation, OpenMP (-nt), -xdata, Zitsol, Lanczos, Write[], -fd_jacobian,
+differential geometry functions (Hodge, WedgeProduct, PullBack, ...), *_Vinch_K
+hysteresis functions (use *_EB), NSx and NPxGrad operators, and the basis
+functions BF_Edge_2F, _2V, _3E, _3V, _4V, BF_Node_3V and BF_Wire; GetDP now
+requires C++17, CMake 3.10 and PETSc 3.12 (3.17 in real arithmetic with hypre,
+3.25 for PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.

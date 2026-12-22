@@ -195,13 +195,10 @@ void Pre_InitGlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P,
   }
 }
 
-void Pre_GlobalTermOfFemEquation(int Num_Region,
-                                 struct EquationTerm *EquationTerm_P,
-                                 struct QuantityStorage *QuantityStorage_P0)
+void Pre_GlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P)
 {
   struct QuantityStorage *QuantityStorageEqu_P, *QuantityStorageDof_P;
 
-  // (Num_Region and QuantityStorage_P0 are not used any more)
   QuantityStorageEqu_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageEqu_P;
   QuantityStorageDof_P =
@@ -229,13 +226,10 @@ void Pre_GlobalTermOfFemEquation(int Num_Region,
   }
 }
 
-void Cst_GlobalTermOfFemEquation(int Num_Region,
-                                 struct EquationTerm *EquationTerm_P,
-                                 struct QuantityStorage *QuantityStorage_P0)
+void Cst_GlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P)
 {
   struct QuantityStorage *QuantityStorageEqu_P, *QuantityStorageDof_P;
 
-  // (Num_Region and QuantityStorage_P0 are not used any more)
   QuantityStorageEqu_P =
     EquationTerm_P->Case.GlobalTerm.Active->QuantityStorageEqu_P;
   QuantityStorageDof_P =

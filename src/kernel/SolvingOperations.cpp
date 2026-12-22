@@ -83,13 +83,11 @@ void Init_OperationOnSystem(const char *Name, struct Resolution *Resolution_P,
     }
   }
 
-  const char *str =
-    Name ? Name : Get_StringForDefine(Operation_Type, Operation_P->Type);
-  Message::Info("%s[%s]", str, (*DefineSystem_P)->Name);
-  Message::ProgressMeter(0, 0, "Processing (%s)", str);
+  Message::Info("%s[%s]", Name, (*DefineSystem_P)->Name);
+  Message::ProgressMeter(0, 0, "Processing (%s)", Name);
   if(Message::GetInfoCpu()) {
     char key[256];
-    sprintf(key, "%s[%s]", str, (*DefineSystem_P)->Name);
+    sprintf(key, "%s[%s]", Name, (*DefineSystem_P)->Name);
     Message::MarkOperationCpu(key);
   }
 }
@@ -572,14 +570,11 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Run.TypeTime = Save_TypeTime;
       Current.DTime = Save_DTime;
     } break;
-    case OPERATION_ITERATIVELOOPADVANCED: {
-      double Save_Iteration;
+    case OPERATION_ITERATIVELOOPADVANCED:
       Message::Info("IterativeLoopAdvanced ...");
-      Save_Iteration = Current.Iteration;
       Operation_IterativeLoopAdvanced(Resolution_P, Operation_P, DofData_P0,
                                       GeoData_P0, Resolution2_P, DofData2_P0);
-      Current.Iteration = Save_Iteration;
-    } break;
+      break;
     case OPERATION_SETEXTRAPOLATIONORDER:
       Operation_SetExtrapolationOrder(Resolution_P, Operation_P, DofData_P0,
                                       GeoData_P0, Resolution2_P, DofData2_P0);

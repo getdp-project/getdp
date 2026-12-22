@@ -54,6 +54,41 @@ void Operation_MeshMovingBand2D(struct Resolution *Resolution_P,
     Problem_S.Group, Operation_P->Case.Mesh_MovingBand2D.GroupIndex));
 }
 
+#if defined(HAVE_GMSH)
+// The name of the file read by GmshRead, GmshMerge or GmshOpen, and the tag
+// given to its first view, if any. The name can be a format, for the value of a
+// run-time variable or of an expression.
+static std::string Gmsh_FileToRead(const char *operation,
+                                   struct Operation *Operation_P)
+{
+  // FIXME: this is really ugly and unsafe - we should verify that the name
+  // contains a valid format specification. It would also be nice to have a
+  // mechanism to build strings at run-time for all the operations that use
+  // e.g. filenames (SaveMesh, CreateDirectory, DeleteFile, ...) - the ad-hoc
+  // solution for ReadTable and SaveMesh is not great; idem for the
+  // AppendExpressionToFileName in PostOperations
+  std::string name = Operation_P->Case.GmshRead.FileName;
+  struct Value Value;
+  if(Operation_P->Case.GmshRead.RunTimeVar) {
+    Cal_GetValueSaved(&Value, Operation_P->Case.GmshRead.RunTimeVar);
+    name = Format_FileName(Operation_P->Case.GmshRead.FileName, Value.Val[0]);
+  }
+  else if(Operation_P->Case.GmshRead.ExprIndex >= 0) {
+    Get_ValueOfExpressionByIndex(Operation_P->Case.GmshRead.ExprIndex, NULL, 0.,
+                                 0., 0., &Value);
+    name = Format_FileName(Operation_P->Case.GmshRead.FileName, Value.Val[0]);
+  }
+  const int tag = Operation_P->Case.GmshRead.ViewTag;
+  if(tag >= 0) {
+    PView::setGlobalTag(tag);
+    Message::Info("%s[%s] -> View[%d]", operation, name.c_str(), tag);
+  }
+  else
+    Message::Info("%s[%s]", operation, name.c_str());
+  return name;
+}
+#endif
+
 void Operation_GmshRead(struct Resolution *Resolution_P,
                         struct Operation *Operation_P,
                         struct DofData *DofData_P0,
@@ -62,45 +97,7 @@ void Operation_GmshRead(struct Resolution *Resolution_P,
                         struct DofData *DofData2_P0)
 {
 #if defined(HAVE_GMSH)
-  struct Value Value;
-
-  if(Operation_P->Case.GmshRead.RunTimeVar) {
-    // FIXME: well, this is reaaally ugly and unsafe - we should sanitize
-    // the string and verify that it contains a valid format specification
-    // :-)
-    struct Value val;
-    Cal_GetValueSaved(&val, Operation_P->Case.GmshRead.RunTimeVar);
-    const std::string tmp =
-      Format_FileName(Operation_P->Case.GmshRead.FileName, val.Val[0]);
-    Message::Info("GmshRead[%s]", tmp.c_str());
-    GmshMergePostProcessingFile(tmp.c_str());
-  }
-  else {
-    std::string name;
-    if(Operation_P->Case.GmshRead.ExprIndex >= 0) {
-      // TODO: it would be nice to have a mechanism to build strings at
-      // run-time for all the operations that use e.g. filenames (SaveMesh,
-      // CreateDirectory, DeleteFile, ...) - the ad-hoc solution for
-      // ReadTable and SaveMesh is not great; idem for the
-      // AppendExpressionToFileName in PostOperations
-      Get_ValueOfExpressionByIndex(Operation_P->Case.GmshRead.ExprIndex, NULL,
-                                   0., 0., 0., &Value);
-      name =
-        Format_FileName(Operation_P->Case.GmshRead.FileName, Value.Val[0]);
-    }
-    else {
-      name = Operation_P->Case.GmshRead.FileName;
-    }
-    if(Operation_P->Case.GmshRead.ViewTag >= 0) {
-      PView::setGlobalTag(Operation_P->Case.GmshRead.ViewTag);
-      Message::Info("GmshRead[%s] -> View[%d]", name.c_str(),
-                    Operation_P->Case.GmshRead.ViewTag);
-    }
-    else {
-      Message::Info("GmshRead[%s]", name.c_str());
-    }
-    GmshMergePostProcessingFile(name.c_str());
-  }
+  GmshMergePostProcessingFile(Gmsh_FileToRead("GmshRead", Operation_P));
 #else
   Message::Error(
     "You need to compile GetDP with Gmsh support to use 'GmshRead'");
@@ -115,16 +112,7 @@ void Operation_GmshMerge(struct Resolution *Resolution_P,
                          struct DofData *DofData2_P0)
 {
 #if defined(HAVE_GMSH)
-  if(Operation_P->Case.GmshRead.ViewTag >= 0) {
-    PView::setGlobalTag(Operation_P->Case.GmshRead.ViewTag);
-    Message::Info("GmshMerge[%s] -> View[%d]",
-                  Operation_P->Case.GmshRead.FileName,
-                  Operation_P->Case.GmshRead.ViewTag);
-  }
-  else {
-    Message::Info("GmshMerge[%s]", Operation_P->Case.GmshRead.FileName);
-  }
-  GmshMergeFile(Operation_P->Case.GmshRead.FileName);
+  GmshMergeFile(Gmsh_FileToRead("GmshMerge", Operation_P));
 #else
   Message::Error(
     "You need to compile GetDP with Gmsh support to use 'GmshMerge'");
@@ -139,16 +127,7 @@ void Operation_GmshOpen(struct Resolution *Resolution_P,
                         struct DofData *DofData2_P0)
 {
 #if defined(HAVE_GMSH)
-  if(Operation_P->Case.GmshRead.ViewTag >= 0) {
-    PView::setGlobalTag(Operation_P->Case.GmshRead.ViewTag);
-    Message::Info("GmshOpen[%s] -> View[%d]",
-                  Operation_P->Case.GmshRead.FileName,
-                  Operation_P->Case.GmshRead.ViewTag);
-  }
-  else {
-    Message::Info("GmshOpen[%s]", Operation_P->Case.GmshRead.FileName);
-  }
-  GmshOpenProject(Operation_P->Case.GmshRead.FileName);
+  GmshOpenProject(Gmsh_FileToRead("GmshOpen", Operation_P));
 #else
   Message::Error(
     "You need to compile GetDP with Gmsh support to use 'GmshOpen'");

@@ -391,20 +391,17 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
 // The nodes of an element of the band that is meshed again, to be changed: its
 // edges and facets are those of its previous nodes, and are removed (they are
 // created again when they are needed)
-static int *RemeshedElementNodes(struct GeoData *GeoData_P,
-                                 struct Geo_Element *Element)
+static int *RemeshedElementNodes(struct Geo_Element *Element)
 {
   if(Element->NbrEdges) {
     Free(Element->NumEdges);
     Element->NumEdges = NULL;
     Element->NbrEdges = 0;
-    GeoData_P->NbrElementsWithEdges--;
   }
   if(Element->NbrFacets) {
     Free(Element->NumFacets);
     Element->NumFacets = NULL;
     Element->NbrFacets = 0;
-    GeoData_P->NbrElementsWithFacets--;
   }
   return Element->NumNodes;
 }
@@ -469,7 +466,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
     int index = MB->StartIndexTr + i;
     if(index < NbrGeo) {
       n = RemeshedElementNodes(
-        GeoData, (struct Geo_Element *)List_Pointer(GeoData->Elements, index));
+        (struct Geo_Element *)List_Pointer(GeoData->Elements, index));
       n[0] = NumNodes1[b1_p1[i]];
       n[1] = NumNodes1[b1_p2[i]];
       n[2] = NumNodes2[b1_p3[i]];
@@ -489,7 +486,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
     int index = MB->StartIndexTr + MB->ntr1 + i;
     if(index < NbrGeo) {
       n = RemeshedElementNodes(
-        GeoData, (struct Geo_Element *)List_Pointer(GeoData->Elements, index));
+        (struct Geo_Element *)List_Pointer(GeoData->Elements, index));
       n[0] = NumNodes2[b2_p1[i]];
       n[1] = NumNodes2[b2_p2[i]];
       n[2] = NumNodes1[b2_p3[i]];

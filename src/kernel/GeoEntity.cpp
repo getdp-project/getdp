@@ -109,8 +109,7 @@ void Geo_CreateEdgesOfElement(struct Geo_Element *Geo_Element)
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrNodes, Geo_Element->NumNodes,
     &Geo_Element->NbrEdges, &Geo_Element->NumEdges,
-    &Current.GeoData->NbrElementsWithEdges, &Current.GeoData->NumCurrentEdge,
-    Current.GeoData->EdgesXNodes);
+    &Current.GeoData->NumCurrentEdge, Current.GeoData->EdgesXNodes);
 }
 
 const int *Geo_GetNodesOfEdgeInElement(struct Geo_Element *Geo_Element,
@@ -141,8 +140,7 @@ void Geo_CreateFacetsOfElement(struct Geo_Element *Geo_Element)
   Geo_CreateEntitiesOfElement(
     Nbr_Entities2, D_Element, Geo_Element->NbrEdges, Geo_Element->NumEdges,
     &Geo_Element->NbrFacets, &Geo_Element->NumFacets,
-    &Current.GeoData->NbrElementsWithFacets, &Current.GeoData->NumCurrentFacet,
-    Current.GeoData->FacetsXEdges);
+    &Current.GeoData->NumCurrentFacet, Current.GeoData->FacetsXEdges);
 }
 
 const int *Geo_GetIM_Den(int Type_Element, int *Nbe)
@@ -449,11 +447,13 @@ const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
   }
 }
 
-void Geo_CreateEntitiesOfElement(
-  int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
-  int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
-  int **Geo_Element_NumEntities2, int *Geo_NbrElementsWithEntities2,
-  int *Geo_NumCurrentEntity2, GeoEntityTable *Geo_Entities2XEntities1)
+void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
+                                 int Geo_Element_NbrEntities1,
+                                 int *Geo_Element_NumEntities1,
+                                 int *Geo_Element_NbrEntities2,
+                                 int **Geo_Element_NumEntities2,
+                                 int *Geo_NumCurrentEntity2,
+                                 GeoEntityTable *Geo_Entities2XEntities1)
 {
   int i, j, Nbr_Entities1, Num_Entities1[NBR_MAX_SUBENTITIES_IN_ELEMENT],
     Sign_Entity2;
@@ -462,7 +462,6 @@ void Geo_CreateEntitiesOfElement(
 
   *Geo_Element_NbrEntities2 = Nbr_Entities2;
   *Geo_Element_NumEntities2 = (int *)Malloc(Nbr_Entities2 * sizeof(int));
-  (*Geo_NbrElementsWithEntities2)++;
 
   for(i = 0; i < Nbr_Entities2; i++) {
     Entity_P = D_Element + i * NBR_MAX_SUBENTITIES_IN_ELEMENT;
@@ -769,23 +768,6 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
   int i, j, Index_Group, Nbr_Entities, *Num_Entities;
   struct Group *Group_P;
 
-  if(Opt.XData && GeoData_P->NumCurrentEdge) {
-    fprintf(File_PRE, "$EdgesXNodes  /* Never used, only for test */\n");
-    fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-            (int)GeoData_P->EdgesXNodes->size());
-    for(auto e : GeoData_P->EdgesXNodes->sorted())
-      Geo_WriteEntities2XEntities1(e, NULL);
-    fprintf(File_PRE, "$EndEdgesXNodes\n");
-  }
-  if(Opt.XData && GeoData_P->NumCurrentFacet) {
-    fprintf(File_PRE, "$FacetsXEdges  /* Never used, only for test */\n");
-    fprintf(File_PRE, "%d %d\n", GeoData_P->Num,
-            (int)GeoData_P->FacetsXEdges->size());
-    for(auto e : GeoData_P->FacetsXEdges->sorted())
-      Geo_WriteEntities2XEntities1(e, NULL);
-    fprintf(File_PRE, "$EndFacetsXEdges\n");
-  }
-
   // ExtendedGroup
 
   if(GeoData_P->GroupForPRE != NULL) {
@@ -807,17 +789,6 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
       fprintf(File_PRE, "$EndExtendedGroup\n");
     }
   }
-}
-
-void Geo_WriteEntities2XEntities1(void *a, void *b)
-{
-  int i;
-
-  fprintf(File_PRE, "%d %d", ((struct Entity2XEntity1 *)a)->Num,
-          ((struct Entity2XEntity1 *)a)->NbrEntities);
-  for(i = 0; i < ((struct Entity2XEntity1 *)a)->NbrEntities; i++)
-    fprintf(File_PRE, " %d", ((struct Entity2XEntity1 *)a)->NumEntities[i]);
-  fprintf(File_PRE, "\n");
 }
 
 // Records the edges (or facets) of an element read from the .pre file in the
@@ -856,9 +827,9 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
   Message::Barrier();
 
   struct GeoData *GeoData_P;
-  struct Geo_Element *Geo_Element_P0, *Geo_Element_P;
+  struct Geo_Element *Geo_Element_P;
   struct Group *Group_P;
-  int i, Index_Element, Nbr_Entities, j, Index_Group, Num_Entity;
+  int i, Nbr_Entities, j, Index_Group, Num_Entity;
   int GeoDataIndex;
   char String[256];
 
@@ -938,87 +909,16 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
         nbr = Nbr_Entities;
         list = (int *)Malloc(Nbr_Entities * sizeof(int));
         std::copy(num.begin(), num.begin() + Nbr_Entities, list);
-        (facets ? GeoData_P->NbrElementsWithFacets :
-                  GeoData_P->NbrElementsWithEdges)++;
         Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, facets);
       }
     }
 
-    // ElementsXEdges (elements given by their position, as
-    // written by the previous versions)
+    // ElementsXEdges, ElementsXFacets
 
-    else if(!strncmp(&String[1], "ElementsXEdges", 14)) {
-      if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
-        Message::Error("Could not read GeoData index");
-        return;
-      }
-      if(GeoDataIndex > NbrGeoData - 1) {
-        Message::Error("Unknown GeoData: %d", GeoDataIndex);
-        return;
-      }
-
-      GeoData_P = GeoData_P0 + GeoDataIndex;
-      Geo_Element_P0 =
-        (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0);
-
-      if(fscanf(File_PRE, "%d", &GeoData_P->NbrElementsWithEdges) != 1) {
-        Message::Error("Could not read number of elements with edges");
-        return;
-      }
-      for(i = 0; i < GeoData_P->NbrElementsWithEdges; i++) {
-        if(fscanf(File_PRE, "%d %d", &Index_Element, &Nbr_Entities) != 2) {
-          Message::Error("Could not read element index and number of edges");
-          return;
-        }
-        Geo_Element_P = Geo_Element_P0 + Index_Element;
-        Geo_Element_P->NbrEdges = Nbr_Entities;
-        Geo_Element_P->NumEdges = (int *)Malloc(Nbr_Entities * sizeof(int));
-        for(j = 0; j < Geo_Element_P->NbrEdges; j++) {
-          if(fscanf(File_PRE, "%d", &Geo_Element_P->NumEdges[j]) != 1) {
-            Message::Error("Could not read edge");
-            return;
-          }
-        }
-        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, false);
-      }
-    }
-
-    // ElementsXFacets
-
-    else if(!strncmp(&String[1], "ElementsXFacets", 15)) {
-      if(fscanf(File_PRE, "%d", &GeoDataIndex) != 1) {
-        Message::Error("Could not read GeoData index");
-        return;
-      }
-      if(GeoDataIndex > NbrGeoData - 1) {
-        Message::Error("Unknown GeoData: %d", GeoDataIndex);
-        return;
-      }
-
-      GeoData_P = GeoData_P0 + GeoDataIndex;
-      Geo_Element_P0 =
-        (struct Geo_Element *)List_Pointer(GeoData_P->Elements, 0);
-
-      if(fscanf(File_PRE, "%d", &GeoData_P->NbrElementsWithFacets) != 1) {
-        Message::Error("Could not read number of elements with facets");
-        return;
-      }
-      for(i = 0; i < GeoData_P->NbrElementsWithFacets; i++) {
-        if(fscanf(File_PRE, "%d %d", &Index_Element, &Nbr_Entities) != 2) {
-          Message::Error("Could not read element index and number of facets");
-          return;
-        }
-        Geo_Element_P = Geo_Element_P0 + Index_Element;
-        Geo_Element_P->NbrFacets = Nbr_Entities;
-        Geo_Element_P->NumFacets = (int *)Malloc(Nbr_Entities * sizeof(int));
-        for(j = 0; j < Geo_Element_P->NbrFacets; j++) {
-          if(fscanf(File_PRE, "%d", &Geo_Element_P->NumFacets[j]) != 1) {
-            Message::Error("Could not read facet");
-            return;
-          }
-        }
-        Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, true);
-      }
+    else if(!strncmp(&String[1], "ElementsX", 9)) {
+      Message::Error("The .pre file was written by a previous version of "
+                     "GetDP: run the pre-processing again");
+      return;
     }
 
     // ExtendedGroup

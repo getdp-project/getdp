@@ -37,8 +37,6 @@
 #include <gmsh/PView.h>
 #endif
 
-// Global problem structure filled by the parser
-
 // Global parser variables
 std::string getdp_yyname;
 char getdp_yyincludename[GETDP_MAX_PATH] = "";
@@ -265,7 +263,7 @@ struct doubleXstring{
 %type <i>  FunctionForGroup SuppListTypeForGroup
 %type <i>  Expression Printf
 %type <i>  ArgumentsForFunction RecursiveListOfQuantity
-%type <i>  PostQuantitySupport
+%type <i>  PostQuantitySupport EvaluationTypeOfTerm
 %type <l>  IRegion RecursiveListOfRegion Enumeration
 %type <i>  StrCmp NbrRegions CommaFExprOrNothing
 %type <i>  GmshOperation GenerateGroupOperation
@@ -577,8 +575,9 @@ ReducedGroupRHS :
     SuppListOfRegion ']'
     {
       // The regions of a Region or Global group are those of its list: a
-      // supplementary list would be ignored.
-      if(nb_SuppList >= 1 &&
+      // supplementary list would be ignored (not WithConstant, whose type is
+      // negative: see below).
+      if(nb_SuppList >= 1 && Type_SuppLists[0] > 0 &&
          (Group_S.FunctionType == REGION || Group_S.FunctionType == GLOBAL))
         vyyerror(0, "Region and Global groups take no supplementary list "
                  "(to remove regions use Region[{..., -...}])");
@@ -7255,32 +7254,9 @@ SubPostQuantities :
           // TODO: to be refined for clean delete of existing data
     }
 
-   // required as long as 'tIntegral' is a token
-  | SubPostQuantities tIntegral '{' SubPostQuantity '}'
+  | SubPostQuantities EvaluationTypeOfTerm '{' SubPostQuantity '}'
     {
-      PostQuantityTerm_S.EvaluationType = INTEGRAL;
-      // Jacobian Auto and Integration Auto by default
-      if(PostQuantityTerm_S.JacobianMethodIndex < 0)
-        PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod();
-      if(PostQuantityTerm_S.IntegrationMethodIndex < 0)
-        PostQuantityTerm_S.IntegrationMethodIndex = Get_AutoIntegrationMethod(0);
-      if(PostQuantityTerm_S.EvaluationType == INTEGRAL &&
-         PostQuantityTerm_TypeGiven &&
-         PostQuantityTerm_S.Type == GLOBALQUANTITY)
-        Pro_NoteOlderName(PostQuantityTerm_EvaluationType,
-                          "Integral { Type Global }");
-      List_Add($$ = $1, &PostQuantityTerm_S);
-    }
-
-  | SubPostQuantities tSTRING '{' SubPostQuantity '}'
-    {
-      PostQuantityTerm_S.EvaluationType =
-	Get_DefineForString(PostQuantityTerm_EvaluationType, $2, &FlagError);
-      if(FlagError){
-	Get_Valid_SXD($2, PostQuantityTerm_EvaluationType);
-	vyyerror(0, "Unknown EvaluationType for PostQuantityTerm: %s", $2);
-      }
-      Free($2);
+      PostQuantityTerm_S.EvaluationType = $2;
       // Jacobian Auto by default (and Integration Auto for the integrals)
       if(PostQuantityTerm_S.JacobianMethodIndex < 0)
         PostQuantityTerm_S.JacobianMethodIndex = Get_AutoJacobianMethod();
@@ -7297,6 +7273,21 @@ SubPostQuantities :
 
   | SubPostQuantities ParserCommands
     { $$ = $1 ; }
+ ;
+
+EvaluationTypeOfTerm :
+    tIntegral // ('Integral' is a token)
+    { $$ = INTEGRAL; }
+
+  | tSTRING
+    {
+      $$ = Get_DefineForString(PostQuantityTerm_EvaluationType, $1, &FlagError);
+      if(FlagError){
+	Get_Valid_SXD($1, PostQuantityTerm_EvaluationType);
+	vyyerror(0, "Unknown EvaluationType for PostQuantityTerm: %s", $1);
+      }
+      Free($1);
+    }
  ;
 
 SubPostQuantity :
@@ -12016,13 +12007,13 @@ void Read_Table(const std::string &FileName, const std::string &TableName,
                 List_T *TableData)
 {
   // (FileName is resolved by the parser: relative to the file that names it)
-  std::string tmp = FileName;
-  FILE *File = FOpen(tmp.c_str(), "rb");
+  FILE *File = FOpen(FileName.c_str(), "rb");
   if(!File){
-    Message::Error("Could not open file '%s'", tmp.c_str());
+    Message::Error("Could not open file '%s'", FileName.c_str());
     return;
   }
-  Message::Info("Reading table '%s' from file '%s'", TableName.c_str(), tmp.c_str());
+  Message::Info("Reading table '%s' from file '%s'", TableName.c_str(),
+                FileName.c_str());
 
   std::map<int, std::vector<double> > table;
 
@@ -12048,7 +12039,7 @@ void Read_Table(const std::string &FileName, const std::string &TableName,
     else{
       char dummy[1024];
       if(fscanf(File, "%1023s", dummy))
-        vyyerror(1, "Ignoring '%s' in file '%s'", dummy, tmp.c_str());
+        vyyerror(1, "Ignoring '%s' in file '%s'", dummy, FileName.c_str());
     }
   }
   GetDPNumbersMap[TableName] = table;

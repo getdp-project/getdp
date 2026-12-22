@@ -155,10 +155,6 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
         *check = 1;
         i++;
       }
-      else if(!strcmp(argv[i] + 1, "xdata")) {
-        Opt.XData = true;
-        i++;
-      }
       else if(!strcmp(argv[i] + 1, "no-integral-cache")) {
         Opt.NoIntegralCache = true;
         i++;
@@ -644,7 +640,9 @@ int MainKernel(int argc, char *argv[], bool finalizeMPI)
   Get_Options(argc, argv, &sargc, sargv, pro, &lres, &lpos, &check);
 
   if(Message::GetErrorCount()) {
-    Message::Finalize();
+    Free_GlobalVariables();
+    Free(sargv);
+    Message::Finalize(finalizeMPI);
     return Message::GetErrorCount();
   }
   Message::Info("Running '%s' [GetDP %s, %d node%s]", cmdline.c_str(),
@@ -745,7 +743,10 @@ int MainKernel(int argc, char *argv[], bool finalizeMPI)
 
 #if defined(HAVE_GMSH)
   if(!Opt.CalledWithOnelabServer) GmshFinalize();
-  if(msg) delete msg;
+  if(msg) {
+    GmshSetMessageHandler(nullptr); // (Gmsh can be initialized again)
+    delete msg;
+  }
 #endif
 
   Free_GlobalVariables();

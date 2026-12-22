@@ -238,7 +238,7 @@ struct DofData {
   // the right-hand sides of GenerateListOfRHS: their number, and the number
   // announced by the operation
   std::vector<gVector> ListOfRHS;
-  int CounterOfRHS, TotalNumberOfRHS;
+  int TotalNumberOfRHS;
 
   // the matrix and the right-hand side (the terms of the Dirichlet values) of
   // the moving band of GenerateMHMovingSeparate, created when Flag_MHMoving is

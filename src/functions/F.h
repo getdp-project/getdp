@@ -287,11 +287,6 @@ void F_VectorFromIndex(F_ARG);
 void Fi_InitValueFromIndex(F_ARG);
 void Fi_InitVectorFromIndex(F_ARG);
 
-void F_TransformTensor(F_ARG);
-void F_TransformPerm(F_ARG);
-void F_TransformPiezo(F_ARG);
-void F_TransformPiezoT(F_ARG);
-
 // F_Hysteresis
 
 void F_dhdb_Jiles(F_ARG);
@@ -360,7 +355,6 @@ void fct_hr_DIFF_3d(const double x[2], const double kappa, const double ehi[3],
                     const double h[3], double xup[3]);
 void fct_fall_DIFF_3d(const double ang[2], void *params, double fall[3]);
 
-void fct_hirr_DIFF_2d(double x, double kappa, double ex[3]);
 void fct_hr_DIFF_2d(double x, double kappa, double h[3], double xup[3]);
 double fct_f_DIFF_2d(double y, void *params);
 

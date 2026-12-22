@@ -112,7 +112,7 @@ void Cal_NewmarkMatrix(int *init, double *coef, gMatrix *M1, gMatrix *M2,
   LinAlg_AssembleMatrix(A);
   LinAlg_ZeroMatrix(A);
 
-  // A = c0 * M3 + c1 * M2 + c2 * M3
+  // A = c0 * M3 + c1 * M2 + c2 * M1
   if(init[3] && coef[0]) LinAlg_AddMatrixProdMatrixDouble(A, M3, coef[0], A);
   if(init[2] && coef[1]) LinAlg_AddMatrixProdMatrixDouble(A, M2, coef[1], A);
   if(init[1] && coef[2]) LinAlg_AddMatrixProdMatrixDouble(A, M1, coef[2], A);

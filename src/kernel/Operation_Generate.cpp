@@ -734,9 +734,9 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
       LinAlg_CreateVector(&m, DofData_P, DofData_P->NbrDof);
       LinAlg_CopyVector(&DofData_P->b, &m);
       DofData_P->ListOfRHS.push_back(m);
-      DofData_P->CounterOfRHS = (int)DofData_P->ListOfRHS.size();
       Message::Info("There are now %d RHS terms (of %d)",
-                    DofData_P->CounterOfRHS, DofData_P->TotalNumberOfRHS);
+                    (int)DofData_P->ListOfRHS.size(),
+                    DofData_P->TotalNumberOfRHS);
     }
     int n;
     LinAlg_GetVectorSize(&DofData_P->b, &n);

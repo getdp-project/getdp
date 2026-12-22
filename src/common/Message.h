@@ -32,7 +32,6 @@ private:
   static int _lastPETScError;
   // behavior on error (0: none, 1: exit, 2: throw exception)
   static int _exitOnError;
-  // are we inside an adaptive time loop?
   // verbosity level (0: silent except fatal errors, 1: +errors, 2: +warnings,
   // 3: +direct+important info, 4: +info+progress, 5 (=normal): +cpu, 6:
   // +matinfo, 10: elementary matrices, 99: debug)
@@ -43,11 +42,14 @@ private:
   static bool _infoCpu;
   // starting time (gettimeofday at startup)
   static double _startTime;
-  // timers
   // cumulative cpu/wall time and call count per named Resolution operation
   // (for -cpu)
-  static std::map<std::string, double> _cpuOpTime, _wallOpTime;
-  static std::map<std::string, int> _cpuOpCount;
+  struct OperationCpu {
+    char name[256];
+    int calls;
+    double cpu, wall;
+  };
+  static std::map<std::string, OperationCpu> _cpuOps;
   static std::string _cpuOpLastKey;
   static double _cpuOpLastCpu, _cpuOpLastWall;
   // communication with Gmsh
@@ -187,7 +189,6 @@ public:
   static void UndefineOnelabParameter(const std::string &name);
 };
 
-// in this scope, messages may be reached by only some of the ranks
 // A message that is given once per run: declare a static MessageOnce where the
 // message is given,
 //
@@ -218,6 +219,8 @@ public:
   }
 };
 
+// In the scope of this object, messages may be reached by only some of the
+// ranks (see SetLocalCpu)
 class MessageLocalCpu {
 private:
   bool _previous;

@@ -181,8 +181,6 @@ const struct StringXDefine Operator_Type[] = {{"NoOp", NOOP},
                                               {"Div", DIV},
                                               {"DivInv", DIVINV},
 
-                                              // unused
-
                                               {"D1", OP_D1},
                                               {"D2", OP_D2},
                                               {"D3", OP_D3},
@@ -787,8 +785,6 @@ const struct StringX3Function3Nbr BF_Function[] = {
 
   {"BF_DivGroupOfFacets", (CAST)BF_DivGroupOfFacets, (CAST)BF_Zero,
    (CAST)BF_GroupOfFacets, 0., ALL, 1},
-
-  // Current along wire
 
   // H(div, perp) basis Functions and their divergences
 

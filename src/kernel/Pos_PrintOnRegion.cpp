@@ -21,6 +21,18 @@
 // over a support), region by region; Print with an argument (the quantity as a
 // function of an expression)
 
+// Stores a value in a register or in a run-time variable, and sends it to the
+// ONELAB server, as the Print asks for
+static void Pos_StoreValue(struct PostSubOperation *PSO_P, struct Value *Value)
+{
+  if(PSO_P->StoreInRegister >= 0)
+    Cal_StoreInRegister(Value, PSO_P->StoreInRegister);
+  if(PSO_P->StoreInVariable) Cal_StoreInVariable(Value, PSO_P->StoreInVariable);
+  std::vector<double> v;
+  Export_Value(Value, v, PSO_P->SendToServerList);
+  Format_SendToServer(PSO_P, v);
+}
+
 void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
                        struct DefineQuantity *DefineQuantity_P0,
                        struct QuantityStorage *QuantityStorage_P0,
@@ -192,17 +204,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
 
       if(PSO_P->Format != FORMAT_REGION_VALUE &&
          PSO_P->Format != FORMAT_FREQUENCY_REGION_VALUE) {
-        if(PSO_P->StoreInRegister >= 0)
-          Cal_StoreInRegister(&Value, PSO_P->StoreInRegister);
-        if(PSO_P->StoreInVariable)
-          Cal_StoreInVariable(&Value, PSO_P->StoreInVariable);
-        if(PSO_P->SendToServer && strcmp(PSO_P->SendToServer, "No")) {
-          std::vector<double> v;
-          Export_Value(&Value, v, PSO_P->SendToServerList);
-          Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
-                                         PSO_P->Units, PSO_P->Label,
-                                         PSO_P->Visible, PSO_P->Closed);
-        }
+        Pos_StoreValue(PSO_P, &Value);
       }
 
       Format_PostValue(PQ_P, PSO_P, PSO_P->Format, PSO_P->Comma,
@@ -226,17 +228,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
       // (there is no stream with File "", when the value is only stored)
       if(View.Stream)
         fprintf(View.Stream, "%s", Print_Value_ToString(&ValueSummed).c_str());
-      if(PSO_P->StoreInRegister >= 0)
-        Cal_StoreInRegister(&ValueSummed, PSO_P->StoreInRegister);
-      if(PSO_P->StoreInVariable)
-        Cal_StoreInVariable(&ValueSummed, PSO_P->StoreInVariable);
-      if(PSO_P->SendToServer && strcmp(PSO_P->SendToServer, "No")) {
-        std::vector<double> v;
-        Export_Value(&ValueSummed, v, PSO_P->SendToServerList);
-        Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
-                                       PSO_P->Units, PSO_P->Label,
-                                       PSO_P->Visible, PSO_P->Closed);
-      }
+      Pos_StoreValue(PSO_P, &ValueSummed);
     }
   }
 

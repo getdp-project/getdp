@@ -404,10 +404,9 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
   // Compute the quantity integrated over a support (q[Support]), if any
 
   if(Integrated) {
-    Cal_PostIntegratedQuantity(Region_L, PSO_P->PostQuantitySupport,
-                               PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, PSO_P->SingleProcess,
-                               &IntegratedValues);
+    Cal_PostIntegratedQuantity(PSO_P->PostQuantitySupport, PSO_P->TimeStep_L,
+                               PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                               PSO_P->SingleProcess, &IntegratedValues);
   }
 
   // If we compute a skin, apply smoothing or sort the results, we'll need to

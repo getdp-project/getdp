@@ -96,35 +96,20 @@ static void _setNumEigenValues(PEP pep, PetscInt nev)
                         mpd > 0 ? mpd : PETSC_DECIDE));
 }
 
-// Copies a vector computed by SLEPc (its real and imaginary parts xr and xi in
-// real arithmetic) in a solution vector: each rank sets the entries that it
-// owns in xr and xi.
-static void _storeVector(Vec xr, Vec xi, gVector *x)
+// Copies the entries of a vector computed by SLEPc that this rank owns in a
+// solution vector (their real parts if NbrHar is 1)
+static void _storeVector(Vec xr, gVector *x)
 {
   PetscInt lo, hi;
   _try(VecGetOwnershipRange(xr, &lo, &hi));
-  const PetscScalar *tmpr, *tmpi = NULL;
+  const PetscScalar *tmpr;
   _try(VecGetArrayRead(xr, &tmpr));
-  if(xi) _try(VecGetArrayRead(xi, &tmpi));
-  int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
   for(PetscInt l = lo; l < hi; l++) {
-    if(l % incr) continue;
-#if defined(PETSC_USE_COMPLEX)
     PetscScalar v = tmpr[l - lo];
     if(Current.NbrHar != 2) v = PetscRealPart(v);
     _try(VecSetValues(x->V, 1, &l, &v, INSERT_VALUES));
-#else
-    PetscScalar v = tmpr[l - lo];
-    _try(VecSetValues(x->V, 1, &l, &v, INSERT_VALUES));
-    if(Current.NbrHar == 2) {
-      PetscInt l1 = l + 1;
-      v = tmpi ? tmpi[l - lo] : 0.;
-      _try(VecSetValues(x->V, 1, &l1, &v, INSERT_VALUES));
-    }
-#endif
   }
   _try(VecRestoreArrayRead(xr, &tmpr));
-  if(xi) _try(VecRestoreArrayRead(xi, &tmpi));
 }
 
 // With PETSc in real arithmetic, the matrices of a complex system (NbrHar == 2)
@@ -356,7 +341,7 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
       _storeComplexVector(z, xr, &DofData_P->CurrentSolution->x);
     else
 #endif
-      _storeVector(xr, xi, &DofData_P->CurrentSolution->x);
+      _storeVector(xr, &DofData_P->CurrentSolution->x);
     LinAlg_AssembleVector(&DofData_P->CurrentSolution->x);
     numStored++;
 
@@ -414,7 +399,7 @@ static void _storeExpansion(struct DofData *DofData_P,
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;
     DofData_P->CurrentSolution->SolutionExist = 1;
 
-    _storeVector(x, NULL, &DofData_P->CurrentSolution->x);
+    _storeVector(x, &DofData_P->CurrentSolution->x);
     LinAlg_AssembleVector(&DofData_P->CurrentSolution->x);
 
     // increment the global timestep counter so that a future
@@ -687,7 +672,7 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
     List_Read(ApplyResolventRealFreqs, i, &w);
     freqs[i] = w;
   }
-  if(freqs.size() && (int)freqs.size() != DofData_P2->CounterOfRHS) {
+  if(freqs.size() && freqs.size() != DofData_P2->ListOfRHS.size()) {
     Message::Error("Please provide a number of RHS terms equal to the number "
                    "of real pulsations");
     return;

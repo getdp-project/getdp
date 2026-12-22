@@ -271,8 +271,6 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
     System_P = (DefineSystem *)List_Pointer(Resolution_P->DefineSystem,
                                             TLAsystem.SystemIndex);
     DofData_P = DofData_P0 + TLAsystem.SystemIndex;
-    // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
 
     if(!List_Nbr(DofData_P->Solutions))
@@ -406,8 +404,6 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
     DefineSystem_P = (DefineSystem *)List_Pointer(Resolution_P->DefineSystem,
                                                   TLAsystem.SystemIndex);
     DofData_P = DofData_P0 + TLAsystem.SystemIndex;
-    // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
 
     NbrSolutions = List_Nbr(DofData_P->Solutions);
@@ -550,7 +546,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
   double Save_Time, Save_DTime, Save_Theta, maxLTEratio = 0, nextBreakpoint;
   double Save_TimeStep, DTimeBeforeBreakpoint = 1.;
-  bool TimeStepAccepted = true, DTimeMinAtLastStep, BreakpointListCreated;
+  bool TimeStepAccepted = true, DTimeMinAtLastStep;
   bool BreakpointAtThisStep, BreakpointAtNextStep;
   double Time0, TimeMax, DTimeInit, DTimeMin, DTimeMax;
   double LTEtarget, DTimeMaxScal, DTimeScal_NotConverged, DTimeScal_PETScError;
@@ -590,24 +586,12 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   DTimeInit = Operation_P->Case.TimeLoopAdaptive.DTimeInit;
   DTimeMin = Operation_P->Case.TimeLoopAdaptive.DTimeMin;
   DTimeMax = Operation_P->Case.TimeLoopAdaptive.DTimeMax;
-  Breakpoints_L = Operation_P->Case.TimeLoopAdaptive.Breakpoints_L;
   TLAsystems_L = Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptiveSystems_L;
   LEPostOp_L = Operation_P->Case.TimeLoopAdaptive.TimeLoopAdaptivePOs_L;
   GetIntegrationScheme(Operation_P, &TypeTime, &MaxOrder);
 
   xPredicted_L = List_Create(4, 4, sizeof(gVector));
   PostOpSolPredicted_L = List_Create(4, 4, sizeof(gVector));
-
-  // Just some checks
-
-  // (the lists of the operation are kept for its next runs: only those created
-  // here are deleted at the end)
-  const bool SystemsListCreated = !TLAsystems_L;
-  const bool PostOpsListCreated = !LEPostOp_L;
-  if(SystemsListCreated)
-    TLAsystems_L = List_Create(1, 1, sizeof(TimeLoopAdaptiveSystem));
-  if(PostOpsListCreated)
-    LEPostOp_L = List_Create(1, 1, sizeof(LoopErrorPostOperation));
 
   // Check the timing values
   if(Time0 > TimeMax) Message::Error("Time0 > TimeMax");
@@ -625,8 +609,6 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     DefineSystem *System_P = (DefineSystem *)List_Pointer(
       Resolution_P->DefineSystem, TLAsystem.SystemIndex);
     DofData_P = DofData_P0 + TLAsystem.SystemIndex;
-    // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
     NbrSolutions = List_Nbr(DofData_P->Solutions);
 
@@ -667,13 +649,11 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   if(TypeTime == TIME_THETA) Current.Theta = 1.0;
 
   // (a copy of the breakpoints of the operation, with TimeMax)
-  BreakpointListCreated = true;
-  {
-    List_T *Copy_L = List_Create(1, 1, sizeof(double));
-    for(int i = 0; i < List_Nbr(Breakpoints_L); i++)
-      List_Add(Copy_L, List_Pointer(Breakpoints_L, i));
-    Breakpoints_L = Copy_L;
-  }
+  Breakpoints_L = List_Create(1, 1, sizeof(double));
+  for(int i = 0; i < List_Nbr(Operation_P->Case.TimeLoopAdaptive.Breakpoints_L);
+      i++)
+    List_Add(Breakpoints_L,
+             List_Pointer(Operation_P->Case.TimeLoopAdaptive.Breakpoints_L, i));
   List_Add(Breakpoints_L, &TimeMax);
   List_Sort(Breakpoints_L, fcmp_double);
   BreakpointNum = 0;
@@ -941,12 +921,10 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
 
   for(int i = 0; i < List_Nbr(TLAsystems_L); i++)
     LinAlg_DestroyVector((gVector *)List_Pointer(xPredicted_L, i));
-  if(SystemsListCreated) List_Delete(TLAsystems_L);
   List_Delete(xPredicted_L);
 
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
-                       LEPostOpNames_L, PostOpSolPredicted_L,
-                       PostOpsListCreated);
+                       LEPostOpNames_L, PostOpSolPredicted_L);
 
-  if(BreakpointListCreated) List_Delete(Breakpoints_L);
+  List_Delete(Breakpoints_L);
 }

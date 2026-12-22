@@ -836,7 +836,7 @@
 
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 typedef union YYSTYPE
-#line 250 "ProParser.y"
+#line 248 "ProParser.y"
 {
   char    *c;
   int     i;

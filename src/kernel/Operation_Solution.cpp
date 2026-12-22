@@ -178,8 +178,7 @@ void Operation_AddCorrection(struct Resolution *Resolution_P,
 
     Cal_SolutionError(
       &DofData_P->CurrentSolution->x,
-      &DofData_P->CorrectionSolutions.Save_CurrentFullSolution->x, 0,
-      &MeanError);
+      &DofData_P->CorrectionSolutions.Save_CurrentFullSolution->x, &MeanError);
     Message::Info("Mean error: %.3e  (after %d iteration%s)", MeanError,
                   (int)Current.Iteration,
                   ((int)Current.Iteration == 1) ? "" : "s");

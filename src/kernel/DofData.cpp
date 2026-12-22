@@ -23,6 +23,7 @@
 #include "GetDPVersion.h"
 #include "ProData.h"
 #include "DofData.h"
+#include "Cal_AssembleTerm.h"
 #include "GeoData.h"
 #include "ExtendedGroup.h"
 #include "ListUtils.h"
@@ -195,7 +196,6 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
   DofData_P->Flag_JacWithA = 0;
   DofData_P->GenerateGroups = NULL;
   DofData_P->Flag_ListOfRHS = 0;
-  DofData_P->CounterOfRHS = 0;
   DofData_P->TotalNumberOfRHS = 0;
 
   DofData_P->Flag_Init[0] = 0;
@@ -283,59 +283,18 @@ void Dof_FreeDofData(struct DofData *DofData_P)
     LinAlg_DestroyVector(&DofData_P->DtRows);
   }
 
-  if(DofData_P->Flag_Init[1] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M1);
-    LinAlg_DestroyVector(&DofData_P->m1);
-    for(int i = 0; i < List_Nbr(DofData_P->m1s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m1s, i));
-    List_Delete(DofData_P->m1s);
-  }
-
-  if(DofData_P->Flag_Init[2] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M2);
-    LinAlg_DestroyVector(&DofData_P->m2);
-    for(int i = 0; i < List_Nbr(DofData_P->m2s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m2s, i));
-    List_Delete(DofData_P->m2s);
-  }
-
-  if(DofData_P->Flag_Init[3] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M3);
-    LinAlg_DestroyVector(&DofData_P->m3);
-    for(int i = 0; i < List_Nbr(DofData_P->m3s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m3s, i));
-    List_Delete(DofData_P->m3s);
-  }
-
-  if(DofData_P->Flag_Init[4] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M4);
-    LinAlg_DestroyVector(&DofData_P->m4);
-    for(int i = 0; i < List_Nbr(DofData_P->m4s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m4s, i));
-    List_Delete(DofData_P->m4s);
-  }
-
-  if(DofData_P->Flag_Init[5] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M5);
-    LinAlg_DestroyVector(&DofData_P->m5);
-    for(int i = 0; i < List_Nbr(DofData_P->m5s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m5s, i));
-    List_Delete(DofData_P->m5s);
-  }
-
-  if(DofData_P->Flag_Init[6] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M6);
-    LinAlg_DestroyVector(&DofData_P->m6);
-    for(int i = 0; i < List_Nbr(DofData_P->m6s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m6s, i));
-    List_Delete(DofData_P->m6s);
-  }
-  if(DofData_P->Flag_Init[7] == 1) {
-    LinAlg_DestroyMatrix(&DofData_P->M7);
-    LinAlg_DestroyVector(&DofData_P->m7);
-    for(int i = 0; i < List_Nbr(DofData_P->m7s); i++)
-      LinAlg_DestroyVector((gVector *)List_Pointer(DofData_P->m7s, i));
-    List_Delete(DofData_P->m7s);
+  // (the matrices of GenerateSeparate that have been created)
+  for(int k = 1; k <= 7; k++) {
+    if(DofData_P->Flag_Init[k] != 1) continue;
+    gMatrix *M;
+    gVector *m;
+    List_T **ms;
+    Cal_GetSeparate(DofData_P, k, &M, &m, &ms);
+    LinAlg_DestroyMatrix(M);
+    LinAlg_DestroyVector(m);
+    for(int i = 0; i < List_Nbr(*ms); i++)
+      LinAlg_DestroyVector((gVector *)List_Pointer(*ms, i));
+    List_Delete(*ms);
   }
 
   // (the matrices of GenerateOnly that have been created)
@@ -1465,188 +1424,41 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
   List_Delete(l);
 }
 
-// A solution of a multi-harmonic system with only its first frequencies, e.g.
-// the solution of a computation with fewer harmonics, read as the initial
-// solution of one with more: the entries of the other frequencies are zero.
-// The unknowns are numbered in the order of their basis function, entity and
-// harmonic (by partition, see Dof_NumberUnknownDof), so that the unknowns of
-// the solution in the file are those of the system without the other
-// frequencies, in the same order: the k-th entry of the file is the k-th
-// unknown of the system, in the order of their numbers, among those of the
-// first NbrHarFile harmonics.
-static std::vector<int> NumDofsOfFirstHarmonics;
-static int NbrHarOfFile = 0;
-
-static void GetNumDofsOfFirstHarmonics(void *a, void *b)
+// Reads a solution whose number of frequencies is not that (nh) of the system.
+// The unknowns of the harmonics of an entity are consecutive, both in the file
+// and in the system, and the entities are in the same order: the frequencies
+// that the file does not have are zero, and those that the system does not have
+// are left out; a system without frequencies gets the value at the time Time.
+static void Dof_ReadSolutionOfFrequencies(struct DofData *DofData_P, int Format,
+                                          const std::vector<double> &Pulsation,
+                                          int nh, double Time, gVector *x)
 {
-  struct Dof *Dof_P = (struct Dof *)a;
-  if((Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT) &&
-     Dof_P->Harmonic < NbrHarOfFile)
-    NumDofsOfFirstHarmonics.push_back(Dof_P->Case.Unknown.NumDof - 1);
-}
-
-static void Dof_ReadSolutionOfFirstHarmonics(struct DofData *DofData_P,
-                                             int Format, int NbrHarFile,
-                                             gVector *x)
-{
-  // the unknowns of the first harmonics that this rank owns, in the order of
-  // their numbers, and the position of the first one among all those of the
-  // first harmonics
+  // the entries of an entity in the file and in the system
+  const int nf = (int)Pulsation.size(), nFile = nf * gCOMPLEX_INCREMENT;
+  const int n = nh ? nh * gCOMPLEX_INCREMENT : 1;
   int lo, hi;
   LinAlg_GetLocalVectorRange(x, &lo, &hi);
-  NumDofsOfFirstHarmonics.clear();
-  NbrHarOfFile = NbrHarFile;
-  if(DofData_P->DofList)
-    List_Action(DofData_P->DofList, GetNumDofsOfFirstHarmonics);
-  else if(DofData_P->DofTree)
-    Tree_Action(DofData_P->DofTree, GetNumDofsOfFirstHarmonics);
-  std::vector<int> num;
-  for(int n : NumDofsOfFirstHarmonics)
-    if(n >= lo && n < hi) num.push_back(n);
-  NumDofsOfFirstHarmonics.clear();
-  std::sort(num.begin(), num.end());
-  int first = 0, total = (int)num.size();
-#if defined(HAVE_MPI)
-  if(Message::GetCommSize() > 1) {
-    int mine = total;
-    MPI_Exscan(&mine, &first, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-    if(!Message::GetCommRank()) first = 0;
-    MPI_Allreduce(&mine, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-  }
-#endif
-
-  // all the ranks read the whole solution of the file
-  gVector xFile;
-  LinAlg_CreateVector(&xFile, DofData_P, total, true); // sequential
+  gVector xFile; // all the ranks read the whole solution
+  LinAlg_CreateVector(&xFile, DofData_P, DofData_P->NbrDof / n * nFile, true);
   Format ? LinAlg_ReadVector(File_RES, &xFile) :
            LinAlg_ScanVector(File_RES, &xFile);
   LinAlg_ZeroVector(x);
-  for(std::size_t k = 0; k < num.size(); k++) {
-    gScalar v;
-    LinAlg_GetScalarInVector(&v, &xFile, first + (int)k);
-    LinAlg_SetScalarInVector(&v, x, num[k]);
-  }
-  LinAlg_AssembleVector(x);
-  LinAlg_DestroyVector(&xFile);
-}
-
-// A solution with more frequencies than the system, whose first frequencies
-// are those of the system, e.g. read as the initial solution of a computation
-// with fewer harmonics: only the entries of these frequencies are read (the
-// reverse of Dof_ReadSolutionOfFirstHarmonics). The unknowns of an entity are
-// consecutive, those of its harmonics (one per harmonic in real arithmetic,
-// one per frequency in complex arithmetic): n of them in the system, nFile in
-// the file.
-static std::vector<std::pair<int, int> > NumAndHarmonicOfDofs;
-
-static void GetNumAndHarmonicOfDofs(void *a, void *b)
-{
-  struct Dof *Dof_P = (struct Dof *)a;
-  if(Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT)
-    NumAndHarmonicOfDofs.push_back(
-      std::make_pair(Dof_P->Case.Unknown.NumDof - 1, Dof_P->Harmonic));
-}
-
-static void Dof_ReadFirstHarmonicsOfSolution(struct DofData *DofData_P,
-                                             int Format, int NbrHarFile,
-                                             gVector *x)
-{
-  const int c = (gSCALAR_SIZE == 2) ? 2 : 1; // harmonics per unknown
-  const int n = DofData_P->NbrHar / c, nFile = NbrHarFile / c;
-  int lo, hi;
-  LinAlg_GetLocalVectorRange(x, &lo, &hi);
-  NumAndHarmonicOfDofs.clear();
-  if(DofData_P->DofList)
-    List_Action(DofData_P->DofList, GetNumAndHarmonicOfDofs);
-  else if(DofData_P->DofTree)
-    Tree_Action(DofData_P->DofTree, GetNumAndHarmonicOfDofs);
-
-  // all the ranks read the whole solution of the file
-  gVector xFile;
-  LinAlg_CreateVector(&xFile, DofData_P, DofData_P->NbrDof / n * nFile,
-                      true); // sequential
-  Format ? LinAlg_ReadVector(File_RES, &xFile) :
-           LinAlg_ScanVector(File_RES, &xFile);
-  LinAlg_ZeroVector(x);
-  for(auto &d : NumAndHarmonicOfDofs) {
-    if(d.first < lo || d.first >= hi) continue;
-    if(d.first % n != d.second / c) {
-      Message::Error("The unknowns of the harmonics of an entity are not "
-                     "consecutive: the solution cannot be read");
-      break;
+  for(int i = lo; i < hi; i++) {
+    const int j = i / n * nFile;
+    if(!nh) {
+      double v = 0., re, im;
+      for(int f = 0; f < nf; f++) {
+        const int k = j + f * gCOMPLEX_INCREMENT;
+        LinAlg_GetComplexInVector(&re, &im, &xFile, k, k + 1);
+        v += re * cos(Pulsation[f] * Time) - im * sin(Pulsation[f] * Time);
+      }
+      LinAlg_SetDoubleInVector(v, x, i);
     }
-    gScalar v;
-    LinAlg_GetScalarInVector(&v, &xFile, d.first / n * nFile + d.first % n);
-    LinAlg_SetScalarInVector(&v, x, d.first);
-  }
-  NumAndHarmonicOfDofs.clear();
-  LinAlg_AssembleVector(x);
-  LinAlg_DestroyVector(&xFile);
-}
-
-// A solution of a multi-harmonic system, with NbrPulsation frequencies, read
-// for a system without frequencies (e.g. the steady state of a harmonic
-// balance, as initial solution of a time stepping): the value in time of each
-// unknown at the time Time, the sum over the frequencies of "Re[c exp(j w
-// Time)]" with "c" its complex amplitude. In the multi-harmonic system, the
-// harmonics of each unknown are numbered one after the other, and the unknowns
-// in the same order as in the system without frequencies (see
-// Dof_NumberUnknownDof): the k-th unknown of the system, in the order of their
-// numbers, is the k-th block of harmonics in the file.
-static std::vector<int> NumDofsOfSystem;
-
-static void GetNumDofsOfSystem(void *a, void *b)
-{
-  struct Dof *Dof_P = (struct Dof *)a;
-  if(Dof_P->Type == DOF_UNKNOWN || Dof_P->Type == DOF_UNKNOWN_INIT)
-    NumDofsOfSystem.push_back(Dof_P->Case.Unknown.NumDof - 1);
-}
-
-static void Dof_ReadMultiHarmonicSolutionInTime(struct DofData *DofData_P,
-                                                int Format, int NbrPulsation,
-                                                double *Pulsation, double Time,
-                                                gVector *x)
-{
-  int lo, hi;
-  LinAlg_GetLocalVectorRange(x, &lo, &hi);
-  NumDofsOfSystem.clear();
-  if(DofData_P->DofList)
-    List_Action(DofData_P->DofList, GetNumDofsOfSystem);
-  else if(DofData_P->DofTree)
-    Tree_Action(DofData_P->DofTree, GetNumDofsOfSystem);
-  std::vector<int> num;
-  for(int n : NumDofsOfSystem)
-    if(n >= lo && n < hi) num.push_back(n);
-  NumDofsOfSystem.clear();
-  std::sort(num.begin(), num.end());
-  int first = 0, total = (int)num.size();
-#if defined(HAVE_MPI)
-  if(Message::GetCommSize() > 1) {
-    int mine = total;
-    MPI_Exscan(&mine, &first, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-    if(!Message::GetCommRank()) first = 0;
-    MPI_Allreduce(&mine, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-  }
-#endif
-
-  // the entries of the harmonics of an unknown in the file: the real and the
-  // imaginary parts of each frequency (one complex entry per frequency in
-  // complex arithmetic)
-  const int nPer = NbrPulsation * gCOMPLEX_INCREMENT;
-  gVector xFile;
-  LinAlg_CreateVector(&xFile, DofData_P, total * nPer, true); // sequential
-  Format ? LinAlg_ReadVector(File_RES, &xFile) :
-           LinAlg_ScanVector(File_RES, &xFile);
-  LinAlg_ZeroVector(x);
-  for(std::size_t k = 0; k < num.size(); k++) {
-    double v = 0.;
-    for(int f = 0; f < NbrPulsation; f++) {
-      int i = (first + (int)k) * nPer + f * gCOMPLEX_INCREMENT;
-      double re, im;
-      LinAlg_GetComplexInVector(&re, &im, &xFile, i, i + 1);
-      v += re * cos(Pulsation[f] * Time) - im * sin(Pulsation[f] * Time);
+    else if(i % n < nFile) {
+      gScalar v;
+      LinAlg_GetScalarInVector(&v, &xFile, j + i % n);
+      LinAlg_SetScalarInVector(&v, x, i);
     }
-    LinAlg_SetDoubleInVector(v, x, num[k]);
   }
   LinAlg_AssembleVector(x);
   LinAlg_DestroyVector(&xFile);
@@ -1759,53 +1571,31 @@ void Dof_ReadFileRES(List_T *DofData_L, struct DofData *Read_DofData_P,
         Solution_S.SolutionExist = 1;
         Solution_S.TimeFunctionValues = NULL;
 
-        LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
-        // a solution with fewer frequencies than the system, which must be
-        // its first ones, is completed with zeros (see above)
         int nf = (int)FilePulsation.size();
         int nh = (DofData_P->Val_Pulsation && DofData_P->NbrHar > 1) ?
                    DofData_P->NbrHar / 2 : 0;
-        if(nf && nh > nf) {
-          for(int i = 0; i < nf; i++)
-            if(fabs(FilePulsation[i] - DofData_P->Val_Pulsation[i]) >
-               1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
-              Message::Error("The frequencies of the solution (%d) are not "
-                             "the first ones of the system (%d)", nf, nh);
-              return;
-            }
-          Message::Info("Solution with %d frequencies, completed with zeros "
-                        "for the %d frequencies of the system", nf, nh);
-          Dof_ReadSolutionOfFirstHarmonics(DofData_P, Format, 2 * nf,
-                                           &Solution_S.x);
+        for(int i = 0; i < std::min(nf, nh) && nf != nh; i++)
+          if(fabs(FilePulsation[i] - DofData_P->Val_Pulsation[i]) >
+             1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
+            Message::Error("The first frequencies of the solution (%d) are not "
+                           "those of the system (%d)",
+                           nf, nh);
+            return;
+          }
+        LinAlg_CreateVector(&Solution_S.x, DofData_P, DofData_P->NbrDof);
+        if(nf && nf != nh) {
+          if(nh)
+            Message::Info("Solution with %d frequencies read for a system with "
+                          "%d",
+                          nf, nh);
+          else
+            Message::Info("Solution with %d frequencies read at time %g", nf,
+                          Val_Time);
+          Dof_ReadSolutionOfFrequencies(DofData_P, Format, FilePulsation, nh,
+                                        Val_Time, &Solution_S.x);
           Solution_S.NbrPulsation = nh;
           for(int i = 0; i < nh; i++)
             Solution_S.Pulsation[i] = DofData_P->Val_Pulsation[i];
-        }
-        // a solution with more frequencies than the system, whose first ones
-        // are those of the system: they are read (see above)
-        else if(nh && nf > nh) {
-          for(int i = 0; i < nh; i++)
-            if(fabs(FilePulsation[i] - DofData_P->Val_Pulsation[i]) >
-               1e-10 * std::max(1., fabs(DofData_P->Val_Pulsation[i]))) {
-              Message::Error("The first frequencies of the solution (%d) are "
-                             "not those of the system (%d)", nf, nh);
-              return;
-            }
-          Message::Info("Solution with %d frequencies: the first %d, those "
-                        "of the system, are read", nf, nh);
-          Dof_ReadFirstHarmonicsOfSolution(DofData_P, Format, 2 * nf,
-                                           &Solution_S.x);
-          Solution_S.NbrPulsation = nh;
-        }
-        // a multi-harmonic solution read for a system without frequencies
-        // gives its value in time, at the time of the solution (see above)
-        else if(nf && !nh) {
-          Message::Info("Solution with %d frequencies, at time %g", nf,
-                        Val_Time);
-          Dof_ReadMultiHarmonicSolutionInTime(DofData_P, Format, nf,
-                                              FilePulsation.data(), Val_Time,
-                                              &Solution_S.x);
-          Solution_S.NbrPulsation = 0;
         }
         else
           Format ? LinAlg_ReadVector(File_RES, &Solution_S.x) :
@@ -2686,8 +2476,7 @@ void Dof_AddSubdomainDof(int D1, int D2)
   static std::size_t unique = 0;
   if(dofs.size() < unique) unique = 0;
   if(dofs.size() > 2 * unique + 1024) {
-    std::sort(dofs.begin(), dofs.end());
-    dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
+    Dof_SortSubdomainDofs(Current.DofData);
     unique = dofs.size();
   }
   dofs.push_back({D1, D2});
@@ -2777,13 +2566,13 @@ bool Dof_HasRankPartitions()
 // quantity coupled to many entities, whose equation belongs to the last rank
 bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n)
 {
-  static const DofData *dd = NULL;
+  static int id = -1; // of the system in equ
   static std::size_t nb = 0;
   static std::unordered_set<int> equ;
   const std::vector<int> &nl = DofData_P->NonLocalEquations;
   if(nl.empty()) return false;
-  if(dd != DofData_P || nb != nl.size()) {
-    dd = DofData_P;
+  if(id != DofData_P->Id || nb != nl.size()) {
+    id = DofData_P->Id;
     nb = nl.size();
     equ.clear();
     for(int e : nl) equ.insert(e - 1); // equation numbers start at 1
@@ -3341,63 +3130,25 @@ void Dof_GetRealDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
 void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
                             double *d1, double *d2)
 {
-  gScalar tmp1, tmp2;
-  double valtmp[2];
-
-  // a Link to a Dof that is itself linked, maybe by a LinkCplx (e.g. the node
-  // at the corner of a cell that is periodic in one direction, with a phase
-  // shift in the other): the complex value of that Dof, times the coefficient
-  if(Dof_P->Type == DOF_LINK &&
-     (Dof_P->Case.Link.Dof->Type == DOF_LINK ||
-      Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX)) {
-    Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
-    *d1 *= Dof_P->Case.Link.Coef;
-    *d2 *= Dof_P->Case.Link.Coef;
+  // a linked Dof: the complex value of its reference Dof (which can itself be
+  // linked) times the coefficient of the link
+  if(Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX) {
+    double re, im;
+    Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, &re, &im);
+    const double c = Dof_P->Case.Link.Coef;
+    const double c2 =
+      (Dof_P->Type == DOF_LINKCPLX) ? Dof_P->Case.Link.Coef2 : 0.;
+    *d1 = c * re - c2 * im;
+    *d2 = c * im + c2 * re;
     return;
   }
-
-  if(gSCALAR_SIZE == 1) {
-    if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX ||
-         Dof_P->Case.Link.Dof->Type == DOF_LINK) { // recurse
-        Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
-      }
-      else {
-        tmp1 = Dof_GetDofValue(DofData_P, Dof_P->Case.Link.Dof);
-        tmp2 = Dof_GetDofValue(DofData_P, (Dof_P + 1)->Case.Link.Dof);
-        LinAlg_GetDoubleInScalar(d1, &tmp1);
-        LinAlg_GetDoubleInScalar(d2, &tmp2);
-      }
-    }
-    else {
-      tmp1 = Dof_GetDofValue(DofData_P, Dof_P);
-      tmp2 = Dof_GetDofValue(DofData_P, Dof_P + 1);
-      LinAlg_GetDoubleInScalar(d1, &tmp1);
-      LinAlg_GetDoubleInScalar(d2, &tmp2);
-    }
-  }
+  gScalar tmp = Dof_GetDofValue(DofData_P, Dof_P);
+  if(gSCALAR_SIZE == 2)
+    LinAlg_GetComplexInScalar(d1, d2, &tmp);
   else {
-    if(Dof_P->Type == DOF_LINKCPLX) { // Can only be done here
-      if(Dof_P->Case.Link.Dof->Type == DOF_LINKCPLX ||
-         Dof_P->Case.Link.Dof->Type == DOF_LINK) { // recurse
-        Dof_GetComplexDofValue(DofData_P, Dof_P->Case.Link.Dof, d1, d2);
-      }
-      else {
-        tmp1 = Dof_GetDofValue(DofData_P, Dof_P->Case.Link.Dof);
-        LinAlg_GetComplexInScalar(d1, d2, &tmp1);
-      }
-    }
-    else {
-      tmp1 = Dof_GetDofValue(DofData_P, Dof_P);
-      LinAlg_GetComplexInScalar(d1, d2, &tmp1);
-    }
-  }
-
-  if(Dof_P->Type == DOF_LINKCPLX) {
-    valtmp[0] = Dof_P->Case.Link.Coef * (*d1) - Dof_P->Case.Link.Coef2 * (*d2);
-    valtmp[1] = Dof_P->Case.Link.Coef * (*d2) + Dof_P->Case.Link.Coef2 * (*d1);
-    *d1 = valtmp[0];
-    *d2 = valtmp[1];
+    LinAlg_GetDoubleInScalar(d1, &tmp);
+    tmp = Dof_GetDofValue(DofData_P, Dof_P + 1);
+    LinAlg_GetDoubleInScalar(d2, &tmp);
   }
 }
 

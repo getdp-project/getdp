@@ -87,15 +87,12 @@ namespace {
   // The rules of Gmsh, by shape and number of points (a quadrature of GetDP
   // is a function giving the i-th point of the rule with a given number of
   // points)
-  struct Points {
-    std::vector<double> u, v, w, weight;
-  };
-  std::map<int, Points> gmshRules[NUM_SHAPES];
+  std::map<int, const IntPt *> gmshRules[NUM_SHAPES];
 
   template <int S> void GaussGmsh(int Nbr_Points, int Num, double *u, double *v,
                                   double *w, double *wght)
   {
-    static const Points *last = nullptr;
+    static const IntPt *last = nullptr;
     static int lastNbr = -1;
     if(Nbr_Points != lastNbr) {
       auto it = gmshRules[S].find(Nbr_Points);
@@ -104,13 +101,13 @@ namespace {
         *u = *v = *w = *wght = 0.;
         return;
       }
-      last = &it->second;
+      last = it->second;
       lastNbr = Nbr_Points;
     }
-    *u = last->u[Num];
-    *v = last->v[Num];
-    *w = last->w[Num];
-    *wght = last->weight[Num];
+    *u = last[Num].pt[0];
+    *v = last[Num].pt[1];
+    *w = last[Num].pt[2];
+    *wght = last[Num].weight;
   }
 
   const Rule gmshRule[NUM_SHAPES] = {
@@ -152,19 +149,7 @@ namespace {
       break;
     }
     if(n <= 0 || !p) return 0;
-    Points &points = gmshRules[shape][n];
-    if(points.u.empty()) {
-      points.u.resize(n);
-      points.v.resize(n);
-      points.w.resize(n);
-      points.weight.resize(n);
-      for(int i = 0; i < n; i++) {
-        points.u[i] = p[i].pt[0];
-        points.v[i] = p[i].pt[1];
-        points.w[i] = p[i].pt[2];
-        points.weight[i] = p[i].weight;
-      }
-    }
+    gmshRules[shape][n] = p;
     return n;
   }
 

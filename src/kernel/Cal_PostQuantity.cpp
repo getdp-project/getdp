@@ -19,6 +19,7 @@
 #include "Get_FunctionValue.h"
 #include "ExtendedGroup.h"
 #include "Pos_Formulation.h"
+#include "Pos_Search.h"
 #include "MallocUtils.h"
 #include "Message.h"
 #include "DofData.h"
@@ -29,9 +30,8 @@ void Pos_LocalOrIntegralQuantity(struct PostQuantity *PostQuantity_P,
                                  struct DefineQuantity *DefineQuantity_P0,
                                  struct QuantityStorage *QuantityStorage_P0,
                                  struct PostQuantityTerm *PostQuantityTerm_P,
-                                 struct Element *Element, int Type_Quantity,
-                                 double u, double v, double w,
-                                 struct Value *Value)
+                                 struct Element *Element, double u, double v,
+                                 double w, struct Value *Value)
 {
   struct FunctionSpace *FunctionSpace_P;
   struct DefineQuantity *DefineQuantity_P;
@@ -321,20 +321,10 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
 {
   int Nbr_Element, i_Element;
   struct Element Element;
-  int Type_Quantity;
-
-  // to speed up search compared to bsearch in List_T:
-  std::unordered_set<int> InRegion_S, Support_S, SupportElement_S;
-  for(int i = 0; i < List_Nbr(InRegion_L); i++)
-    InRegion_S.insert(*(int*)List_Pointer(InRegion_L, i));
-  for(int i = 0; i < List_Nbr(Support_L); i++)
-    Support_S.insert(*(int*)List_Pointer(Support_L, i));
-  for(int i = 0; i < List_Nbr(SupportElement_L); i++)
-    SupportElement_S.insert(*(int*)List_Pointer(SupportElement_L, i));
 
   // (a term without In applies everywhere)
   if(PostQuantityTerm_P->EvaluationType == LOCAL &&
-     (!InRegion_L || InRegion_S.find(Current.Region) != InRegion_S.end())) {
+     (!InRegion_L || List_Search(InRegion_L, &Current.Region, fcmp_int))) {
     Pos_TermInRegion(DefineQuantity_P0, QuantityStorage_P0, PostQuantityTerm_P,
                      ElementEmpty, Value);
   } // if LOCAL && ...
@@ -365,13 +355,21 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     std::vector<int> &elements = elementsInSupport[std::make_pair(
       (void *)Current.GeoData, cacheKey)];
     if(elements.empty()) {
+      // (sets, to speed up the search compared to the bsearch of List_Search:
+      // 3 times faster to integrate over each of many regions)
+      std::unordered_set<int> InRegion_S, Support_S, SupportElement_S;
+      for(int i = 0; i < List_Nbr(InRegion_L); i++)
+        InRegion_S.insert(*(int *)List_Pointer(InRegion_L, i));
+      for(int i = 0; i < List_Nbr(Support_L); i++)
+        Support_S.insert(*(int *)List_Pointer(Support_L, i));
+      for(int i = 0; i < List_Nbr(SupportElement_L); i++)
+        SupportElement_S.insert(*(int *)List_Pointer(SupportElement_L, i));
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
         struct Geo_Element *ge = Geo_GetGeoElement(i_Element);
         int key = (Type_InRegion == ELEMENTSOF) ? ge->Num : ge->Region;
-        if((!InRegion_L || InRegion_S.find(key) != InRegion_S.end()) &&
-           (!Support_L || Support_S.find(ge->Region) != Support_S.end()) &&
-           (!SupportElement_L ||
-            SupportElement_S.find(ge->Num) != SupportElement_S.end()))
+        if((!InRegion_L || InRegion_S.count(key)) &&
+           (!Support_L || Support_S.count(ge->Region)) &&
+           (!SupportElement_L || SupportElement_S.count(ge->Num)))
           elements.push_back(i_Element);
       }
       if(elements.empty()) elements.push_back(-1); // no element: cached too
@@ -385,7 +383,6 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
 
     // (local quantities, which are integrated here; the loop sets the region
     // of each element, which is put back after it, for the other terms)
-    Type_Quantity = LOCALQUANTITY;
     const int Region_Before = Current.Region;
     for(std::size_t i = 0; i < elements.size(); i++) {
       i_Element = elements[i];
@@ -410,16 +407,13 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
       Element.Type = Element.GeoElement->Type;
       Current.Region = Element.Region = Element.GeoElement->Region;
 
-      {
-        Get_NodesCoordinatesOfElement(&Element);
-        Current.x = Element.x[0];
-        Current.y = Element.y[0];
-        Current.z = Element.z[0];
-        Pos_LocalOrIntegralQuantity(PostQuantity_P, DefineQuantity_P0,
-                                    QuantityStorage_P0, PostQuantityTerm_P,
-                                    &Element, Type_Quantity, 0., 0., 0.,
-                                    &Integral);
-      }
+      Get_NodesCoordinatesOfElement(&Element);
+      Current.x = Element.x[0];
+      Current.y = Element.y[0];
+      Current.z = Element.z[0];
+      Pos_LocalOrIntegralQuantity(PostQuantity_P, DefineQuantity_P0,
+                                  QuantityStorage_P0, PostQuantityTerm_P,
+                                  &Element, 0., 0., 0., &Integral);
     } // for i_Element ...
     Current.Region = Region_Before;
 
@@ -677,7 +671,6 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
   List_T *InRegion_L;
   int i_PQT, Type_Quantity, Type_InRegion;
-  struct Group *Group_P; // For generating extended group
 
   // set everything to zero: the return type is not known a priori
   // (default type and value returned if Type_Quantity == -1)
@@ -693,12 +686,6 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
   for(i_PQT = 0; i_PQT < List_Nbr(PostQuantity_P->PostQuantityTerm); i_PQT++) {
     List_Read(PostQuantity_P->PostQuantityTerm, i_PQT, &PostQuantityTerm);
 
-    Group_P =
-      (PostQuantityTerm.InIndex < 0) ?
-        NULL :
-        (struct Group *)List_Pointer(Problem_S.Group, PostQuantityTerm.InIndex);
-    InRegion_L = Group_P ? Group_P->InitialList : NULL;
-
     if(PostQuantityTerm.SubRegion >= 0) {
       struct Group *GroupSubRegion_P = (struct Group *)List_Pointer(
         Problem_S.Group, PostQuantityTerm.SubRegion);
@@ -711,14 +698,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
       }
     }
 
-    Type_InRegion = Group_P ? Group_P->FunctionType : REGION;
-
-    // Generating Extended Group if necessary
-    if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
-      if(!Check_IsElementsOfDomain(Group_P)) continue;
-      if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-      InRegion_L = Group_P->ExtendedList;
-    }
+    InRegion_L = Pos_InRegionsOfTerm(&PostQuantityTerm, &Type_InRegion);
 
     // A value per region (Print OnRegion, OnGlobal, or a quantity integrated
     // over a support): the term is computed over its regions (see
@@ -740,12 +720,10 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     if(InRegion_L) {
       if(Element->Num != NO_ELEMENT) {
-        if(!((Group_P->Type != ELEMENTLIST &&
-              List_Search(Group_P->InitialList, &Element->Region, fcmp_int)) ||
-             (Group_P->Type == ELEMENTLIST &&
-              Check_IsEntityInExtendedGroup(Group_P, Element->Num, 0)))) {
+        if(!Pos_IsInGroup((struct Group *)List_Pointer(
+                            Problem_S.Group, PostQuantityTerm.InIndex),
+                          Element->GeoElement))
           Type_Quantity = -1;
-        }
       }
       else {
         if(Type_Quantity == GLOBALQUANTITY) {
@@ -765,7 +743,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     if(Type_Quantity == LOCALQUANTITY || Type_Quantity == INTEGRALQUANTITY) {
       Pos_LocalOrIntegralQuantity(PostQuantity_P, DefineQuantity_P0,
                                   QuantityStorage_P0, &PostQuantityTerm,
-                                  Element, Type_Quantity, u, v, w, Value);
+                                  Element, u, v, w, Value);
     }
 
     // Global quantities
@@ -791,8 +769,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
   } // for i_PQT ...
 }
 
-void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
-                                List_T *TimeStep_L,
+void Cal_PostIntegratedQuantity(int SupportIndex, List_T *TimeStep_L,
                                 struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct QuantityStorage *QuantityStorage_P0,

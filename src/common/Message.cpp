@@ -76,9 +76,7 @@ int Message::_progressMeterStep = 10;
 int Message::_progressMeterCurrent = 0;
 bool Message::_infoCpu = false;
 double Message::_startTime = 0.;
-std::map<std::string, double> Message::_cpuOpTime;
-std::map<std::string, double> Message::_wallOpTime;
-std::map<std::string, int> Message::_cpuOpCount;
+std::map<std::string, Message::OperationCpu> Message::_cpuOps;
 std::string Message::_cpuOpLastKey;
 double Message::_cpuOpLastCpu = 0.;
 double Message::_cpuOpLastWall = 0.;
@@ -165,21 +163,14 @@ void Message::InitializePython()
   if(Py_IsInitialized()) return;
   std::vector<std::string> &args = _pythonArgs;
   if(args.empty()) args.push_back("getdp");
-#if(PY_MAJOR_VERSION < 3)
-  std::vector<char *> argv(args.size());
-  for(std::size_t i = 0; i < args.size(); i++) argv[i] = &args[i][0];
-  Py_SetProgramName(argv[0]);
-  Py_InitializeEx(0);
-  PySys_SetArgv((int)argv.size(), &argv[0]);
-#else // requires Python 3.5
-  // (the program name and the arguments must live while Python runs)
+  // (the program name and the arguments must live while Python runs; requires
+  // Python 3.5)
   static std::vector<wchar_t *> wargv;
   for(std::size_t i = 0; i < args.size(); i++)
     wargv.push_back(Py_DecodeLocale(args[i].c_str(), NULL));
   Py_SetProgramName(wargv[0]);
   Py_InitializeEx(0);
   PySys_SetArgv((int)wargv.size(), &wargv[0]);
-#endif
 #endif
 }
 
@@ -724,9 +715,11 @@ void Message::MarkOperationCpu(const std::string &key)
   double w = GetWallClockTime();
 
   if(_cpuOpLastKey.size()) {
-    _cpuOpTime[_cpuOpLastKey] += s - _cpuOpLastCpu;
-    _wallOpTime[_cpuOpLastKey] += w - _cpuOpLastWall;
-    _cpuOpCount[_cpuOpLastKey]++;
+    OperationCpu &o = _cpuOps[_cpuOpLastKey]; // (zero when it is created)
+    snprintf(o.name, sizeof(o.name), "%s", _cpuOpLastKey.c_str());
+    o.calls++;
+    o.cpu += s - _cpuOpLastCpu;
+    o.wall += w - _cpuOpLastWall;
   }
   _cpuOpLastKey = key;
   _cpuOpLastCpu = s;
@@ -739,40 +732,43 @@ void Message::PrintOperationCpuSummary()
 
   MarkOperationCpu(""); // flush the last pending operation
 
-#if defined(HAVE_PETSC)
-  if(_commSize > 1 && _isCommWorld) {
-    // reduce across ranks (assumes identical keys everywhere): CPU summed
-    // (total work), Wall maxed (critical path)
-    for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
-        it != _cpuOpTime.end(); it++) {
-      double cpuIn = it->second, wallIn = _wallOpTime[it->first];
-      double cpuOut = 0., wallOut = 0.;
-      MPI_Reduce(&cpuIn, &cpuOut, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
-      MPI_Reduce(&wallIn, &wallOut, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
-      it->second = cpuOut;
-      _wallOpTime[it->first] = wallOut;
-    }
-  }
-#endif
+  // the operations of all the ranks, on the first one (an operation can be
+  // done by some of the ranks only)
+  std::vector<OperationCpu> ops;
+  for(auto &o : _cpuOps) ops.push_back(o.second);
+  _cpuOps.clear();
+  const bool parallel = _commSize > 1 && _isCommWorld;
+  if(parallel) Gather(ops, false);
+  if(ops.empty()) return;
 
-  if(_commRank && _isCommWorld) { // only rank 0 prints
-    _cpuOpTime.clear();
-    _wallOpTime.clear();
-    _cpuOpCount.clear();
-    return;
-  }
-
-  if(_cpuOpTime.empty()) return;
+  std::map<std::string, std::vector<OperationCpu> > ranks;
+  for(auto &o : ops) ranks[o.name].push_back(o);
 
   Direct("Cumulative performance summary:");
-  for(std::map<std::string, double>::iterator it = _cpuOpTime.begin();
-      it != _cpuOpTime.end(); it++)
-    Direct("  %-24s %d calls, CPU = %gs, Wall = %gs", it->first.c_str(),
-        _cpuOpCount[it->first], it->second, _wallOpTime[it->first]);
-
-  _cpuOpTime.clear();
-  _wallOpTime.clear();
-  _cpuOpCount.clear();
+  for(auto &r : ranks) {
+    OperationCpu sum = r.second[0], min = sum, max = sum;
+    for(std::size_t i = 1; i < r.second.size(); i++) {
+      const OperationCpu &o = r.second[i];
+      sum.cpu += o.cpu;
+      min.cpu = std::min(min.cpu, o.cpu);
+      max.cpu = std::max(max.cpu, o.cpu);
+      min.wall = std::min(min.wall, o.wall);
+      max.wall = std::max(max.wall, o.wall);
+      max.calls = std::max(max.calls, o.calls);
+    }
+    if(!parallel) {
+      Direct("  %-24s %d calls, Wall = %gs, CPU = %gs", sum.name, sum.calls,
+             sum.wall, sum.cpu);
+      continue;
+    }
+    std::string note;
+    if((int)r.second.size() < _commSize)
+      note = " on " + std::to_string(r.second.size()) + " of " +
+             std::to_string(_commSize) + " ranks";
+    Direct("  %-24s %d calls, Wall = %gs [%gs,%gs], CPU = %gs [%gs,%gs]%s",
+           sum.name, max.calls, max.wall, min.wall, max.wall, sum.cpu, min.cpu,
+           max.cpu, note.c_str());
+  }
 }
 
 void Message::PrintErrorCounter(const char *title)

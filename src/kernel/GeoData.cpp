@@ -1036,7 +1036,6 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->GeometryVersion = 0;
   GeoData_P->Moved = false;
 
-  GeoData_P->NbrElementsWithEdges = GeoData_P->NbrElementsWithFacets = 0;
   GeoData_P->NumCurrentEdge = GeoData_P->NumCurrentFacet = 0;
   GeoData_P->EdgesXNodes = new GeoEntityTable;
   GeoData_P->FacetsXEdges = new GeoEntityTable;

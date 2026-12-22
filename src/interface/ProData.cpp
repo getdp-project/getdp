@@ -275,11 +275,9 @@ std::string Escape_Percent(const std::string &s)
 std::string Fix_RelativePathOfFormat(const char *format, const char *reference)
 {
   if(!format) return "";
-  const std::string name = Fix_RelativePath(format, reference), in(format);
-  if(name.size() <= in.size() ||
-     name.compare(name.size() - in.size(), in.size(), in))
-    return name;
-  return Escape_Percent(name.substr(0, name.size() - in.size())) + in;
+  // (a directory, or nothing, followed by the format)
+  const std::string name = Fix_RelativePath(format, reference);
+  return Escape_Percent(name.substr(0, name.size() - strlen(format))) + format;
 }
 
 // The name of a file given as a format with one number (%g, %03.0f, ...)

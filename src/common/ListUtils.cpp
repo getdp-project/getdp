@@ -9,10 +9,6 @@
 
 #include <stdint.h>
 #include "GetDPConfig.h"
-#if !defined(HAVE_NO_STDINT_H)
-#elif defined(HAVE_NO_INTPTR_T)
-typedef unsigned long intptr_t;
-#endif
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>

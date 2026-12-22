@@ -68,7 +68,6 @@ struct GeoData {
   int Num;
   const char *Name;
   List_T *Nodes, *Elements;
-  int NbrElementsWithEdges, NbrElementsWithFacets;
   int NumCurrentEdge, NumCurrentFacet;
   class GeoEntityTable *EdgesXNodes, *FacetsXEdges;
 
@@ -259,11 +258,13 @@ const int *Geo_GetIM_Dfn(int Type_Element, int *Nbf);
 const int *Geo_GetIM_Den_Xp(int Type_Element, int *Nbe, int *Nbn);
 const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *Nbf, int *Nbe);
 
-void Geo_CreateEntitiesOfElement(
-  int Nbr_Entities2, const int *D_Element, int Geo_Element_NbrEntities1,
-  int *Geo_Element_NumEntities1, int *Geo_Element_NbrEntities2,
-  int **Geo_Element_NumEntities2, int *Geo_NbrElementsWithEntities2,
-  int *Geo_NumCurrentEntity2, class GeoEntityTable *Geo_Entities2XEntities1);
+void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
+                                 int Geo_Element_NbrEntities1,
+                                 int *Geo_Element_NumEntities1,
+                                 int *Geo_Element_NbrEntities2,
+                                 int **Geo_Element_NumEntities2,
+                                 int *Geo_NumCurrentEntity2,
+                                 class GeoEntityTable *Geo_Entities2XEntities1);
 
 void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
                              List_T *InitialSuppList, bool isInitialSuppListEL,
@@ -285,7 +286,6 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L);
 void Geo_ReadFilePRE(struct GeoData *GeoData_P, int NbrGeoData,
                      List_T *Group_L);
 
-void Geo_WriteEntities2XEntities1(void *a, void *b);
 
 void Geo_AddGroupForPRE(int Num, bool byRank = false);
 

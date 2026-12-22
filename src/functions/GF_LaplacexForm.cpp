@@ -286,7 +286,7 @@ void GF_LaplacexForm(GF_ARGX)
 
         // intermediate functions
         if(r00 <= EPSILON * (fabs(s0m) + fabs(s0p))) {
-          f20 = log(s0m / s0p);
+          f20 = 0; // (multiplied by t00 = 0)
           B0 = 0;
         }
         else {
@@ -300,7 +300,7 @@ void GF_LaplacexForm(GF_ARGX)
         }
 
         if(r10 <= EPSILON * (fabs(s1m) + fabs(s1p))) {
-          f21 = log(s1m / s1p);
+          f21 = 0; // (multiplied by t10 = 0)
           B1 = 0;
         }
         else {
@@ -314,7 +314,7 @@ void GF_LaplacexForm(GF_ARGX)
         }
 
         if(r20 <= EPSILON * (fabs(s2m) + fabs(s2p))) {
-          f22 = log(s2m / s2p);
+          f22 = 0; // (multiplied by t20 = 0)
           B2 = 0;
         }
         else {

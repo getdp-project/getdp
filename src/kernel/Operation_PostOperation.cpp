@@ -86,6 +86,10 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
   }
   Current.Element = Save_Element;
   Run.PostOpDataIndex = -1;
+
+  // with MPI, the files that the first rank has written are complete before any
+  // rank reads them (e.g. with GmshRead)
+  if(Dof_UseLocalDofs()) Message::Barrier();
 }
 
 void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
@@ -230,8 +234,7 @@ void Free_AllPOresults()
 
 void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                           GeoData *GeoData_P0, List_T *LEPostOp_L,
-                          List_T *LEPostOpNames_L, List_T *PostOpSolution_L,
-                          bool Delete_LEPostOp_L)
+                          List_T *LEPostOpNames_L, List_T *PostOpSolution_L)
 {
   int Index, NbrPostSubOperation;
   int *Format_P, *LastTimeStepOnly_P;
@@ -265,10 +268,8 @@ void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
     List_Delete(LEPostOp_P->Save_LastTimeStepOnly_L);
     List_Delete(LEPostOp_P->Save_FileOut_L);
 
-    if(Delete_LEPostOp_L) free(LEPostOp_P->PostOperationName);
     LinAlg_DestroyVector((gVector *)List_Pointer(PostOpSolution_L, i));
   }
-  if(Delete_LEPostOp_L) List_Delete(LEPostOp_L);
   List_Delete(PostOpSolution_L);
 
   Free_AllPOresults();

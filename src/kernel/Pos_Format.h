@@ -20,11 +20,6 @@
 static const int GmshNumShapes = 8, GmshNumKinds = 3;
 static const int GmshNumComp[GmshNumKinds] = {1, 3, 9};
 
-// The state of the Print that is being done and of the view that it writes:
-// how it is done in parallel, its file, and what the formats keep from one
-// element to the next until the view is complete (from Format_PostHeader to
-// Format_PostFooter). These are global variables, gathered in this single
-// structure, View.
 // The unstructured grid of a VTU file, filled element by element: the points
 // (shared by the elements through the numbers of the nodes of the mesh with
 // NodeVTU, those of each element with ElementVTU) with their values at each
@@ -44,6 +39,11 @@ struct VTUData {
   void clear() { *this = VTUData(); }
 };
 
+// The state of the Print that is being done and of the view that it writes:
+// how it is done in parallel, its file, and what the formats keep from one
+// element to the next until the view is complete (from Format_PostHeader to
+// Format_PostFooter). These are global variables, gathered in this single
+// structure, View.
 struct ViewState {
   // --- The Print
 
@@ -75,10 +75,9 @@ struct ViewState {
   // the time values of the steps of a Gmsh view, in the order of the values of
   // its elements (with HarmonicToTime: the instants of each time step)
   List_T *TimeValues = NULL;
-  // Gmsh: whether the lists below are reset at the next element; the values
-  // of the elements of each shape and kind, with the number of elements in
-  // each list; the strings (e.g. the legend) of a binary list-based view
-  int GmshStartNew = 0;
+  // Gmsh: the values of the elements of each shape and kind, with the number of
+  // elements in each list; the strings (e.g. the legend) of a binary list-based
+  // view
   int GmshNb[GmshNumShapes][GmshNumKinds];
   std::vector<double> GmshList[GmshNumShapes][GmshNumKinds];
   int NbT2 = 0;
@@ -86,16 +85,12 @@ struct ViewState {
   std::vector<char> T2C;
   // in parallel, the sections of a mesh-based view formatted by this rank
   std::string GmshBuffer;
-  // the tables (Format Table, NodeTable, ElementTable), reset at the next
-  // element if TableStartNew...
-  int TableStartNew = 0;
+  // the tables (Format Table, NodeTable, ElementTable)
   std::vector<double> Table;
   // (with Format ValueOnly and SendToServer "name" {harmonics}: the values that
   // are sent)
   std::vector<double> TableToSend;
-  int NodeTableStartNew = 0;
   std::map<int, std::vector<double> > NodeTable;
-  int ElementTableStartNew = 0;
   std::map<int, std::vector<double> > ElementTable;
   // the values of Format Loop (the errors of an iterative loop)
   List_T *PostOpResults = NULL;
@@ -120,10 +115,13 @@ bool Format_IsVTU(int Format);
 // NodeTable or an ElementTable), sent by the first rank to the others (see
 // Pos_FormatTable.cpp)
 void Format_ShareKeptValues(struct PostSubOperation *PSO_P);
-
 // At the end of a post-operation: stores the values of its Prints, if it is
 // that of a convergence criterion
 void Format_StoreLoopErrorValues();
+// Sends values to the ONELAB server, if the Print asks for it (SendToServer)
+void Format_SendToServer(struct PostSubOperation *PSO_P,
+                         const std::vector<double> &v);
+
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,

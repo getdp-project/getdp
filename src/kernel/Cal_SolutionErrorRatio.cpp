@@ -105,16 +105,7 @@ void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
   }
 }
 
-static void Get_ComplexInVector(gVector *x, int i, double *re, double *im)
-{
-  *im = 0.;
-  if(gSCALAR_SIZE == 1)
-    LinAlg_GetDoubleInVector(re, x, i);
-  else
-    LinAlg_GetComplexInVector(re, im, x, i, -1);
-}
-
-void Cal_SolutionError(gVector *dx, gVector *x, int diff, double *MeanError)
+void Cal_SolutionError(gVector *dx, gVector *x, double *MeanError)
 {
   // This is not a very good implementation: it should be replaced with
   // Cal_SolutionErrorRatio above
@@ -126,24 +117,14 @@ void Cal_SolutionError(gVector *dx, gVector *x, int diff, double *MeanError)
   LinAlg_GetVectorSize(dx, &n);
   bool distributed = Get_OwnedRange(dx, &low, &high);
 
-  // the norm of each entry of x and of dx (or of dx - x)
+  // the norm of each entry of x and of dx
   std::vector<double> nx(high - low), ndx(high - low);
   double moy[2] = {0., 0.};
   for(int i = low; i < high; i++) {
-    double valx, valxi, valdx, valdxi;
-    Get_ComplexInVector(x, i, &valx, &valxi);
-    Get_ComplexInVector(dx, i, &valdx, &valdxi);
-    nx[i - low] = sqrt(valx * valx + valxi * valxi);
-    if(gSCALAR_SIZE == 1)
-      ndx[i - low] = diff ? fabs(fabs(valdx) - fabs(valx)) : fabs(valdx);
-    else if(diff)
-      ndx[i - low] = sqrt((valdx - valx) * (valdx - valx) +
-                          (valdxi - valxi) * (valdxi - valxi));
-    else
-      ndx[i - low] = sqrt(valdx * valdx + valdxi * valdxi);
+    nx[i - low] = Get_AbsInVector(x, i);
+    ndx[i - low] = Get_AbsInVector(dx, i);
     moy[0] += nx[i - low];
-    moy[1] += (gSCALAR_SIZE == 1 && diff) ? (fabs(valdx) - fabs(valx)) :
-                                             ndx[i - low];
+    moy[1] += ndx[i - low];
   }
   Combine(distributed, moy, 2, NULL);
   double xmoy = moy[0] / (double)n, dxmoy = moy[1] / (double)n;

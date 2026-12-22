@@ -151,54 +151,30 @@ static int PointInRefElement(struct Element *Element, double u, double v,
   double ONE = 1. + tol;
   double ZERO = tol;
 
-  switch(Element->Type) {
+  switch(Geo_GetFirstOrderElementType(Element->Type)) {
   case LINE:
-  case LINE_2:
-  case LINE_3:
-  case LINE_4:
     if(u < -ONE || u > ONE) { return (0); }
     return (1);
   case TRIANGLE:
-  case TRIANGLE_2:
-  case TRIANGLE_3:
-  case TRIANGLE_4:
     if(u < -ZERO || v < -ZERO || u > (ONE - v)) { return (0); }
     return (1);
   case QUADRANGLE:
-  case QUADRANGLE_2:
-  case QUADRANGLE_2_8N:
-  case QUADRANGLE_3:
-  case QUADRANGLE_4:
     if(u < -ONE || v < -ONE || u > ONE || v > ONE) { return (0); }
     return (1);
   case TETRAHEDRON:
-  case TETRAHEDRON_2:
-  case TETRAHEDRON_3:
-  case TETRAHEDRON_4:
     if(u < -ZERO || v < -ZERO || w < -ZERO || u > (ONE - v - w)) { return (0); }
     return (1);
   case HEXAHEDRON:
-  case HEXAHEDRON_2:
-  case HEXAHEDRON_2_20N:
-  case HEXAHEDRON_3:
-  case HEXAHEDRON_4:
     if(u < -ONE || v < -ONE || w < -ONE || u > ONE || v > ONE || w > ONE) {
       return (0);
     }
     return (1);
   case PRISM:
-  case PRISM_2:
-  case PRISM_2_15N:
-  case PRISM_3:
-  case PRISM_4:
     if(w > ONE || w < -ONE || u < -ZERO || v < -ZERO || u > (ONE - v)) {
       return (0);
     }
     return (1);
   case PYRAMID:
-  case PYRAMID_2:
-  case PYRAMID_2_13N:
-  case PYRAMID_3:
     if(u < (w - ONE) || u > (ONE - w) || v < (w - ONE) || v > (ONE - w) ||
        w < -ZERO || w > ONE) {
       return (0);
@@ -291,45 +267,8 @@ struct ElementSearch {
   struct Geo_Element *LastGeoElement = NULL;
 };
 
-// 0 for a curve, 1 for a surface, 2 for a volume, -1 otherwise
-int DimensionOfElementType(int Type)
-{
-  switch(Type) {
-  case LINE:
-  case LINE_2:
-  case LINE_3:
-  case LINE_4: return 0;
-  case TRIANGLE:
-  case TRIANGLE_2:
-  case TRIANGLE_3:
-  case TRIANGLE_4:
-  case QUADRANGLE:
-  case QUADRANGLE_2:
-  case QUADRANGLE_2_8N:
-  case QUADRANGLE_3:
-  case QUADRANGLE_4: return 1;
-  case TETRAHEDRON:
-  case TETRAHEDRON_2:
-  case TETRAHEDRON_3:
-  case TETRAHEDRON_4:
-  case HEXAHEDRON:
-  case HEXAHEDRON_2:
-  case HEXAHEDRON_2_20N:
-  case HEXAHEDRON_3:
-  case HEXAHEDRON_4:
-  case PRISM:
-  case PRISM_2:
-  case PRISM_2_15N:
-  case PRISM_3:
-  case PRISM_4:
-  case PYRAMID:
-  case PYRAMID_2:
-  case PYRAMID_2_13N:
-  case PYRAMID_3:
-    return 2;
-  default: return -1;
-  }
-}
+// 0 for a curve, 1 for a surface, 2 for a volume, -1 for a point
+int DimensionOfElementType(int Type) { return Geo_GetDimOfElement(Type) - 1; }
 
 static void Init_ElementSearch(struct GeoData *GeoData)
 {
@@ -518,35 +457,16 @@ bool xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
   double u_new, v_new, w_new;
   double Error = 1.0;
   int i, iter = 1;
-  int ChainDim = DIM_3D, Type_Dimension, Type_Jacobian;
+  int Type_Dimension, Type_Jacobian;
   double (*Get_Jacobian)(struct Element *, MATRIX3x3 *);
 
   *u = *v = *w = 0.0;
 
-  if(Element->Type &
-     (TETRAHEDRON | TETRAHEDRON_2 | TETRAHEDRON_3 | TETRAHEDRON_4 | HEXAHEDRON |
-      HEXAHEDRON_2 | HEXAHEDRON_2_20N | HEXAHEDRON_3 | HEXAHEDRON_4 | PRISM |
-      PRISM_2 | PRISM_2_15N | PRISM_3 | PRISM_4 | PYRAMID | PYRAMID_2 |
-      PYRAMID_2_13N | PYRAMID_3 ))
-    ChainDim = DIM_3D;
-  else if(Element->Type &
-          (TRIANGLE | TRIANGLE_2 | TRIANGLE_3 | TRIANGLE_4 | QUADRANGLE |
-           QUADRANGLE_2 | QUADRANGLE_2_8N | QUADRANGLE_3 | QUADRANGLE_4))
-    ChainDim = DIM_2D;
-  else if(Element->Type & (LINE | LINE_2 | LINE_3 | LINE_4))
-    ChainDim = DIM_1D;
-  else if(Element->Type & POINT_ELEMENT)
-    ChainDim = DIM_0D;
-  else {
-    Message::Error("Unknown type of element in xyz2uvwInAnElement");
-    return false;
-  }
-
+  const int Dim = Geo_GetDimOfElement(Element->Type);
   const int SpaceDim = DimensionOfSpace(Current.GeoData);
-  if(ChainDim == DIM_1D && SpaceDim == DIM_3D)
+  if(Dim == 1 && SpaceDim == DIM_3D)
     Type_Jacobian = JACOBIAN_LIN;
-  else if((ChainDim == DIM_1D && SpaceDim == DIM_2D) ||
-          (ChainDim == DIM_2D && SpaceDim == DIM_3D))
+  else if((Dim == 1 && SpaceDim == DIM_2D) || (Dim == 2 && SpaceDim == DIM_3D))
     Type_Jacobian = JACOBIAN_SUR;
   else
     Type_Jacobian = JACOBIAN_VOL;
@@ -586,7 +506,7 @@ bool xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
       // others get is the distance to the element, which does not converge
       if(Type_Jacobian != JACOBIAN_VOL) {
         w_new = 0.;
-        if(ChainDim == DIM_1D) v_new = 0.;
+        if(Dim == 1) v_new = 0.;
       }
 
       Error = SQU(u_new - *u) + SQU(v_new - *v) + SQU(w_new - *w);

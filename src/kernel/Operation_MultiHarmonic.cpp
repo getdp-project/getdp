@@ -308,8 +308,10 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
                    "frequencies than the system is completed with zeros when "
                    "it is read");
 
-  if(Message::GetCommSize() > 1) {
-    Message::Error("SaveSolutionExtendedMH is not available in parallel");
+  if(Message::GetCommSize() > 1 || gSCALAR_SIZE == 2) {
+    Message::Error(
+      "SaveSolutionExtendedMH is not available in parallel, nor in "
+      "complex arithmetic");
     return;
   }
 
@@ -365,8 +367,9 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
                    "solution read for a system without frequencies gives its "
                    "value in time; use HarmonicToTime in post-processing");
 
-  if(Message::GetCommSize() > 1) {
-    Message::Error("SaveSolutionMHtoTime is not available in parallel");
+  if(Message::GetCommSize() > 1 || gSCALAR_SIZE == 2) {
+    Message::Error("SaveSolutionMHtoTime is not available in parallel, nor in "
+                   "complex arithmetic");
     return;
   }
 

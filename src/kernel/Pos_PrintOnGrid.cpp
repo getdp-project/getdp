@@ -276,10 +276,9 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   if(!Integrated) InGroups = Cal_GroupsOfPostQuantity(PQ_P);
 
   if(Integrated) {
-    Cal_PostIntegratedQuantity(NULL, PSO_P->PostQuantitySupport,
-                               PSO_P->TimeStep_L, PQ_P, DefineQuantity_P0,
-                               QuantityStorage_P0, PSO_P->SingleProcess,
-                               &IntegratedValues);
+    Cal_PostIntegratedQuantity(PSO_P->PostQuantitySupport, PSO_P->TimeStep_L,
+                               PQ_P, DefineQuantity_P0, QuantityStorage_P0,
+                               PSO_P->SingleProcess, &IntegratedValues);
   }
 
   // With rank-local Dofs the points are visited twice. All the ranks first

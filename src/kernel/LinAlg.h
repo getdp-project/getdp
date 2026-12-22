@@ -79,6 +79,7 @@ typedef struct {
   Vec V, Vseq;
   struct gGhosts *G;
   struct DofData *D;
+  long num; // creation number, if it has ghosts (see _seqStale)
 } gVector;
 // The linear and nonlinear solvers of a system, by solver index, and what
 // they keep from one solve to the next (see LinAlg_PETSC.cpp)

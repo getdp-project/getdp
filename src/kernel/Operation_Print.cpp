@@ -77,7 +77,7 @@ void Operation_ClearVariables(struct Resolution *Resolution_P,
   }
 }
 
-// Print/Write
+// Print
 
 // The values of the expressions, with the format string if any (by the
 // first rank, or by each rank when it works alone, after SetCommSelf)
@@ -214,7 +214,7 @@ static void Print_System(struct DefineSystem *DefineSystem_P,
     printVector(&DofData_P->CurrentSolution->x, "sol_" + name);
 }
 
-// Print (or Write, in binary): the values of expressions, of some Dofs, or
+// Print: the values of expressions, of some Dofs, or
 // the system, on the standard output or in a file
 void Operation_Print(struct Resolution *Resolution_P,
                      struct Operation *Operation_P,

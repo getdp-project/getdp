@@ -150,7 +150,7 @@ void Operation_IterativeTimeReduction(struct Resolution *Resolution_P,
 
 void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
                             double abstol, int NormType, double *ErrorRatio);
-void Cal_SolutionError(gVector *dx, gVector *x, int diff, double *MeanError);
+void Cal_SolutionError(gVector *dx, gVector *x, double *MeanError);
 
 // Operation_ChangeOfCoordinates.cpp
 
@@ -174,8 +174,8 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                          List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L);
 void ClearLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                           GeoData *GeoData_P0, List_T *LEPostOp_L,
-                          List_T *LEPostOpNames_L, List_T *PostOpSolPredicted_L,
-                          bool Delete_LEPostOp_L);
+                          List_T *LEPostOpNames_L,
+                          List_T *PostOpSolPredicted_L);
 void Free_UnusedPOresults();
 void Free_AllPOresults();
 

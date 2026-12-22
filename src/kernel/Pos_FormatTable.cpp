@@ -139,12 +139,6 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
   double TimeMH;
   struct Value TmpValue;
 
-  if(View.TableStartNew) {
-    View.TableStartNew = 0;
-    View.Table.clear();
-    View.TableToSend.clear();
-  }
-
   if(!View.Stream) return;
 
   if(TimeStep == 0) { Size = Size_OfValue(Value->Type); }
@@ -253,18 +247,11 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
     fprintf(View.Stream, "\n");
 }
 
-// View.NodeTable format
-
-// global static map for node table output (cannot be saved incrementally for
-// each element)
-
+// NodeTable format: the values at the nodes are kept in View.NodeTable until
+// the end of the Print, as a node belongs to several elements
 void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                             struct PostElement *PE)
 {
-  if(View.NodeTableStartNew) {
-    View.NodeTableStartNew = 0;
-    View.NodeTable.clear();
-  }
   for(int i = 0; i < PE->NbrNodes; i++) {
     int n = PE->NumNodes[i];
     int Size = 0;
@@ -282,18 +269,11 @@ void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
   }
 }
 
-// View.ElementTable format
-
-// global static map for element table output (cannot be saved incrementally for
-// each element)
-
+// ElementTable format: the values in the elements are kept in
+// View.ElementTable until the end of the Print, for all the time steps
 void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                                struct PostElement *PE)
 {
-  if(View.ElementTableStartNew) {
-    View.ElementTableStartNew = 0;
-    View.ElementTable.clear();
-  }
   int numEle = -1;
   if(PE->NumElement ||
      (PE->Index >= 0 && PE->Index < Geo_GetNbrGeoElements())) {
@@ -414,46 +394,20 @@ void Format_ShareKeptValues(struct PostSubOperation *PSO_P)
   KeptValues.clear();
 }
 
-void StorePostOpResult(int NbrHarmonics, struct PostElement *PE)
-{
-  int Size;
-  double val;
-
-  if(!View.PostOpResults)
-    View.PostOpResults = List_Create(1000, 1000, sizeof(double));
-
-  for(int i = 0; i < PE->NbrNodes; i++) {
-    Size = 0;
-    Size = Size_OfValue(PE->Value[0].Type);
-    if(Size) { // we have data
-      for(int k = 0; k < NbrHarmonics; k++) {
-        for(int j = 0; j < Size; j++) {
-          val = PE->Value[i].Val[MAX_DIM * k + j];
-          List_Add(View.PostOpResults, &val);
-        }
-      }
-    }
-  }
-}
-
 void StorePostOpResult(int NbrHarmonics, struct Value *Value)
 {
-  int Size;
-  double val;
-
   if(!View.PostOpResults)
     View.PostOpResults = List_Create(1000, 1000, sizeof(double));
+  const int Size = Size_OfValue(Value->Type);
+  for(int k = 0; k < NbrHarmonics; k++)
+    for(int j = 0; j < Size; j++)
+      List_Add(View.PostOpResults, &Value->Val[MAX_DIM * k + j]);
+}
 
-  Size = 0;
-  Size = Size_OfValue(Value[0].Type);
-  if(Size) { // we have data
-    for(int k = 0; k < NbrHarmonics; k++) {
-      for(int j = 0; j < Size; j++) {
-        val = Value[0].Val[MAX_DIM * k + j];
-        List_Add(View.PostOpResults, &val);
-      }
-    }
-  }
+void StorePostOpResult(int NbrHarmonics, struct PostElement *PE)
+{
+  for(int i = 0; i < PE->NbrNodes; i++)
+    StorePostOpResult(NbrHarmonics, &PE->Value[i]);
 }
 
 // UNV format
@@ -748,6 +702,27 @@ void VTU_PrintFile(FILE *PostStream, bool multiComponent)
   fprintf(PostStream, "</VTKFile>\n");
 }
 
+// Writes the table of the nodes or of the elements (their number, then the
+// number of each one and its values), and keeps it (see Format_ShareKeptValues)
+static void Table_PrintMap(struct PostSubOperation *PSO_P, FILE *fp,
+                           const std::map<int, std::vector<double> > &table,
+                           bool SendToServer)
+{
+  KeptValues.assign(1, table.size());
+  if(fp) fprintf(fp, "%d\n", (int)table.size());
+  for(auto &t : table) {
+    KeptValues.push_back(t.first);
+    KeptValues.insert(KeptValues.end(), t.second.begin(), t.second.end());
+    if(!fp) continue;
+    fprintf(fp, "%d", t.first);
+    for(double v : t.second) fprintf(fp, " %.16g", v);
+    fprintf(fp, "\n");
+  }
+  KeptFormat = PSO_P->Format;
+  KeptName = View.Name;
+  if(SendToServer) Format_SendToServer(PSO_P, KeptValues);
+}
+
 // The end of a table (or of a UNV or VTU file, or of the values of a loop):
 // the values of the nodes or of the elements, also sent to ONELAB if asked
 void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
@@ -769,70 +744,11 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     View.VTU.clear();
     break;
   case FORMAT_NODE_TABLE:
-    if(View.Stream && View.NodeTable.size()) {
-      fprintf(View.Stream, "%d\n", (int)View.NodeTable.size());
-      for(std::map<int, std::vector<double> >::iterator it =
-            View.NodeTable.begin();
-          it != View.NodeTable.end(); it++) {
-        fprintf(View.Stream, "%d", it->first);
-        for(unsigned int i = 0; i < it->second.size(); i++)
-          fprintf(View.Stream, " %.16g", it->second[i]);
-        fprintf(View.Stream, "\n");
-      }
-    }
-    {
-      std::vector<double> &exp = KeptValues;
-      exp.clear();
-      exp.push_back(View.NodeTable.size());
-      for(std::map<int, std::vector<double> >::iterator it =
-            View.NodeTable.begin();
-          it != View.NodeTable.end(); it++) {
-        exp.push_back(it->first);
-        for(unsigned int i = 0; i < it->second.size(); i++)
-          exp.push_back(it->second[i]);
-      }
-      // (stored by Format_ShareKeptValues, on all the ranks)
-      KeptFormat = PSO_P->Format;
-      KeptName = View.Name;
-      if(SendToServer && PSO_P->SendToServer &&
-         strcmp(PSO_P->SendToServer, "No"))
-        Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
-                                       PSO_P->Units, PSO_P->Label,
-                                       PSO_P->Visible, PSO_P->Closed);
-    }
+    Table_PrintMap(PSO_P, View.NodeTable.empty() ? NULL : View.Stream,
+                   View.NodeTable, SendToServer);
     break;
   case FORMAT_ELEMENT_TABLE:
-    if(View.Stream) {
-      fprintf(View.Stream, "%d\n", (int)View.ElementTable.size());
-      for(std::map<int, std::vector<double> >::iterator it =
-            View.ElementTable.begin();
-          it != View.ElementTable.end(); it++) {
-        fprintf(View.Stream, "%d", it->first);
-        for(unsigned int i = 0; i < it->second.size(); i++)
-          fprintf(View.Stream, " %.16g", it->second[i]);
-        fprintf(View.Stream, "\n");
-      }
-    }
-    {
-      std::vector<double> &exp = KeptValues;
-      exp.clear();
-      exp.push_back(View.ElementTable.size());
-      for(std::map<int, std::vector<double> >::iterator it =
-            View.ElementTable.begin();
-          it != View.ElementTable.end(); it++) {
-        exp.push_back(it->first);
-        for(unsigned int i = 0; i < it->second.size(); i++)
-          exp.push_back(it->second[i]);
-      }
-      // (stored by Format_ShareKeptValues, on all the ranks)
-      KeptFormat = PSO_P->Format;
-      KeptName = View.Name;
-      if(SendToServer && PSO_P->SendToServer &&
-         strcmp(PSO_P->SendToServer, "No"))
-        Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
-                                       PSO_P->Units, PSO_P->Label,
-                                       PSO_P->Visible, PSO_P->Closed);
-    }
+    Table_PrintMap(PSO_P, View.Stream, View.ElementTable, SendToServer);
     break;
   case FORMAT_SPACE_TABLE:
   case FORMAT_TIME_TABLE:
@@ -843,14 +759,9 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       std::vector<double> &numbers = GetDPNumbers[View.Name];
       numbers.swap(View.Table);
       std::vector<double>().swap(View.Table);
-      if(SendToServer && PSO_P->SendToServer &&
-         strcmp(PSO_P->SendToServer, "No")) {
-        std::vector<double> v(View.TableToSend.empty() ? numbers :
-                                                         View.TableToSend);
-        Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
-                                       PSO_P->Units, PSO_P->Label,
-                                       PSO_P->Visible, PSO_P->Closed);
-      }
+      if(SendToServer)
+        Format_SendToServer(PSO_P, View.TableToSend.empty() ? numbers :
+                                                              View.TableToSend);
     }
   } break;
   case FORMAT_LOOP_ERROR: {

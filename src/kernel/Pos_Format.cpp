@@ -51,6 +51,15 @@ bool Format_IsVTU(int Format)
          Format == FORMAT_ELEMENT_VTU;
 }
 
+void Format_SendToServer(struct PostSubOperation *PSO_P,
+                         const std::vector<double> &v)
+{
+  if(PSO_P->SendToServer && strcmp(PSO_P->SendToServer, "No"))
+    Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
+                                   PSO_P->Units, PSO_P->Label, PSO_P->Visible,
+                                   PSO_P->Closed);
+}
+
 void Format_PostFormat(struct PostSubOperation *PSO_P)
 {
   // in parallel the mesh of a mesh-based view is written by all the ranks
@@ -95,10 +104,10 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
   switch(Format) {
   case FORMAT_GMSH_PARSED:
     if(View.Stream) fprintf(View.Stream, "View \"%s\" {\n", name);
-    View.GmshStartNew = 1;
+    Gmsh_ResetStaticLists();
     break;
   case FORMAT_GMSH:
-    View.GmshStartNew = 1;
+    Gmsh_ResetStaticLists();
     if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
        !PSO_P->FileOut)
       break;
@@ -118,7 +127,7 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
     break;
   case FORMAT_NXUNV:
     if(View.Stream) {
-      View.NodeTableStartNew = 1;
+      View.NodeTable.clear();
       Unv_PrintHeader(View.Stream, name, Time, TimeStep, View.UnvUnitFactor,
                       View.UnvDatasetLocation);
     }
@@ -133,20 +142,15 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
               "# Type Num  X Y Z  N1 N2 N3  Values  <Values>...\n");
     }
     break;
-  // (cleared here too: a Print without elements, e.g. on an empty group, would
-  // otherwise write the table of the previous one)
-  case FORMAT_NODE_TABLE:
-    View.NodeTable.clear();
-    View.NodeTableStartNew = 1;
-    break;
-  case FORMAT_ELEMENT_TABLE:
-    View.ElementTable.clear();
-    View.ElementTableStartNew = 1;
-    break;
+  case FORMAT_NODE_TABLE: View.NodeTable.clear(); break;
+  case FORMAT_ELEMENT_TABLE: View.ElementTable.clear(); break;
   case FORMAT_SPACE_TABLE:
   case FORMAT_TIME_TABLE:
   case FORMAT_SIMPLE_SPACE_TABLE:
-  case FORMAT_VALUE_ONLY: View.TableStartNew = 1; break;
+  case FORMAT_VALUE_ONLY:
+    View.Table.clear();
+    View.TableToSend.clear();
+    break;
   }
 }
 
@@ -348,24 +352,20 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                        PSO_P->Format == FORMAT_ELEMENT_VTU);
     }
     break;
-  case FORMAT_GMSH:
-    if(PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) {
+  case FORMAT_GMSH: {
+    // (the lists of a field, of a mesh-based view or of a binary one)
+    const bool field =
+      PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0;
+    const bool lists = Format_GmshMeshBased(PSO_P) || Opt.Binary;
+    if(field || lists)
       Gmsh_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
                         HarmonicToTime, PE->Type, Num_Element, PE->NbrNodes,
                         PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);
-      if(!PSO_P->FileOut || Format_GmshMeshBased(PSO_P) || Opt.Binary) break;
-    }
-    if(Format_GmshMeshBased(PSO_P) || Opt.Binary) { // hack
-      Gmsh_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
-                        HarmonicToTime, PE->Type, Num_Element, PE->NbrNodes,
-                        PE->x, PE->y, PE->z, PE->Value, PSO_P, Store);
-    }
-    else {
+    if(!lists && (!field || PSO_P->FileOut))
       GmshParsed_PrintElement(Time, TimeStep, NbTimeStep, NbrHarmonics,
                               HarmonicToTime, PE->Type, PE->NbrNodes, PE->x,
                               PE->y, PE->z, PE->Value);
-    }
-    break;
+  } break;
   case FORMAT_GNUPLOT:
     Gnuplot_PrintElement(PSO_P->Format, Time, TimeStep, NbTimeStep,
                          NbrHarmonics, HarmonicToTime, PE->Type, Num_Element,
@@ -404,12 +404,10 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
      PSO_P->Format != FORMAT_TIME_TABLE &&
      PSO_P->Format != FORMAT_SIMPLE_SPACE_TABLE &&
      PSO_P->Format != FORMAT_VALUE_ONLY) {
-    if(PSO_P->SendToServer && strcmp(PSO_P->SendToServer, "No")) {
+    if(PSO_P->SendToServer) {
       std::vector<double> v;
       Export_Value(&PE->Value[0], v, PSO_P->SendToServerList);
-      Message::AddOnelabNumberChoice(PSO_P->SendToServer, v, PSO_P->Color,
-                                     PSO_P->Units, PSO_P->Label, PSO_P->Visible,
-                                     PSO_P->Closed);
+      Format_SendToServer(PSO_P, v);
     }
   }
 }
@@ -518,10 +516,6 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     // The values at the nodes of a group of nodes go in the table of the
     // nodes, as with OnElementsOf: Table_PostFooter writes it (with the
     // number of nodes first) and keeps it as a run-time table
-    if(View.NodeTableStartNew) {
-      View.NodeTableStartNew = 0;
-      View.NodeTable.clear();
-    }
     if(numRegion > 0 && Size) {
       std::vector<double> &values = View.NodeTable[numRegion];
       values.resize(NbrTimeStep * NbrHarmonics * Size, 0.);
@@ -621,7 +615,6 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
         }
       }
 
-      if(flag_storeAllTimeResults) Free(Times);
       Free(TmpValues);
     }
 

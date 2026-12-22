@@ -521,7 +521,7 @@ double *Get_TimeFunctionValues(struct DofData *DofData_P)
 
 // SolvingAnalyse
 
-// The analysis of a problem: see the overview above
+// The analysis of a problem: see the overview below
 
 // Whether an operation of a list, or of the lists inside it, passes the test
 static bool AnyOperation(List_T *Operations, bool (*test)(struct Operation *))

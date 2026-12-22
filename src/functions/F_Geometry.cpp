@@ -432,45 +432,30 @@ void F_GetNumElements(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_GetNumElements requires Kernel");
 #else
-  struct Element Element;
-
   if(!Fct->Active) {
     Fct->Active =
       (struct FunctionActive *)Malloc(sizeof(struct FunctionActive));
-    List_T *InitialList_L;
-    if(Fct->NbrParameters == 1) {
-      int Index_Region = (int)(Fct->Para[0]);
-      InitialList_L = List_Create(1, 1, sizeof(int));
-      List_Add(InitialList_L, &Index_Region);
-    }
-    else if(Fct->NbrParameters > 1) {
-      InitialList_L = List_Create(Fct->NbrParameters, 1, sizeof(int));
-      List_Reset(InitialList_L);
+    // (the regions are sorted by List_Search)
+    List_T *Regions = NULL;
+    if(Fct->NbrParameters) {
+      Regions = List_Create(Fct->NbrParameters, 1, sizeof(int));
       for(int i = 0; i < Fct->NbrParameters; i++) {
-        int Index_Region = (int)(Fct->Para[i]);
-        List_Add(InitialList_L, &Index_Region);
+        int num = (int)Fct->Para[i];
+        List_Add(Regions, &num);
       }
-    }
-    else {
-      InitialList_L = NULL;
     }
 
-    int Count = 0.;
-    int Nbr_Element = Geo_GetNbrGeoElements();
+    int Count = 0;
     if(Current.GeoData->IsPart) // only a part of the mesh is here
-      Count = (int)Get_MeasureOfRegions(InitialList_L, 2, !InitialList_L);
-    else if(!InitialList_L) { Count = Nbr_Element; }
+      Count = (int)Get_MeasureOfRegions(Regions, 2, !Regions);
+    else if(!Regions)
+      Count = Geo_GetNbrGeoElements();
     else {
-      for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
-        Element.GeoElement = Geo_GetGeoElement(i_Element);
-        if((InitialList_L &&
-            List_Search(InitialList_L, &(Element.GeoElement->Region),
-                        fcmp_int)) ||
-           (!InitialList_L && Element.GeoElement->Region == Current.Region)) {
+      for(int i = 0; i < Geo_GetNbrGeoElements(); i++)
+        if(List_Search(Regions, &Geo_GetGeoElement(i)->Region, fcmp_int))
           Count++;
-        }
-      }
     }
+    List_Delete(Regions);
     Fct->Active->Case.GetNumElements.Value = Count;
   }
 

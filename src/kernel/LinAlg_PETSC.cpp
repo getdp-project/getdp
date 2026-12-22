@@ -174,33 +174,23 @@ void LinAlg_SetCommWorld()
 
 // What a solver keeps from one solve to the next, beside its PETSc objects
 struct gSolverState {
-  // for each linear solver:
-  // - the reuse of its preconditioner (see _reuseFactor): the convergence rate
-  //   of the solve after its last setup (0: none yet), and whether it is set
-  //   up again for the next solve
-  double reuseRate[10];
-  bool setUpAgain[10];
-  // - the generation of the local matrices of the subdomains that its
-  //   preconditioner uses (-1: none, see _subdomainMatrixChanged)
-  int subdomainMatrix[10];
-  // - whether its relative tolerance was changed by LinearSolverTolerance, and
-  //   the one it had before, put back after the loop
-  bool rtolChanged[10];
-  double rtol[10];
+  // for each linear solver
+  struct {
+    // the convergence rate of the solve after the last setup of its
+    // preconditioner (see _reuseFactor), 0 if it is set up for the next solve
+    double reuseRate = 0.;
+    // the generation of the local matrices of the subdomains that its
+    // preconditioner uses (-1: none, see _subdomainMatrixChanged)
+    int subdomainMatrix = -1;
+    // whether its relative tolerance was changed by LinearSolverTolerance, and
+    // the one it had before, put back after the loop
+    bool rtolChanged = false;
+    double rtol = 0.;
+  } ksp[10];
   // the last tolerance of the inexact Newton method (see
   // _setLinearSolverTolerance)
   int loop = 0;
   double norm = 0., eta = 0.;
-  gSolverState()
-  {
-    for(int i = 0; i < 10; i++) {
-      reuseRate[i] = 0.;
-      setUpAgain[i] = false;
-      subdomainMatrix[i] = -1;
-      rtolChanged[i] = false;
-      rtol[i] = 0.;
-    }
-  }
 };
 
 void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
@@ -217,8 +207,8 @@ static void _destroyKSP(gSolver *Solver, int i)
 {
   _try(KSPDestroy(&Solver->ksp[i]));
   Solver->ksp[i] = NULL;
-  Solver->state->subdomainMatrix[i] = -1;
-  Solver->state->rtolChanged[i] = false;
+  Solver->state->ksp[i].subdomainMatrix = -1;
+  Solver->state->ksp[i].rtolChanged = false;
 }
 
 // whether each rank works on its own: on a single rank, or after SetCommSelf
@@ -828,7 +818,6 @@ static PetscInt _getNumGhosts(Vec V, const gGhosts *g)
 
 // the vectors with ghosts, identified by Vseq (see _fillseq below)
 static long _seqCount = 0;
-static std::map<Vec, long> _seqNum; // Vseq -> creation number
 static std::map<long, gVector> _seqStale; // number -> vector
 
 void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
@@ -852,7 +841,7 @@ void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
   if(!_isSequential()) {
     V->G = _getGhosts(D, V->V);
     _try(VecCreateSeq(PETSC_COMM_SELF, _getNumGhosts(V->V, V->G), &V->Vseq));
-    _seqNum[V->Vseq] = _seqCount++;
+    V->num = _seqCount++;
   }
 }
 
@@ -877,8 +866,7 @@ void _fillseq(gVector *V)
   }
   _try(VecScatterBegin(g->scatter, V->V, V->Vseq, INSERT_VALUES, SCATTER_FORWARD));
   _try(VecScatterEnd(g->scatter, V->V, V->Vseq, INSERT_VALUES, SCATTER_FORWARD));
-  auto it = _seqNum.find(V->Vseq);
-  if(it != _seqNum.end()) _seqStale.erase(it->second);
+  _seqStale.erase(V->num);
 }
 
 // The ghosts of a vector are copied at once after an assembly or a solve, but
@@ -889,26 +877,18 @@ void _fillseq(gVector *V)
 // all ranks.) gVectors are copied by value, so the vectors are identified by
 // their Vseq, and updated in the order of their creation, which is the same on
 // all ranks.
-static bool _isStaleSeq(gVector *V)
-{
-  auto it = _seqNum.find(V->Vseq);
-  return it != _seqNum.end() && _seqStale.count(it->second);
-}
+static bool _isStaleSeq(gVector *V) { return V->G && _seqStale.count(V->num); }
 
 static void _setStaleSeq(gVector *V, bool stale)
 {
-  auto it = _seqNum.find(V->Vseq);
-  if(it == _seqNum.end()) return;
+  if(!V->G) return;
   if(stale)
-    _seqStale[it->second] = *V;
+    _seqStale[V->num] = *V;
   else
-    _seqStale.erase(it->second);
+    _seqStale.erase(V->num);
 }
 
-void _markseq(gVector *V)
-{
-  if(V->G) _setStaleSeq(V, true);
-}
+void _markseq(gVector *V) { _setStaleSeq(V, true); }
 
 void LinAlg_UpdateGhosts()
 {
@@ -1074,11 +1054,7 @@ void LinAlg_DestroyVector(gVector *V)
 {
   _dropVecBuf(V->V);
   if(V->G) {
-    auto it = _seqNum.find(V->Vseq);
-    if(it != _seqNum.end()) {
-      _seqStale.erase(it->second);
-      _seqNum.erase(it);
-    }
+    _seqStale.erase(V->num);
     _releaseGhosts(V->G);
   }
   _try(VecDestroy(&V->V));
@@ -1120,16 +1096,8 @@ void LinAlg_SwapVector(gVector *V1, gVector *V2)
 
 void LinAlg_CopyMatrix(gMatrix *M1, gMatrix *M2)
 {
-  if(_getAssembly(M2->M).isNew) {
-    // a matrix that was just created is not preallocated
-    _try(MatSetUp(M2->M));
-    _try(MatAssemblyBegin(M2->M, MAT_FINAL_ASSEMBLY));
-    _try(MatAssemblyEnd(M2->M, MAT_FINAL_ASSEMBLY));
-    _try(MatAXPY(M2->M, 1., M1->M, DIFFERENT_NONZERO_PATTERN));
-    _getAssembly(M2->M).isNew = false;
-    return;
-  }
-  _try(MatCopy(M1->M, M2->M, DIFFERENT_NONZERO_PATTERN));
+  LinAlg_DestroyMatrix(M2);
+  _try(MatDuplicate(M1->M, MAT_COPY_VALUES, &M2->M));
 }
 
 void LinAlg_ZeroScalar(gScalar *S) { S->s = 0.; }
@@ -2102,54 +2070,34 @@ DofKind _kindOfDofType(int numType)
 // _kindOfDofType).
 std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types)
 {
-  std::vector<std::string> names = _namesOfDofTypes(types);
+  std::vector<std::string> names = _namesOfDofTypes(types), kept;
   char *keep[100];
   PetscInt nkeep = 100;
   PetscBool set = PETSC_FALSE;
-  _try(PetscOptionsGetStringArray(NULL, NULL,
-                                  "-getdp_fieldsplit_fields", keep, &nkeep,
-                                  &set));
-  std::vector<std::string> kept;
-  if(set) {
-    for(PetscInt k = 0; k < nkeep; k++) {
-      if(std::find(names.begin(), names.end(), keep[k]) == names.end())
-        Message::Warning("No unknowns '%s' for -getdp_fieldsplit_fields",
-                         keep[k]);
-      kept.push_back(keep[k]);
-      _try(PetscFree(keep[k]));
-    }
-  }
-  else if(_autoSolverOn()) {
-    // the nodal and edge unknowns of lowest order have their own fields, those
-    // of higher order make the field "high", and the others "rest"
-    std::vector<DofField> fields;
-    DofField high = {"high", {}}, rest = {"rest", {}};
-    for(std::size_t i = 0; i < types.size(); i++) {
-      DofKind k = _kindOfDofType(types[i]);
-      if(k == DOF_KIND_HIGH)
-        high.types.push_back(types[i]);
-      else if(k == DOF_KIND_OTHER)
-        rest.types.push_back(types[i]);
-      else
-        fields.push_back({names[i], {types[i]}});
-    }
-    if(high.types.size()) fields.push_back(high);
-    if(rest.types.size()) fields.push_back(rest);
-    return fields;
+  _try(PetscOptionsGetStringArray(NULL, NULL, "-getdp_fieldsplit_fields", keep,
+                                  &nkeep, &set));
+  for(PetscInt k = 0; set && k < nkeep; k++) {
+    if(std::find(names.begin(), names.end(), keep[k]) == names.end())
+      Message::Warning("No unknowns '%s' for -getdp_fieldsplit_fields",
+                       keep[k]);
+    kept.push_back(keep[k]);
+    _try(PetscFree(keep[k]));
   }
   std::vector<DofField> fields;
-  if(!set) {
-    for(std::size_t i = 0; i < types.size(); i++)
-      fields.push_back({names[i], {types[i]}});
-    return fields;
-  }
-  DofField rest = {"rest", {}};
+  // (with -getdp_solver auto, the unknowns of higher order make a field "high")
+  DofField high = {"high", {}}, rest = {"rest", {}};
   for(std::size_t i = 0; i < types.size(); i++) {
-    if(std::find(kept.begin(), kept.end(), names[i]) != kept.end())
-      fields.push_back({names[i], {types[i]}});
-    else
+    DofKind k =
+      (set || !_autoSolverOn()) ? DOF_KIND_NODE : _kindOfDofType(types[i]);
+    if(k == DOF_KIND_HIGH)
+      high.types.push_back(types[i]);
+    else if(k == DOF_KIND_OTHER ||
+            (set && !std::count(kept.begin(), kept.end(), names[i])))
       rest.types.push_back(types[i]);
+    else
+      fields.push_back({names[i], {types[i]}});
   }
+  if(high.types.size()) fields.push_back(high);
   if(rest.types.size()) fields.push_back(rest);
   return fields;
 }
@@ -2378,17 +2326,17 @@ static void _setLinearSolverTolerance(KSP ksp, gSolver *Solver, int kspIndex,
   PetscReal rtol, abstol, dtol;
   PetscInt maxits;
   if(!Run.IterativeLoopAdvanced || !Run.NbrLinearSolverTolerance) {
-    if(st.rtolChanged[kspIndex]) {
+    if(st.ksp[kspIndex].rtolChanged) {
       _try(KSPGetTolerances(ksp, &rtol, &abstol, &dtol, &maxits));
-      _try(KSPSetTolerances(ksp, st.rtol[kspIndex], abstol, dtol, maxits));
-      st.rtolChanged[kspIndex] = false;
+      _try(KSPSetTolerances(ksp, st.ksp[kspIndex].rtol, abstol, dtol, maxits));
+      st.ksp[kspIndex].rtolChanged = false;
     }
     return;
   }
-  if(!st.rtolChanged[kspIndex]) {
+  if(!st.ksp[kspIndex].rtolChanged) {
     _try(KSPGetTolerances(ksp, &rtol, &abstol, &dtol, &maxits));
-    st.rtol[kspIndex] = rtol;
-    st.rtolChanged[kspIndex] = true;
+    st.ksp[kspIndex].rtol = rtol;
+    st.ksp[kspIndex].rtolChanged = true;
   }
   double eta = Run.LinearSolverTolerance[0];
   if(Run.NbrLinearSolverTolerance == 2) {
@@ -2565,14 +2513,12 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   }
 
   KSP &ksp = Solver->ksp[kspIndex];
-  double &reuseRate = Solver->state->reuseRate[kspIndex];
-  bool &setUpAgain = Solver->state->setUpAgain[kspIndex];
-  int &subdomainMatrix = Solver->state->subdomainMatrix[kspIndex];
+  double &reuseRate = Solver->state->ksp[kspIndex].reuseRate;
+  int &subdomainMatrix = Solver->state->ksp[kspIndex].subdomainMatrix;
   // whether the preconditioner of the previous solve is kept for this new
   // matrix (see _reuseFactor)
   double reuseFactor = _reuseFactor();
-  bool keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0. &&
-               !setUpAgain);
+  bool keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0.);
   // (not a preconditioner whose right-hand sides are cleaned with what was
   // found from its matrix, which the new one may not share, e.g. a mass term)
   if(keep && _cleansRHSForAMS(ksp)) keep = false;
@@ -2665,20 +2611,18 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
 
   if(reuseFactor > 0. && precond) {
     double rate = converged ? _convergenceRate(ksp, B->V) : 0.;
-    if(!keep) { // the preconditioner was set up for this solve
+    if(!keep) // the preconditioner was set up for this solve
       reuseRate = rate;
-      setUpAgain = false;
-    }
     else if(!converged) {
       // the solve is done again with a new preconditioner
       Message::Info("Solving again with a new preconditioner");
-      setUpAgain = true;
+      reuseRate = 0.;
       _destroyKSP(Solver, kspIndex);
       _solve(A, B, Solver, X, precond, kspIndex);
       return;
     }
     else if(rate * reuseFactor < reuseRate)
-      setUpAgain = true;
+      reuseRate = 0.;
   }
 
   PetscBool fallback = PETSC_FALSE;
@@ -2688,7 +2632,7 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     if(MyComm == PETSC_COMM_SELF || !Message::GetCommRank())
       Message::Warning("Solving again with a direct solver");
     if(!ok) _destroyKSP(Solver, kspIndex); // (see below)
-    setUpAgain = true;
+    reuseRate = 0.;
     ok = _solveDirect(A, B, X);
     _fillseq(X);
     if(!ok && Run.InTimeLoopAdaptive)

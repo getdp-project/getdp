@@ -26,7 +26,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
 // The Integrals of Type Global of a quantity, computed for each time step of
 // a Print by all the ranks together before the Print evaluates the quantity
-// element by element (see Cal_PostQuantity.cpp), and cleared after the Print
+// element by element (see Cal_PostQuantity.cpp), and cleared by the next Print
 void Cal_PrepareGlobalIntegrals(struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct QuantityStorage *QuantityStorage_P0,
@@ -36,8 +36,7 @@ void Cal_ClearGlobalIntegrals();
 std::vector<struct Group *>
 Cal_GroupsOfPostQuantity(struct PostQuantity *PostQuantity_P);
 
-void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
-                                List_T *TimeStep_L,
+void Cal_PostIntegratedQuantity(int SupportIndex, List_T *TimeStep_L,
                                 struct PostQuantity *PostQuantity_P,
                                 struct DefineQuantity *DefineQuantity_P0,
                                 struct QuantityStorage *QuantityStorage_P0,

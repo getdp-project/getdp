@@ -364,76 +364,59 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
   _try(MatGetOwnershipRanges(A, &ranges));
   col.assign(nodes.size(), -1);
   PetscInt ncols = 0;
-  if(Dof_UseLocalDofs()) {
-    // A rank may only have a part of the mesh: it knows all the edges of the
-    // nodes of its own elements, and thus whether these nodes are in the space
-    // and who owns them. Each rank numbers the nodes it owns after those of
-    // the previous ranks, and asks the owners the numbers of the other nodes
-    // of the edges of its rows.
-    std::vector<char> complete(nodes.size(), 0);
-    for(int e = 0; e < Geo_GetNbrGeoElements(); e++) {
-      struct Geo_Element *ge = Geo_GetGeoElement(e);
-      if(!Dof_IsPartitionOfThisRank(ge->Partition)) continue;
-      for(int k = 0; k < ge->NbrNodes; k++) {
-        int i = a.indexOf(abs(ge->NumNodes[k]));
-        if(i >= 0) complete[i] = 1;
-      }
-    }
-    for(std::size_t i = 0; i < nodes.size(); i++) {
-      if(!complete[i] || !inG(i) || minRow[i] < ranges[rank] ||
-         minRow[i] >= ranges[rank + 1])
-        continue;
-      myNodes.push_back(nodes[i]);
-      if(!outside[i]) nin++;
-    }
-    std::sort(myNodes.begin(), myNodes.end());
-    PetscInt nloc = myNodes.size(), first = 0;
-    MPI_Exscan(&nloc, &first, 1, MPIU_INT, MPI_SUM, comm);
-    if(!rank) first = 0;
-    MPI_Allreduce(&nloc, &ncols, 1, MPIU_INT, MPI_SUM, comm);
-    auto columnOf = [&](int num) {
-      auto it = std::lower_bound(myNodes.begin(), myNodes.end(), num);
-      return (it == myNodes.end() || *it != num) ?
-               -1 :
-               (int)(first + (it - myNodes.begin()));
-    };
-    std::vector<std::vector<int> > send(size), asked(size);
-    std::vector<char> requested(nodes.size(), 0);
-    for(auto &ed : a.edges) {
-      if(ed.row < ranges[rank] || ed.row >= ranges[rank + 1]) continue;
-      for(int j = 0; j < 2; j++) {
-        int k = ed.n[j];
-        if(requested[k]) continue; // (the nodes of an edge unknown are in G)
-        requested[k] = 1;
-        int owner = _ownerOf(ranges, size, minRow[k]);
-        if(owner == rank)
-          col[k] = columnOf(nodes[k]);
-        else {
-          send[owner].push_back(nodes[k]);
-          asked[owner].push_back(k);
-        }
-      }
-    }
-    _askRanks(send, columnOf);
-    for(int r = 0; r < size; r++)
-      for(std::size_t j = 0; j < send[r].size(); j++)
-        col[asked[r][j]] = send[r][j];
-  }
-  else {
-    std::vector<std::pair<int, int> > cols; // (owner, node number) -> index
-    for(std::size_t i = 0; i < nodes.size(); i++) {
-      if(!inG(i)) continue;
-      int owner = _ownerOf(ranges, size, minRow[i]);
-      cols.push_back(std::make_pair(owner, nodes[i]));
-      if(!outside[i] && owner == rank) nin++;
-    }
-    std::sort(cols.begin(), cols.end());
-    ncols = cols.size();
-    for(std::size_t i = 0; i < cols.size(); i++) {
-      col[a.nodeIndex.at(cols[i].second)] = i;
-      if(cols[i].first == rank) myNodes.push_back(cols[i].second);
+  // With local Dofs a rank may only have a part of the mesh: it knows all the
+  // edges of the nodes of its own elements, and thus whether these nodes are in
+  // the space and who owns them. Each rank numbers the nodes it owns after
+  // those of the previous ranks, and asks the owners the numbers of the other
+  // nodes of the edges of its rows.
+  std::vector<char> complete(nodes.size(), !Dof_UseLocalDofs());
+  for(int e = 0; Dof_UseLocalDofs() && e < Geo_GetNbrGeoElements(); e++) {
+    struct Geo_Element *ge = Geo_GetGeoElement(e);
+    if(!Dof_IsPartitionOfThisRank(ge->Partition)) continue;
+    for(int k = 0; k < ge->NbrNodes; k++) {
+      int i = a.indexOf(abs(ge->NumNodes[k]));
+      if(i >= 0) complete[i] = 1;
     }
   }
+  for(std::size_t i = 0; i < nodes.size(); i++) {
+    if(!complete[i] || !inG(i) || minRow[i] < ranges[rank] ||
+       minRow[i] >= ranges[rank + 1])
+      continue;
+    myNodes.push_back(nodes[i]);
+    if(!outside[i]) nin++;
+  }
+  std::sort(myNodes.begin(), myNodes.end());
+  PetscInt nloc = myNodes.size(), first = 0;
+  MPI_Exscan(&nloc, &first, 1, MPIU_INT, MPI_SUM, comm);
+  if(!rank) first = 0;
+  MPI_Allreduce(&nloc, &ncols, 1, MPIU_INT, MPI_SUM, comm);
+  auto columnOf = [&](int num) {
+    auto it = std::lower_bound(myNodes.begin(), myNodes.end(), num);
+    return (it == myNodes.end() || *it != num) ?
+             -1 :
+             (int)(first + (it - myNodes.begin()));
+  };
+  std::vector<std::vector<int> > send(size), asked(size);
+  std::vector<char> requested(nodes.size(), 0);
+  for(auto &ed : a.edges) {
+    if(ed.row < ranges[rank] || ed.row >= ranges[rank + 1]) continue;
+    for(int j = 0; j < 2; j++) {
+      int k = ed.n[j];
+      if(requested[k]) continue; // (the nodes of an edge unknown are in G)
+      requested[k] = 1;
+      int owner = _ownerOf(ranges, size, minRow[k]);
+      if(owner == rank)
+        col[k] = columnOf(nodes[k]);
+      else {
+        send[owner].push_back(nodes[k]);
+        asked[owner].push_back(k);
+      }
+    }
+  }
+  if(size > 1) _askRanks(send, columnOf);
+  for(int r = 0; r < size; r++)
+    for(std::size_t j = 0; j < send[r].size(); j++)
+      col[asked[r][j]] = send[r][j];
   MPI_Allreduce(&nin, &gradients, 1, MPIU_INT, MPI_SUM,
                 PetscObjectComm((PetscObject)A));
   return ncols;
@@ -623,20 +606,14 @@ static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G,
       if(outside[i]) g = 1;
     }
     // (the sets of all the ranks of the communicator of G)
-    std::vector<PetscInt> mine, all;
+    std::vector<PetscInt> all;
     for(auto &g : grounded) {
-      mine.push_back(g.first);
-      mine.push_back(g.second);
+      all.push_back(g.first);
+      all.push_back(g.second);
     }
     PetscMPIInt size;
     MPI_Comm_size(comm, &size);
-    std::vector<int> counts(size), displs(size, 0);
-    int nmine = (int)mine.size();
-    MPI_Allgather(&nmine, 1, MPI_INT, counts.data(), 1, MPI_INT, comm);
-    for(int r = 1; r < size; r++) displs[r] = displs[r - 1] + counts[r - 1];
-    all.resize(displs[size - 1] + counts[size - 1]);
-    MPI_Allgatherv(mine.data(), nmine, MPIU_INT, all.data(), counts.data(),
-                   displs.data(), MPIU_INT, comm);
+    if(size > 1) Message::Gather(all, true);
     std::map<PetscInt, int> sets;
     for(std::size_t k = 0; k + 1 < all.size(); k += 2)
       sets[all[k]] |= (int)all[k + 1];
@@ -859,40 +836,6 @@ static bool _getTreeEdges(char *name, struct DofData *D, std::set<int> &tree)
   return true;
 }
 
-// Replaces the 4 integers (in ints) and 3 values (in vals) of each item of
-// each rank of comm by those of all the ranks, one rank after the other, on
-// the first rank, and by nothing on the others
-static void _gatherOnFirstRank(MPI_Comm comm, std::vector<int> &ints,
-                               std::vector<double> &vals)
-{
-  PetscMPIInt np, me;
-  MPI_Comm_size(comm, &np);
-  MPI_Comm_rank(comm, &me);
-  std::vector<int> counts(np), displs(np);
-  int count = (int)vals.size() / 3, total = 0;
-  MPI_Gather(&count, 1, MPI_INT, counts.data(), 1, MPI_INT, 0, comm);
-  for(int r = 0; r < np; r++) {
-    displs[r] = total;
-    total += counts[r];
-  }
-  std::vector<int> allInts(me ? 0 : 4 * total);
-  std::vector<double> allVals(me ? 0 : 3 * total);
-  for(int r = 0; r < np; r++) {
-    counts[r] *= 3;
-    displs[r] *= 3;
-  }
-  MPI_Gatherv(vals.data(), 3 * count, MPI_DOUBLE, allVals.data(),
-              counts.data(), displs.data(), MPI_DOUBLE, 0, comm);
-  for(int r = 0; r < np; r++) {
-    counts[r] = counts[r] / 3 * 4;
-    displs[r] = displs[r] / 3 * 4;
-  }
-  MPI_Gatherv(ints.data(), 4 * count, MPI_INT, allInts.data(), counts.data(),
-              displs.data(), MPI_INT, 0, comm);
-  ints.swap(allInts);
-  vals.swap(allVals);
-}
-
 // On the first rank: the nodes of the tree, sorted by number, and psi by
 // breadth-first walks from the nodes outside G, then from any node left (a
 // tree of its own, with psi = 0 at its first node). The nodes outside G (those
@@ -1028,9 +971,13 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
     for(int j = 0; j < 2; j++) vals.push_back(ed.s[j]);
   }
   MPI_Comm comm = PetscObjectComm((PetscObject)X->V);
-  PetscMPIInt me;
+  PetscMPIInt me, np;
   MPI_Comm_rank(comm, &me);
-  _gatherOnFirstRank(comm, ints, vals);
+  MPI_Comm_size(comm, &np);
+  if(np > 1) {
+    Message::Gather(ints, false);
+    Message::Gather(vals, false);
+  }
 
   // psi at the nodes of the tree, computed by the first rank
   std::vector<int> nodes;

@@ -38,9 +38,7 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
     xPrevious_P = (gVector *)List_Pointer(xPrevious_L, i);
     xCurrent_P = &DofData_P->CurrentSolution->x;
 
-    // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector (which
-    // is generated again with its own number of harmonics)
+    // (the system is generated again with its own number of harmonics)
     Current.DofData = DofData_P;
     Current.NbrHar = DofData_P->NbrHar;
     LinAlg_CreateVector(&xError, DofData_P, DofData_P->NbrDof);
@@ -159,11 +157,6 @@ void Operation_IterativeLoopAdvanced
   ILsystems_L = Operation_P->Case.IterativeLoop.IterativeLoopSystems_L;
   LEPostOp_L = Operation_P->Case.IterativeLoop.IterativeLoopPOs_L;
 
-  if(ILsystems_L == NULL)
-    ILsystems_L = List_Create(1, 1, sizeof(TimeLoopAdaptiveSystem));
-  if(LEPostOp_L == NULL)
-    LEPostOp_L = List_Create(1, 1, sizeof(LoopErrorPostOperation));
-
   xPrevious_L = List_Create(4, 4, sizeof(gVector));
   PostOpSolutionPrevious_L = List_Create(4, 4, sizeof(gVector));
 
@@ -180,8 +173,6 @@ void Operation_IterativeLoopAdvanced
       Message::Error("No initial solution for system %s", sys->Name);
 
     gVector xPrevious_S;
-    // LinAlg_CreateVector derives the local (partition) layout from
-    // Current.DofData, so it must point to the system owning the vector
     Current.DofData = DofData_P;
     LinAlg_CreateVector(&xPrevious_S, DofData_P, DofData_P->NbrDof);
     List_Add(xPrevious_L, &xPrevious_S);
@@ -352,12 +343,7 @@ void Operation_IterativeLoopAdvanced
   List_Delete(xPrevious_L);
 
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
-                       LEPostOpNames_L, PostOpSolutionPrevious_L, false);
-  // (the empty lists created above)
-  if(!Operation_P->Case.IterativeLoop.IterativeLoopSystems_L)
-    List_Delete(ILsystems_L);
-  if(!Operation_P->Case.IterativeLoop.IterativeLoopPOs_L)
-    List_Delete(LEPostOp_L);
+                       LEPostOpNames_L, PostOpSolutionPrevious_L);
 
   Run.PostOpData_L = SavePostOpData_L;
   Run.PostOpDataIndex = SavePostOpDataIndex;

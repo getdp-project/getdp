@@ -337,17 +337,6 @@ struct SavedSolution {
   ~SavedSolution() { DofData->CurrentSolution = Solution; }
 };
 
-// The value of an expression (a list of whole quantities, in postfix order),
-// at the point (u, v, w) of Element. There can be at most one Dof{op qty} in
-// it (the quantity at DofIndexInWholeQuantity, -1 if none), but as many
-// {op qty} as wanted. DofValue is the value of the expression:
-//  - with a Dof, the values of the Nbr_Dof shape functions on input, and the
-//    value of the expression for each of them on output;
-//  - otherwise, the NbrArguments arguments of the expression ($1, $2...) on
-//    input, and its value in DofValue[0] on output (it takes the place of the
-//    first argument, which avoids a copy).
-// The expressions that contain other expressions (Dt[], Trace[], ...) evaluate
-// them with the same arguments, in the stack (see evaluateWithArguments).
 // Evaluates the expression WQ with the NbrArguments arguments of the
 // expression being evaluated, in its stack: the arguments are copied to
 // Stack[0], Stack[1]... (with Multi = 0), and the value is put in Stack[0]
@@ -694,6 +683,17 @@ static bool Cal_FourierSteinmetz(WQ_ARGS)
 
 #undef WQ_ARGS
 
+// The value of an expression (a list of whole quantities, in postfix order),
+// at the point (u, v, w) of Element. There can be at most one Dof{op qty} in
+// it (the quantity at DofIndexInWholeQuantity, -1 if none), but as many
+// {op qty} as wanted. DofValue is the value of the expression:
+//  - with a Dof, the values of the Nbr_Dof shape functions on input, and the
+//    value of the expression for each of them on output;
+//  - otherwise, the NbrArguments arguments of the expression ($1, $2...) on
+//    input, and its value in DofValue[0] on output (it takes the place of the
+//    first argument, which avoids a copy).
+// The expressions that contain other expressions (Dt[], Trace[], ...) evaluate
+// them with the same arguments, in the stack (see evaluateWithArguments).
 void Cal_WholeQuantity(struct Element *Element,
                        struct QuantityStorage *QuantityStorage_P0,
                        List_T *WholeQuantity_L, double u, double v, double w,

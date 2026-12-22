@@ -83,9 +83,7 @@ static std::vector<std::string> _getIds(List_T *Ids)
   for(int j = 0; j < List_Nbr(Ids); j++) {
     double id;
     List_Read(Ids, j, &id);
-    char tmp[STRING_SIZE];
-    snprintf(tmp, sizeof(tmp), "%g", id);
-    ids.push_back(tmp);
+    ids.push_back(std::to_string((int)id));
   }
   return ids;
 }

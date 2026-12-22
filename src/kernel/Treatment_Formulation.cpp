@@ -1087,16 +1087,12 @@ static void Treatment_GlobalTerm(struct Formulation *Formulation_P,
       NULL;
 
   switch(Run.Status) {
-  case STATUS_PRE:
-    Pre_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0);
-    break;
+  case STATUS_PRE: Pre_GlobalTermOfFemEquation(EquationTerm_P); break;
   case STATUS_CAL:
-    Cal_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0,
+    Cal_GlobalTermOfFemEquation(EquationTerm_P, QuantityStorage_P0,
                                 QuantityStorageNoDof_P, DofForNoDof_P);
     break;
-  case STATUS_CST:
-    Cst_GlobalTermOfFemEquation(Num_Region, EquationTerm_P, QuantityStorage_P0);
-    break;
+  case STATUS_CST: Cst_GlobalTermOfFemEquation(EquationTerm_P); break;
   }
 }
 

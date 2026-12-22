@@ -387,7 +387,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
                       &DofData_P->dx);
 
   if(!Run.IterativeLoopAdvanced) {
-    Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x, 0,
+    Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x,
                       &MeanError);
     Current.Residual = MeanError;
 
@@ -425,7 +425,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
       Current.RelaxFac = RelFactor_Modified;
       LinAlg_ProdVectorDouble(&DofData_P->dx, RelFactor_Modified,
                               &DofData_P->dx);
-      Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x, 0,
+      Cal_SolutionError(&DofData_P->dx, &DofData_P->CurrentSolution->x,
                         &MeanError);
       Message::Info("Mean error: %.3e", MeanError);
     }

@@ -19,9 +19,7 @@ void Pre_InitGlobalTermOfFemEquation(
   struct EquationTerm *EquationTerm_P,
   struct QuantityStorage *QuantityStorage_P0);
 
-void Pre_GlobalTermOfFemEquation(int Num_Region,
-                                 struct EquationTerm *EquationTerm_P,
-                                 struct QuantityStorage *QuantityStorage_P0);
+void Pre_GlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P);
 
 void Pre_FemGlobalEquation(struct EquationTerm *EquationTerm_P,
                            struct DefineQuantity *DefineQuantity_P0,
@@ -36,8 +34,6 @@ void Cst_TermOfFemEquation(struct Element *Element,
                            struct EquationTerm *EquationTerm_P,
                            struct QuantityStorage *QuantityStorage_P0);
 
-void Cst_GlobalTermOfFemEquation(int Num_Region,
-                                 struct EquationTerm *EquationTerm_P,
-                                 struct QuantityStorage *QuantityStorage_P0);
+void Cst_GlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P);
 
 #endif

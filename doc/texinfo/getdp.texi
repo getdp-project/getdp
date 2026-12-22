@@ -547,11 +547,6 @@ Surface@{1@}; @}}), while list-based views are always drawn whole.
 
 Lets you check the problem structure interactively.
 
-@item -xdata
-
-Also writes the nodes of the edges (@code{$EdgesXNodes}) and the edges of the
-facets (@code{$FacetsXEdges}) in the @file{.pre} file (for debugging).
-
 @item -petscinfo
 
 Passes the option @code{-info} to PETSc (@code{-info} alone displays the
@@ -568,7 +563,9 @@ information, and 99 also debug messages.
 
 @item -cpu
 
-Reports CPU times for all operations.
+Reports CPU times for all operations, with the smallest and the largest over
+the processes in parallel (and the number of processes that performed an
+operation, if some of them did not).
 
 @item -p
 @itemx -progress
@@ -1587,8 +1584,6 @@ Number of relaxation factors tried by the last @code{SolveJac_AdaptRelax}.
 residual since the start of the current nonlinear loop, 0 otherwise.
 @item $ResidualN
 Largest error ratio of the last iteration of @code{IterativeLoopAdvanced}.
-@item $Residual_Iter1
-Always 1 (kept for older files).
 @item $EigenvalueReal, $Eigenvalue
 Real part of the current eigenvalue: in the post-processing, the eigenvalue
 of the eigenvector of the current step.
@@ -3631,14 +3626,69 @@ part of @var{expression}.
 Biot-Savart functions.
 
 @item RhoPowerLaw
-@item DRhoDJTimesJPowerLaw
-@item DEDJPowerLaw
-@item DRhoDJTimesJPowerLawTS2D
-@item AnisotropicRhoPowerLaw
-@item AnisotropicDEDJPowerLaw
-@item Lambda_CurrentSharingHom
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
 
-Functions for power-law model of superconductors.
+Resistivity of a superconductor with a power law,
+@code{rho = Ec/Jc * (Norm[j]/Jc)^(n-1)}. The arguments are the norm of the
+current density @code{j}, the critical current density @code{Jc} and the
+exponent @code{n}, and the parameter is the critical electric field @code{Ec}
+(e.g. @code{RhoPowerLaw[Norm[@{d h@}], Jc[], n[]]@{1e-4@}}). It is a very large
+number if @code{Jc} is not positive.
+
+@item DEDJPowerLaw
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
+
+Derivative of the electric field @code{e = rho j} with respect to @code{j}, for
+Newton's method: the symmetric tensor @code{rho * TensorDiag[1,1,1] +
+(n-1) * rho / SquNorm[j] * SquDyadicProduct[j]}. The arguments and the parameter
+are those of @code{RhoPowerLaw}, but with the vector @code{j} itself as first
+argument.
+
+@item DRhoDJTimesJPowerLaw
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
+
+The second term of @code{DEDJPowerLaw}, without the first one
+(@code{rho * TensorDiag[1,1,1]}).
+
+@item DRhoDJTimesJPowerLawTS2D
+@code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
+
+The same as @code{DRhoDJTimesJPowerLaw} for a current density whose direction is
+fixed (e.g. in a thin shell in 2D), given by its norm: the scalar
+@code{(n-1) * rho}.
+
+@item AnisotropicRhoPowerLaw
+@code{[@var{expression},@var{expression},@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
+
+Resistivity tensor of a stack of superconducting tapes: @code{rho} (see
+@code{RhoPowerLaw}) in the plane of the tapes and a constant @code{rho0} along
+their normal. The arguments are the vector @code{j}, @code{Jc}, @code{n},
+@code{rho0} and the angle @code{a}, in radians, of the tapes about the z-axis:
+their normal is @code{Vector[Cos[a], -Sin[a], 0]}. The parameter is @code{Ec}.
+
+@item AnisotropicDEDJPowerLaw
+@code{[@var{expression},@var{expression},@var{expression},@var{expression},@var{expression}]@{@var{expression-cst}@}}
+
+Derivative of the electric field with respect to @code{j} for the resistivity
+@code{AnisotropicRhoPowerLaw}, with the same arguments and parameter. The
+component of @code{j} along the normal of the tapes is neglected in the
+derivative of @code{rho}.
+
+@item Lambda_CurrentSharingHom
+@code{[@var{expression},@var{expression},@var{expression},@var{expression}]@{@var{expression-cst-list}@}}
+
+Fraction of the current (between 0 and 1) that flows in the superconductor of a
+homogenized conductor made of a superconductor and of a normal conductor in
+parallel (L. Bortot et al., @url{https://doi.org/10.1109/TASC.2020.2969476}).
+The arguments are the current density @code{j} and the critical current density
+@code{Jc} of the homogenized conductor, the resistivity @code{rhon} of the
+normal conductor and the exponent @code{n}. The five parameters are the critical
+electric field @code{Ec}, the tolerance and the maximum number of iterations of
+the bisection that computes the fraction, and the thicknesses @code{tn} of the
+normal conductor and @code{ts} of the superconductor. The fraction @code{l} is
+the solution of @code{a * l^n + l = 1}, with
+@code{a = Ec/Jc * (j/Jc)^(n-1) / (ts+tn) * tn/rhon}, and it is zero if @code{Jc}
+is not positive.
 
 @end ftable
 
@@ -5532,7 +5582,8 @@ Same as @code{GenerateOnly}, but also generate the Jacobian matrix (see
 @item SetSolverMatrix
 @code{[@var{system-id}, @var{expression-cst}, @var{string}]}
 
-Give the role @var{string} to the block @var{expression-cst} (> 0) of the
+Experimental (it may change or be removed in a later version), to try other
+coarse spaces for wave problems. Give the role @var{string} to the block @var{expression-cst} (> 0) of the
 system @var{system-id}, i.e.@: to its equation terms with
 @code{MatrixIndex[@var{expression-cst}]}, before it is generated. The block is
 then kept apart from the system: its terms are not assembled in the matrix
@@ -6736,8 +6787,8 @@ each of its generations (@code{Generate}, @code{GenerateGroup},
 @code{GenerateRHS}; not by the cumulative generations, nor by
 @code{GenerateSeparate}, @code{GenerateOnly} and @code{GenerateListOfRHS}).
 When the system is generated again by @code{SolveJac_AdaptRelax},
-@code{SolveNL}, the line search or @code{IterativeLoopN}, which is done on all
-the elements, those of the band are left out. It thus comes before the
+@code{SolveNL}, the line search or @code{IterativeLoopAdvanced}, which is done
+on all the elements, those of the band are left out. It thus comes before the
 generation of the rest of the system (e.g.@:
 @code{GenerateGroup[@var{system-id}, @var{domain-without-band}]}), and it is
 done again when the band changes. The Dirichlet values in the band are those
@@ -8448,8 +8499,8 @@ are not Hermitian for a complex wave problem: see
 @code{-pc_hpddm_levels_1_eps_gen_non_hermitian}); for the Helmholtz and
 Maxwell equations this coarse space hardly improves on ORAS alone. The
 operators of the eigenproblems can be given as terms of the formulation kept
-apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix},
-@pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
+apart from the system (@code{MatrixIndex} and @code{SetSolverMatrix}, which is
+experimental, @pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}, @{d u@}
 ]} plus @code{[ k[]^2 * Dof@{u@}, @{u@} ]} on the right-hand side (H-GenEO,
 with the eigenvalues of smallest real part:
 @code{-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real}),
@@ -8591,12 +8642,10 @@ the subdomains of the domain decomposition preconditioners. With
 The file also holds fields with the geometrical data that the later stages
 need:
 @code{$ElementEdges} and @code{$ElementFacets} (for each element, its number,
-the number of its edges or facets and their numbers; @code{$ElementsXEdges}
-and @code{$ElementsXFacets} in the files of older versions, which are still
-read), @code{$ExtendedGroup} (the index of a group, the number of its entities
-and their numbers), @code{$ElementsOfPartition} (one per process in a
-parallel run where each process only holds its part of the mesh), and, with
-@code{-xdata}, @code{$EdgesXNodes} and @code{$FacetsXEdges}.
+the number of its edges or facets and their numbers), @code{$ExtendedGroup}
+(the index of a group, the number of its entities and their numbers) and
+@code{$ElementsOfPartition} (one per process in a parallel run where each
+process only holds its part of the mesh).
 @end enumerate
 
 

@@ -13,7 +13,6 @@
 #include <string.h>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProDefine.h"
@@ -71,17 +70,6 @@ static int Gmsh_NumComponents(int Type)
   }
 }
 
-// A Gmsh view is written either "mesh-based", i.e. as the values of the
-// elements of the mesh, identified by their number ($ElementNodeData), or
-// "list-based", i.e. as lists of independent elements given by the coordinates
-// of their nodes. A Print on the elements of the mesh is mesh-based (unless
-// -list-based); all the others, which create their own elements (cuts, grids,
-// skins, iso-values, values at Gauss points, ...), move the nodes (also a
-// Print appended to a file after the mesh has moved) or need what
-// only the list-based format has (the frequencies of a FrequencyLegend), are
-// list-based. (A mesh-based view needs no TimeLegend nor EigenvalueLegend: the
-// time or the eigenvalue of each step is in the file, and Gmsh shows it with
-// the scale; with HarmonicToTime each instant is a step.)
 // The list-based fields of which each rank has stored the part on its mesh
 // partition (see POS_MODE_BY_PARTITION), until BroadcastFields puts the parts
 // together on all the ranks
@@ -95,6 +83,17 @@ void Format_SetFieldInParts(int field, bool parts)
 }
 bool Format_IsFieldInParts(int field) { return FieldsInParts.count(field); }
 
+// A Gmsh view is written either "mesh-based", i.e. as the values of the
+// elements of the mesh, identified by their number ($ElementNodeData), or
+// "list-based", i.e. as lists of independent elements given by the coordinates
+// of their nodes. A Print on the elements of the mesh is mesh-based (unless
+// -list-based); all the others, which create their own elements (cuts, grids,
+// skins, iso-values, values at Gauss points, ...), move the nodes (also a
+// Print appended to a file after the mesh has moved) or need what
+// only the list-based format has (the frequencies of a FrequencyLegend), are
+// list-based. (A mesh-based view needs no TimeLegend nor EigenvalueLegend: the
+// time or the eigenvalue of each step is in the file, and Gmsh shows it with
+// the scale; with HarmonicToTime each instant is a step.)
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
 {
   if(PSO_P->StoreInMeshBasedField >= 0) return true;
@@ -127,12 +126,6 @@ void Gmsh_ResetStaticLists()
 void Gmsh_StringStart(int Format, double x, double y, double style)
 {
   if(Opt.Binary && Format != FORMAT_GMSH_PARSED) {
-    // (a legend that comes before the first element of the view, as that of
-    // iso-values, whose elements are made at the end, starts its lists)
-    if(View.GmshStartNew) {
-      View.GmshStartNew = 0;
-      Gmsh_ResetStaticLists();
-    }
     View.T2D.push_back(x);
     View.T2D.push_back(y);
     View.T2D.push_back(style);
@@ -414,11 +407,6 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
                              int NbrNodes, double *x, double *y, double *z,
                              struct Value *Value)
 {
-  if(View.GmshStartNew) {
-    View.GmshStartNew = 0;
-    Gmsh_ResetStaticLists();
-  }
-
   if(HarmonicToTime == 1) {
     if(NbHarmonic == 2 && NbTimeStep == 1) { // classical complex case
       double zero = 0., one = 1.;
@@ -489,39 +477,15 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
 
 static int Gmsh_ShapeOfElement(int Type)
 {
-  switch(Type) {
+  switch(Geo_GetFirstOrderElementType(Type)) {
   case POINT_ELEMENT: return 0;
-  case LINE:
-  case LINE_2:
-  case LINE_3:
-  case LINE_4: return 1;
-  case TRIANGLE:
-  case TRIANGLE_2:
-  case TRIANGLE_3:
-  case TRIANGLE_4: return 2;
-  case QUADRANGLE:
-  case QUADRANGLE_2:
-  case QUADRANGLE_2_8N:
-  case QUADRANGLE_3:
-  case QUADRANGLE_4: return 3;
-  case TETRAHEDRON:
-  case TETRAHEDRON_2:
-  case TETRAHEDRON_3:
-  case TETRAHEDRON_4: return 4;
-  case HEXAHEDRON:
-  case HEXAHEDRON_2:
-  case HEXAHEDRON_2_20N:
-  case HEXAHEDRON_3:
-  case HEXAHEDRON_4: return 5;
-  case PRISM:
-  case PRISM_2:
-  case PRISM_2_15N:
-  case PRISM_3:
-  case PRISM_4: return 6;
-  case PYRAMID:
-  case PYRAMID_2:
-  case PYRAMID_2_13N:
-  case PYRAMID_3: return 7;
+  case LINE: return 1;
+  case TRIANGLE: return 2;
+  case QUADRANGLE: return 3;
+  case TETRAHEDRON: return 4;
+  case HEXAHEDRON: return 5;
+  case PRISM: return 6;
+  case PYRAMID: return 7;
   default: return -1;
   }
 }
@@ -536,11 +500,6 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
                        double *z, struct Value *Value,
                        struct PostSubOperation *PSO_P, int Store)
 {
-  if(View.GmshStartNew) {
-    View.GmshStartNew = 0;
-    Gmsh_ResetStaticLists();
-  }
-
   // the kind of value: scalar (0), vector (1) or tensor (2)
   const int ValueType = Value[0].Type, NbComp = Gmsh_NumComponents(ValueType);
   const int shape = Gmsh_ShapeOfElement(Type);
@@ -592,26 +551,8 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
      list.size() > (int)(1024 * 1024 * 1024 / sizeof(double))) {
     Format_PostFooter(PSO_P, Store);
     View.PartitionNumber++;
-    View.GmshStartNew = 1;
+    Gmsh_ResetStaticLists();
   }
-}
-
-static void dVecWrite(std::vector<double> &v, FILE *fp, bool binary)
-{
-  if(v.empty()) return;
-  if(binary)
-    fwrite(&v[0], sizeof(double), v.size(), fp);
-  else
-    for(unsigned i = 0; i < v.size(); i++) fprintf(fp, " %.16g", v[i]);
-}
-
-static void cVecWrite(std::vector<char> &v, FILE *fp, bool binary)
-{
-  if(v.empty()) return;
-  if(binary)
-    fwrite(&v[0], sizeof(char), v.size(), fp);
-  else
-    for(unsigned i = 0; i < v.size(); i++) fputc(v[i], fp);
 }
 
 // The mesh of a mesh-based view, as the blocks of the $Nodes and $Elements
@@ -680,28 +621,10 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   // the elements of this rank by entity (dimension, tag) and type, and the
   // lowest rank of the elements that contain each node
   std::map<std::vector<int>, std::vector<Geo_Element *> > elements;
-  // (per node number: the numbers of the nodes of a mesh are dense in
-  // general; in a map otherwise)
-  int maxNodeNum = 0;
-  for(int i = 0; i < Geo_GetNbrGeoNodes(); i++)
-    maxNodeNum = std::max(maxNodeNum, Geo_GetGeoNode(i)->Num);
-  const bool dense =
-    (std::size_t)maxNodeNum < 16 * (std::size_t)Geo_GetNbrGeoNodes() + 1024;
-  const int noRank = INT_MAX;
-  std::vector<int> lowestDense(dense ? maxNodeNum + 1 : 0, noRank);
-  std::unordered_map<int, int> lowestSparse;
-  auto lowest = [&](int num) -> int & {
-    if(dense) return lowestDense[num];
-    return lowestSparse.insert({num, noRank}).first->second;
-  };
-  std::vector<bool> doneDense(dense ? maxNodeNum + 1 : 0, false);
-  std::unordered_set<int> doneSparse;
-  // whether the node is met for the first time
-  auto firstTime = [&](int num) {
-    if(!dense) return doneSparse.insert(num).second;
-    if(doneDense[num]) return false;
-    doneDense[num] = true;
-    return true;
+  // (by position in the list of nodes; -1 once the node is written)
+  std::vector<int> lowest(Geo_GetNbrGeoNodes(), INT_MAX);
+  auto position = [](int num) {
+    return Geo_GetGeoNodeOfNum(abs(num)) - Geo_GetGeoNode(0);
   };
   {
     // (the elements of a region and type follow each other)
@@ -733,8 +656,8 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
         block->push_back(e);
       }
       for(int j = 0; j < e->NbrNodes; j++) {
-        int &l = lowest(abs(e->NumNodes[j]));
-        if(rank < l) l = rank;
+        int &l = lowest[position(e->NumNodes[j])];
+        l = std::min(l, rank);
       }
     }
   }
@@ -811,11 +734,11 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
       const struct LagrangePostElement *L = order ? lagrange(e) : NULL;
       const int numVertices = L ? L->NbrVertices : e->NbrNodes;
       for(int j = 0; j < numVertices; j++) {
-        int num = abs(e->NumNodes[j]);
-        if(lowest(num) == me && firstTime(num)) {
-          Geo_Node *n = Geo_GetGeoNodeOfNum(num);
-          addNode(num, n->x, n->y, n->z);
-        }
+        const int p = position(e->NumNodes[j]);
+        if(lowest[p] != me) continue;
+        lowest[p] = -1;
+        Geo_Node *n = Geo_GetGeoNode(p);
+        addNode(n->Num, n->x, n->y, n->z);
       }
       tags.resize(L ? L->NbrNodes : e->NbrNodes);
       if(!L)
@@ -839,7 +762,6 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
                      newNode + (std::size_t)e->Num * newPerElement + k :
                      newNode++;
           };
-          std::size_t *sharedTag = NULL;
           if(L->Dimension == 3 && (int)v.size() == L->NbrVertices)
             tags[k] = newTag();
           else {
@@ -857,10 +779,8 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
               tags[k] = it.first->second;
               continue;
             }
-            sharedTag = &it.first->second;
-            tags[k] = newTag();
+            tags[k] = it.first->second = newTag();
           }
-          if(sharedTag) *sharedTag = tags[k];
           const double *n = &L->n[(std::size_t)k * e->NbrNodes];
           double X = 0., Y = 0., Z = 0.;
           for(int j = 0; j < e->NbrNodes; j++) {
@@ -1033,8 +953,7 @@ void Gmsh_PostFormat(struct PostSubOperation *PSO_P)
     if(Gmsh_InterpolationScheme(PSO_P)) Gmsh_WriteInterpolationScheme(PSO_P);
   }
   else if(View.Stream && Opt.Binary) { // hack
-    fprintf(View.Stream, "$PostFormat /* Gmsh 1.2, %s */\n",
-            Opt.Binary ? "binary" : "ascii");
+    fprintf(View.Stream, "$PostFormat /* Gmsh 1.2, binary */\n");
     fprintf(View.Stream, "1.2 %d %d\n", Opt.Binary, (int)sizeof(double));
     fprintf(View.Stream, "$EndPostFormat\n");
   }
@@ -1133,27 +1052,27 @@ static void Gmsh_KeepVertices(std::vector<double> &list, int NbElement,
   list.swap(v);
 }
 
+// The end of a list-based view: the time values of its steps
+static void Gmsh_PrintTimeValues()
+{
+  if(!View.Stream) return;
+  const int n = List_Nbr(View.TimeValues);
+  for(int i = 0; i < n && n > 1; i++)
+    fprintf(View.Stream, i ? ",%.16g" : "TIME{%.16g",
+            *(double *)List_Pointer(View.TimeValues, i));
+  fprintf(View.Stream, n > 1 ? "};\n};\n" : "};\n");
+}
+
 // The end of a Gmsh view: the time values of a list-based view, or the
 // values of a mesh-based view ($ElementNodeData), or the field in which the
 // view is stored (StoreInField, StoreInMeshBasedField)
 void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
                      int FirstTimeStep)
 {
-  int iTime, One = 1;
   if(PSO_P->Format == FORMAT_GMSH_PARSED) {
-    if(View.Stream && List_Nbr(View.TimeValues) > 1) {
-      fprintf(View.Stream, "TIME{");
-      for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
-        if(iTime) fprintf(View.Stream, ",");
-        fprintf(View.Stream, "%.16g",
-                *(double *)List_Pointer(View.TimeValues, iTime));
-      }
-      fprintf(View.Stream, "};\n");
-    }
-    if(View.Stream) fprintf(View.Stream, "};\n");
+    Gmsh_PrintTimeValues();
     return;
   }
-  if(View.GmshStartNew) Gmsh_ResetStaticLists(); // nothing to print!
   // (not while the file of a field stored by partition is written)
   if((PSO_P->StoreInField >= 0 || PSO_P->StoreInMeshBasedField >= 0) &&
      View.StoreFields) {
@@ -1225,31 +1144,22 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
       for(int kind = 0; kind < GmshNumKinds; kind++)
         fprintf(View.Stream, "%d ", View.GmshNb[shape][kind]);
     fprintf(View.Stream, "%d %d 0 0\n", View.NbT2, (int)View.T2C.size());
-    fwrite(&One, sizeof(int), 1, View.Stream);
+    const int one = 1;
+    fwrite(&one, sizeof(int), 1, View.Stream);
     List_WriteToFile(View.TimeValues, View.Stream, LIST_FORMAT_BINARY);
-    bool f = true;
     for(int shape = 0; shape < GmshNumShapes; shape++)
       for(int kind = 0; kind < GmshNumKinds; kind++) {
         Gmsh_KeepVertices(View.GmshList[shape][kind], View.GmshNb[shape][kind],
                           GmshNbrVertices[shape], GmshNumComp[kind],
                           List_Nbr(View.TimeValues));
-        dVecWrite(View.GmshList[shape][kind], View.Stream, f);
+        const std::vector<double> &list = View.GmshList[shape][kind];
+        fwrite(list.data(), sizeof(double), list.size(), View.Stream);
       }
-    dVecWrite(View.T2D, View.Stream, f);
-    cVecWrite(View.T2C, View.Stream, f);
+    fwrite(View.T2D.data(), sizeof(double), View.T2D.size(), View.Stream);
+    fwrite(View.T2C.data(), 1, View.T2C.size(), View.Stream);
     fprintf(View.Stream, "\n");
     fprintf(View.Stream, "$EndView\n");
   }
-  else if(View.Stream) {
-    if(List_Nbr(View.TimeValues) > 1) {
-      fprintf(View.Stream, "TIME{");
-      for(iTime = 0; iTime < List_Nbr(View.TimeValues); iTime++) {
-        if(iTime) fprintf(View.Stream, ",");
-        fprintf(View.Stream, "%.16g",
-                *(double *)List_Pointer(View.TimeValues, iTime));
-      }
-      fprintf(View.Stream, "};\n");
-    }
-    fprintf(View.Stream, "};\n");
-  }
+  else
+    Gmsh_PrintTimeValues();
 }
