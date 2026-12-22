@@ -1316,8 +1316,10 @@ double JacobianVolAxiSqu1D(struct Element *Element, MATRIX3x3 *Jac)
   }
 
   // If the Jacobian is evaluated on axis,
-  // s is taken as the average of rho on the element
-  if(s == 0.0) {
+  // s is taken as the average of rho on the element (also if the
+  // interpolation of rho is negative, see JacobianVolAxiSqu2D)
+  if(s <= 0.0) {
+    s = 0.;
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1365,8 +1367,11 @@ double JacobianVolAxiSqu2D(struct Element *Element, MATRIX3x3 *Jac)
   }
 
   // If the Jacobian is evaluated on axis, s is taken as the average of rho on
-  // the element
-  if(s == 0.0) {
+  // the element. So it is if the interpolation of rho is negative, which
+  // happens near the axis when it is not exact (8-node quadrangles that are
+  // not rectangles): its square root would be NaN.
+  if(s <= 0.0) {
+    s = 0.;
     for(i = 0; i < Element->GeoElement->NbrNodes; i++)
       s += rho[i];
     s /= (double)Element->GeoElement->NbrNodes;
@@ -1644,6 +1649,15 @@ double JacobianSurAxi2D(struct Element *Element, MATRIX3x3 *Jac)
   Jac->c33 = 0.;
   for(i = 0; i < Element->GeoElement->NbrNodes; i++)
     Jac->c33 += Element->x[i] * Element->n[i];
+
+  // For evaluations on the symmetry axis (as in JacobianVolAxi2D): the
+  // transformation of a Form1P divides by the radius
+  if(Jac->c33 == 0.0) {
+    for(i = 0; i < Element->GeoElement->NbrNodes; i++)
+      Jac->c33 += Element->x[i];
+    Jac->c33 /= (double)Element->GeoElement->NbrNodes;
+  }
+
   return (DetJac * Jac->c33);
 }
 

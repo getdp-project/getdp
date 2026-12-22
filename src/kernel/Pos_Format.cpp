@@ -488,7 +488,8 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
     else if(View.Stream)
       fprintf(View.Stream, "%s\n", sstream.str().c_str());
   }
-  else if(Format == FORMAT_GMSH && !Format_GmshMeshBased(PSO_P)) {
+  else if((Format == FORMAT_GMSH && !Format_GmshMeshBased(PSO_P)) ||
+          Format == FORMAT_GMSH_PARSED) {
     if(Group_FunctionType == NODESOF)
       Geo_GetNodesCoordinates(1, &numRegion, &x, &y, &z);
     else {
@@ -497,7 +498,8 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
         "Post Format \'Gmsh\' not adapted for global quantities supported"
         " by Regions. Zero coordinates are considered.");
     }
-    if(Opt.Binary)
+    // (GmshParsed is always parsed)
+    if(Opt.Binary && Format == FORMAT_GMSH)
       Gmsh_PrintElement(Time, 0, 1, NbrHarmonics, HarmonicToTime,
                         POINT_ELEMENT, 0, 1, &x, &y, &z, Value, PSO_P, 0);
     else
@@ -512,10 +514,24 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
   else if(Format == FORMAT_LOOP_ERROR) {
     StorePostOpResult(NbrHarmonics, Value);
   }
+  else if(Format == FORMAT_NODE_TABLE && Group_FunctionType == NODESOF) {
+    // The values at the nodes of a group of nodes go in the table of the
+    // nodes, as with OnElementsOf: Table_PostFooter writes it (with the
+    // number of nodes first) and keeps it as a run-time table
+    if(View.NodeTableStartNew) {
+      View.NodeTableStartNew = 0;
+      View.NodeTable.clear();
+    }
+    if(numRegion > 0 && Size) {
+      std::vector<double> &values = View.NodeTable[numRegion];
+      values.resize(NbrTimeStep * NbrHarmonics * Size, 0.);
+      for(k = 0; k < NbrHarmonics; k++)
+        for(j = 0; j < Size; j++)
+          values[NbrHarmonics * Size * iTime + k * Size + j] =
+            Value->Val[MAX_DIM * k + j];
+    }
+  }
   else if(Format == FORMAT_NODE_TABLE) {
-    // FIXME: this leads to output files without the total number of nodes at
-    // the beginning (i.e. not compatible with View.NodeTable obtained e.g. for
-    // OnElementsOf)
     if(!View.Stream) return;
     fprintf(View.Stream, "%d", numRegion);
     Geo_GetNodesCoordinates(1, &numRegion, &x, &y, &z);

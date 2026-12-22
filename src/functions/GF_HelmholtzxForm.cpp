@@ -11,6 +11,7 @@
 #include "GetDPConfig.h"
 #include "ProData.h"
 #include "ProDefine.h"
+#include "BF.h"
 #include "GF.h"
 #include "Message.h"
 
@@ -33,12 +34,13 @@ void GF_HelmholtzxForm(GF_ARGX)
 #else
   double xs[MAX_NODES], ys[MAX_NODES], zs[MAX_NODES], u[3], v[3], n[3], l2[2];
   double xl, yl, zl;
-  int i, j = 1;
+  int i, j = 1, node = 0;
   int i_IntPoint, NGT_Points = 7;
   double a, b, c, d, us, vs, ws, usi, vsi, wsi, Ri, wghti;
   double s0m, s0p, s1m, s1p, s2m, s2p, t00, t10, t20, t0m, t0p, t1p;
   double r00, r10, r20, r0p, r0m, r1p, f0, f1, f2, B0, B1, B2;
   double IS, valr, vali, area, rr, ri;
+  struct Value ValLaplace;
 
   switch((int)Fct->Para[0]) {
   case DIM_3D:
@@ -46,6 +48,22 @@ void GF_HelmholtzxForm(GF_ARGX)
     switch(Element->ElementSource->Type) {
     case TRIANGLE:
     case QUADRANGLE:
+      // BF_Volume (the mean over the element), or BF_Node on triangles (the
+      // linear function of the node EntityNum)
+      if(xFunctionBF == (void (*)())BF_Node) {
+        if(Element->ElementSource->Type == QUADRANGLE) {
+          Message::Error("Analytic integration of Helmholtz[] with BF_Node "
+                         "is not available on quadrangles: use a Gauss "
+                         "integration");
+          break;
+        }
+        node = EntityNum;
+      }
+      else if(xFunctionBF != (void (*)())BF_Volume) {
+        Message::Error("Unknown Basis Function Type for 'GF_HelmholtzxForm'");
+        break;
+      }
+
       xs[0] = Element->ElementSource->x[0];
       ys[0] = Element->ElementSource->y[0];
       zs[0] = Element->ElementSource->z[0];
@@ -147,11 +165,18 @@ void GF_HelmholtzxForm(GF_ARGX)
 
         // the integral of (exp(-j k r) - 1) / r, numerically: the Gauss
         // points of the reference triangle mapped to the triangle, in the
-        // local system (u, v, n), the weights summing to 1/2
+        // local system (u, v, n), the weights summing to 1/2 (times the
+        // function of the node, for BF_Node)
         rr = 0.;
         ri = 0.;
         for(i_IntPoint = 0; i_IntPoint < NGT_Points; i_IntPoint++) {
           Gauss_Triangle(NGT_Points, i_IntPoint, &us, &vs, &ws, &wghti);
+          if(node == 1)
+            wghti *= 1. - us - vs;
+          else if(node == 2)
+            wghti *= us;
+          else if(node == 3)
+            wghti *= vs;
           usi = a * us + l2[0] * vs;
           vsi = l2[1] * vs;
           wsi = 0.;
@@ -173,9 +198,19 @@ void GF_HelmholtzxForm(GF_ARGX)
           zs[2] = zs[3];
         }
       }
-      // the mean over the element (BF_Volume), of exp(-j k r) / (4 Pi r)
-      Val->Val[0] = ONE_OVER_FOUR_PI * (IS + valr) / area;
-      Val->Val[MAX_DIM] = ONE_OVER_FOUR_PI * vali / area;
+      if(node) {
+        // the integral of exp(-j k r) / (4 Pi r) times the function of the
+        // node: that of 1 / (4 Pi r) is the one of Laplace[]
+        GF_LaplacexForm(Element, Fct, xFunctionBF, EntityNum, x, y, z,
+                        &ValLaplace);
+        Val->Val[0] = ValLaplace.Val[0] + ONE_OVER_FOUR_PI * valr;
+        Val->Val[MAX_DIM] = ONE_OVER_FOUR_PI * vali;
+      }
+      else {
+        // the mean over the element (BF_Volume), of exp(-j k r) / (4 Pi r)
+        Val->Val[0] = ONE_OVER_FOUR_PI * (IS + valr) / area;
+        Val->Val[MAX_DIM] = ONE_OVER_FOUR_PI * vali / area;
+      }
       Val->Type = SCALAR;
       break;
 

@@ -141,15 +141,10 @@ void Pos_FemFormulation(struct Formulation *Formulation_P,
   List_Delete(QuantityStorage_L);
 }
 
-// The rounding errors of a time that is a sum of time steps
-static double Pos_TimeTolerance(double time)
-{
-  return 1.e-15 + 1.e-10 * fabs(time);
-}
-
 // Selects the solutions to print: TimeStep_L is the list of their positions in
 // the list of solutions of the system (from 0), which are not their time steps
-// if some steps are not stored. Returns their number.
+// if some steps are not stored. Returns their number (none if no solution has
+// one of the values asked with TimeValue, TimeImagValue or TimeInterval).
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
 {
   int iTime, NbTimeStep;
@@ -196,8 +191,7 @@ int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P)
         }
       }
     }
-    NbTimeStep = List_Nbr(PostSubOperation_P->TimeStep_L);
-    if(NbTimeStep) return NbTimeStep;
+    return List_Nbr(PostSubOperation_P->TimeStep_L);
   }
 
   // specific time steps
@@ -578,6 +572,14 @@ static void Pos_OpenFile(struct PostSubOperation *PostSubOperation_P)
       View.FileName,
       Fix_RelativePath(PostSubOperation_P->FileOut, Opt.Path.c_str()).c_str());
 
+    // the expression and the time step are those of the step that is printed
+    // (the last one if there are several), not those left by a previous Print
+    if(PostSubOperation_P->AppendExpressionToFileName >= 0 ||
+       PostSubOperation_P->AppendTimeStepToFileName) {
+      const int n = Pos_InitTimeSteps(PostSubOperation_P);
+      if(n > 0) Pos_InitAllSolutions(PostSubOperation_P->TimeStep_L, n - 1);
+    }
+
     if(PostSubOperation_P->AppendExpressionToFileName >= 0) {
       struct Value Value;
       Get_ValueOfExpressionByIndex(
@@ -835,6 +837,54 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
                                  struct PostProcessing *PostProcessing_P,
                                  struct PostSubOperation *PostSubOperation_P);
 
+// Whether a Print has something to print: not if it asks for time values that
+// no solution has, or only for time steps that are not in the solutions. The
+// time steps that are not in the solutions are left out, in InRange_L (a new
+// list, NULL if they all are), with a warning.
+static bool Pos_HasStepsToPrint(struct PostSubOperation *PostSubOperation_P,
+                                List_T **InRange_L)
+{
+  *InRange_L = NULL;
+  const int NbrSolutions = List_Nbr(Current.DofData->Solutions);
+  // (without any solution, e.g. for a function, there is no step to select)
+  if(!NbrSolutions || PostSubOperation_P->LastTimeStepOnly ||
+     PostSubOperation_P->AppendTimeStepToFileName ||
+     (PostSubOperation_P->Type != POP_PRINT &&
+      PostSubOperation_P->Type != POP_EXPRESSION))
+    return true;
+  // (a Print written later is evaluated first: one warning)
+  const bool warn = (View.GatherPhase != POS_WRITE);
+
+  if(PostSubOperation_P->TimeInterval_Flag ||
+     List_Nbr(PostSubOperation_P->TimeValue_L) ||
+     List_Nbr(PostSubOperation_P->TimeImagValue_L)) {
+    if(Pos_InitTimeSteps(PostSubOperation_P)) return true;
+    if(warn)
+      Message::Warning("No solution at the time values asked (TimeValue, "
+                       "TimeImagValue or TimeInterval): nothing is printed");
+    return false;
+  }
+
+  if(!PostSubOperation_P->FrozenTimeStepList) return true;
+  List_T *Given_L = PostSubOperation_P->TimeStep_L;
+  List_T *Kept_L = List_Create(10, 10, sizeof(int));
+  for(int i = 0; i < List_Nbr(Given_L); i++) {
+    int step;
+    List_Read(Given_L, i, &step);
+    if(step >= 0 && step < NbrSolutions)
+      List_Add(Kept_L, &step);
+    else if(warn)
+      Message::Warning("TimeStep %d is not one of the %d solutions (numbered "
+                       "from 0): it is not printed", step, NbrSolutions);
+  }
+  if(List_Nbr(Kept_L) == List_Nbr(Given_L)) {
+    List_Delete(Kept_L);
+    return true;
+  }
+  *InRange_L = Kept_L;
+  return List_Nbr(Kept_L) > 0;
+}
+
 void Pos_Formulation(struct Formulation *Formulation_P,
                      struct PostProcessing *PostProcessing_P,
                      struct PostSubOperation *PostSubOperation_P)
@@ -853,7 +903,15 @@ void Pos_Formulation(struct Formulation *Formulation_P,
     Message::Warning("HarmonicToTime ignored: the solution is real");
     PostSubOperation_P->HarmonicToTime = 1;
   }
-  Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
+  // (the time steps given are kept: there can be more solutions when the
+  // operation is done again)
+  List_T *Given_L = PostSubOperation_P->TimeStep_L, *InRange_L;
+  if(Pos_HasStepsToPrint(PostSubOperation_P, &InRange_L)) {
+    if(InRange_L) PostSubOperation_P->TimeStep_L = InRange_L;
+    Pos_FormulationPrint(Formulation_P, PostProcessing_P, PostSubOperation_P);
+    PostSubOperation_P->TimeStep_L = Given_L;
+  }
+  if(InRange_L) List_Delete(InRange_L);
   PostSubOperation_P->HarmonicToTime = harmonicToTime;
 }
 

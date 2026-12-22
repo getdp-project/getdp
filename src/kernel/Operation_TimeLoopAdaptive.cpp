@@ -549,7 +549,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   int Try, BreakpointNum, NbrSolutions = 0, NbrPostOps;
 
   double Save_Time, Save_DTime, Save_Theta, maxLTEratio = 0, nextBreakpoint;
-  double Save_TimeStep, FirstTimePoint, DTimeBeforeBreakpoint = 1.;
+  double Save_TimeStep, DTimeBeforeBreakpoint = 1.;
   bool TimeStepAccepted = true, DTimeMinAtLastStep, BreakpointListCreated;
   bool BreakpointAtThisStep, BreakpointAtNextStep;
   double Time0, TimeMax, DTimeInit, DTimeMin, DTimeMax;
@@ -679,20 +679,45 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
   BreakpointNum = 0;
   BreakpointAtNextStep = false;
   List_Read(Breakpoints_L, BreakpointNum, &nextBreakpoint);
-  FirstTimePoint = Current.Time + Current.DTime;
-  Current.Breakpoint =
-    List_ISearchSeq(Breakpoints_L, &FirstTimePoint, fcmp_double);
-  if(Current.Breakpoint >= 0) {
-    BreakpointAtNextStep = true;
-    DTimeBeforeBreakpoint = Current.DTime;
-  }
-  for(int i = 0; i < List_Nbr(Breakpoints_L); i++) {
-    List_Read(Breakpoints_L, i, &nextBreakpoint);
-    if(nextBreakpoint > (FirstTimePoint + DTimeMin)) {
-      BreakpointNum = i;
-      break;
+
+  // Limits the next time step (Current.DTime) to DTimeMin and DTimeMax, and
+  // by the next breakpoint, which is hit exactly. A step that would leave
+  // less than DTimeMin before the breakpoint goes to it, unless it would then
+  // exceed DTimeMax or the last step was rejected: the interval is then done
+  // in two equal steps. (Only a breakpoint closer than DTimeMin gives a
+  // smaller step.)
+  auto limitStep = [&]() {
+    if(Current.DTime > DTimeMax) Current.DTime = DTimeMax;
+    if(Current.DTime < DTimeMin) Current.DTime = DTimeMin;
+    BreakpointAtNextStep = false;
+    Current.Breakpoint = -1.;
+    auto nextOne = [&]() {
+      if(BreakpointNum < List_Nbr(Breakpoints_L) - 1) {
+        BreakpointNum++;
+        List_Read(Breakpoints_L, BreakpointNum, &nextBreakpoint);
+      }
+      else
+        BreakpointNum = -1; // no further breakpoint
+    };
+    // (breakpoints at or before the current time, e.g. given twice)
+    while(BreakpointNum >= 0 && nextBreakpoint <= Current.Time) nextOne();
+    if(BreakpointNum < 0) return;
+    const double toBreakpoint = nextBreakpoint - Current.Time;
+    if(Current.DTime < toBreakpoint - DTimeMin) return;
+    if(Current.DTime < toBreakpoint * (1. - 1.e-9) &&
+       (toBreakpoint > DTimeMax * (1. + 1.e-9) || !TimeStepAccepted)) {
+      Current.DTime = toBreakpoint / 2.;
+      return;
     }
-  }
+    DTimeBeforeBreakpoint = Current.DTime;
+    Current.DTime = toBreakpoint;
+    BreakpointAtNextStep = true;
+    Current.Breakpoint = BreakpointNum;
+    nextOne();
+  };
+  // (the first time step as well: DTimeInit, or the last time step before a
+  // restart)
+  limitStep();
   Try = 0;
 
   // Start the time loop
@@ -703,7 +728,11 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     Run.InTimeLoopAdaptive = true;
 
     Run.TypeTime = TypeTime;
+    const double Time_Previous = Current.Time;
     Current.Time += Current.DTime;
+    // (exactly, for the tests on the breakpoints and on TimeMax)
+    if(BreakpointAtNextStep)
+      List_Read(Breakpoints_L, (int)Current.Breakpoint, &Current.Time);
     Save_DTime = Current.DTime;
     Save_Time = Current.Time;
     Save_TimeStep = Current.TimeStep;
@@ -796,6 +825,17 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
                         "LTE ratio = %.3g)",
                         (int)Current.TimeStep, Try, Current.Time, maxLTEratio);
         }
+        else if(Run.PredOrder == 0 && Current.DTime <= DTimeMin) {
+          // The predictor of the first time step is the initial solution:
+          // the estimate of the error is then of first order in the time
+          // step, far above the error of a small step, and cannot be met
+          // with a tight tolerance. The step cannot be reduced further.
+          TimeStepAccepted = true;
+          Message::Info("Time step %d  Try %d  Time = %.8g s  accepted at "
+                        "the minimum time step (max. LTE ratio = %.3g, "
+                        "estimated without past solution)",
+                        (int)Current.TimeStep, Try, Current.Time, maxLTEratio);
+        }
         else {
           TimeStepAccepted = false;
           Message::Info("Time step %d  Try %d  Time = %.8g s  rejected (max. "
@@ -825,7 +865,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
           List_ISearchSeq(Breakpoints_L, &Current.Time, fcmp_double);
         List_Read(Breakpoints_L, BreakpointNum, &nextBreakpoint);
       }
-      Current.Time -= Current.DTime;
+      Current.Time = Time_Previous;
       BreakpointAtThisStep =
         (bool)List_Search(Breakpoints_L, &Current.Time, fcmp_double);
     }
@@ -865,32 +905,8 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
     }
     Current.DTime *= DTimeScal;
 
-    // Limit the max step size
-    if(Current.DTime > DTimeMax) Current.DTime = DTimeMax;
-
-    // Check that we do not jump over a breakpoint
-    if((Current.DTime + Current.Time >= nextBreakpoint - DTimeMin) &&
-       (BreakpointNum >= 0)) {
-      DTimeBeforeBreakpoint = Current.DTime;
-      Current.DTime = nextBreakpoint - Current.Time;
-      BreakpointAtNextStep = true;
-      Current.Breakpoint = BreakpointNum;
-      if(BreakpointNum < List_Nbr(Breakpoints_L) - 1) {
-        // There are further breakpoints
-        BreakpointNum++;
-        List_Read(Breakpoints_L, BreakpointNum, &nextBreakpoint);
-      }
-      else
-        // No further breakpoint
-        BreakpointNum = -1;
-    }
-    else {
-      BreakpointAtNextStep = false;
-      Current.Breakpoint = -1.;
-    }
-
-    // Limit the min step size
-    if(Current.DTime < DTimeMin) Current.DTime = DTimeMin;
+    // Limit the step size, and do not jump over a breakpoint
+    limitStep();
 
     // Adjust order: back to 1 after a nonlinear iteration that has not
     // converged (or a solver error), and when the error is too large at the

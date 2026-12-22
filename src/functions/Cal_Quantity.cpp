@@ -23,6 +23,7 @@
 #include "Pos_Search.h"
 #include "Get_FunctionValue.h"
 #include "Pos_Format.h"
+#include "Pos_Formulation.h"
 
 #if defined(HAVE_MPI)
 #include <mpi.h>
@@ -553,8 +554,9 @@ static bool Cal_MaxOverTime(WQ_ARGS)
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
 
-    //++++ test to do more accurately!
-    if(Current.Time >= time_init && Current.Time <= time_final) {
+    // (up to the rounding errors of a time that is a sum of time steps)
+    if(Current.Time >= time_init - Pos_TimeTolerance(time_init) &&
+       Current.Time <= time_final + Pos_TimeTolerance(time_final)) {
       // (only the last solutions are kept in memory during a time loop)
       if(!Current.DofData->CurrentSolution->SolutionExist) {
         Message::Error("The solution at time %g is not in memory anymore for "
@@ -608,9 +610,15 @@ static bool Cal_FourierSteinmetz(WQ_ARGS)
     Current.DofData->CurrentSolution =
       (struct Solution *)List_Pointer((Current.DofData)->Solutions, j);
     Current.Time = Current.DofData->CurrentSolution->Time;
-    if(Current.Time >= time_init && i_Solution_init < 0) i_Solution_init = j;
-    if(Current.Time <= time_final) { i_Solution_final = j; }
-    if(Current.Time > time_final) { break; }
+    // (up to the rounding errors of a time that is a sum of time steps: the
+    // solution at a bound of the interval belongs to it)
+    if(Current.Time >= time_init - Pos_TimeTolerance(time_init) &&
+       i_Solution_init < 0)
+      i_Solution_init = j;
+    if(Current.Time <= time_final + Pos_TimeTolerance(time_final))
+      i_Solution_final = j;
+    else
+      break;
   }
   NbrTimeStep = i_Solution_final - i_Solution_init + 1;
   if(NbrTimeStep < 2)

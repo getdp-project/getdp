@@ -1599,7 +1599,9 @@ void Cal_PowerValue(struct Value *V1, struct Value *V2, struct Value *R)
           abs = pow(
             sqrt(SQU(V1->Val[MAX_DIM * k]) + SQU(V1->Val[MAX_DIM * (k + 1)])),
             V2->Val[0]);
-          arg = atan2(V1->Val[MAX_DIM * (k + 1)], V1->Val[MAX_DIM * k]);
+          // (+ 0.: a zero imaginary part is +0, also for the opposite of a
+          // real number, so that (-4)^0.5 is 2i)
+          arg = atan2(V1->Val[MAX_DIM * (k + 1)] + 0., V1->Val[MAX_DIM * k]);
           R->Val[MAX_DIM * k] = abs * cos(V2->Val[0] * arg);
           R->Val[MAX_DIM * (k + 1)] = abs * sin(V2->Val[0] * arg);
         }

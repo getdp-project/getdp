@@ -137,7 +137,11 @@ void GF_LaplacexForm(GF_ARGX)
           I1 = 2. * i1 * (log(i1) - 1.) + 2. * (1. - i1) * (log(1. - i1) - 1.) +
                log(a);
           break;
-        case 3: I1 = .5 * log(a) - 1.; break;
+        case 3:
+          // at a node of the line: the mean of ln(r^2), as in the other
+          // cases, for r from 0 to sqrt(a)
+          I1 = log(a) - 2.;
+          break;
         }
 
         Val->Type = SCALAR;
@@ -186,6 +190,16 @@ void GF_LaplacexForm(GF_ARGX)
     case QUADRANGLE:
       if(xFunctionBF == (void (*)())BF_Volume) Type_Int = 1;
       if(xFunctionBF == (void (*)())BF_Node) Type_Int = 2;
+
+      // the formulas of BF_Node are those of the 3 linear functions of a
+      // triangle: they cannot give the 4 bilinear functions of a quadrangle
+      if(Type_Int == 2 && Element->ElementSource->Type == QUADRANGLE) {
+        Message::Error("Analytic integration of Laplace[] with BF_Node is not "
+                       "available on quadrangles: use a Gauss integration");
+        Val->Val[0] = 0.;
+        Val->Type = SCALAR;
+        break;
+      }
 
       xs[0] = Element->ElementSource->x[0];
       ys[0] = Element->ElementSource->y[0];
@@ -380,7 +394,6 @@ void GF_LaplacexForm(GF_ARGX)
       }
 
       Val->Val[0] *= ONE_OVER_FOUR_PI;
-      if(j == 0 && Type_Int != 1) { Val->Val[0] /= 2; }
       Val->Type = SCALAR;
       break;
 

@@ -85,6 +85,8 @@ void F_Python(F_ARG)
   }
   expr += std::string("];");
 
+  // (an exception in the Python code, whose traceback Python prints, is an
+  // error: the value of `output' would be the one left by a previous call)
   std::string str(Fct->String);
   if(str.size() > 3 && str.substr(str.size() - 3) == ".py") {
     PyRun_SimpleString(expr.c_str());
@@ -92,7 +94,8 @@ void F_Python(F_ARG)
     std::string file = Fix_RelativePath(str.c_str(), Opt.Path.c_str());
     FILE *fp = fopen(file.c_str(), "r");
     if(fp) {
-      PyRun_SimpleFile(fp, file.c_str());
+      if(PyRun_SimpleFile(fp, file.c_str()))
+        Message::Error("Python error in file `%s'", file.c_str());
       fclose(fp);
     }
     else {
@@ -101,7 +104,8 @@ void F_Python(F_ARG)
   }
   else {
     expr += std::string(Fct->String);
-    PyRun_SimpleString(expr.c_str());
+    if(PyRun_SimpleString(expr.c_str()))
+      Message::Error("Python error in `%s'", Fct->String);
   }
 
   for(int k = 0; k < Current.NbrHar; k++)

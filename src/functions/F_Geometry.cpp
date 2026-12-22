@@ -217,6 +217,10 @@ void F_TangentSource(F_ARG)
   V->Type = VECTOR;
 }
 
+#if defined(HAVE_KERNEL)
+static double Get_MeasureOfElement(struct Element &Element, int dim);
+#endif
+
 void F_ElementVol(F_ARG)
 {
 #if !defined(HAVE_KERNEL)
@@ -229,25 +233,31 @@ void F_ElementVol(F_ARG)
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)
     Message::Error("No element on which to compute 'F_ElementVol'");
 
-  // It would be more efficient to compute the volumes directly from
-  // the node coordinates, but I'm lazy...
-
   Get_NodesCoordinatesOfElement(Current.Element);
   Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
 
   // we use the most general case (3D embedding)
 
   switch(Current.Element->Type) {
+  // the determinant of the Jacobian is constant on the straight simplices
   case LINE: Vol = 2. * JacobianLin3D(Current.Element, &Jac); break;
   case TRIANGLE: Vol = 0.5 * JacobianSur3D(Current.Element, &Jac); break;
-  case QUADRANGLE: Vol = 4. * JacobianSur3D(Current.Element, &Jac); break;
   case TETRAHEDRON: Vol = 1. / 6. * JacobianVol3D(Current.Element, &Jac); break;
-  case HEXAHEDRON: Vol = 8. * JacobianVol3D(Current.Element, &Jac); break;
-  case PRISM: Vol = JacobianVol3D(Current.Element, &Jac); break;
-  case PYRAMID: Vol = 4. / 3. * JacobianVol3D(Current.Element, &Jac); break;
-  default:
+  case POINT_ELEMENT:
     Message::Error("F_ElementVol not implemented for %s",
                    Get_StringForDefine(Element_Type, Current.Element->Type));
+    break;
+  default:
+    // but not on the other elements (it is only on the parallelograms and the
+    // parallelepipeds), nor on the curved ones: it is integrated
+    Vol = Get_MeasureOfElement(*Current.Element,
+                               Geo_GetDimOfElement(Current.Element->Type));
+    if(Vol < 0.)
+      Message::Error("F_ElementVol not implemented for %s",
+                     Get_StringForDefine(Element_Type, Current.Element->Type));
+    // (the shape functions are those of the last integration point)
+    Get_BFGeoElement(Current.Element, Current.u, Current.v, Current.w);
+    break;
   }
 
   V->Type = SCALAR;

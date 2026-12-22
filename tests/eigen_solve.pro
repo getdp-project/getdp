@@ -11,7 +11,19 @@
    stores its eigenvalue apart from its time), and FromRes does the same with
    the solutions read from the .res file. The checks stop getdp with an error
    otherwise. (With -arpack, Arpack uses its default parameters, with no
-   eigen.par file and no standard input.) */
+   eigen.par file and no standard input.)
+
+   getdp eigen_solve.pro -msh parallel.msh -solve EigenReal
+   getdp eigen_solve.pro -msh parallel.msh -solve Twice
+
+   EigenReal does the same with a real system (Type Real): Arpack, which works
+   on complex vectors, only gave their real parts to the operator, and
+   returned w = 3.14254, 4.44656 and 6.29009 instead of the 3.14244, 4.44524
+   and 6.28992 of the complex system (the eigenvalues of the discrete
+   problem). Twice computes the two first modes, then the mode closest to
+   w^2 = 40, the third one, with a second EigenSolve: the system must then
+   hold the three modes, and the second EigenSolve replaced the second mode
+   by the third one. */
 
 Group {
   Domain = Region[1];
@@ -77,6 +89,25 @@ Resolution {
       Test[$Time != 7] { Error["EigenSolve changed the time"]; }
       Call Check;
       SaveSolutions[A];
+    }
+  }
+  { Name EigenReal;
+    System { { Name A; NameOfFormulation F; Type Real; } }
+    Operation {
+      SetTime[7];
+      GenerateSeparate[A];
+      EigenSolve[A, 3, 0, 0];
+      Call Check;
+    }
+  }
+  { Name Twice;
+    System { { Name A; NameOfFormulation F; Type Complex; } }
+    Operation {
+      SetTime[7];
+      GenerateSeparate[A];
+      EigenSolve[A, 2, 0, 0];
+      EigenSolve[A, 1, 40, 0];
+      Call Check;
     }
   }
   { Name FromRes;

@@ -13,13 +13,15 @@
 // on regions, OnGlobal, a quantity integrated over a support), in the region
 // of Element, which has no element (NO_REGION for OnGlobal); otherwise it is
 // evaluated in Element (no element: a point outside the mesh or the
-// partition, where it is zero)
+// partition, where it is zero). Support_P is the support of the Print (q[S]),
+// if any: the integrals are restricted to its regions, and to its elements if
+// it is a group of elements (ElementsOf).
 void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                       struct DefineQuantity *DefineQuantity_P0,
                       struct QuantityStorage *QuantityStorage_P0,
                       bool singleProcess,
-                      List_T *Support_L, struct Element *Element, double u,
-                      double v, double w, struct Value *Value,
+                      struct Group *Support_P, struct Element *Element,
+                      double u, double v, double w, struct Value *Value,
                       bool PerRegion = false);
 
 // The Integrals of Type Global of a quantity, computed for each time step of

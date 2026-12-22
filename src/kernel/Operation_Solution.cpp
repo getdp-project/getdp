@@ -28,7 +28,7 @@ void Free_UnusedSolutions(struct DofData *DofData_P)
   // and at least the solutions that the extrapolation of the next time step
   // needs (SetExtrapolationOrder: one more than its order)
 
-  if(!Opt.Pos) {
+  if(!Opt.Pos && !Run.KeepSolutions) {
     int kept;
     switch(Run.TypeTime) {
     case TIME_THETA:

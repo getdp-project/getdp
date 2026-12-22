@@ -98,6 +98,16 @@ static int statusImbricatedTests[MAX_RECUR_TESTS];
 static fpos_t FposImbricatedLoopsTab[MAX_RECUR_LOOPS];
 static int LinenoImbricatedLoopsTab[MAX_RECUR_LOOPS];
 static double LoopControlVariablesTab[MAX_RECUR_LOOPS][3];
+// The number of values of each loop and the index of the current one
+static int LoopCountTab[MAX_RECUR_LOOPS][2];
+// The rest of the parsed string at the start of each loop that is in a parsed
+// string (Parse[] or string macro)
+static std::string StringImbricatedLoopsTab[MAX_RECUR_LOOPS];
+static bool InStringImbricatedLoopsTab[MAX_RECUR_LOOPS];
+static long int LinenoInclude = 0;
+// The constraint cases without type parsed before any Type of the constraint
+static std::set<int> ConstraintCasesWithoutType;
+static bool Constraint_TypeGiven = false, ConstraintCase_TypeGiven = false;
 static char *LoopControlVariablesNameTab[MAX_RECUR_LOOPS];
 
 static struct Constant               Constant_S, Constant1_S, Constant2_S;
@@ -187,6 +197,9 @@ void erase_Index(std::map<std::string, int> &m, const std::string &name)
 
 // External lexer functions
 void hack_fsetpos();
+static int Get_RangeSize(double a, double b, double step);
+static double Get_RangeValue(double a, double b, double step, int i);
+static void Save_LoopPosition();
 int  getdp_yylex();
 
 // Forward function declarations
@@ -473,14 +486,22 @@ ProblemDefinition :
   | tPostProcessing    '{' PostProcessings    '}'
   | tPostOperation     '{' PostOperations     '}'
   | SeparatePostOperation
-  | tInclude CharExpr
+  | tInclude
+    { LinenoInclude = getdp_yylinenum; }
+    CharExpr
     {
       num_include++; level_include++;
-      if(strlen($2) >= GETDP_MAX_PATH) {
+      // The file is read again after the include, from the line that follows
+      // the current one. When the end of the name was only known by reading
+      // the next token (a string variable without ';'), this token can be on a
+      // later line, which must not be skipped: go back to the line of the
+      // Include.
+      if(yychar != YYEMPTY) getdp_yylinenum = LinenoInclude;
+      if(strlen($3) >= GETDP_MAX_PATH) {
         vyyerror(0, "File name too long in Include");
         return(0);
       }
-      strcpy(getdp_yyincludename, $2); getdp_yyincludenum++; return(0);
+      strcpy(getdp_yyincludename, $3); getdp_yyincludenum++; return(0);
     }
   | ParserCommands
  ;
@@ -517,6 +538,8 @@ Group :
       Group_S.FunctionType = REGION;
       Group_S.InitialSuppList = NULL;
       Group_S.SuppListType = SUPPLIST_NONE;
+      Group_S.InitialSuppList2 = NULL;
+      Group_S.SuppListType2 = SUPPLIST_NONE;
       Group_S.InitialListGroupIndex = -1;
       Group_S.InitialSuppListGroupIndex  = -1;
       Group_S.InitialSuppList2GroupIndex  = -1;
@@ -553,6 +576,12 @@ ReducedGroupRHS :
     }
     SuppListOfRegion ']'
     {
+      // The regions of a Region or Global group are those of its list: a
+      // supplementary list would be ignored.
+      if(nb_SuppList >= 1 &&
+         (Group_S.FunctionType == REGION || Group_S.FunctionType == GLOBAL))
+        vyyerror(0, "Region and Global groups take no supplementary list "
+                 "(to remove regions use Region[{..., -...}])");
       if (nb_SuppList >=1) {
         Group_S.SuppListType = Type_SuppLists[0];
         Group_S.InitialSuppList = ListsOfRegion[0];
@@ -578,6 +607,7 @@ ReducedGroupRHS :
       Group_S.FunctionType = REGION;  Group_S.Type = REGIONLIST;
       Group_S.InitialList = $2;
       Group_S.SuppListType = SUPPLIST_NONE;  Group_S.InitialSuppList = NULL;
+      Group_S.SuppListType2 = SUPPLIST_NONE;  Group_S.InitialSuppList2 = NULL;
       Group_S.InitialListGroupIndex = -1;
       Group_S.InitialSuppListGroupIndex  = -1;
       Group_S.InitialSuppList2GroupIndex  = -1;
@@ -1070,8 +1100,14 @@ Function :
 	}
 	if($3 == -1) { List_Delete(Regions_L); }
       }
-      else if ($3 == -3) // Default Case when GroupRHS is 'All'
-        Expression_P->Case.PieceWiseFunction.ExpressionIndex_Default = $6;
+      else if ($3 == -3) { // Default Case when GroupRHS is 'All'
+        if(Expression_P->Type == PIECEWISEFUNCTION &&
+           Expression_P->Case.PieceWiseFunction.ExpressionIndex_Default >= 0)
+          vyyerror(0, "Redefinition of piece-wise Function: %s [All]",
+                   Expression_P->Name);
+        else
+          Expression_P->Case.PieceWiseFunction.ExpressionIndex_Default = $6;
+      }
 
       else  vyyerror(0, "Bad Group right hand side");
     }
@@ -1131,8 +1167,14 @@ Function :
 	if($3 == -1) { List_Delete(Regions1_L); }
 	if($5 == -1) { List_Delete(Regions2_L); }
       }
-      else if ($3 == -3 && $5 == -3) // Default Case when GroupRHS is 'All' x2
-        Expression_P->Case.PieceWiseFunction2.ExpressionIndex_Default = $8;
+      else if ($3 == -3 && $5 == -3) { // Default Case when GroupRHS is 'All' x2
+        if(Expression_P->Type == PIECEWISEFUNCTION2 &&
+           Expression_P->Case.PieceWiseFunction2.ExpressionIndex_Default >= 0)
+          vyyerror(0, "Redefinition of piece-wise Function: %s [All, All]",
+                   Expression_P->Name);
+        else
+          Expression_P->Case.PieceWiseFunction2.ExpressionIndex_Default = $8;
+      }
 
       else  vyyerror(0, "Bad Group right hand side");
     }
@@ -2249,6 +2291,8 @@ Constraint :
     // none
     { Constraint_S.Name = NULL;
       Constraint_S.Type = ASSIGN;
+      Constraint_TypeGiven = false;
+      ConstraintCasesWithoutType.clear();
       Constraint_S.ConstraintPerRegion = NULL;
       Constraint_S.MultiConstraintPerRegion = NULL;
       level_Append = 0;
@@ -2271,6 +2315,9 @@ ConstraintTerm :
         Constraint_S.Name = $2;
       else{
         List_Read(Problem_S.Constraint, index_Append, &Constraint_S);
+        // (the cases of the existing constraint keep their type)
+        Constraint_TypeGiven = false;
+        ConstraintCasesWithoutType.clear();
         Free($2);
       }
     }
@@ -2281,6 +2328,21 @@ ConstraintTerm :
 	Get_Valid_SXD($2, Constraint_Type);
 	vyyerror(0, "Unknown type of Constraint: %s", $2);
       }
+      // The type also applies to the cases without type that were given
+      // before it. They were parsed as Assign (or Init) cases: only these
+      // types have the same options.
+      else if(!ConstraintCasesWithoutType.empty()) {
+        if(Constraint_S.Type == ASSIGN || Constraint_S.Type == INIT) {
+          for(std::set<int>::iterator it = ConstraintCasesWithoutType.begin();
+              it != ConstraintCasesWithoutType.end(); it++)
+            ((struct ConstraintPerRegion *)List_Pointer
+             (Constraint_S.ConstraintPerRegion, *it))->Type = Constraint_S.Type;
+        }
+        else
+          vyyerror(0, "Type %s of Constraint must be given before its Case", $2);
+      }
+      Constraint_TypeGiven = true;
+      ConstraintCasesWithoutType.clear();
       Free($2);
     }
 
@@ -2323,6 +2385,10 @@ ConstraintCases :
   | ConstraintCases  '{' ConstraintCase '}'
     {
       List_Add($$ = $1, &ConstraintPerRegion_S);
+      if(!Constraint_TypeGiven && !ConstraintCase_TypeGiven &&
+         (ConstraintPerRegion_S.Type == ASSIGN ||
+          ConstraintPerRegion_S.Type == INIT))
+        ConstraintCasesWithoutType.insert(List_Nbr($$) - 1);
     }
 
   | ConstraintCases ParserCommands
@@ -2336,6 +2402,7 @@ ConstraintCase :
     // none
     {
       ConstraintPerRegion_S.Type = Constraint_S.Type;
+      ConstraintCase_TypeGiven = false;
       ConstraintPerRegion_S.RegionIndex = -1;
       ConstraintPerRegion_S.SubRegionIndex = -1;
       ConstraintPerRegion_S.SubRegion2Index = -1;
@@ -2350,6 +2417,7 @@ ConstraintCaseTerm :
 
     tType tSTRING tEND
     { const int type = ConstraintPerRegion_S.Type;
+      ConstraintCase_TypeGiven = true;
       ConstraintPerRegion_S.Type =
 	Get_DefineForString(Constraint_Type, $2, &FlagError);
       if(FlagError){
@@ -8362,10 +8430,12 @@ ParserCommandsWithoutOperations :
       LoopControlVariablesTab[ImbricatedLoop][0] = $3;
       LoopControlVariablesTab[ImbricatedLoop][1] = $5;
       LoopControlVariablesTab[ImbricatedLoop][2] = 1.0;
+      LoopCountTab[ImbricatedLoop][0] = Get_RangeSize($3, $5, 1.0);
+      LoopCountTab[ImbricatedLoop][1] = 0;
       LoopControlVariablesNameTab[ImbricatedLoop] = (char*)"";
-      fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
+      Save_LoopPosition();
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
-      if($3 > $5)
+      if(LoopCountTab[ImbricatedLoop][0] <= 0)
 	skipUntil("For", "EndFor");
       else
 	ImbricatedLoop++;
@@ -8379,10 +8449,12 @@ ParserCommandsWithoutOperations :
       LoopControlVariablesTab[ImbricatedLoop][0] = $3;
       LoopControlVariablesTab[ImbricatedLoop][1] = $5;
       LoopControlVariablesTab[ImbricatedLoop][2] = $7;
+      LoopCountTab[ImbricatedLoop][0] = Get_RangeSize($3, $5, $7);
+      LoopCountTab[ImbricatedLoop][1] = 0;
       LoopControlVariablesNameTab[ImbricatedLoop] = (char*)"";
-      fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
+      Save_LoopPosition();
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
-      if(($7 > 0. && $3 > $5) || ($7 < 0. && $3 < $5))
+      if(LoopCountTab[ImbricatedLoop][0] <= 0)
 	skipUntil("For", "EndFor");
       else
 	ImbricatedLoop++;
@@ -8396,14 +8468,16 @@ ParserCommandsWithoutOperations :
       LoopControlVariablesTab[ImbricatedLoop][0] = $5;
       LoopControlVariablesTab[ImbricatedLoop][1] = $7;
       LoopControlVariablesTab[ImbricatedLoop][2] = 1.0;
+      LoopCountTab[ImbricatedLoop][0] = Get_RangeSize($5, $7, 1.0);
+      LoopCountTab[ImbricatedLoop][1] = 0;
       LoopControlVariablesNameTab[ImbricatedLoop] = $2;
       Constant_S.Name = $2;
       Constant_S.Type = VAR_FLOAT;
       Constant_S.Value.Float = $5;
       Tree_Replace(ConstantTable_L, &Constant_S);
-      fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
+      Save_LoopPosition();
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
-      if($5 > $7)
+      if(LoopCountTab[ImbricatedLoop][0] <= 0)
 	skipUntil("For", "EndFor");
       else
 	ImbricatedLoop++;
@@ -8417,14 +8491,16 @@ ParserCommandsWithoutOperations :
       LoopControlVariablesTab[ImbricatedLoop][0] = $5;
       LoopControlVariablesTab[ImbricatedLoop][1] = $7;
       LoopControlVariablesTab[ImbricatedLoop][2] = $9;
+      LoopCountTab[ImbricatedLoop][0] = Get_RangeSize($5, $7, $9);
+      LoopCountTab[ImbricatedLoop][1] = 0;
       LoopControlVariablesNameTab[ImbricatedLoop] = $2;
       Constant_S.Name = $2;
       Constant_S.Type = VAR_FLOAT;
       Constant_S.Value.Float = $5;
       Tree_Replace(ConstantTable_L, &Constant_S);
-      fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
+      Save_LoopPosition();
       LinenoImbricatedLoopsTab[ImbricatedLoop] = getdp_yylinenum;
-      if(($9 > 0. && $5 > $7) || ($9 < 0. && $5 < $7))
+      if(LoopCountTab[ImbricatedLoop][0] <= 0)
 	skipUntil("For", "EndFor");
       else
 	ImbricatedLoop++;
@@ -8440,22 +8516,29 @@ ParserCommandsWithoutOperations :
 	ImbricatedLoop = 0;
       }
       else{
-	double x0 = LoopControlVariablesTab[ImbricatedLoop-1][0];
-	double x1 = LoopControlVariablesTab[ImbricatedLoop-1][1];
-	double step = LoopControlVariablesTab[ImbricatedLoop-1][2];
-	int do_next = (step > 0.) ? (x0+step <= x1) : (x0+step >= x1);
+	// The values are counted and computed from the first one: adding the
+	// step each time would accumulate rounding errors and miss the last
+	// value with a fractional step.
+	int *count = LoopCountTab[ImbricatedLoop-1];
+	int do_next = (count[1] + 1 < count[0]);
 	if(do_next){
-	  LoopControlVariablesTab[ImbricatedLoop-1][0] +=
-	    LoopControlVariablesTab[ImbricatedLoop-1][2];
+	  count[1]++;
 	  if(strlen(LoopControlVariablesNameTab[ImbricatedLoop-1])){
 	    Constant_S.Name = LoopControlVariablesNameTab[ImbricatedLoop-1];
 	    Constant_S.Type = VAR_FLOAT;
-	    Constant_S.Value.Float = LoopControlVariablesTab[ImbricatedLoop-1][0];
+	    Constant_S.Value.Float =
+              Get_RangeValue(LoopControlVariablesTab[ImbricatedLoop-1][0],
+                             LoopControlVariablesTab[ImbricatedLoop-1][1],
+                             LoopControlVariablesTab[ImbricatedLoop-1][2],
+                             count[1]);
 	    if(!Tree_Search(ConstantTable_L, &Constant_S))
 	      vyyerror(0, "Unknown For/EndFor loop control variable %s", Constant_S.Name);
 	    Tree_Replace(ConstantTable_L, &Constant_S);
 	  }
-	  fsetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop-1]);
+	  if(InStringImbricatedLoopsTab[ImbricatedLoop-1])
+	    getdp_yystring = StringImbricatedLoopsTab[ImbricatedLoop-1];
+	  else
+	    fsetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop-1]);
    // fsetpos() seems to position the file just after the For
    // 	     but with one additional character (the one after EndFor)
    // 	     at the beginning.  I do not understand why there is such
@@ -8584,8 +8667,10 @@ ParserCommandsWithoutOperations :
     }
   | tParse LP CharExpr RP tEND
     {
-      // (before the rest of the string that is parsed now, if any)
-      getdp_yystring = $3 + getdp_yystring;
+      // (before the rest of the string being parsed, if any; the space
+      // guarantees that the character read ahead after the last token of the
+      // string is in the string, see the loops in strings)
+      getdp_yystring = std::string($3) + " " + getdp_yystring;
       Free($3);
     }
   ;
@@ -8998,7 +9083,7 @@ Affectation :
 	  vyyerror(0, "Unable to open file '%s'", tmp.c_str());
       }
       else{
-	fprintf(fp, "%s\n", $3);
+	fprintf(fp, "%s\n", Print_String($3).c_str());
 	fclose(fp);
       }
       Free($3);
@@ -9984,9 +10069,12 @@ MultiFExpr :
   | FExpr tDOTS FExpr
     {
       $$ = List_Create(20,20,sizeof(double));
-      for(double d = $1; ($1 < $3) ? (d <= $3) : (d >= $3);
-	  ($1 < $3) ? (d += 1.) : (d -= 1.))
-	List_Add($$, &d);
+      double step = ($1 < $3) ? 1. : -1.;
+      int n = Get_RangeSize($1, $3, step);
+      for(int i = 0; i < n; i++) {
+        double d = Get_RangeValue($1, $3, step, i);
+        List_Add($$, &d);
+      }
     }
 
   | FExpr tDOTS FExpr tDOTS FExpr
@@ -9996,9 +10084,13 @@ MultiFExpr :
 	vyyerror(0, "Wrong increment in '%g : %g : %g'", $1, $3, $5);
 	List_Add($$, &($1));
       }
-      else
-	for(double d = $1; ($5 > 0) ? (d <= $3) : (d >= $3); d += $5)
-	  List_Add($$, &d);
+      else {
+        int n = Get_RangeSize($1, $3, $5);
+        for(int i = 0; i < n; i++) {
+          double d = Get_RangeValue($1, $3, $5, i);
+          List_Add($$, &d);
+        }
+      }
     }
 
   | tGetRegions '[' GroupRHS ']'
@@ -10402,7 +10494,9 @@ CharExprNoVar :
 
   | tSprintf LP CharExpr RP
     {
+      // ("%%" gives "%", as with values; the result is not longer than $3)
       $$ = $3;
+      strcpy($$, Print_String($3).c_str());
     }
 
   | tSprintf LP CharExpr ',' RecursiveListOfFExpr RP
@@ -10935,6 +11029,37 @@ void Free_ParserVariables()
   BuiltInVariablesWarned.clear();
 }
 
+// The number of values of the range a:b:step, and its i-th value. The values
+// are a + i * step (not accumulated sums), and a value that only exceeds b by
+// rounding errors is kept, and set to b: {0:0.3:0.1} has 4 values, 0.3 being
+// the last one.
+static const double RangeTolerance = 1.e-10;
+
+static int Get_RangeSize(double a, double b, double step)
+{
+  if(!step) return 1;
+  double n = floor((b - a) / step + RangeTolerance) + 1.;
+  if(n < 0.) return 0;
+  if(n > 2147483647.) return 2147483647;
+  return (int)n;
+}
+
+static double Get_RangeValue(double a, double b, double step, int i)
+{
+  double d = a + i * step;
+  if(fabs(d - b) <= RangeTolerance * fabs(step)) return b;
+  return d;
+}
+
+// The position where a For loop starts: in the file, or in the string being
+// parsed (Parse[] or string macro)
+static void Save_LoopPosition()
+{
+  InStringImbricatedLoopsTab[ImbricatedLoop] = !getdp_yystring.empty();
+  StringImbricatedLoopsTab[ImbricatedLoop] = getdp_yystring;
+  fgetpos(getdp_yyin, &FposImbricatedLoopsTab[ImbricatedLoop]);
+}
+
 // Add_Group & Co.
 
 int  Add_Group(struct Group *Group_P, char *Name, int Flag_AddRemove,
@@ -10974,11 +11099,18 @@ int  Add_Group(struct Group *Group_P, char *Name, int Flag_AddRemove,
   }
   else if(Flag_AddRemove == -1) {
     List_T *InitialList = ((struct Group *)List_Pointer(Problem_S.Group, i))->InitialList;
+    // (all the occurrences are removed, and the order of the others is kept)
     for(int j = 0; j < List_Nbr(Group_P->InitialList); j++) {
-      List_Suppress(InitialList, (int *)List_Pointer(Group_P->InitialList, j), fcmp_Integer);
+      int r = *(int *)List_Pointer(Group_P->InitialList, j);
+      for(int k = List_Nbr(InitialList) - 1; k >= 0; k--)
+        if(*(int *)List_Pointer(InitialList, k) == r)
+          List_PSuppress(InitialList, k);
     }
   }
   else {
+    // Group_P can still hold the number of another group
+    Group_P->Num = i;
+    Group_P->ExtendedList = Group_P->ExtendedSuppList = Group_P->ExtendedSuppList2 = NULL;
     List_Write(Problem_S.Group, i, Group_P);
     set_Index(Problem_S.GroupIndices, Group_P->Name, i);
   }

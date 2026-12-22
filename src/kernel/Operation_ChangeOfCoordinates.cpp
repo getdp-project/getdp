@@ -32,15 +32,22 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
 
   Group_P = (struct Group *)List_Pointer(
     Problem_S.Group, Operation_P->Case.ChangeOfCoordinates.GroupIndex);
-  if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
+  if((Group_P->InitialList && !Group_P->ExtendedList) ||
+     (Group_P->InitialSuppList && !Group_P->ExtendedSuppList))
+    Generate_ExtendedGroup(Group_P);
   if(Group_P->FunctionType != NODESOF)
     Message::Error(
       "ChangeOfCoordinates: Group must be of NodesOf function type");
 
-  Nbr_Node = List_Nbr(Group_P->ExtendedList);
+  // NodesOf[All] has no list: all the nodes of the mesh
+  const bool all = !Group_P->InitialList;
+  Nbr_Node = all ? Geo_GetNbrGeoNodes() : List_Nbr(Group_P->ExtendedList);
 
   for(i = 0; i < Nbr_Node; i++) {
-    List_Read(Group_P->ExtendedList, i, &Num_Node);
+    if(all)
+      Num_Node = Geo_GetGeoNode(i)->Num;
+    else
+      List_Read(Group_P->ExtendedList, i, &Num_Node);
 
     if(!Group_P->InitialSuppList ||
        !List_Search(Group_P->ExtendedSuppList, &Num_Node, fcmp_int)) {

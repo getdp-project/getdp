@@ -23,7 +23,12 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
 #else
 
   if(Element->SortedNodesByFacetFor != Element->Num) {
-    for(int i = 0; i < Element->GeoElement->NbrFacets; i++) {
+    // the facets of the type of element: those of the element itself only
+    // exist if a function is associated with the facets, which the functions
+    // of the edges of a pyramid (BF_Edge_2E) do not need
+    int NbrFacets = 0;
+    Geo_GetIM_Dfn(Element->GeoElement->Type, &NbrFacets);
+    for(int i = 0; i < NbrFacets; i++) {
       const int *NumNodes =
         Geo_GetNodesOfFacetInElement(Element->GeoElement, i);
       // Sort the nodes of the facet so that a facet and its periodic
@@ -432,6 +437,62 @@ static int Pyr_BaseFunction(struct Element *Element, int NumEntity, int Index,
   const double sign = (Index == 3) ? 1. : -1., c4 = 4. * 45. / 16.;
   for(int d = 0; d < 3; d++) s[d] = 0.5 * sign * (Ec[d] - Ed[d]) - c4 * gB[d];
   return 1;
+}
+
+// The part of BF_Edge_2E on the pyramid that gives it the trace of the
+// hexahedron on the base, for the edge NumEntity (see Pyr_Edge_2E in
+// BF_Edge_2.cpp).  On the base, with t in [-1,1] the coordinate along the
+// edge and n the coordinate across it (n = sigma = +-1 on the edge),
+// -xi_e w_e differs from grad(N_a N_b) by
+//
+//     D = - [ t (1-n^2) d t + n (1-t^2) d n ] / 8 - sigma (1-t^2) d n / 8 ,
+//
+// which has no tangential trace on the four edges of the base.  The first
+// term is the trace of grad B, B the bubble of the base (BF_Node_2F); the
+// second one is extended with the facet functions of the base, so that the
+// second order space is the one obtained with BF_GradNode_2E.  In the
+// canonical frame (xi, eta) of the base, with E_a and E_b the extensions of
+// BF_Edge_3F_a and _b and c the factor of Hex_FacetFunction:
+//
+//     (1-eta^2) d xi = (E_a - E_b) / (2 c),
+//     (1-xi^2) d eta = (E_a + E_b) / (2 c) - 8 grad B  (trace on the base).
+//
+// The edges to the apex get nothing: N_a N_b vanishes on the base.
+void BF_Edge_2E_PyramidBase(struct Element *Element, int NumEntity, double u,
+                            double v, double w, int Curl, double s[])
+{
+  // middle of the edges of the base (edges 1, 2, 4 and 6 of Den_Pyramid)
+  static const double Mid[8][2] = {{0., -1.}, {-1., 0.}, {0., 0.}, {1., 0.},
+                                   {0., 0.},  {0., 1.},  {0., 0.}, {0., 0.}};
+  double xi, eta, xiDir[3], etaDir[3], gradXi[3], gradEta[3];
+  double Ea[3], Eb[3], gB[3] = {0., 0., 0.};
+
+  s[0] = s[1] = s[2] = 0.;
+  if(NumEntity < 1 || NumEntity > 8) return;
+  const double *m = Mid[NumEntity - 1];
+  if(m[0] == 0. && m[1] == 0.) return;
+  if(w >= 1.) return; // at the apex the extensions are zero
+
+  if(!Pyr_BaseFrame(Element, PYR_BASE_FACET, 0., 0., 0., &xi, &eta, xiDir,
+                    etaDir, gradXi, gradEta) ||
+     !Pyr_BaseExtension(Element, PYR_BASE_FACET, 1, u, v, w, Curl, Ea) ||
+     !Pyr_BaseExtension(Element, PYR_BASE_FACET, 2, u, v, w, Curl, Eb)) {
+    Message::Error("Could not build BF_Edge_2E on the base of a pyramid");
+    return;
+  }
+  static struct Element Pyr;
+  Pyr.Type = PYRAMID;
+  if(!Curl) BF_GradNode_2F(&Pyr, PYR_BASE_FACET, u, v, w, gB);
+
+  const double c16 = 16. * 45. / 16.;
+  const double sXi = xiDir[0] * m[0] + xiDir[1] * m[1];
+  const double sEta = etaDir[0] * m[0] + etaDir[1] * m[1];
+  for(int d = 0; d < 3; d++) {
+    if(sXi != 0.) // the edge xi = sXi
+      s[d] = gB[d] - sXi * (Ea[d] - Eb[d]) / c16;
+    else // the edge eta = sEta
+      s[d] = (1. + sEta) * gB[d] - sEta * (Ea[d] + Eb[d]) / c16;
+  }
 }
 
 static double Cross2(const double a[3], const double b[3])

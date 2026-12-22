@@ -16,6 +16,7 @@ public:
   fpos_t position;
   FILE *file;
   std::string filename;
+  std::string string;
 };
 
 class MacroManagerStack {
@@ -58,6 +59,10 @@ int MacroManager::enterMacro(const std::string &name, FILE **f,
   fpold.filename = filename;
   fpold.file = *f;
   fgetpos(fpold.file, &fpold.position);
+  // The rest of the string being parsed (a Call in Parse[] or in a string
+  // macro) is parsed after the macro, not before
+  fpold.string = getdp_yystring;
+  getdp_yystring.clear();
   _calls->s.push(fpold);
   File_Position fp = (_macros->inFile)[name];
   fsetpos(fp.file, &fp.position);
@@ -74,6 +79,7 @@ int MacroManager::leaveMacro(FILE **f, std::string &filename, long int &lno)
   fp = _calls->s.top();
   _calls->s.pop();
   fsetpos(fp.file, &fp.position);
+  getdp_yystring = fp.string + getdp_yystring;
   *f = fp.file;
   filename = fp.filename;
   // To fix: bad line number after leaving macro if not -1
@@ -105,7 +111,7 @@ int MacroManager::createStringMacro(const std::string &name,
 int MacroManager::enterStringMacro(const std::string &name) const
 {
   if(_macros->inString.find(name) == _macros->inString.end()) return 0;
-  // (before the rest of the string that is parsed now, if any)
-  getdp_yystring = (_macros->inString)[name] + getdp_yystring;
+  // (before the rest of the string being parsed, if any)
+  getdp_yystring = (_macros->inString)[name] + " " + getdp_yystring;
   return 1;
 }

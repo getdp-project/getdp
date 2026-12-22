@@ -316,18 +316,21 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                         struct PostQuantityTerm *PostQuantityTerm_P,
                         struct Element *ElementEmpty, List_T *InRegion_L,
                         List_T *Support_L, struct Value *Value,
-                        int Type_InRegion, bool partitioned)
+                        int Type_InRegion, bool partitioned,
+                        List_T *SupportElement_L = NULL)
 {
   int Nbr_Element, i_Element;
   struct Element Element;
   int Type_Quantity;
 
   // to speed up search compared to bsearch in List_T:
-  std::unordered_set<int> InRegion_S, Support_S;
+  std::unordered_set<int> InRegion_S, Support_S, SupportElement_S;
   for(int i = 0; i < List_Nbr(InRegion_L); i++)
     InRegion_S.insert(*(int*)List_Pointer(InRegion_L, i));
   for(int i = 0; i < List_Nbr(Support_L); i++)
     Support_S.insert(*(int*)List_Pointer(Support_L, i));
+  for(int i = 0; i < List_Nbr(SupportElement_L); i++)
+    SupportElement_S.insert(*(int*)List_Pointer(SupportElement_L, i));
 
   // (a term without In applies everywhere)
   if(PostQuantityTerm_P->EvaluationType == LOCAL &&
@@ -340,8 +343,9 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     Nbr_Element = Geo_GetNbrGeoElements();
     Get_InitDofOfElement(&Element);
 
-    // The elements in both InRegion_L and Support_L, computed once per mesh
-    // and pair of groups: an integral evaluated at each time step over a small
+    // The elements in both InRegion_L and Support_L (and in SupportElement_L,
+    // the elements of a support ElementsOf), computed once per mesh and pair
+    // of groups: an integral evaluated at each time step over a small
     // part of a large mesh would otherwise test every element of the mesh, on
     // every rank, at every evaluation.
     std::vector<int> cacheKey;
@@ -353,6 +357,9 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     cacheKey.push_back(Support_L ? List_Nbr(Support_L) : -1);
     for(int i = 0; i < List_Nbr(Support_L); i++)
       cacheKey.push_back(*(int *)List_Pointer(Support_L, i));
+    cacheKey.push_back(SupportElement_L ? List_Nbr(SupportElement_L) : -1);
+    for(int i = 0; i < List_Nbr(SupportElement_L); i++)
+      cacheKey.push_back(*(int *)List_Pointer(SupportElement_L, i));
     static std::map<std::pair<void *, std::vector<int> >, std::vector<int> >
       elementsInSupport;
     std::vector<int> &elements = elementsInSupport[std::make_pair(
@@ -362,7 +369,9 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
         struct Geo_Element *ge = Geo_GetGeoElement(i_Element);
         int key = (Type_InRegion == ELEMENTSOF) ? ge->Num : ge->Region;
         if((!InRegion_L || InRegion_S.find(key) != InRegion_S.end()) &&
-           (!Support_L || Support_S.find(ge->Region) != Support_S.end()))
+           (!Support_L || Support_S.find(ge->Region) != Support_S.end()) &&
+           (!SupportElement_L ||
+            SupportElement_S.find(ge->Num) != SupportElement_S.end()))
           elements.push_back(i_Element);
       }
       if(elements.empty()) elements.push_back(-1); // no element: cached too
@@ -440,7 +449,9 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
 // A term of a value per region: Print OnRegion (in the region r of the
 // element, which has no element), or OnGlobal (r is NO_REGION). The term is
 // computed over the regions it applies to: those of its In group, within the
-// support of the Print (q[S]) if there is one, and within r with OnRegion.
+// support of the Print (q[S]) if there is one, and within r with OnRegion. An
+// Integral over a support ElementsOf is restricted to the elements of the
+// support (SupportElement_L).
 //
 //   - An Integral is integrated over the elements of these regions.
 //   - A Term is evaluated in each of these regions, and the values are summed
@@ -456,8 +467,9 @@ static void Pos_TermOverRegions(struct PostQuantity *PostQuantity_P,
                                 struct QuantityStorage *QuantityStorage_P0,
                                 struct PostQuantityTerm *PostQuantityTerm_P,
                                 struct Element *Element, List_T *InRegion_L,
-                                List_T *Support_L, int Type_InRegion,
-                                bool partitioned, struct Value *Value)
+                                List_T *Support_L, List_T *SupportElement_L,
+                                int Type_InRegion, bool partitioned,
+                                struct Value *Value)
 {
   int r = Element->Region;
   const bool onRegion = (r != NO_REGION);
@@ -480,7 +492,7 @@ static void Pos_TermOverRegions(struct PostQuantity *PostQuantity_P,
     Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                        PostQuantityTerm_P, Element, InRegion_L,
                        onRegion ? OneRegion_L : Support_L, Value,
-                       Type_InRegion, partitioned);
+                       Type_InRegion, partitioned, SupportElement_L);
     if(OneRegion_L) List_Delete(OneRegion_L);
     return;
   }
@@ -554,6 +566,7 @@ static List_T *Pos_InRegionsOfTerm(struct PostQuantityTerm *PostQuantityTerm_P,
       (struct Group *)List_Pointer(Problem_S.Group, PostQuantityTerm_P->InIndex);
   *Type_InRegion = Group_P ? Group_P->FunctionType : REGION;
   if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
+    if(!Check_IsElementsOfDomain(Group_P)) return NULL;
     if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
     return Group_P->ExtendedList;
   }
@@ -642,10 +655,22 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                       struct DefineQuantity *DefineQuantity_P0,
                       struct QuantityStorage *QuantityStorage_P0,
                       bool singleProcess,
-                      List_T *Support_L, struct Element *Element, double u,
-                      double v, double w, struct Value *Value, bool PerRegion)
+                      struct Group *Support_P, struct Element *Element,
+                      double u, double v, double w, struct Value *Value,
+                      bool PerRegion)
 {
   struct PostQuantityTerm PostQuantityTerm;
+
+  // The support of the Print (q[S]): its regions, and its elements if it is a
+  // group of elements (ElementsOf), which restrict the integrals. The terms
+  // of the quantity are not changed: they keep their In group for the other
+  // Prints.
+  List_T *Support_L = Support_P ? Support_P->InitialList : NULL;
+  List_T *SupportElement_L = NULL;
+  if(Support_P && Support_P->FunctionType == ELEMENTSOF) {
+    if(!Support_P->ExtendedList) Generate_ExtendedGroup(Support_P);
+    SupportElement_L = Support_P->ExtendedList;
+  }
 
   // InRegion_L is the region (group) on which the quantity in the
   // PostProcessing section is defined (so it's actually a "support"...)
@@ -690,6 +715,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
 
     // Generating Extended Group if necessary
     if(Group_P && Group_P->FunctionType == ELEMENTSOF) {
+      if(!Check_IsElementsOfDomain(Group_P)) continue;
       if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
       InRegion_L = Group_P->ExtendedList;
     }
@@ -703,7 +729,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
                        Type_InRegion == ELEMENTSOF))) {
       Pos_TermOverRegions(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                           &PostQuantityTerm, Element, InRegion_L, Support_L,
-                          Type_InRegion, partitioned, Value);
+                          SupportElement_L, Type_InRegion, partitioned, Value);
       continue;
     }
 
@@ -760,7 +786,7 @@ void Cal_PostQuantity(struct PostQuantity *PostQuantity_P,
     else if(Type_Quantity == GLOBALQUANTITY) {
       Pos_GlobalQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
                          &PostQuantityTerm, Element, InRegion_L, Support_L,
-                         Value, Type_InRegion, partitioned);
+                         Value, Type_InRegion, partitioned, SupportElement_L);
     }
   } // for i_PQT ...
 }
@@ -773,11 +799,10 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
                                 bool singleProcess, struct Value **Values)
 {
   struct Element Element;
-  List_T *Support_L;
   int i, NbrTimeStep;
 
-  Support_L =
-    ((struct Group *)List_Pointer(Problem_S.Group, SupportIndex))->InitialList;
+  struct Group *Support_P =
+    (struct Group *)List_Pointer(Problem_S.Group, SupportIndex);
 
   NbrTimeStep = List_Nbr(TimeStep_L);
   *Values = (struct Value *)Malloc(NbrTimeStep * sizeof(struct Value));
@@ -793,7 +818,7 @@ void Cal_PostIntegratedQuantity(List_T *Region_L, int SupportIndex,
 
     // (with SingleProcess the rank that does the Print integrates alone)
     Cal_PostQuantity(PostQuantity_P, DefineQuantity_P0, QuantityStorage_P0,
-                     singleProcess, Support_L, &Element, 0, 0, 0, &(*Values)[i],
+                     singleProcess, Support_P, &Element, 0, 0, 0, &(*Values)[i],
                      true);
   }
 }

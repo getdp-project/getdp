@@ -208,6 +208,19 @@ static int PointInRefElement(struct Element *Element, double u, double v,
   }
 }
 
+// The dimension of the space a mesh needs, from its bounding box, as for
+// Jacobian Auto (see Get_JacobianFunction): 1 for a mesh along x, 2 for a mesh
+// in a plane z = constant, 3 otherwise. It is not the dimension of the mesh
+// (GeoData::Dimension): the Jacobian Vol of the lines is singular if they are
+// not along x, and that of the surfaces if they are not in a plane z =
+// constant, where Sur or Lin are needed.
+static int DimensionOfSpace(struct GeoData *GeoData)
+{
+  if(GeoData->Zmin != GeoData->Zmax) return DIM_3D;
+  if(GeoData->Ymin != GeoData->Ymax) return DIM_2D;
+  return DIM_1D;
+}
+
 int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
                    double y, double z, double *u, double *v, double *w)
 {
@@ -245,7 +258,8 @@ int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
   // (u, v, w) is the point of a surface or of a curve that is the closest to
   // (x, y, z), which can be far from it: accept the same distance as the box
   // does for a surface or a curve along the axes
-  if(DimensionOfElementType(Element->Type) + 1 < Current.GeoData->Dimension) {
+  if(DimensionOfElementType(Element->Type) + 1 <
+     DimensionOfSpace(Current.GeoData)) {
     Get_BFGeoElement(Element, *u, *v, *w);
     double d[3] = {x, y, z};
     for(int i = 0; i < Element->GeoElement->NbrNodes; i++) {
@@ -528,10 +542,11 @@ bool xyz2uvwInAnElement(struct Element *Element, double x, double y, double z,
     return false;
   }
 
-  if(ChainDim == DIM_1D && Current.GeoData->Dimension == DIM_3D)
+  const int SpaceDim = DimensionOfSpace(Current.GeoData);
+  if(ChainDim == DIM_1D && SpaceDim == DIM_3D)
     Type_Jacobian = JACOBIAN_LIN;
-  else if((ChainDim == DIM_1D && Current.GeoData->Dimension == DIM_2D) ||
-          (ChainDim == DIM_2D && Current.GeoData->Dimension == DIM_3D))
+  else if((ChainDim == DIM_1D && SpaceDim == DIM_2D) ||
+          (ChainDim == DIM_2D && SpaceDim == DIM_3D))
     Type_Jacobian = JACOBIAN_SUR;
   else
     Type_Jacobian = JACOBIAN_VOL;

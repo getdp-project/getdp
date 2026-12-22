@@ -2678,6 +2678,14 @@ void Dof_ShareNonLocalFixedDofs()
       Dof_AddTimeFunctionIndex(d.Case.FixedAssociate.TimeFunctionIndex);
     }
   }
+  // All the ranks get the time functions of the fixed Dofs of all the ranks:
+  // the separate assembly (GenerateSeparate, TimeLoopRungeKutta) has one
+  // vector per time function, which all the ranks must create.
+  std::vector<int> timeFunctions;
+  for(int i = 0; i < List_Nbr(D->TimeFunctionIndex); i++)
+    timeFunctions.push_back(*(int *)List_Pointer(D->TimeFunctionIndex, i));
+  Message::Gather(timeFunctions, true);
+  for(int index : timeFunctions) Dof_AddTimeFunctionIndex(index);
 #endif
 }
 

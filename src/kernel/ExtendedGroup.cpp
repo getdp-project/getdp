@@ -98,6 +98,23 @@ static bool IsIntInList(List_T *List, int Entity)
          b.bits[Entity - b.min];
 }
 
+// Whether a group of elements can be a domain (the In of a term, a support).
+// The list of ElementsOf[..., ConnectedTo ...] holds pairs for Trace (an
+// element of the boundary and the index of the element connected to it), not
+// elements: as a domain it was silently empty.
+bool Check_IsElementsOfDomain(struct Group *Group_P)
+{
+  if(Group_P->FunctionType != ELEMENTSOF ||
+     Group_P->SuppListType != SUPPLIST_CONNECTEDTO)
+    return true;
+  static MessageOnce once;
+  if(once.first())
+    Message::Error("Group '%s' (ElementsOf[..., ConnectedTo ...]) can only be "
+                   "used as the argument of Trace, not as a domain",
+                   Group_P->Name);
+  return false;
+}
+
 int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
 {
   // (the entities of a group are those of the mesh for which it was first
@@ -117,8 +134,12 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
     if((Group_P->InitialList && !Group_P->ExtendedList) ||
        (Group_P->InitialSuppList && !Group_P->ExtendedSuppList))
       Generate_ExtendedGroup(Group_P);
+    // (with All as the main list every entity is in it, except for the edges
+    // ConnectedTo, which are selected in the extended list)
     return (
-      (!Group_P->InitialList ||
+      ((!Group_P->InitialList &&
+        !(Group_P->FunctionType == EDGESOF &&
+          Group_P->SuppListType == SUPPLIST_CONNECTEDTO)) ||
        (IsIntInList(Group_P->ExtendedList, Entity))) &&
       (!Group_P->InitialSuppList ||
        ((Group_P->SuppListType == SUPPLIST_CONNECTEDTO) ||
@@ -126,6 +147,7 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
         !IsIntInList(Group_P->ExtendedSuppList, Entity))));
 
   case ELEMENTSOF:
+    if(!Check_IsElementsOfDomain(Group_P)) return 0;
   case EDGESOFTREEIN:
   case FACETSOFTREEIN:
     if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
@@ -362,6 +384,13 @@ void Generate_ExtendedGroup(struct Group *Group_P)
     }
     break;
   }
+}
+
+// Whether a region is in the main list of a group: a NULL list is All (every
+// region)
+static bool IsRegionInInitialList(List_T *InitialList, int Region)
+{
+  return !InitialList || List_Search(InitialList, &Region, fcmp_int);
 }
 
 void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
@@ -651,7 +680,7 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
   int Nbr_Element = Geo_GetNbrGeoElements();
   for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     struct Geo_Element *Geo_Element = Geo_GetGeoElement(i_Element);
-    if(List_Search(InitialList, &Geo_Element->Region, fcmp_int)) {
+    if(IsRegionInInitialList(InitialList, Geo_Element->Region)) {
       if(Geo_Element->NbrEdges == 0) Geo_CreateEdgesOfElement(Geo_Element);
       for(int i_Entity = 0; i_Entity < Geo_Element->NbrEdges; i_Entity++) {
         const int *Num_Nodes =
@@ -910,7 +939,7 @@ List_T *GenEle_OnPositiveSideOf::gen_ExtendedList(List_T *InitialList,
     for(i_Element = 0; i_Element < nb_Element; i_Element++) {
       geoElement = Geo_GetGeoElement(i_Element);
 
-      if(List_Search(InitialList, &geoElement->Region, fcmp_int)) {
+      if(IsRegionInInitialList(InitialList, geoElement->Region)) {
         nb_Node = geoElement->NbrNodes;
         nb_nodesOnSur = 0;
         for(i_Node = 0; i_Node < nb_Node; i_Node++)
@@ -1549,7 +1578,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
         GeoElement = Geo_GetGeoElement(i_Element);
-        if(List_Search(InitialList, &GeoElement->Region, fcmp_int)) {
+        if(IsRegionInInitialList(InitialList, GeoElement->Region)) {
           Nbr_Node = GeoElement->NbrNodes;
           for(i_Node = 0; i_Node < Nbr_Node; i_Node++)
             if(List_Search(ExtendedSuppList, &(GeoElement->NumNodes[i_Node]),
@@ -1577,7 +1606,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
       GeoElement = Geo_GetGeoElement(i_Element);
-      if(List_Search(InitialList, &GeoElement->Region, fcmp_int)) {
+      if(IsRegionInInitialList(InitialList, GeoElement->Region)) {
         Nbr_Node = GeoElement->NbrNodes;
         bool touch = false;
         for(i_Node = 0; i_Node < Nbr_Node && ExtendedSuppList; i_Node++) {
@@ -1618,7 +1647,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
       GeoElement = Geo_GetGeoElement(i_Element);
 
-      if(List_Search(InitialList, &GeoElement->Region, fcmp_int)) {
+      if(IsRegionInInitialList(InitialList, GeoElement->Region)) {
         for(i_Element2 = 0; i_Element2 < List_Nbr(ExtendedSuppList);
             i_Element2++) {
           GeoElement2 = Geo_GetGeoElement(
@@ -1653,7 +1682,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
     Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
       GeoElement = Geo_GetGeoElement(i_Element);
-      if(List_Search(InitialList, &GeoElement->Region, fcmp_int))
+      if(IsRegionInInitialList(InitialList, GeoElement->Region))
         Tree_Add(Entity_Tr, &GeoElement->Num);
     }
     *ExtendedList = Tree2List(Entity_Tr);

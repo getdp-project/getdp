@@ -6,6 +6,7 @@
 #ifndef POS_FORMULATION_H
 #define POS_FORMULATION_H
 
+#include <math.h>
 #include "ProData.h"
 #include "ListUtils.h"
 
@@ -18,6 +19,12 @@ void Pos_Formulation(struct Formulation *Formulation_P,
 void Pos_FemFormulation(struct Formulation *Formulation_P,
                         struct PostQuantity *PQ_P,
                         struct PostSubOperation *PostSubOperation_P);
+
+// The rounding errors of a time that is a sum of time steps
+inline double Pos_TimeTolerance(double time)
+{
+  return 1.e-15 + 1.e-10 * fabs(time);
+}
 
 int Pos_InitTimeSteps(struct PostSubOperation *PostSubOperation_P);
 void Pos_InitAllSolutions(List_T *TimeStep_L, int Index_TimeStep);

@@ -5,8 +5,87 @@
 
 #include "ProData.h"
 #include "Message.h"
+#include "BF.h"
 
 // BF_Edge_2
+
+// PRISM.  With lambda the barycentric coordinates of the triangle (u, v), the
+// function of a horizontal edge (a, b) is g(w) grad(lambda_a lambda_b), g =
+// (1 -+ w)/2 being 1 on the triangle of the edge and 0 on the other one, and
+// that of the vertical edge above the node a is -w/2 lambda_a e_w.  The trace
+// is grad(lambda_a lambda_b) on the triangles (the tetrahedron's function) and
+// -xi_e w_e on the lateral facets (the hexahedron's), and the tangential trace
+// is zero on the facets that do not contain the edge.  The functions differ
+// from grad(N_a N_b) (BF_GradNode_2E) by facet functions of the prism only
+// (BF_Edge_3F_a..d), so both give the same second order space.
+//
+// Writes the value if Curl is 0, the curl if it is 1.
+static int Pri_Edge_2E(int NumEntity, double u, double v, double w, int Curl,
+                       double s[])
+{
+  // the edges of Den_Prism (kernel/GeoEntity.h): the two nodes of the triangle
+  // for the horizontal edges, the node for the vertical ones
+  static const int Edge[9][3] = {{0, 1, -1}, {0, 2, -1}, {0, 0, 0},
+                                 {1, 2, -1}, {1, 1, 0},  {2, 2, 0},
+                                 {0, 1, 1},  {0, 2, 1},  {1, 2, 1}};
+  const double lam[3] = {1. - u - v, u, v};
+  const double dlam[3][2] = {{-1., -1.}, {1., 0.}, {0., 1.}};
+
+  if(NumEntity < 1 || NumEntity > 9) return 0;
+  const int a = Edge[NumEntity - 1][0], b = Edge[NumEntity - 1][1];
+  const int side = Edge[NumEntity - 1][2];
+
+  if(!side) { // vertical edge
+    if(!Curl) {
+      s[0] = 0.;
+      s[1] = 0.;
+      s[2] = -0.5 * w * lam[a];
+    }
+    else {
+      s[0] = -0.5 * w * dlam[a][1];
+      s[1] = 0.5 * w * dlam[a][0];
+      s[2] = 0.;
+    }
+    return 1;
+  }
+
+  const double g = 0.5 * (1. + side * w), dg = 0.5 * side;
+  const double gx = lam[a] * dlam[b][0] + lam[b] * dlam[a][0];
+  const double gy = lam[a] * dlam[b][1] + lam[b] * dlam[a][1];
+  if(!Curl) {
+    s[0] = g * gx;
+    s[1] = g * gy;
+    s[2] = 0.;
+  }
+  else { // grad g x grad(lambda_a lambda_b)
+    s[0] = -dg * gy;
+    s[1] = dg * gx;
+    s[2] = 0.;
+  }
+  return 1;
+}
+
+// PYRAMID.  The function of an edge is grad(N_a N_b), N the (rational) vertex
+// functions, as BF_GradNode_2E: its trace on the triangles is the
+// tetrahedron's.  On the base the trace of grad(N_a N_b) is not the -xi_e w_e
+// of the hexahedron and of the quadrangle, so the functions of the four edges
+// of the base get a correction with the missing trace on the base and no
+// tangential trace on the triangles (BF_Edge_2E_PyramidBase, with the facet
+// functions of the base in BF_Edge_3.cpp).
+static void Pyr_Edge_2E(struct Element *Element, int NumEntity, double u,
+                        double v, double w, int Curl, double s[])
+{
+  // the vertex functions of the first-order pyramid, also on the higher-order
+  // pyramids
+  static struct Element Pyr;
+  Pyr.Type = PYRAMID;
+
+  double r[3] = {0., 0., 0.};
+  s[0] = s[1] = s[2] = 0.;
+  if(!Curl) BF_GradNode_2E(&Pyr, NumEntity, u, v, w, s);
+  BF_Edge_2E_PyramidBase(Element, NumEntity, u, v, w, Curl, r);
+  for(int d = 0; d < 3; d++) s[d] += r[d];
+}
 
 // Edges
 
@@ -17,11 +96,14 @@
 // (LINE, TRIANGLE, TETRAHEDRON, QUADRANGLE, HEXAHEDRON): grad(N_a N_b) on the
 // simplices, -xi_e w_e on the quadrangles and hexahedra (w_e the Whitney
 // function of the edge, xi_e the coordinate along it).  So the function is
-// H(curl) conforming between these elements.  PRISM and PYRAMID have no case:
-// on meshes with them use BF_GradNode_2E, grad(N_a N_b) on every element type.
-// It is a pure gradient (its dofs must be gauged away wherever only the curl
-// is assembled); on quadrangles and hexahedra, together with BF_Edge_3F_a..d
-// (and BF_Edge_3V_a..f), it spans the same second order space as -xi_e w_e.
+// H(curl) conforming between these elements.  PRISM and PYRAMID follow the
+// same rule (see Pri_Edge_2E and Pyr_Edge_2E above): grad(N_a N_b) on their
+// triangles, -xi_e w_e on their quadrangles.
+// BF_GradNode_2E is grad(N_a N_b) on every element type.  It is a pure
+// gradient (its dofs must be gauged away wherever only the curl is assembled);
+// on quadrangles, hexahedra, prisms and pyramids, together with
+// BF_Edge_3F_a..d (and BF_Edge_3V_a..f), it spans the same second order space
+// as BF_Edge_2E.
 void BF_Edge_2E(struct Element *Element, int NumEntity, double u, double v,
                 double w, double s[])
 {
@@ -214,26 +296,27 @@ void BF_Edge_2E(struct Element *Element, int NumEntity, double u, double v,
     }
     break;
 
-  // Not implemented.  s[] is zeroed rather than left alone: Message::Error does
-  // not stop GetDP here, so an untouched s[] would hand the assembly whatever
-  // was on the stack -- which is how a hexahedral conductor bridged to a
-  // tetrahedral air by PYRAMIDS (gmsh puts them there by itself) came out with
-  // twice the right inductance instead of stopping.
   case PRISM:
   case PRISM_2:
   case PRISM_2_15N:
   case PRISM_3:
   case PRISM_4:
-    s[0] = s[1] = s[2] = 0.;
-    Message::Error("BF_Edge_2E not ready for PRISM");
+    if(!Pri_Edge_2E(NumEntity, u, v, w, 0, s)) {
+      s[0] = s[1] = s[2] = 0.;
+      WrongNumEntity;
+    }
     break;
 
   case PYRAMID:
   case PYRAMID_2:
   case PYRAMID_2_13N:
   case PYRAMID_3:
-    s[0] = s[1] = s[2] = 0.;
-    Message::Error("BF_Edge_2E not ready for PYRAMID");
+    if(NumEntity < 1 || NumEntity > 8) {
+      s[0] = s[1] = s[2] = 0.;
+      WrongNumEntity;
+    }
+    else
+      Pyr_Edge_2E(Element, NumEntity, u, v, w, 0, s);
     break;
 
   default:
@@ -354,6 +437,29 @@ void BF_CurlEdge_2E(struct Element *Element, int NumEntity, double u, double v,
       break;
     default: WrongNumEntity;
     }
+    break;
+
+  case PRISM:
+  case PRISM_2:
+  case PRISM_2_15N:
+  case PRISM_3:
+  case PRISM_4:
+    if(!Pri_Edge_2E(NumEntity, u, v, w, 1, s)) {
+      s[0] = s[1] = s[2] = 0.;
+      WrongNumEntity;
+    }
+    break;
+
+  case PYRAMID:
+  case PYRAMID_2:
+  case PYRAMID_2_13N:
+  case PYRAMID_3:
+    if(NumEntity < 1 || NumEntity > 8) {
+      s[0] = s[1] = s[2] = 0.;
+      WrongNumEntity;
+    }
+    else
+      Pyr_Edge_2E(Element, NumEntity, u, v, w, 1, s);
     break;
 
   default: // for all other defined element types

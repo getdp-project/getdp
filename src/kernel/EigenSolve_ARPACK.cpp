@@ -135,84 +135,63 @@ void EigenPar(const char *filename, struct EigenPar *par)
 // the regular mode (bmat='I') and apply the shift "by hand", which
 // allows us to use arbitrary matrices K and M.
 
-static void Arpack2GetDP(int N, complex_16 *in, gVector *out)
+// Arpack works on complex vectors. A system that is not complex (a single
+// harmonic) has real matrices: its operator is applied to the real parts
+// (Part = 0) and to the imaginary parts (Part = 1) of the Arpack vector, one
+// after the other. (Giving it the real parts only is not a linear operator on
+// the complex vectors, and led to wrong eigenvalues and eigenvectors.)
+
+static void Arpack2GetDP(int N, complex_16 *in, gVector *out, int Part)
 {
   int i, j;
-  double re, im;
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
   for(i = 0; i < N; i++) {
-    re = in[i].re;
-    im = in[i].im;
     j = i * incr;
     if(Current.NbrHar == 2)
-      LinAlg_SetComplexInVector(re, im, out, j, j + 1);
+      LinAlg_SetComplexInVector(in[i].re, in[i].im, out, j, j + 1);
     else
-      LinAlg_SetDoubleInVector(re, out, j);
+      LinAlg_SetDoubleInVector(Part ? in[i].im : in[i].re, out, j);
   }
   LinAlg_AssembleVector(out);
 }
 
 static void Arpack2GetDPSplit(int N, complex_16 *in, gVector *out1,
-                              gVector *out2)
+                              gVector *out2, int Part)
 {
-  int i, j;
-  double re, im;
-  int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
-  for(i = 0; i < N / 2; i++) {
-    j = i * incr;
-    re = in[i].re;
-    im = in[i].im;
-    if(Current.NbrHar == 2)
-      LinAlg_SetComplexInVector(re, im, out1, j, j + 1);
-    else
-      LinAlg_SetDoubleInVector(re, out1, j);
-    re = in[N / 2 + i].re;
-    im = in[N / 2 + i].im;
-    if(Current.NbrHar == 2)
-      LinAlg_SetComplexInVector(re, im, out2, j, j + 1);
-    else
-      LinAlg_SetDoubleInVector(re, out2, j);
-  }
-  LinAlg_AssembleVector(out1);
-  LinAlg_AssembleVector(out2);
+  Arpack2GetDP(N / 2, in, out1, Part);
+  Arpack2GetDP(N / 2, in + N / 2, out2, Part);
 }
 
-static void GetDP2Arpack(gVector *in, complex_16 *out)
+static void GetDP2Arpack(gVector *in, complex_16 *out, int Part)
 {
   int i, N;
   double re, im = 0.;
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
   LinAlg_GetVectorSize(in, &N);
   for(i = 0; i < N; i += incr) {
-    if(Current.NbrHar == 2)
+    if(Current.NbrHar == 2) {
       LinAlg_GetComplexInVector(&re, &im, in, i, i + 1);
-    else
+      out[i / incr].re = re;
+      out[i / incr].im = im;
+    }
+    else {
       LinAlg_GetDoubleInVector(&re, in, i);
-    out[i / incr].re = re;
-    out[i / incr].im = im;
+      if(Part)
+        out[i].im = re;
+      else
+        out[i].re = re;
+    }
   }
 }
 
-static void GetDP2ArpackMerge(gVector *in1, gVector *in2, complex_16 *out)
+static void GetDP2ArpackMerge(gVector *in1, gVector *in2, complex_16 *out,
+                              int Part)
 {
-  int i, N;
-  double re, im = 0.;
+  int N;
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
   LinAlg_GetVectorSize(in1, &N);
-  for(i = 0; i < N; i += incr) {
-    if(Current.NbrHar == 2)
-      LinAlg_GetComplexInVector(&re, &im, in1, i, i + 1);
-    else
-      LinAlg_GetDoubleInVector(&re, in1, i);
-    out[i / incr].re = re;
-    out[i / incr].im = im;
-    if(Current.NbrHar == 2)
-      LinAlg_GetComplexInVector(&re, &im, in2, i, i + 1);
-    else
-      LinAlg_GetDoubleInVector(&re, in2, i);
-    out[N / incr + i / incr].re = re;
-    out[N / incr + i / incr].im = im;
-  }
+  GetDP2Arpack(in1, out, Part);
+  GetDP2Arpack(in2, out + N / incr, Part);
 }
 
 void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
@@ -625,7 +604,10 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     LinAlg_ProdMatrixDouble(&D, -1., &D);
   }
 
-  // Keep calling znaupd again and again until ido == 99
+  // Keep calling znaupd again and again until ido == 99. The operator of a
+  // real system is applied to the real and to the imaginary parts of the
+  // Arpack vector
+  const int nbParts = (Current.NbrHar == 2) ? 1 : 2;
   k = 0;
   do {
     znaupd_(&ido, &bmat, &n, which, &nev, &tol, resid, &ncv, v, &ldv, iparam,
@@ -633,31 +615,33 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     if(ido == 1 || ido == -1) {
       Message::Info("Arpack iteration %d", k + 1);
 
-      if(!quad_evp) {
-        Arpack2GetDP(n, &workd[ipntr[0] - 1], &v1);
-        LinAlg_ProdMatrixVector(M, &v1, &v2);
-        if(!k)
-          LinAlg_Solve(K, &v2, &DofData_P->Solver, &v1);
-        else
-          LinAlg_SolveAgain(K, &v2, &DofData_P->Solver, &v1);
-        GetDP2Arpack(&v1, &workd[ipntr[1] - 1]);
-      }
-      else {
-        Arpack2GetDPSplit(n, &workd[ipntr[0] - 1], &x, &y);
-        LinAlg_ProdMatrixVector(M, &y, &w2);
-        LinAlg_ProdMatrixVector(L, &x, &v1);
-        LinAlg_AddVectorVector(&v1, &w2, &v1);
-        LinAlg_ProdMatrixVector(M, &x, &w1);
-        LinAlg_AddVectorProdVectorDouble(&v1, &w1, shift_r, &v1);
-        if(!k)
-          LinAlg_Solve(&D, &v1, &DofData_P->Solver, &w1);
-        else
-          LinAlg_SolveAgain(&D, &v1, &DofData_P->Solver, &w1);
-        LinAlg_ProdMatrixVector(K, &x, &v1);
-        LinAlg_ProdVectorDouble(&v1, -1., &v1);
-        LinAlg_AddVectorProdVectorDouble(&v1, &w2, shift_r, &v1);
-        LinAlg_SolveAgain(&D, &v1, &DofData_P->Solver, &w2);
-        GetDP2ArpackMerge(&w1, &w2, &workd[ipntr[1] - 1]);
+      for(int part = 0; part < nbParts; part++) {
+        if(!quad_evp) {
+          Arpack2GetDP(n, &workd[ipntr[0] - 1], &v1, part);
+          LinAlg_ProdMatrixVector(M, &v1, &v2);
+          if(!k && !part)
+            LinAlg_Solve(K, &v2, &DofData_P->Solver, &v1);
+          else
+            LinAlg_SolveAgain(K, &v2, &DofData_P->Solver, &v1);
+          GetDP2Arpack(&v1, &workd[ipntr[1] - 1], part);
+        }
+        else {
+          Arpack2GetDPSplit(n, &workd[ipntr[0] - 1], &x, &y, part);
+          LinAlg_ProdMatrixVector(M, &y, &w2);
+          LinAlg_ProdMatrixVector(L, &x, &v1);
+          LinAlg_AddVectorVector(&v1, &w2, &v1);
+          LinAlg_ProdMatrixVector(M, &x, &w1);
+          LinAlg_AddVectorProdVectorDouble(&v1, &w1, shift_r, &v1);
+          if(!k && !part)
+            LinAlg_Solve(&D, &v1, &DofData_P->Solver, &w1);
+          else
+            LinAlg_SolveAgain(&D, &v1, &DofData_P->Solver, &w1);
+          LinAlg_ProdMatrixVector(K, &x, &v1);
+          LinAlg_ProdVectorDouble(&v1, -1., &v1);
+          LinAlg_AddVectorProdVectorDouble(&v1, &w2, shift_r, &v1);
+          LinAlg_SolveAgain(&D, &v1, &DofData_P->Solver, &w2);
+          GetDP2ArpackMerge(&w1, &w2, &workd[ipntr[1] - 1], part);
+        }
       }
 
       k++;
@@ -701,8 +685,12 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     Message::Error("Arpack code = %d (eigenvector post-processing)", info);
 
   // Compute the unshifted eigenvalues and print them, and store the
-  // associated eigenvectors
-  newsol = 0;
+  // associated eigenvectors. The first eigenvector is stored in the current
+  // solution, the one that the generation of the system made for the current
+  // time step; unless it holds the last eigenvector of a previous EigenSolve
+  // of the same system, which must be kept
+  newsol = DofData_P->CurrentSolution->HasEigenvalue &&
+           DofData_P->CurrentSolution->TimeStep != (int)Current.TimeStep;
   for(k = 0; k < nev; k++) {
     // Unshift the eigenvalues
     tmp = SQU(d[k].re) + SQU(d[k].im);
@@ -781,6 +769,30 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
     DofData_P->CurrentSolution->TimeFunctionValues = NULL;
     DofData_P->CurrentSolution->SolutionExist = 1;
     int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
+    if(Current.NbrHar != 2) {
+      // Only the real part of the eigenvector is stored, and Arpack gives the
+      // eigenvector with an arbitrary complex factor: choose the factor that
+      // makes its largest entry real, so that the real part is not small (for
+      // a real eigenvalue of a real problem it is then an eigenvector)
+      int nx = DofData_P->NbrDof, jmax = 0;
+      double amax = 0.;
+      for(j = 0; j < nx; j++) {
+        double a = SQU(z[k * n + j].re) + SQU(z[k * n + j].im);
+        if(a > amax) {
+          amax = a;
+          jmax = j;
+        }
+      }
+      if(amax > 0.) {
+        const double c = z[k * n + jmax].re / sqrt(amax);
+        const double si = -z[k * n + jmax].im / sqrt(amax);
+        for(j = 0; j < nx; j++) {
+          const double re = z[k * n + j].re, im = z[k * n + j].im;
+          z[k * n + j].re = c * re - si * im;
+          z[k * n + j].im = si * re + c * im;
+        }
+      }
+    }
     for(l = 0; l < DofData_P->NbrDof; l += incr) {
       j = l / incr;
       if(Current.NbrHar == 2) {

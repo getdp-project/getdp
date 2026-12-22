@@ -214,7 +214,12 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
   }
 
   Message::Info("               %-24s%-24s%-12s", "Re", "Im", "Relative error");
-  bool newsol = false;
+  // The first eigenvector is stored in the current solution, the one that the
+  // generation of the system made for the current time step; unless it holds
+  // the last eigenvector of a previous EigenSolve of the same system, which
+  // must be kept
+  bool newsol = DofData_P->CurrentSolution->HasEigenvalue &&
+                DofData_P->CurrentSolution->TimeStep != (int)Current.TimeStep;
   PetscInt numStored = 0;
 #if !defined(PETSC_USE_COMPLEX)
   // the eigenvalues kept (realified system), each with an eigenvector made
@@ -358,7 +363,19 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
     // SLEPc returns eigenvectors normalized in L-2 norm. Renormalize them in
     // L-infty norm so that the absolute value of the largest element is 1
     double norm = 0;
-    LinAlg_VectorNormInf(&DofData_P->CurrentSolution->x, &norm);
+#if !defined(PETSC_USE_COMPLEX)
+    if(_realified()) {
+      // (the largest modulus of the complex values, as in complex arithmetic,
+      // and not the largest of their real and imaginary parts)
+      double in = 0.;
+      for(std::size_t k = 0; k < z.size(); k++)
+        in = std::max(in, std::abs(z[k]));
+      MPI_Allreduce(&in, &norm, 1, MPI_DOUBLE, MPI_MAX,
+                    PetscObjectComm((PetscObject)xr));
+    }
+    else
+#endif
+      LinAlg_VectorNormInf(&DofData_P->CurrentSolution->x, &norm);
     if(norm > 1.e-16)
       LinAlg_ProdVectorDouble(&DofData_P->CurrentSolution->x, 1. / norm,
                               &DofData_P->CurrentSolution->x);
@@ -651,12 +668,15 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   // SLEPc notation: sum_k f_k(lambda) A[k] x = 0, with lambda = iw (the shift
   // is on iw)
 
-  // the operators: 2 to 6 of them, without gap
+  // the operators: 1 to 6 of them, without gap, and the matrix of the terms
+  // without Eig (M1) if there are such terms, which is the constant part of
+  // the problem (a function equal to 1); at least 2 operators in all
   int num = 0;
   while(num < 6 && DofData_P->Flag_Init[7 - num]) num++;
   for(int k = 7 - num; k >= 2; k--)
     if(DofData_P->Flag_Init[k]) num = 0;
-  if(num < 2) {
+  const bool constant = DofData_P->Flag_Init[1];
+  if(!num || num + (constant ? 1 : 0) < 2) {
     Message::Error("Illegal use of Rational...");
     return;
   }
@@ -674,19 +694,25 @@ static void _rationalEVP(struct DofData *DofData_P, int numEigenValues,
   }
 
   Message::Info("Solving non-linear eigenvalue problem using slepc NEP");
-  Message::Info("Number of Operators %d - Setting %d Rational functions :",
-                num, num);
   std::vector<std::vector<PetscScalar> > numerators =
     _coefficients(RationalCoefsNum, num);
   std::vector<std::vector<PetscScalar> > denominators =
     _coefficients(RationalCoefsDen, num);
+  if(constant) {
+    numerators.push_back(std::vector<PetscScalar>(1, 1.));
+    denominators.push_back(std::vector<PetscScalar>(1, 1.));
+    num++;
+  }
+  Message::Info("Number of Operators %d - Setting %d Rational functions :",
+                num, num);
   std::vector<Mat> A(num);
   std::vector<FN> f(num);
   for(int i = 0; i < num; i++) {
     gMatrix *M;
     gVector *m;
     List_T **ms;
-    Cal_GetSeparate(DofData_P, 7 - i, &M, &m, &ms);
+    Cal_GetSeparate(DofData_P, (constant && i == num - 1) ? 1 : 7 - i, &M, &m,
+                    &ms);
     A[i] = M->M;
     _try(FNCreate(PetscObjectComm((PetscObject)A[i]), &f[i]));
     _try(FNSetType(f[i], FNRATIONAL));

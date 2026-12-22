@@ -4,6 +4,7 @@
    getdp eigen_solve_polynomial.pro -msh parallel.msh -solve Quadratic
    getdp eigen_solve_polynomial.pro -msh parallel.msh -solve Quartic
    getdp eigen_solve_polynomial.pro -msh parallel.msh -solve RationalFunction
+   getdp eigen_solve_polynomial.pro -msh parallel.msh -solve RationalConstant
 
    With K the stiffness and M the mass matrix of the Laplacian of
    eigen_solve.pro, whose discrete eigenvalues mu (K u = mu M u) are computed
@@ -21,6 +22,11 @@
    - RationalFunction (F_4): K u + (i w)^2 / (1 + b i w) M u = 0, i.e. w^2 - i b mu w - mu =
      0: w = Sqrt[mu - (b mu)^2 / 4] + i b mu / 2. (The solver NLEIGS needs the
      region of the complex plane where the eigenvalues i w are searched.)
+
+   - RationalConstant (F_5): the same problem, with half of K in a term
+     without Eig, which is the constant part of a rational problem: K / 2 u +
+     K / 2 u + (i w)^2 / (1 + b i w) M u = 0. (This term was ignored: EigenSolve
+     solved the problem with K / 2 only.)
 
    The shift is on i w: the three eigenvalues closest to 3 i are those of the
    three first modes, in the same order. The checks stop getdp with an error
@@ -95,6 +101,17 @@ Formulation {
     }
     Equation {
       Integral { Eig[ Dof{d u}, {d u} ]; Rational 1; In Domain; Jacobian J; Integration I; }
+      Integral { Eig[ Dof{u}, {u} ]; Rational 2; In Domain; Jacobian J; Integration I; }
+    }
+  }
+  // (the same problem, half of K in a term without Eig)
+  { Name F_5; Type FemEquation;
+    Quantity {
+      { Name u; Type Local; NameOfSpace H; }
+    }
+    Equation {
+      Integral { [ 0.5 * Dof{d u}, {d u} ]; In Domain; Jacobian J; Integration I; }
+      Integral { Eig[ 0.5 * Dof{d u}, {d u} ]; Rational 1; In Domain; Jacobian J; Integration I; }
       Integral { Eig[ Dof{u}, {u} ]; Rational 2; In Domain; Jacobian J; Integration I; }
     }
   }
@@ -177,6 +194,27 @@ Resolution {
       Call Check;
     }
   }
+  { Name RationalConstant;
+    System {
+      { Name L; NameOfFormulation F_1; Type Complex; }
+      { Name A; NameOfFormulation F_5; Type Complex; }
+    }
+    Operation {
+      SetSolverOptions["-eps_tol 1e-10"];
+      GenerateSeparate[L]; EigenSolve[L, 3, 0, 0];
+      SetSolverOptions["-nep_tol 1e-10 -rg_type interval -rg_interval_endpoints -3,1,1,7.5"];
+      GenerateSeparate[A];
+      EigenSolve[A, 3, 0, 3, Keep[], { {1}, {1, 0, 0} }, { {1}, {b, 1} }];
+      For k In {1:3}
+        PostOperation[Values_1~{k}];
+        Evaluate[ $mu~{k} = $re~{k}^2 ];
+        Evaluate[ $wr~{k} = Sqrt[$mu~{k} - (b * $mu~{k})^2 / 4],
+                  $wi~{k} = b * $mu~{k} / 2 ];
+        PostOperation[Values_5~{k}];
+      EndFor
+      Call Check;
+    }
+  }
 }
 
 // (the systems share the function space: each post-processing names its
@@ -188,7 +226,7 @@ PostProcessing {
       { Name im; Value { Term { [ $EigenvalueImag ]; In Domain; Jacobian J; } } }
     }
   }
-  For f In {2:4}
+  For f In {2:5}
     { Name P~{f}; NameOfFormulation F~{f}; NameOfSystem A;
       Quantity {
         { Name re; Value { Term { [ $EigenvalueReal ]; In Domain; Jacobian J; } } }
@@ -199,7 +237,7 @@ PostProcessing {
 }
 
 PostOperation {
-  For f In {1:4}
+  For f In {1:5}
     For k In {1:3}
       { Name Values~{f}~{k}; NameOfPostProcessing P~{f};
         Operation {

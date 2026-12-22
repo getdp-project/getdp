@@ -342,13 +342,16 @@ void Operation_IterativeLoop(struct Resolution *Resolution_P,
     // IterativeLoop stop criterion NB: In SolveJac:
     // (Current.RelativeDifference+=Current.Residual) NB: In SolveJacAdapt:
     // (Current.RelativeDifference=Current.Residual)
+    // (a Break is taken by this loop also when the iteration converges, or
+    // it would stop the enclosing loop)
+    const bool Break = Operation_TakeBreak();
     if((Current.RelativeDifference <=
         Operation_P->Case.IterativeLoop.Criterion) ||
        (Current.RelativeDifference !=
         Current.RelativeDifference)) // NaN or Inf
       break;
 
-    if(Operation_TakeBreak()) break;
+    if(Break) break;
 
     Current.RelativeDifferenceOld =
       Current.RelativeDifference;
@@ -462,7 +465,22 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
     Message::Error("Incompatible sizes of Butcher Tableaux");
     return;
   }
-  Current.Time = Operation_P->Case.TimeLoopRungeKutta.Time0;
+  const double TimeMax = Operation_P->Case.TimeLoopRungeKutta.TimeMax;
+  const double End =
+    TimeMax -
+    1.e-7 * fabs(TimeMax - Operation_P->Case.TimeLoopRungeKutta.Time0);
+  // (as the other time loops, from the time of a restart if it is before
+  // TimeMax; SaveSolutions then saves all the solutions, those read at the
+  // restart included: the file is written anew, not appended to)
+  if(Run.Restart) {
+    if(Current.Time < End) {
+      Run.Restart = false;
+      Run.ResHeaderStep = -1;
+    }
+  }
+  else
+    Current.Time = Operation_P->Case.TimeLoopRungeKutta.Time0;
+
   gVector xn, rhs;
   LinAlg_CreateVector(&xn, DofData_P, Current.DofData->NbrDof);
   LinAlg_CreateVector(&rhs, DofData_P, Current.DofData->NbrDof);
@@ -470,10 +488,32 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
   for(int i = 0; i < numStepRK; i++)
     LinAlg_CreateVector(&ki[i], DofData_P, Current.DofData->NbrDof);
 
-  const double TimeMax = Operation_P->Case.TimeLoopRungeKutta.TimeMax;
-  const double End =
-    TimeMax -
-    1.e-7 * fabs(TimeMax - Operation_P->Case.TimeLoopRungeKutta.Time0);
+  // The Dofs fixed by a constraint with a time function, u_c(t) = v tf(t): the
+  // separate assembly is done with tf = 1, the vectors m1s and m2s holding
+  // what each time function brings to the right-hand sides m1 and m2 (-K_c v
+  // and -M_c v). The scheme solves M x' = m1(t) - K x + m2s tf'(t), which is
+  // written M y' = m1(t) - K x with y = x - g tf(t) and M g = m2s, so that
+  // the time functions need not be differentiated: the stages are those of y,
+  // and x = y + g tf(t) at the time of each stage and at the end of the step
+  // (g is computed once per time step, at its first stage).
+  const int numTF = List_Nbr(DofData_P->TimeFunctionIndex);
+  std::vector<gVector> g(numTF);
+  std::vector<bool> hasG(numTF, false);
+  for(int l = 1; l < numTF; l++)
+    LinAlg_CreateVector(&g[l], DofData_P, Current.DofData->NbrDof);
+  auto timeFunctions = [&]() {
+    double *all = Get_TimeFunctionValues(DofData_P);
+    std::vector<double> tf(numTF);
+    for(int l = 0; l < numTF; l++)
+      tf[l] = all[*(int *)List_Pointer(DofData_P->TimeFunctionIndex, l)];
+    Free(all);
+    return tf;
+  };
+
+  // all the solutions are kept, for SaveSolutions after the loop
+  const bool Save_KeepSolutions = Run.KeepSolutions;
+  Run.KeepSolutions = true;
+
   while(Current.Time < End) {
     if(Operation_MustStop())
       break;
@@ -485,10 +525,20 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
       &Value);
     Current.DTime = Value.Val[0];
     Current.TimeStep += 1.;
+    const std::vector<double> tfn = timeFunctions();
+    // adds g (tf(t) - tf(tn)) to the current solution
+    auto addFixed = [&](const std::vector<double> &tf) {
+      for(int l = 1; l < numTF; l++)
+        if(hasG[l] && tf[l] != tfn[l])
+          LinAlg_AddVectorProdVectorDouble(&DofData_P->CurrentSolution->x,
+                                           &g[l], tf[l] - tfn[l],
+                                           &DofData_P->CurrentSolution->x);
+    };
     for(int i = 0; i < numStepRK; i++) {
       double ci;
       List_Read(Operation_P->Case.TimeLoopRungeKutta.ButcherC, i, &ci);
       Current.Time = tn + ci * Current.DTime;
+      const std::vector<double> tf = timeFunctions();
       LinAlg_CopyVector(&xn, &DofData_P->CurrentSolution->x);
       // FIXME: warning, this assumes an explicit RK scheme!
       for(int j = 0; j < i; j++) {
@@ -499,6 +549,7 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
                                          &ki[j], aij,
                                          &DofData_P->CurrentSolution->x);
       }
+      if(i) addFixed(tf);
       Run.TypeAssembly = ASSEMBLY_SEPARATE;
       Init_SystemData(DofData_P, Flag_Jac);
       Generate_System(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, 1);
@@ -506,10 +557,27 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
                               &DofData_P->CurrentSolution->x, &rhs);
       LinAlg_ProdVectorDouble(&rhs, -1., &rhs);
       // (the right-hand side of the terms without time derivative: the
-      // sources, with GenerateSeparate)
-      if(DofData_P->Flag_Init[1])
+      // sources, with GenerateSeparate, and the fixed Dofs, with the values
+      // of their time functions)
+      if(DofData_P->Flag_Init[1]) {
         LinAlg_AddVectorProdVectorDouble(&rhs, &DofData_P->m1, 1., &rhs);
+        for(int l = 1; l < numTF; l++)
+          if(tf[l] != 1.)
+            LinAlg_AddVectorProdVectorDouble(
+              &rhs, (gVector *)List_Pointer(DofData_P->m1s, l), tf[l] - 1.,
+              &rhs);
+      }
       LinAlg_ProdVectorDouble(&rhs, Current.DTime, &rhs);
+      if(!i && DofData_P->Flag_Init[2]) {
+        for(int l = 1; l < numTF; l++) {
+          gVector *m2s = (gVector *)List_Pointer(DofData_P->m2s, l);
+          double norm;
+          LinAlg_VectorNorm2(m2s, &norm);
+          hasG[l] = (norm != 0.);
+          if(hasG[l])
+            LinAlg_Solve(&DofData_P->M2, m2s, &DofData_P->Solver, &g[l]);
+        }
+      }
       LinAlg_Solve(&DofData_P->M2, &rhs, &DofData_P->Solver, &ki[i]);
     }
     // restore previous time step
@@ -527,7 +595,9 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
     }
 
     Current.Time = tn + Current.DTime;
-    // (the solution had the time of the last stage)
+    addFixed(timeFunctions());
+    // (the solution had the time of the last stage, and time functions equal
+    // to 1)
     Dof_SetSolutionAttributes(DofData_P, DofData_P->CurrentSolution);
     Free(DofData_P->CurrentSolution->TimeFunctionValues);
     DofData_P->CurrentSolution->TimeFunctionValues =
@@ -536,9 +606,12 @@ void Operation_TimeLoopRungeKutta(struct Resolution *Resolution_P,
     if(Operation_TakeBreak()) break;
   }
 
+  Run.KeepSolutions = Save_KeepSolutions;
+
   LinAlg_DestroyVector(&xn);
   LinAlg_DestroyVector(&rhs);
   for(int i = 0; i < numStepRK; i++) LinAlg_DestroyVector(&ki[i]);
+  for(int l = 1; l < numTF; l++) LinAlg_DestroyVector(&g[l]);
 }
 
 void Operation_Sleep(struct Resolution *Resolution_P,

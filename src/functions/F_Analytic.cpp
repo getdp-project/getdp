@@ -1685,10 +1685,11 @@ void F_AcousticFieldSoftCylinder(F_ARG)
   double kr = k * r;
   double kR = k * R;
 
-  // 3rd parameter: incidence direction
+  // 3rd parameter: incidence angle a, for the plane wave
+  // e^{ik(x cos a + y sin a)}, i.e. the series in cos(n (theta - a))
   if(Fct->NbrParameters > 2) {
     double thetaInc = Fct->Para[2];
-    theta += thetaInc;
+    theta -= thetaInc;
   }
 
   // 4th/5th parameters: range of modes
@@ -1951,10 +1952,11 @@ void F_AcousticFieldHardCylinder(F_ARG)
   double kr = k * r;
   double kR = k * R;
 
-  // 3rd parameter: incidence direction
+  // 3rd parameter: incidence angle a, for the plane wave
+  // e^{ik(x cos a + y sin a)}, i.e. the series in cos(n (theta - a))
   if(Fct->NbrParameters > 2) {
     double thetaInc = Fct->Para[2];
-    theta += thetaInc;
+    theta -= thetaInc;
   }
 
   // 4th/5th parameters: range of modes

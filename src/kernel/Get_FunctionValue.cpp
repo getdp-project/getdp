@@ -141,9 +141,25 @@ int Get_IntegrationDegree(struct Element *Element,
     // the orders of the vector functions are half integers for the
     // incomplete polynomials (e.g. 0.5 for the Whitney functions, of degree
     // 1)
-    int d = (int)ceil(BF->Order - 1.e-6);
-    // the nodal functions have the order of the element
-    if(BF->Function == (void (*)())BF_Node && d < geometric) d = geometric;
+    double order = BF->Order;
+    // the order of a Legendre function depends on the type of element (that
+    // of the BasisFunction is its order on the simplices: the functions of
+    // the edges are of higher degree on the other elements)
+    if(BF->Legendre > 0) {
+      const double o = BF_GetLegendreOrder(BF, Element->Type);
+      if(o >= 0.) order = o;
+    }
+    int d = (int)ceil(order - 1.e-6);
+    // the nodal functions, and those made of them, have the order of the
+    // element
+    void (*const F)() = BF->Function;
+    if((F == (void (*)())BF_Node || F == (void (*)())BF_GroupOfNodes ||
+        F == (void (*)())BF_PerpendicularEdge ||
+        F == (void (*)())BF_GroupOfPerpendicularEdges ||
+        F == (void (*)())BF_NodeX || F == (void (*)())BF_NodeY ||
+        F == (void (*)())BF_NodeZ) &&
+       d < geometric)
+      d = geometric;
     // the functions that are derivatives (e.g. BF_GradNode, whose derivative
     // is BF_Zero) have the order of the derivative on the simplices: on the
     // other elements they keep the degree in the other variables (one too
@@ -163,12 +179,33 @@ int Get_IntegrationDegree(struct Element *Element,
 // straight simplices, whose Jacobian is constant; one degree on the other
 // straight elements, and two per order of the geometry beyond the first on
 // the curved ones (the integrands are then rational functions: these are
-// rules of thumb)
+// rules of thumb). The axisymmetric Jacobians multiply the integrand by the
+// radius (one more degree), and those in the square of the radius (VolAxiSqu)
+// by two more degrees.
 int Get_GeometricIntegrationDegree(struct Element *Element)
 {
   bool simplex;
   const int geometric = Get_GeometricOrder(Element->Type, &simplex);
-  return (simplex ? 0 : 1) + 2 * (geometric - 1);
+  int axi = 0;
+  if(Element->JacobianCase) {
+    switch(Element->JacobianCase->TypeJacobian) {
+    case JACOBIAN_SUR_AXI:
+    case JACOBIAN_VOL_AXI:
+    case JACOBIAN_SUR_AXI_SPH_SHELL:
+    case JACOBIAN_VOL_AXI_SPH_SHELL:
+    case JACOBIAN_SUR_AXI_RECT_SHELL:
+    case JACOBIAN_VOL_AXI_RECT_SHELL:
+    case JACOBIAN_VOL_AXI_PLPD_X: axi = 1; break;
+    case JACOBIAN_SUR_AXI_SQU:
+    case JACOBIAN_VOL_AXI_SQU:
+    case JACOBIAN_SUR_AXI_SQU_SPH_SHELL:
+    case JACOBIAN_VOL_AXI_SQU_SPH_SHELL:
+    case JACOBIAN_SUR_AXI_SQU_RECT_SHELL:
+    case JACOBIAN_VOL_AXI_SQU_RECT_SHELL: axi = 2; break;
+    default: break;
+    }
+  }
+  return (simplex ? 0 : 1) + 2 * (geometric - 1) + axi;
 }
 
 void Get_FunctionValue(int Nbr_Function, void (*xFunctionBF[])(),

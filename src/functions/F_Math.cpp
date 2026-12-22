@@ -51,7 +51,10 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
 
 #undef scalar_real_1_arg
 
-// C math functions (complex scalar, 1 argument)
+// C math functions (complex scalar, 1 argument). A zero imaginary part is
+// taken as +0 (hence the "+ 0."): the opposite of a real number has -0, which
+// would put Sqrt and Log of a negative number on the other side of their
+// branch cut (Sqrt[-4] = -2i)
 
 #define scalar_cmplx_1_arg(func, string)                                       \
   int k;                                                                       \
@@ -66,7 +69,7 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
     V->Val[MAX_DIM] = 0.;                                                      \
     break;                                                                     \
   case 2:                                                                      \
-    tmp = std::complex<double>(A->Val[0], A->Val[MAX_DIM]);                    \
+    tmp = std::complex<double>(A->Val[0], A->Val[MAX_DIM] + 0.);               \
     tmp = func(tmp);                                                           \
     V->Val[0] = std::real(tmp);                                                \
     V->Val[MAX_DIM] = std::imag(tmp);                                          \
@@ -74,7 +77,7 @@ void F_Erf(F_ARG) { scalar_real_1_arg(erf, "Erf") }
   default: /* at each frequency */                                             \
     for(k = 0; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
       tmp = std::complex<double>(A->Val[MAX_DIM * k],                          \
-                                 A->Val[MAX_DIM * (k + 1)]);                   \
+                                 A->Val[MAX_DIM * (k + 1)] + 0.);              \
       tmp = func(tmp);                                                         \
       V->Val[MAX_DIM * k] = std::real(tmp);                                    \
       V->Val[MAX_DIM * (k + 1)] = std::imag(tmp);                              \

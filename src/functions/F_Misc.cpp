@@ -473,6 +473,9 @@ static void SetVector(struct Value *V, const double s[3])
   V->Val[0] = s[0];
   V->Val[1] = s[1];
   V->Val[2] = s[2];
+  // a real value, the same at all the frequencies (V can be the argument:
+  // its imaginary part must not be left in the result)
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_VirtualWork(F_ARG)

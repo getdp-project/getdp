@@ -1897,6 +1897,9 @@ struct RunState {
   double PredErrorConst = 0., CorrErrorConst = 0.;
   // set while the operations of a TimeLoopAdaptive are performed
   bool InTimeLoopAdaptive = false;
+  // set by TimeLoopRungeKutta: the solutions of all the time steps are kept
+  // (see Free_UnusedSolutions)
+  bool KeepSolutions = false;
   // set by IterativeTimeReduction for the next step of TimeLoopTheta: 1 if
   // Theta is fixed, 2 if the time step is fixed as well
   int NextThetaFixed = 0;

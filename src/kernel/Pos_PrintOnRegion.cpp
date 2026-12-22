@@ -42,35 +42,14 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
 
   NbrTimeStep = Pos_InitTimeSteps(PSO_P);
 
-  if(Integrated) {
-    // If the PostQuantityTerm is an Integral quantity to be integrated
-    // over a support in this 'Print' PostOperation
-    // (i.e. syntax: PQ[ Support ]), the InitialList (list of regions) of the
-    // group 'Support' is affected to Support_L.
-    // If however the group 'Support' is of type ELEMENTLIST,
-    // the latter is substituted to the ->InIndex of the PostQuantityTerm here,
-    // i.e., just before evaluation.
-    //
-    // For consistency, it should be checked that all ellements
-    // in the ELEMENTLIST Support are indeed in the region
-    // PostQuantityTerm->InIndex. This is not done.
-
-    // FIXME reuse Group_P instead of definig a specific variable ?
-    struct Group *SupportGroup_P =
-      (struct Group *)List_Pointer(Problem_S.Group, PSO_P->PostQuantitySupport);
-
-    Support_L = SupportGroup_P->InitialList; // for e.g. PQ[ Support ] ...
-
-    if(SupportGroup_P->Type == ELEMENTLIST) {
-      ((struct PostQuantityTerm *)List_Pointer(PQ_P->PostQuantityTerm, 0))
-        ->InIndex = SupportGroup_P->Num;
-      // FIXME What if PostQuantity has several PostQuantityTerm's ?
-      // Here only the first term (index 0) is considered.
-    }
-  }
-  else {
-    Support_L = NULL;
-  }
+  // The support of a quantity integrated in this Print (PQ[ Support ]): its
+  // regions, and its elements if it is a group of elements (ElementsOf), which
+  // Cal_PostQuantity intersects with the In group of each Integral.
+  struct Group *Support_P =
+    Integrated ? (struct Group *)List_Pointer(Problem_S.Group,
+                                              PSO_P->PostQuantitySupport) :
+                 NULL;
+  Support_L = Support_P ? Support_P->InitialList : NULL;
 
   Format_PostHeader(PSO_P, NbrTimeStep,
                     PSO_P->Label ? PSO_P->Label : PQ_P->Name);
@@ -196,7 +175,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
       if(Type_Evaluation == GLOBAL) {
         // (a value per region, except in the nodes of a group of nodes)
         Cal_PostQuantity(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
-                         PSO_P->SingleProcess, Support_L, &Element, 0., 0., 0.,
+                         PSO_P->SingleProcess, Support_P, &Element, 0., 0., 0.,
                          &Value, Group_FunctionType == REGION);
       }
       else {
@@ -207,7 +186,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
                        Current.x, Current.y, Current.z, &u, &v, &w);
 
         Cal_PostQuantity(PQ_P, DefineQuantity_P0, QuantityStorage_P0,
-                         PSO_P->SingleProcess, Support_L, &Element, u, v, w,
+                         PSO_P->SingleProcess, Support_P, &Element, u, v, w,
                          &Value);
       }
 

@@ -55,6 +55,8 @@ void BF_GradGroupOfNodes_3F(BF_ARG);
 
 void BF_Edge(BF_ARG);
 void BF_Edge_2E(BF_ARG);
+void BF_Edge_2E_PyramidBase(struct Element *Element, int NumEntity, double u,
+                            double v, double w, int Curl, double s[]);
 void BF_Edge_3F_a(BF_ARG);
 void BF_Edge_3F_b(BF_ARG);
 void BF_Edge_3F_c(BF_ARG);

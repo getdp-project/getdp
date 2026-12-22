@@ -858,7 +858,8 @@ expression, and print the value of an expression for debugging purposes.
 @code{MaxOverTime[@var{expression}, t0, t1]} and
 @code{FourierSteinmetz[@var{expression}, t0, t1, nf, ef, eb]} evaluate
 @var{expression} with each saved solution of the current system whose time is
-in [@code{t0}, @code{t1}], in a time domain (real) system, e.g. in a
+in [@code{t0}, @code{t1}] (bounds included, up to the rounding errors of a time
+that is a sum of time steps), in a time domain (real) system, e.g. in a
 @code{PostProcessing} after a time loop. @code{MaxOverTime} returns the
 maximum of the scalar @var{expression} over these solutions, including the
 initial solution if it was saved before the time loop; it is an error if there
@@ -1052,7 +1053,11 @@ range of numbers comprised between the two @var{expression-cst}, with a
 unit incrementation step. The third case also creates a list containing
 the range of numbers comprised between the two @var{expression-cst}, but
 with a positive or negative incrementation step equal to the third
-@var{expression-cst}. The fourth and fifth cases reference constant
+@var{expression-cst}. The values are the first one plus a whole number of
+steps, and the second @var{expression-cst} is one of them, exactly, when it is
+reached up to rounding errors (a relative difference of 1e-10 of the step):
+@code{@{0:0.3:0.1@}} is the four values 0, 0.1, 0.2 and 0.3. The same holds
+for the @code{For} loops (@pxref{Comments and scripting features}). The fourth and fifth cases reference constant
 identifiers (@var{constant-id}s) of lists of constants and constant
 identifiers of sublists of constants (see below for the definition of
 constant identifiers). The sixth case is a synonym for the fourth. The
@@ -2026,6 +2031,13 @@ write @code{B = Region[A];} (or @code{B = #A;}), not @code{B = A;}.
 @item
 @code{#@var{group-list}} is an abbreviation of @code{Region[@var{group-list}]}.
 @item
+@code{@var{group-id} -= @var{group-def};} removes all the occurrences of the
+regions of @var{group-def} from the group, and keeps the order of the others.
+@item
+The groups of type @code{Region} and @code{Global} take no
+@var{group-sub-type} (e.g. @code{Not}): it is an error to give one. To remove
+regions use a list, as follows.
+@item
 In a list between braces, an item preceded by @code{-} removes its regions
 from those of the items before it, e.g. @code{Region[@{1:5, -3@}]} is regions
 1, 2, 4 and 5, and @code{Region[@{Domain, -Air@}]} the regions of
@@ -2096,7 +2108,9 @@ elements if @var{R2} is empty) > |
 then evaluates @var{expression} in that element of @var{R1}, without the
 geometrical search of the adjacent elements done with the other groups (for
 non-matching meshes); @var{R1} must thus have elements on one side of
-@var{R2} only, e.g. @code{ElementsOf[Inside, ConnectedTo Boundary]} >.
+@var{R2} only, e.g. @code{ElementsOf[Inside, ConnectedTo Boundary]}; it
+cannot be used as a domain (the @code{In} of a term or of a quantity), which
+is an error >.
 
 @item GroupsOfNodesOf
 Groups of nodes of elements of @var{R1}
@@ -2213,6 +2227,8 @@ The second optional @var{group-def} in brackets, also of @code{Region}
 type, defines an association with a second region for mutual
 contributions.  A default piecewise function can be defined with
 @code{All} for @var{group-def}, for all the other non-defined regions.
+As on a region, a function can only be defined once on @code{All}: a second
+definition is an error.
 Warning: it is incorrect to write @code{f[reg1]=1; g[reg2]=f[]+1;} since
 the domains of definition of @code{f[]} and @code{g[]} don't match.
 @item
@@ -2526,7 +2542,11 @@ Determinant of the tensor @var{expression}.
 
 Rotation of a vector or tensor given by the first @var{expression} by the
 angles in radians given by the last three @var{expression} values around the x-, y- and
-z-axis.
+z-axis. With @code{R = Rx Ry Rz} the product of the rotation matrices around
+the three axes, a vector @code{v} gives @code{R v}, and a tensor @code{T}
+gives @code{R^T T R}, i.e., the tensor in the axes turned by the angles (the
+tensor itself is turned the other way than a vector: for a tensor that
+follows vectors turned by an angle around one axis, give the opposite angle).
 
 @item TTrace
 @code{[@var{expression}]}
@@ -3351,7 +3371,8 @@ one): scalars as numbers, vectors as lists of 3 numbers, complex numbers in a
 complex system with one frequency. @code{output} must be a number (real or
 complex), or a list of 1, 3 or 9 numbers, which gives a scalar, a vector or a
 tensor (by rows); if it has never been defined, the result is 0 (otherwise
-the value left by a previous call is returned). The Python
+the value left by a previous call is returned). An exception raised by the
+Python code is an error. The Python
 interpreter lives for the whole run, so that the values computed in a call
 are available in the next ones. E.g. @code{Python[X[], Y[]]@{"output =
 input[0]**2 + input[1]"@}}. Only available if GetDP is built with Python
@@ -3503,7 +3524,15 @@ component, for the direction of the change from @code{b0} to @code{b}.
 @item DthetaAcousticFieldHardCylinder
 @item RCSHardCylinder
 
-Exact solutions for acoustic scattering problems.
+Exact solutions for acoustic scattering problems. E.g.
+@code{AcousticFieldSoftCylinder[XYZ[]]@{k, R, a, n0, n1@}} and
+@code{AcousticFieldHardCylinder[XYZ[]]@{k, R, a, n0, n1@}} are the fields
+scattered by a cylinder of radius @code{R} around the z-axis for the incident
+plane wave @code{exp(i k (x cos a + y sin a))}, with a zero field or a zero
+normal derivative of the total field on the cylinder; the incidence angle
+@code{a} (0 by default) and the range of modes of the series (from @code{n0}
+to @code{n1 - 1}, or @code{n0} alone; by default from 0 to @code{k R + 9}) are
+optional.
 
 @item OSRC_C0
 @item OSRC_R0
@@ -3573,7 +3602,8 @@ RegionValue} their sum, the total force (multiply by the axial length in 2D;
 @code{0.5 * epsilon[] * VirtualWork[@{d v@}]} gives the electric force). With
 a @code{Dof} argument in an equation term, it is evaluated for the node of
 each basis function, and only the diagonal of the elementary matrix is
-assembled.
+assembled. Real valued only: in a complex system the force is that of the real
+part of @var{expression}.
 
 @item BiotSavart
 @item Pocklington
@@ -3685,7 +3715,10 @@ The optional @code{Append < @var{expression-cst} >} (when the optional level
 @item
 The constraint type @var{constraint-type} defined outside the @code{Case}
 fields is applied to all the cases of the constraint, unless other types are
-explicitly given in these cases.  The default type is @code{Assign}.
+explicitly given in these cases.  The default type is @code{Assign}. The type
+is best given before the @code{Case} fields: after them, only @code{Assign}
+and @code{Init} can be given (the other types change the options of the
+cases, and are then an error).
 @item
 The region type @code{Region @var{group-def}} will be the main
 @var{group-list} argument of the @var{group-def} to be built for the
@@ -4328,7 +4361,14 @@ pyramids in @code{VolumesOf}), @code{BF_Edge_4E} and @code{BF_Edge_4F}
 @code{BF_PerpendicularFacet} (@code{BF_PerpendicularFacet_2E}, @code{_3F_a}
 to @code{_c}, @code{_4E} and @code{_4F}, with the divergences
 @code{BF_DivPerpendicularFacet_2E}, etc.). Each of these functions is defined on some types
-of elements only, and ignored on the others. The Legendre functions, of any
+of elements only, and ignored on the others. Not all of them can be used
+together: on triangles and tetrahedra the sum of @code{BF_Edge_3F_a},
+@code{_b} and @code{_c} is @code{BF_Edge_4F} (the gradient of the product of
+the three nodal functions of the facet), so that a space with these four
+functions has a singular matrix. The complete space of order 2 on triangles
+and tetrahedra is made of @code{BF_Edge}, @code{BF_Edge_2E},
+@code{BF_Edge_3F_a}, @code{BF_Edge_3F_b}, @code{BF_Edge_4E} and one of
+@code{BF_Edge_3F_c} and @code{BF_Edge_4F}. The Legendre functions, of any
 order and whose constraints apply to all their functions, are simpler to use.
 
 
@@ -4648,7 +4688,8 @@ integration at all. The quadrature is then chosen for each element: the one
 with the fewest points that integrates exactly the polynomials of the degree
 of the integrand, i.e., of the test functions times the unknown functions of
 the term, as given by the order of the basis functions, the type of the
-element and the order of its geometry. In a term without unknown functions,
+element and the order of its geometry (and the radius that an axisymmetric
+Jacobian multiplies the integrand by). In a term without unknown functions,
 the test functions are multiplied by the quantities of the term if there are
 some, and otherwise by given data, which is integrated as if it had one
 degree more than the test functions of H1, and two degrees more than the
@@ -4702,7 +4743,10 @@ tetrahedra, hexahedra, prisms and pyramids, with @var{n} from 1 to 100.
 
 @item Analytic
 Analytic integration, only for some integral quantities with Green
-functions (@pxref{Green functions}); it has no @code{Case}. With
+functions (@pxref{Green functions}); it has no @code{Case}. In 3D,
+@code{Laplace} and @code{Helmholtz} are integrated on triangles with
+@code{BF_Volume} or @code{BF_Node}, and on quadrangles with @code{BF_Volume}
+only. With
 @code{BF_Volume}, the density is taken constant in each element: on
 quadrangles that are not parallelograms, where @code{BF_Volume} varies as
 the inverse of the Jacobian determinant, the result thus differs slightly
@@ -5040,7 +5084,9 @@ The term is multiplied by (a certain function of) the eigenvalue.  This
 is to be used with the @code{GenerateSeparate} and @code{EigenSolve}
 @code{Resolution} operations. An optional @code{Order @var{expression-cst};}
 (from 1 to 5) or @code{Rational @var{expression-cst};} (from 1 to 6)
-statement can be added in the term to specify the eigenvalue function. Full documentation of this feature
+statement can be added in the term to specify the eigenvalue function. In a
+rational problem, the terms without @code{Eig} are those that do not depend on
+the eigenvalue (their function is 1). Full documentation of this feature
 is not available yet.
 
 @item JacNL
@@ -5902,7 +5948,11 @@ the tables, in the time values of the views, and for @code{TimeValue} and
 also has the conjugates of the eigenvalues: SLEPc then computes twice the
 requested number of eigenpairs, and one eigenvector is kept for each eigenvalue
 of the complex system (the spectral shift is then real). Arpack also only uses
-the real part of the shift. If SLEPc stops before all the requested eigenpairs
+the real part of the shift. Arpack solves the linear problems and those with
+terms of order 1 in time (quadratic), the latter only with PETSc: a version of
+GetDP built with Sparskit alone only solves the linear ones. An
+@code{EigenSolve} that follows another one on the same system adds its
+eigenvectors to those of the first. If SLEPc stops before all the requested eigenpairs
 have converged (e.g. at the maximum number of iterations, @code{-eps_max_it}),
 those that have converged are kept, with a warning; it is an error if there are
 none.
@@ -6112,12 +6162,19 @@ each stage @var{i}, the matrices and the right-hand side are generated as by
 @code{GenerateSeparate}, at the time @code{t_n + c_i dt} and with the
 solution @code{x_n + sum_j<i a_ij k_j}, and @code{M k_i = dt (f - K x)} is
 solved; the solution of the time step is then @code{x_n + sum_i b_i k_i}.
+The degrees of freedom fixed by a constraint follow its @code{TimeFunction},
+evaluated at the time of each stage (their time derivative in the
+@code{DtDof} terms is taken into account without differentiating the time
+function, provided that @code{M} does not change during the time step).
 The matrix @code{M} must be invertible: each equation must have a time
 derivative. As for any explicit scheme, the time step must be small enough
 for the scheme to be stable (with respect to the fastest time constant of the
 problem). The loop has no operations of its own: a solution is added to the
 system at each time step (it must have one, e.g. after @code{InitSolution}),
-and they can be saved after the loop with @code{SaveSolutions}. For example,
+all of which are kept in memory, and they can be saved after the loop with
+@code{SaveSolutions}. With @code{-restart} the loop starts from the time of
+the last solution read, as the other time loops, and @code{SaveSolutions}
+then writes the solutions read and the new ones. For example,
 the classical Runge-Kutta method of order 4 is
 @code{TimeLoopRungeKutta[A, 0, 1, 0.01, @{0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5,
 0, 0, 0, 0, 1, 0@}, @{1/6, 1/3, 1/3, 1/6@}, @{0, 0.5, 0.5, 1@}];}.
@@ -6138,7 +6195,15 @@ Systems/PostOperations via a predictor-corrector method.
 
 The parameters are: start time, end time, initial time step, min. time
 step, max. time step, integration method (a string, e.g. @code{"Gear_2"}),
-list of breakpoints (time points to be hit; @code{@{@}} for none).  The LTE calculation can be based on all DOFs of a
+list of breakpoints (time points to be hit; @code{@{@}} for none). All the
+time steps, the first one included (the initial time step, or the last time
+step of the previous run with @code{-restart}), are limited by the maximum
+time step and by the next breakpoint (or the end time). A time step that
+would end closer to the next breakpoint than the minimum time step is
+extended to it; if it would then exceed the maximum time step, the interval
+up to the breakpoint is covered by two equal time steps instead. Only
+breakpoints closer to each other than the minimum time step lead to a smaller
+time step.  The LTE calculation can be based on all DOFs of a
 system and/or on a PostOperation result. The parameters here are:
 System/PostOperation for LTE assessment, relative LTE tolerance,
 absolute LTE tolerance, norm-type for LTE calculation. Such a PostOperation
@@ -6159,7 +6224,11 @@ nonlinear problems. The order of the method starts at 1 and increases by one
 after each accepted time step up to that of @var{integration-method}; it goes
 back to 1 after a nonlinear iteration that has not converged (or a solver
 error), and when a time step of the minimum size is rejected (it is then
-computed again with order 1, and the loop stops if it is still rejected). With
+computed again with order 1, and the loop stops if it is still rejected). At
+the first time step, without past solution, the LTE estimate is the change of
+the solution over the time step, which overestimates the error: the time step
+is reduced until it meets the tolerances, and it is accepted when it reaches
+the minimum time step. With
 the same minimum and maximum time steps, and large tolerances, the time steps
 are constant (the BDF of order 2 and the trapezoidal method are then of second
 order, see also @code{TimeLoopBDF}).
@@ -6844,7 +6913,9 @@ Each value of the quantity is computed over the regions it applies to: the
 regions of its @code{In} group, within the support of the quantity
 (@code{@var{post-quantity-id}[@var{group-def}]}) if one is given, and
 within the region with @code{OnRegion}. An @code{Integral} value is
-integrated over these regions. A @code{Term} is evaluated in each of these
+integrated over these regions; if the support is a group of elements
+(@code{ElementsOf[@dots{}]}), over the elements of the support in these regions.
+A @code{Term} is evaluated in each of these
 regions (e.g. a global quantity, such as the voltage of an electrode), and the
 values are summed; a @code{Term} without @code{In} (e.g. a constant) is
 evaluated once. A @code{Term} of a field (e.g. @code{@{u@}}) has no value in
@@ -7259,12 +7330,17 @@ dimension during an adaptation (h- or p-refinement).
 
 Output results for the specified time steps only. The time steps are numbered
 from 0 in the order of the solutions of the system: if only some time steps were
-saved in the @file{.res} file, @code{0} is the first one saved.
+saved in the @file{.res} file, @code{0} is the first one saved. A time step
+that is not one of the solutions is not printed, with a warning (nothing is
+printed if none of them is).
 
 @item TimeValue
 @code{@var{expression-cst-list-item} | @{ @var{expression-cst-list} @}}
 
 Output results for the specified time value(s) only, up to rounding errors.
+If no solution has one of the time values given with @code{TimeValue},
+@code{TimeInterval} or @code{TimeImagValue}, nothing is printed, with a
+warning.
 
 @item TimeInterval
 @code{@{ @var{expression-cst}, @var{expression-cst} @}}
@@ -7301,7 +7377,10 @@ a @code{PostOperation}, it applies to all its operations, and
 @item AppendExpressionToFileName
 @var{expression}
 
-Evaluate the given @var{expression} at run-time and append it to the filename.
+Evaluate the given @var{expression} at run-time and append it to the
+filename. The @var{expression} is evaluated at the time step that is printed
+(the last one if there are several), e.g. @code{$Time} with
+@code{LastTimeStepOnly}.
 
 @item AppendExpressionFormat
 @var{expression-char}
@@ -7591,7 +7670,8 @@ Time oriented column output. The columns are: @var{time-step} @var{time}
 
 @item NodeTable
 Table of nodal values, in the form @var{node-number}
-@var{node-value}(s). When exported to a file, the total number of nodal
+@var{node-value}(s), with @code{OnElementsOf} or @code{OnRegion NodesOf[@dots{}]}.
+When exported to a file, the total number of nodal
 values is printed first. The data is automatically exported as a
 run-time accessible list as well as a ONELAB variable, with the name of
 the @code{PostOperation} quantity. The values are also directly usable
@@ -7822,7 +7902,9 @@ Variable equal to the level of nesting of a body in an
 @code{If}-@code{EndIf} test.
 
 @item Parse [ @var{expression-char} ];
-Parse the given string.
+Parse the given string. The string, as the body of a string macro, can
+contain @code{For} loops (with their @code{EndFor}) and @code{Call}s of
+macros, which are executed in order, before the rest of the string.
 
 @item PrintConstants;
 Prints on the terminal the constants (numbers, lists and strings) and the
