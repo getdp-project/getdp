@@ -1654,6 +1654,16 @@ if(TEST_HYPRE)
                     -setnumber c -1 -setnumber gauge 0 -setnumber eps 1e-9 \
                     -solve R -pos P ${ams} -ksp_rtol 1e-12 \
                     -getdp_ams_tree_group Tree")
+  # magnetostatics without gauge, with a current that crosses the boundaries
+  # where n x a = 0 (0: the whole boundary, 1: two separate planes), compared
+  # with the exact solution (see ams_boundary.pro; 8-11 iterations)
+  foreach(separate 0 1)
+    getdp_test(NAME ams_boundary_${separate} GMSH "ams_boundary.geo -3"
+               GETDP "ams_boundary.pro -msh ams_boundary.msh -solve MagSta \
+                      -setnumber Separate ${separate} -getdp_solver auto \
+                      -ksp_rtol 1e-10 -ksp_max_it 40 \
+                      -ksp_error_if_not_converged")
+  endforeach()
   # eddy currents without gauge and without conductivity in the air, with
   # -getdp_solver auto (see ams_air.pro): AMS is given the nodes of the air and
   # the coil, and the right-hand side is cleaned on their gradients and on that

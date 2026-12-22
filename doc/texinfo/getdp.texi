@@ -8245,8 +8245,10 @@ the coordinates of the nodes that it needs. A matrix without mass term (e.g.
 magnetostatics without gauge), whose kernel contains the discrete gradients,
 is found by checking that it vanishes on the gradient of a random field: AMS
 is then told so, and the part of the right-hand side that is not orthogonal to
-the gradients, with which the system has no solution, is removed (it comes
-e.g. from a source current density that is not exactly divergence-free). A
+the kernel, with which the system has no solution, is removed (it comes
+e.g. from a source current density that is not exactly divergence-free): its
+part on the gradients of the nodes whose edges are all unknowns, and of a
+potential equal to 1 on each separate boundary with fixed edges. A
 matrix with a mass term in some regions only (e.g. eddy currents without
 gauge and without conductivity in the air) is found node by node: the
 diagonal of @code{G^T A G} is of the order of the round-off at the nodes
@@ -8264,7 +8266,7 @@ matrices (which may not have the same mass term). With
 @code{-getdp_ams_zero_beta} the matrix is declared to have no mass term (or
 to have one, with @code{-getdp_ams_zero_beta 0}), and with
 @code{-getdp_ams_clean_rhs} (or @code{-getdp_ams_clean_rhs 0}) the
-right-hand side is cleaned on all the gradients of AMS (or not at all);
+right-hand side is cleaned as for a matrix without mass term (or not at all);
 @code{-getdp_ams_check} prints the check (@code{|A G x| / (|A| |G x|)},
 round-off for a matrix without mass term). The part of the right-hand side on
 the gradients, @code{G (G^T G)^-1 G^T b}, is computed with GMRES and BoomerAMG
