@@ -8990,10 +8990,12 @@ Affectation :
   | Printf LP CharExprNoVar RP SendToFile CharExpr tEND
     {
       // (relative to the main file, as the output files)
+      // (written by the first rank only: all the ranks parse the file)
       std::string tmp = Fix_RelativePath($6, Opt.Path.c_str());
-      FILE *fp = FOpen(tmp.c_str(), $5);
+      FILE *fp = Message::GetCommRank() ? NULL : FOpen(tmp.c_str(), $5);
       if(!fp){
-	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
+	if(!Message::GetCommRank())
+	  vyyerror(0, "Unable to open file '%s'", tmp.c_str());
       }
       else{
 	fprintf(fp, "%s\n", $3);
@@ -9043,9 +9045,10 @@ Affectation :
   | Printf LP CharExprNoVar ',' RecursiveListOfFExpr RP SendToFile CharExpr tEND
     {
       std::string tmp = Fix_RelativePath($8, Opt.Path.c_str());
-      FILE *fp = FOpen(tmp.c_str(), $7);
+      FILE *fp = Message::GetCommRank() ? NULL : FOpen(tmp.c_str(), $7);
       if(!fp){
-	vyyerror(0, "Unable to open file '%s'", tmp.c_str());
+	if(!Message::GetCommRank())
+	  vyyerror(0, "Unable to open file '%s'", tmp.c_str());
       }
       else{
         std::string tmpstr;

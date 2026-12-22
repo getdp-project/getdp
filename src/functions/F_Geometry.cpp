@@ -319,8 +319,11 @@ static double Get_VolumeOfElement(struct Element &Element)
 // in its own mesh partition, and these are summed over the ranks.
 struct RegionMeasure {
   double area, volume, count;
+  // the type of an element that has no area or no volume (0 if none)
+  double noArea, noVolume;
 };
 static std::map<int, RegionMeasure> RegionMeasures;
+static double NumNodesOfAllRanks = 0.;
 
 void F_ComputeRegionMeasures()
 {
@@ -333,24 +336,47 @@ void F_ComputeRegionMeasures()
     Element.Num = Element.GeoElement->Num;
     Element.Type = Element.GeoElement->Type;
     RegionMeasure &m = mine[Element.GeoElement->Region];
-    m.area += std::max(0., Get_SurfaceAreaOfElement(Element));
-    m.volume += std::max(0., Get_VolumeOfElement(Element));
+    const double area = Get_SurfaceAreaOfElement(Element);
+    const double volume = Get_VolumeOfElement(Element);
+    if(area >= 0.)
+      m.area += area;
+    else
+      m.noArea = Element.Type;
+    if(volume >= 0.)
+      m.volume += volume;
+    else
+      m.noVolume = Element.Type;
     m.count += 1.;
   }
   std::vector<double> all;
   for(auto &m : mine) {
-    double v[4] = {(double)m.first, m.second.area, m.second.volume,
-                   m.second.count};
-    all.insert(all.end(), v, v + 4);
+    double v[6] = {(double)m.first, m.second.area,   m.second.volume,
+                   m.second.count,  m.second.noArea, m.second.noVolume};
+    all.insert(all.end(), v, v + 6);
   }
   Message::Gather(all, true);
   RegionMeasures.clear();
-  for(std::size_t i = 0; i < all.size(); i += 4) {
+  for(std::size_t i = 0; i < all.size(); i += 6) {
     RegionMeasure &m = RegionMeasures[(int)all[i]];
     m.area += all[i + 1];
     m.volume += all[i + 2];
     m.count += all[i + 3];
+    if(all[i + 4]) m.noArea = all[i + 4];
+    if(all[i + 5]) m.noVolume = all[i + 5];
   }
+
+  // the number of nodes of the whole mesh (a node between partitions is on
+  // several ranks): counted by the first rank and sent to all
+  std::vector<int> nodes(Geo_GetNbrGeoNodes());
+  for(std::size_t i = 0; i < nodes.size(); i++)
+    nodes[i] = Geo_GetGeoNode(i)->Num;
+  Message::Gather(nodes, false);
+  std::sort(nodes.begin(), nodes.end());
+  std::vector<double> num;
+  if(!Message::GetCommRank())
+    num.push_back(std::unique(nodes.begin(), nodes.end()) - nodes.begin());
+  Message::Gather(num, true);
+  NumNodesOfAllRanks = num.empty() ? 0. : num[0];
 #endif
 }
 
@@ -365,6 +391,12 @@ static double Get_MeasureOfRegions(List_T *Regions, int what, bool all = false)
        !(Regions ? List_Search(Regions, (void *)&m.first, fcmp_int) != 0 :
                    m.first == Current.Region))
       continue;
+    const double none =
+      (what == 0) ? m.second.noArea : (what == 1) ? m.second.noVolume : 0.;
+    if(none)
+      Message::Error("Function '%s' not valid for %s",
+                     what ? "GetVolume" : "SurfaceArea",
+                     Get_StringForDefine(Element_Type, (int)none));
     sum += (what == 0) ? m.second.area :
            (what == 1) ? m.second.volume : m.second.count;
   }
@@ -528,7 +560,8 @@ void F_GetNumNodes(F_ARG)
 #else
   // TODO: accept arguments to limit to some regions
   V->Type = SCALAR;
-  V->Val[0] = Geo_GetNbrGeoNodes();
+  V->Val[0] = Current.GeoData->IsPart ? NumNodesOfAllRanks :
+                                        Geo_GetNbrGeoNodes();
   V->Val[MAX_DIM] = 0.;
   for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
     V->Val[MAX_DIM * k] = V->Val[0];

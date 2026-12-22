@@ -82,6 +82,19 @@ static int Gmsh_NumComponents(int Type)
 // list-based. (A mesh-based view needs no TimeLegend nor EigenvalueLegend: the
 // time or the eigenvalue of each step is in the file, and Gmsh shows it with
 // the scale; with HarmonicToTime each instant is a step.)
+// The list-based fields of which each rank has stored the part on its mesh
+// partition (see POS_MODE_BY_PARTITION), until BroadcastFields puts the parts
+// together on all the ranks
+static std::set<int> FieldsInParts;
+void Format_SetFieldInParts(int field, bool parts)
+{
+  if(parts)
+    FieldsInParts.insert(field);
+  else
+    FieldsInParts.erase(field);
+}
+bool Format_IsFieldInParts(int field) { return FieldsInParts.count(field); }
+
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
 {
   if(PSO_P->StoreInMeshBasedField >= 0) return true;
@@ -1177,6 +1190,8 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
       data = new PViewDataGModel(PViewDataGModel::ElementNodeData);
     data->importLists(NS, LS);
     new PView(data, field);
+    Format_SetFieldInParts(field, PSO_P->StoreInField >= 0 &&
+                                    View.PrintMode == POS_MODE_BY_PARTITION);
 #else
     Message::Error(
       "GetDP must be compiled with Gmsh support to store data as field");

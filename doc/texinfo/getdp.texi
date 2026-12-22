@@ -5868,7 +5868,11 @@ is given, use it to format the (scalar) expressions like @code{Printf}.
 Print the system @var{system-id}. If the @var{expression-cst-list} is given,
 print only the values of the degrees of freedom given in that list.
 If the @code{TimeStep} option is present, limit the printing to the selected
-time steps.
+time steps. The numbers of the degrees of freedom, and the rows and columns of
+the matrices and vectors that are printed, are those of the run: with several
+MPI processes the degrees of freedom are numbered partition by partition
+(unless @code{-all-dofs} is given), so that they depend on the number of
+processes.
 
 @item EigenSolve
 @code{[@var{system-id}, @var{expression-cst}, @var{expression-cst}, @var{expression-cst} < , @var{expression} > ]}
@@ -6404,6 +6408,9 @@ variable @code{$}@var{string}.
 @code{[@var{expression-char}, @var{expression-cst}]}
 
 Write a Gmsh field to disk. (The format is guessed from the file extension.)
+With several MPI processes the file is written by the first one, with the
+parts of a list-based field that the processes have stored for their part of
+the mesh (@code{StoreInField}).
 
 @item GmshClearAll
 @code{[]}
@@ -6454,7 +6461,10 @@ MPI barrier (blocks until all processes have reached this call).
 
 Broadcast fields (Gmsh post-processing views) over MPI: each process sends
 the views that it has to the other processes, all of them or those whose tags
-are in the list. In the operations of an @code{IterativeLinearSolver}, the
+are in the list (the parts of a list-based field that the processes have
+stored for their part of the mesh, with @code{StoreInField}, are put together,
+so that each process then has the whole field). In the operations of an
+@code{IterativeLinearSolver}, the
 fields of the solver are broadcast instead, except those whose tags are in the
 list. If the neighbours of the fields are given to the solver, the fields are
 only exchanged with the neighbours, and the fields in the list are neither
@@ -7151,7 +7161,9 @@ the label).
 
 Recursive division of the elements if @var{expression-cst} is greater than
 zero; if it is smaller than zero, only one element out of
-|@var{expression-cst}| is printed. If
+|@var{expression-cst}| is printed (chosen by its position in the mesh, or by
+its number when the mesh is distributed over several MPI processes, which
+gives the same elements if they are numbered from 1 without holes). If
 @var{expression-cst} is equal to zero, evaluation at the barycenter of the
 elements. With a depth @var{d} greater than one each element is divided
 @var{d}-1 times, i.e. in 2^(@var{d}-1) intervals along its edges, and the

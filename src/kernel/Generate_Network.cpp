@@ -3,7 +3,9 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <stdio.h>
 #include <string.h>
+#include <string>
 #include "ProData.h"
 #include "ListUtils.h"
 #include "MallocUtils.h"
@@ -168,8 +170,11 @@ struct ConstraintActive *Generate_Network(char *Name,
 
   // FIXME: deallocate MatA, Flag_row and Num_col
 
-  if(Opt.NetworkCache) {
-    FILE *fp = fopen(FileName, "w");
+  // (written by the first rank only, under another name until it is complete:
+  // the other ranks may be reading the cache)
+  if(Opt.NetworkCache && !Message::GetCommRank()) {
+    const std::string tmpName = std::string(FileName) + ".tmp";
+    FILE *fp = fopen(tmpName.c_str(), "w");
     if(fp) {
       int n = 0;
       for(int i = 0; i < Nbr_Loop; i++) {
@@ -184,6 +189,7 @@ struct ConstraintActive *Generate_Network(char *Name,
         }
       }
       fclose(fp);
+      rename(tmpName.c_str(), FileName);
     }
     else {
       Message::Error("Could not create network cache '%s'", FileName);

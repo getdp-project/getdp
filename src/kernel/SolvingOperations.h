@@ -105,6 +105,7 @@ int Operation_BroadcastVariables(struct Resolution *Resolution_P,
                                  struct Operation *Operation_P,
                                  struct DofData *DofData_P0,
                                  struct GeoData *GeoData_P0);
+void Operation_GatherVariablesOnFirstRank();
 int Operation_GatherVariables(struct Resolution *Resolution_P,
                               struct Operation *Operation_P,
                               struct DofData *DofData_P0,

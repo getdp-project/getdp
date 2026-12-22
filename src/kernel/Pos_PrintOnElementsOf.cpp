@@ -423,10 +423,16 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
 
   // Check for de-refinement
 
-  if(PSO_P->Depth < 0)
-    incGeo = -PSO_P->Depth;
-  else
-    incGeo = 1;
+  // (one element out of -Depth, by its index in the mesh. When each rank only
+  // has a part of the mesh the indices depend on the rank: the element number
+  // is used instead, which selects the same elements as without MPI if the
+  // elements are numbered from 1, without holes, as in the mesh file)
+  const int derefine = (PSO_P->Depth < 0) ? -PSO_P->Depth : 1;
+  const bool byNumber = derefine > 1 && Geo_IsDistributed(Current.GeoData);
+  incGeo = byNumber ? 1 : derefine;
+  auto derefined = [&](struct Geo_Element *GeoElement) {
+    return byNumber && (GeoElement->Num - 1) % derefine;
+  };
 
   // Create the list of PostElements
 
@@ -447,7 +453,8 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
     Message::ResetProgressMeter();
     for(iGeo = 0; iGeo < NbrGeo; iGeo += incGeo) {
       Element.GeoElement = Geo_GetGeoElement(iGeo);
-      if(Pos_IsInGroup(Group_P, Element.GeoElement)) {
+      if(!derefined(Element.GeoElement) &&
+         Pos_IsInGroup(Group_P, Element.GeoElement)) {
         Fill_PostElement(Element.GeoElement, PostElement_L, iGeo, Depth,
                          PSO_P->Skin, DecomposeInSimplex, 0, PSO_P->Gauss);
       }
@@ -493,6 +500,7 @@ void Pos_PrintOnElementsOf(struct PostQuantity *PQ_P,
       if((mode == POS_MODE_ALL_RANKS_WRITE || gather || byPartition) &&
          !Dof_IsPartitionOfThisRank(Element.GeoElement->Partition))
         continue;
+      if(derefined(Element.GeoElement)) continue;
       if(Pos_IsInGroup(Group_P, Element.GeoElement)) {
         // (the Gmsh views can have curved elements)
         int KeepCurvedElements =

@@ -112,10 +112,17 @@ struct ViewState {
 extern struct ViewState View;
 
 bool Format_GmshMeshBased(struct PostSubOperation *PSO_P);
+void Format_SetFieldInParts(int field, bool parts);
+bool Format_IsFieldInParts(int field);
 bool Format_CanGmshParallel(struct PostSubOperation *PSO_P);
 // whether a format is one of those of ParaView (NodeVTU, NodeVTUComponent,
 // ElementVTU)
 bool Format_IsVTU(int Format);
+
+// What the Print keeps in memory (the values of a convergence criterion, a
+// NodeTable or an ElementTable), sent by the first rank to the others (see
+// Pos_FormatTable.cpp)
+void Format_ShareKeptValues(struct PostSubOperation *PSO_P);
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,

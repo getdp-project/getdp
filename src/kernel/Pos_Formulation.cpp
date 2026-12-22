@@ -37,6 +37,7 @@
 #include <mpi.h>
 #endif
 #include "SolvingAnalyse.h"
+#include "SolvingOperations.h"
 #if defined(HAVE_GSL)
 #include <gsl/gsl_errno.h>
 #include <gsl/gsl_spline.h>
@@ -886,6 +887,7 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
                    "-all-dofs)");
     return;
   }
+  if(rootOnly && Dof_UseLocalDofs()) Operation_GatherVariablesOnFirstRank();
 
   Pos_OpenFile(PostSubOperation_P);
   Pos_CheckOptions(PostSubOperation_P, mode);
@@ -910,4 +912,6 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
   Pos_Evaluate(Formulation_P, PQ_P, PostSubOperation_P, rootOnly);
 
   Pos_CloseFile(PostSubOperation_P);
+
+  Format_ShareKeptValues(PostSubOperation_P);
 }

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <map>
+#include <string>
 #include <string.h>
 #include <vector>
 #include "GetDPConfig.h"
@@ -19,6 +20,10 @@
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
+
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
 
 // The tables (Table, SimpleTable, TimeTable, ValueOnly, NodeTable,
 // ElementTable) and the other formats (Gnuplot, UNV, VTU, and the values of a
@@ -311,6 +316,93 @@ void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
       }
     }
   }
+}
+
+// The values of the post-operation of a convergence criterion (see
+// InitLEPostOperation), kept as a "solution" of the current time step
+static void StoreLoopErrorValues(const std::vector<double> &values)
+{
+  List_T *Solutions_L =
+    ((struct PostOpSolutions *)List_Pointer(Run.PostOpData_L,
+                                            Run.PostOpDataIndex))
+      ->Solutions_L;
+  struct Solution *Solution_P = NULL;
+  if(List_Nbr(Solutions_L) > 0) {
+    Solution_P =
+      (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
+    if(Solution_P->TimeStep != (int)Current.TimeStep) Solution_P = NULL;
+  }
+  if(!Solution_P) {
+    struct Solution Solution_S;
+    Solution_S.Time = Current.Time;
+    Solution_S.TimeStep = Current.TimeStep;
+    Solution_S.SolutionExist = 1;
+    Solution_S.TimeFunctionValues = NULL;
+    LinAlg_CreateVector(&Solution_S.x, Current.DofData, values.size(),
+                        true); // sequential!
+    List_Add(Solutions_L, &Solution_S);
+    Solution_P =
+      (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
+  }
+  for(std::size_t i = 0; i < values.size(); i++)
+    LinAlg_SetDoubleInVector(values[i], &Solution_P->x, i);
+  LinAlg_AssembleVector(&Solution_P->x);
+}
+
+// What the footer of a Print keeps in memory for the rest of the run: the
+// values of a convergence criterion (FORMAT_LOOP_ERROR), or a table of values
+// by node or element number (NodeTable, ElementTable), given as its number of
+// rows and then, for each row, its number and its values
+static std::vector<double> KeptValues;
+static int KeptFormat = -1;
+static std::string KeptName; // of the table
+
+static void StoreKeptTable(const char *name)
+{
+  std::map<int, std::vector<double> > table;
+  const std::size_t rows = KeptValues.empty() ? 0 : (std::size_t)KeptValues[0];
+  const std::size_t width = rows ? (KeptValues.size() - 1) / rows : 0;
+  for(std::size_t r = 0; r < rows; r++) {
+    std::vector<double>::const_iterator row = KeptValues.begin() + 1 + r * width;
+    table[(int)*row].assign(row + 1, row + width);
+  }
+  GetDPNumbers[name] = KeptValues;
+  GetDPNumbersMap[name] = table;
+}
+
+// Called by all the ranks after a Print. With rank-local Dofs most Prints are
+// formatted by the first rank alone: it sends what it keeps to the other
+// ranks, so that they all test the convergence, or evaluate functions with the
+// table.
+void Format_ShareKeptValues(struct PostSubOperation *PSO_P)
+{
+  if(PSO_P->Format != FORMAT_LOOP_ERROR && PSO_P->Format != FORMAT_NODE_TABLE &&
+     PSO_P->Format != FORMAT_ELEMENT_TABLE)
+    return;
+#if defined(HAVE_MPI)
+  // (with all the Dofs on all the ranks each rank formats its Prints itself)
+  if(Dof_UseLocalDofs()) {
+    int n = (KeptFormat == PSO_P->Format) ? (int)KeptValues.size() : -1;
+    MPI_Bcast(&n, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    if(n >= 0) {
+      KeptFormat = PSO_P->Format;
+      KeptValues.resize(n);
+      if(n) MPI_Bcast(KeptValues.data(), n, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+      int length = (int)KeptName.size();
+      MPI_Bcast(&length, 1, MPI_INT, 0, MPI_COMM_WORLD);
+      KeptName.resize(length);
+      if(length) MPI_Bcast(&KeptName[0], length, MPI_CHAR, 0, MPI_COMM_WORLD);
+    }
+    else
+      KeptFormat = -1;
+  }
+#endif
+  if(KeptFormat == FORMAT_LOOP_ERROR)
+    StoreLoopErrorValues(KeptValues);
+  else if(KeptFormat == PSO_P->Format)
+    StoreKeptTable(KeptName.c_str());
+  KeptFormat = -1;
+  KeptValues.clear();
 }
 
 void StorePostOpResult(int NbrHarmonics, struct PostElement *PE)
@@ -651,10 +743,6 @@ void VTU_PrintFile(FILE *PostStream, bool multiComponent)
 // the values of the nodes or of the elements, also sent to ONELAB if asked
 void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
 {
-  List_T *Solutions_L;
-  double valr;
-  bool PostOpSolutionGenerated;
-  struct Solution *Solution_P = NULL, Solution_S;
 
   switch(PSO_P->Format) {
   case FORMAT_NXUNV:
@@ -684,7 +772,8 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       }
     }
     {
-      std::vector<double> exp;
+      std::vector<double> &exp = KeptValues;
+      exp.clear();
       exp.push_back(View.NodeTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
             View.NodeTable.begin();
@@ -693,8 +782,9 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
         for(unsigned int i = 0; i < it->second.size(); i++)
           exp.push_back(it->second[i]);
       }
-      GetDPNumbers[View.Name] = exp;
-      GetDPNumbersMap[View.Name] = View.NodeTable;
+      // (stored by Format_ShareKeptValues, on all the ranks)
+      KeptFormat = PSO_P->Format;
+      KeptName = View.Name;
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No"))
         Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
@@ -715,7 +805,8 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       }
     }
     {
-      std::vector<double> exp;
+      std::vector<double> &exp = KeptValues;
+      exp.clear();
       exp.push_back(View.ElementTable.size());
       for(std::map<int, std::vector<double> >::iterator it =
             View.ElementTable.begin();
@@ -724,8 +815,9 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
         for(unsigned int i = 0; i < it->second.size(); i++)
           exp.push_back(it->second[i]);
       }
-      GetDPNumbers[View.Name] = exp;
-      GetDPNumbersMap[View.Name] = View.ElementTable;
+      // (stored by Format_ShareKeptValues, on all the ranks)
+      KeptFormat = PSO_P->Format;
+      KeptName = View.Name;
       if(SendToServer && PSO_P->SendToServer &&
          strcmp(PSO_P->SendToServer, "No"))
         Message::AddOnelabNumberChoice(PSO_P->SendToServer, exp, PSO_P->Color,
@@ -752,39 +844,14 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
       }
     }
   } break;
-  case FORMAT_LOOP_ERROR:
-    Solutions_L = ((struct PostOpSolutions *)List_Pointer(Run.PostOpData_L,
-                                                          Run.PostOpDataIndex))
-                    ->Solutions_L;
-    PostOpSolutionGenerated = false;
-    if(List_Nbr(Solutions_L) > 0) {
-      Solution_P =
-        (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
-      PostOpSolutionGenerated = (Solution_P->TimeStep == (int)Current.TimeStep);
-    }
-    if(!PostOpSolutionGenerated) {
-      Solution_S.Time = Current.Time;
-      Solution_S.TimeStep = Current.TimeStep;
-      Solution_S.SolutionExist = 1;
-      Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, Current.DofData,
-                          List_Nbr(View.PostOpResults), true); // sequential!
-      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
-        List_Read(View.PostOpResults, i, &valr);
-        LinAlg_SetDoubleInVector(valr, &Solution_S.x, i);
-      }
-      LinAlg_AssembleVector(&Solution_S.x);
-      List_Add(Solutions_L, &Solution_S);
-    }
-    else {
-      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
-        List_Read(View.PostOpResults, i, &valr);
-        LinAlg_SetDoubleInVector(valr, &Solution_P->x, i);
-      }
-      LinAlg_AssembleVector(&Solution_P->x);
-    }
+  case FORMAT_LOOP_ERROR: {
+    // (stored by Format_ShareKeptValues, on all the ranks)
+    KeptValues.resize(List_Nbr(View.PostOpResults));
+    for(std::size_t i = 0; i < KeptValues.size(); i++)
+      List_Read(View.PostOpResults, i, &KeptValues[i]);
+    KeptFormat = FORMAT_LOOP_ERROR;
     List_Delete(View.PostOpResults);
     View.PostOpResults = NULL;
-    break;
+  } break;
   }
 }

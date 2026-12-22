@@ -80,11 +80,11 @@ void Operation_ClearVariables(struct Resolution *Resolution_P,
 // Print/Write
 
 // The values of the expressions, with the format string if any (by the
-// first rank)
+// first rank, or by each rank when it works alone, after SetCommSelf)
 static void Print_Expressions(struct Operation *Operation_P, FILE *fp)
 {
   auto &Print = Operation_P->Case.Print;
-  const bool root = (Message::GetCommRank() == 0);
+  const bool root = !Message::GetCommRank() || !Message::GetIsCommWorld();
   std::vector<double> values;
   for(int i = 0; i < List_Nbr(Print.Expressions); i++) {
     int j;
@@ -114,7 +114,7 @@ static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
 {
   auto &Print = Operation_P->Case.Print;
   // (written by the first rank only, as the expressions)
-  const bool root = (Message::GetCommRank() == 0);
+  const bool root = !Message::GetCommRank() || !Message::GetIsCommWorld();
   auto printValue = [&](gVector *x, int j) {
     gScalar tmp;
     LinAlg_GetScalarInVector(&tmp, x, j);

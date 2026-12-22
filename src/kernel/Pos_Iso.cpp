@@ -107,6 +107,16 @@ void Fill_Iso(struct PostElement *PE, int nb, int *index, double *x, double *y,
   }
 }
 
+// (with the number of the element: a gathered element has no index in the
+// mesh of the rank)
+static struct PostElement *Create_IsoElement(struct PostElement *PE, int Type,
+                                             int NbrNodes)
+{
+  struct PostElement *PE2 = Create_PostElement(PE->Index, Type, NbrNodes, 1);
+  PE2->NumElement = PE->NumElement;
+  return PE2;
+}
+
 void Cal_Iso(struct PostElement *PE, List_T *list, double val,
              int DecomposeInSimplex)
 {
@@ -121,7 +131,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
     Cal_IsoTriangle(PE->x, PE->y, PE->z, PE->Value, val, x, y, z,
                     &nb);
     if(nb == 2) {
-      PE2 = Create_PostElement(PE->Index, LINE, 2, 1);
+      PE2 = Create_IsoElement(PE, LINE, 2);
       Fill_Iso(PE2, nb, index_default, x, y, z, val);
       List_Add(list, &PE2);
     }
@@ -132,7 +142,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
                        &nb);
 
     if(nb == 3) {
-      PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+      PE2 = Create_IsoElement(PE, TRIANGLE, 3);
       Fill_Iso(PE2, nb, index_default, x, y, z, val);
       List_Add(list, &PE2);
     }
@@ -155,13 +165,13 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
         a3 = acos(PSCA3(d2, d3));
 
         if(a1 >= a2 && a1 >= a3) {
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 0;
           index[1] = 1;
           index[2] = 2;
           Fill_Iso(PE2, 3, index, x, y, z, val);
           List_Add(list, &PE2);
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 3;
           index[1] = 2;
           index[2] = 1;
@@ -169,13 +179,13 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
           List_Add(list, &PE2);
         }
         else if(a2 >= a1 && a2 >= a3) {
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 0;
           index[1] = 1;
           index[2] = 3;
           Fill_Iso(PE2, 3, index, x, y, z, val);
           List_Add(list, &PE2);
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 2;
           index[1] = 3;
           index[2] = 1;
@@ -183,13 +193,13 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
           List_Add(list, &PE2);
         }
         else {
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 0;
           index[1] = 2;
           index[2] = 3;
           Fill_Iso(PE2, 3, index, x, y, z, val);
           List_Add(list, &PE2);
-          PE2 = Create_PostElement(PE->Index, TRIANGLE, 3, 1);
+          PE2 = Create_IsoElement(PE, TRIANGLE, 3);
           index[0] = 1;
           index[1] = 3;
           index[2] = 2;
@@ -200,7 +210,7 @@ void Cal_Iso(struct PostElement *PE, List_T *list, double val,
       else {
         // (the points are those of the edges 01, 02, 03, 12, 13, 23 that are
         // cut: their last two are swapped to go around the quadrangle)
-        PE2 = Create_PostElement(PE->Index, QUADRANGLE, 4, 1);
+        PE2 = Create_IsoElement(PE, QUADRANGLE, 4);
         index[0] = 0;
         index[1] = 1;
         index[2] = 3;

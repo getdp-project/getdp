@@ -1764,6 +1764,17 @@ parallel_test(regions "-solve Laplace -pos Regions")
 # all the Dofs on all the ranks
 parallel_test(points_all_dofs "-solve Laplace -pos Points -all-dofs")
 
+# what the ranks must share when each one has the Dofs and the mesh of its
+# partition only: convergence criteria, tables, fields, run-time variables (see
+# parallel_outputs.pro)
+getdp_test(NAME parallel_outputs MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel_outputs.pro -msh parallel.msh -solve Converge"
+                 "parallel_outputs.pro -msh parallel.msh -solve FromTable"
+                 "parallel_outputs.pro -msh parallel.msh -solve Fields"
+                 "parallel_outputs.pro -msh parallel.msh -solve Variables \
+                  -pos Variables"
+           IGNORE parallel_outputs_parts.pos parallel_outputs_whole.pos)
+
 # a pre-processing done by another run of getdp
 getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
            GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"

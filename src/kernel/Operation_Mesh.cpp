@@ -3,7 +3,9 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <map>
 #include <string>
+#include <vector>
 #include <string.h>
 #include "GetDPConfig.h"
 #include "ProData.h"
@@ -13,11 +15,14 @@
 #include "Cal_Quantity.h"
 #include "MovingBand2D.h"
 #include "SolvingOperations.h"
+#include "Pos_Format.h"
 #include "Message.h"
 
 #if defined(HAVE_GMSH)
 #include <gmsh/GmshGlobal.h>
 #include <gmsh/PView.h>
+#include <gmsh/PViewData.h>
+#include <gmsh.h>
 #endif
 
 // The operations on the meshes and on the Gmsh data.
@@ -177,12 +182,59 @@ void Operation_GmshWrite(struct Resolution *Resolution_P,
 #if defined(HAVE_GMSH)
 {
   Message::Info("GmshWrite[%s]", Operation_P->Case.GmshRead.FileName);
-  PView *view = PView::getViewByTag(Operation_P->Case.GmshRead.ViewTag);
-  if(view)
+  const int tag = Operation_P->Case.GmshRead.ViewTag;
+  PView *view = PView::getViewByTag(tag);
+  if(!view) {
+    Message::Error("View %d does not exist", tag);
+    return;
+  }
+  if(Message::GetCommSize() == 1 || !Message::GetIsCommWorld()) {
     view->write(Operation_P->Case.GmshRead.FileName, 10);
-  else
-    Message::Error("View %d does not exist",
-                   Operation_P->Case.GmshRead.ViewTag);
+    return;
+  }
+  // in parallel the first rank writes the file alone. If each rank has the
+  // part of a list-based field on its mesh partition (StoreInField with
+  // rank-local Dofs), the first rank gets the parts of the others (a header
+  // for each list, with the two letters of its type, its number of elements
+  // and its size, and the values of the lists)
+  if(!Format_IsFieldInParts(tag)) {
+    if(!Message::GetCommRank())
+      view->write(Operation_P->Case.GmshRead.FileName, 10);
+    return;
+  }
+  std::vector<int> header;
+  std::vector<double> values;
+  {
+    std::vector<std::vector<double> > data;
+    std::vector<std::string> dataTypes;
+    std::vector<int> numElements;
+    gmsh::view::getListData(tag, dataTypes, numElements, data);
+    for(std::size_t i = 0; i < dataTypes.size(); i++) {
+      header.push_back(dataTypes[i][0]);
+      header.push_back(dataTypes[i][1]);
+      header.push_back(numElements[i]);
+      header.push_back((int)data[i].size());
+      values.insert(values.end(), data[i].begin(), data[i].end());
+    }
+  }
+  Message::Gather(header, false);
+  Message::Gather(values, false);
+  if(Message::GetCommRank()) return;
+  // (adding a list to a view replaces the one of the same type)
+  std::map<std::string, std::pair<int, std::vector<double> > > lists;
+  std::vector<double>::iterator it = values.begin();
+  for(std::size_t h = 0; h < header.size(); h += 4) {
+    const char dataType[3] = {(char)header[h], (char)header[h + 1], 0};
+    std::pair<int, std::vector<double> > &list = lists[dataType];
+    list.first += header[h + 2];
+    list.second.insert(list.second.end(), it, it + header[h + 3]);
+    it += header[h + 3];
+  }
+  const int whole = gmsh::view::add(view->getData()->getName());
+  for(auto &l : lists)
+    gmsh::view::addListData(whole, l.first, l.second.first, l.second.second);
+  PView::getViewByTag(whole)->write(Operation_P->Case.GmshRead.FileName, 10);
+  gmsh::view::remove(whole);
 }
 
 #else
