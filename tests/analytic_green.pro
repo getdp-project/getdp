@@ -17,6 +17,11 @@
      The regular part of Helmholtz[] is integrated with 7 Gauss points: it is
      compared to 1e-4. (Helmholtz[] ignored the basis function: its values
      were those of BF_Volume, 7 times larger.)
+   - Laplace[]{3D} with BF_Volume on this triangle, with a density of 1, in the
+     middle of two of its edges: the potential is
+       at (0.5, 2, 0): 0.123341294734
+       at (0.65, 2.4, 0): 0.124388748339
+     (it was not a number).
 
    getdp stops with an error if a value is wrong.
 
@@ -32,6 +37,7 @@ Group {
   Next = Region[2];
   Surface = Region[Source];
   Points = Region[5];
+  Edges = Region[6];
 }
 
 Function {
@@ -41,6 +47,7 @@ Function {
   exactL[] = (X[] < 1) ? 0.143604494634 : 0.037575925952;
   exactH[] = (X[] < 1) ? Complex[0.021129550765, -0.140660577901] :
     Complex[0.021867158293, 0.024650399364];
+  exactV[] = (X[] < 0.6) ? 0.123341294734 : 0.124388748339;
 }
 
 Jacobian {
@@ -59,7 +66,8 @@ Integration {
 FunctionSpace {
   { Name Q; Type Form3;
     BasisFunction {
-      { Name sv; NameOfCoef qv; Function BF_Volume; Support Line;
+      { Name sv; NameOfCoef qv; Function BF_Volume;
+        Support Region[{Line, Surface}];
         Entity VolumesOf[All]; }
     }
   }
@@ -78,6 +86,8 @@ Formulation {
       { Name n; Type Local; NameOfSpace N; }
       { Name G2; Type Integral; [ Laplace[]{2D} * Dof{q} ]; In Line;
         Jacobian J; Integration Analytic; }
+      { Name V; Type Integral; [ Laplace[]{3D} * Dof{q} ]; In Surface;
+        Jacobian J; Integration Analytic; }
       If(Green != 2)
         { Name L; Type Integral; [ Laplace[]{3D} * Dof{n} ]; In Surface;
           Jacobian J; Integration Analytic; }
@@ -88,9 +98,11 @@ Formulation {
       EndIf
     }
     Equation {
-      // the densities: 1 on the line, and the given one on the surface
-      Integral { [ Dof{q}, {q} ]; In Line; Jacobian J; Integration Gauss; }
-      Integral { [ -1, {q} ]; In Line; Jacobian J; Integration Gauss; }
+      // the densities: 1 with BF_Volume, and the given one with BF_Node
+      Integral { [ Dof{q}, {q} ]; In Region[{Line, Surface}]; Jacobian J;
+        Integration Gauss; }
+      Integral { [ -1, {q} ]; In Region[{Line, Surface}]; Jacobian J;
+        Integration Gauss; }
       Integral { [ Dof{n}, {n} ]; In Surface; Jacobian J; Integration Gauss; }
       Integral { [ -density[], {n} ]; In Surface; Jacobian J;
         Integration Gauss; }
@@ -117,6 +129,9 @@ Resolution {
       Test[!(#4 < 1e-4)] {
         Error["Wrong analytic integration of Helmholtz[]{3D} with BF_Node"];
       }
+      Test[!(#5 < 1e-10)] {
+        Error["Wrong analytic integration of Laplace[]{3D} on an edge"];
+      }
     }
   }
 }
@@ -125,6 +140,9 @@ PostProcessing {
   { Name P; NameOfFormulation F;
     Quantity {
       { Name G2; Value { Term { [ {G2} ]; In Next; Jacobian J; } } }
+      { Name V; Value { Term { [ {V} ]; In Edges; Jacobian J; } } }
+      { Name errorV; Value { Term { [ Norm[{V} - exactV[]] ]; In Edges;
+            Jacobian J; } } }
       If(Green != 2)
         { Name L; Value { Term { [ {L} ]; In Points; Jacobian J; } } }
         { Name errorL; Value { Term { [ Norm[{L} - exactL[]] ]; In Points;
@@ -144,6 +162,9 @@ PostOperation {
     Operation {
       Print[ G2, OnElementsOf Next, Format Table, File "laplace_2d.txt",
         StoreMaxInRegister 1, StoreMinInRegister 2 ];
+      Print[ V, OnElementsOf Edges, Format Table, File "laplace_edge.txt" ];
+      Print[ errorV, OnElementsOf Edges, Format Table, File "error_edge.txt",
+        StoreMaxInRegister 5 ];
       If(Green != 2)
         Print[ L, OnElementsOf Points, Format Table, File "laplace_node.txt" ];
         Print[ errorL, OnElementsOf Points, Format Table, File "error.txt",

@@ -32,14 +32,12 @@ and elements of the meshes it was made on, with a checksum of their elements,
 and the version of Gmsh that made them.
 
 - On the meshes of the reference, all the values must match, to a relative
-  tolerance of 1e-6 (`TOLERANCE`); a file that is missing or new fails the
-  test.
+  tolerance of 1e-6; a file that is missing or new fails the test.
 - On other meshes (another version of Gmsh, another machine) the results
   cannot match: only the values whose number does not follow the mesh are
   compared, and their differences are printed for information, as on the
   coarse meshes of the tests values at points or norms of errors can change
-  by more than 100%. A test whose results hardly depend on the mesh can ask
-  for a check with `LOOSE_TOLERANCE`.
+  by more than 100%.
 
 The differences are relative to the largest value of each column, in the
 references as between the runs with and without MPI. A column of rounding
@@ -86,10 +84,7 @@ The options of `getdp_test` are:
 | `BINARY` | the run without MPI writes binary files (`-bin`) |
 | `MPI_ONLY` | only the parallel test (for what only makes sense on several ranks) |
 | `NO_MPI` | no parallel test (for what does not work on several ranks, e.g. Arpack) |
-| `RANKS "<n>,<m>"` | the numbers of ranks of the parallel test |
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
-| `TOLERANCE <value>` | the largest relative difference with the reference (default: 1e-6) |
-| `LOOSE_TOLERANCE <value>` | the same on other meshes than those of the reference (default: none, the differences are only printed) |
 | `MPI_TOLERANCE <value>` | the largest relative difference between a parallel run and the run without MPI (default: 1e-5) |
 | `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
 | `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |

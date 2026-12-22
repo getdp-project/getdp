@@ -10,50 +10,33 @@ this script (see tests/README.md); it can also be run by hand:
         --gmsh-options "microstrip.geo -2" \\
         --getdp-options "microstrip.pro -solve #1 -pos #1"
 
+The options are described by "run_test.py --help".
+
 The .geo and .pro files of --workdir are copied into a new temporary
-directory (with the files given by --extra-files, e.g. "../Lib.pro", at the
-same relative position), so that several tests can use the same directory at
-the same time. gmsh is run with each command of --gmsh-options, then getdp
-with each command of --getdp-options (each option can be repeated, and
-commands can also be separated by " ; "; either can be empty). The test
-passes if they all succeed; the temporary directory is then removed, and
-otherwise kept for inspection (its path is printed).
+directory, so that several tests can use the same directory at the same time.
+gmsh is run with each command of --gmsh-options, then getdp with each command
+of --getdp-options (either can be empty). The test passes if they all succeed;
+the temporary directory is then removed, and otherwise kept for inspection (its
+path is printed).
 
 Parallel tests: with --mpiexec and --ranks, the getdp commands are also run on
 each number of ranks ("mpiexec -n N getdp ...", on the same mesh, in a copy of
 the directory), and the numbers of all the text files that the run without MPI
-wrote (.txt, .dat, .pos, .vtu) are compared with those of each parallel run.
-The test fails if a file is missing, if two files do not hold the same number
-of values, or if they differ by more than --tolerance, relative to the largest
-value of their column (see compare_numbers: the columns of rounding errors
-around zero in both files are not compared; --ignore leaves a file out). No
-reference solution is stored: the run without MPI of the same executable is the
-reference, so the test does not depend on the machine or on the version of the
-solver. The results must be written in text format (no "-bin" in the getdp
-options).
+wrote (.txt, .dat, .pos, .vtu) are compared with those of each parallel run
+(see compare_numbers). No reference solution is stored: the run without MPI of
+the same executable is the reference, so the test does not depend on the
+machine or on the version of the solver. The results must be written in text
+format (no "-bin" in the getdp options).
 
 Reference: with --reference, a summary of the result files of the run without
-MPI (for the lines of each length of each text file, their number and the
-sum, the sum of the absolute values, the smallest and the largest value of
-each column, and the same for the time values of a mesh-based Gmsh view) is
-compared with the one stored in the given JSON file, which also holds the
-numbers of nodes and elements of the meshes it was made on and a checksum of
-their elements.
-On the same meshes all the values must match, to --reference-tolerance. On
-other meshes (another version of Gmsh, another machine) only the values whose
-number does not follow the mesh are compared: their differences are printed,
-and fail the test only if they exceed --loose-tolerance, if it is given
-(values at points or norms of errors can change by more than 100% on the
-coarse meshes of the tests). --update (or the environment variable
-GETDP_TEST_UPDATE) writes the reference instead.
-
-A test that only makes sense with some builds of getdp gives, with
---requires, a text that "getdp -info" must print (e.g. "real arithmetic");
-otherwise the test is skipped (exit code 77, see SKIP_RETURN_CODE in CMake).
-
-A text that the run without MPI must print (e.g. with "-v 99", to check that a
-fast algorithm is used and not its fallback, which gives the same results) is
-given with --expect.
+MPI (see summarize) is compared with the one stored in the given JSON file,
+which also holds the numbers of nodes and elements of the meshes it was made
+on and a checksum of their elements. On the same meshes all the values must
+match. On other meshes (another version of Gmsh, another machine) only the
+values whose number does not follow the mesh are compared, and their
+differences are only printed (values at points or norms of errors can change
+by more than 100% on the coarse meshes of the tests). With the environment
+variable GETDP_TEST_UPDATE, the reference is written instead.
 """
 
 import argparse
@@ -72,6 +55,9 @@ import zlib
 
 
 SKIPPED = 77  # the exit code of a skipped test
+
+# the largest relative difference with a reference made on the same meshes
+REFERENCE_TOLERANCE = 1e-6
 
 
 def _split_options(s):
@@ -136,18 +122,8 @@ def setup_temp_workdir(source_workdir, extra_files, name):
         if not os.path.exists(src):
             raise FileNotFoundError(
                 'extra file not found: {!r} (resolved to {})'.format(rel, src))
-        # Destination: the same relative path under the temp run_dir, then
-        # check that the result stays inside temp_root (defense-in-depth
-        # against an extra-file path like ``../../../etc/passwd'').
+        # Destination: the same relative path under the temp run_dir
         dst = os.path.normpath(os.path.join(run_dir, rel))
-        try:
-            common = os.path.commonpath([os.path.abspath(dst), temp_root])
-        except ValueError:  # different drives on Windows
-            common = ''
-        if common != temp_root:
-            raise ValueError(
-                'extra file path {!r} resolves outside the temp tree'
-                .format(rel))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if os.path.isdir(src):
             shutil.copytree(src, dst)
@@ -464,8 +440,7 @@ def write_reference(path, reference):
     os.replace(tmp, path)
 
 
-def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
-                    loose_tolerance, update):
+def check_reference(path, run_dir, meshes, gmsh, ignored, update):
     """Compare the summary of the text result files of a run directory with
     the reference stored in ``path'' (see the top of the file), or write this
     reference if ``update''. ``meshes'' is the mesh_fingerprint of the run.
@@ -522,20 +497,16 @@ def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
               .format(exc), flush=True)
         return 1
     same_mesh = (meshes == ref['meshes'])
-    if same_mesh:
-        tol = tolerance
-    else:
-        tol = loose_tolerance
+    if not same_mesh:
         def sizes(m):
             return ', '.join('{} {}'.format(k, (m[k] or ['?'] * 2)[:2])
                              for k in sorted(m))
         print('[reference] not the meshes of the reference (nodes and '
               'elements: {}; reference, made with Gmsh {}: {}): only the '
-              'values whose number does not follow the mesh are compared, {}'
+              'values whose number does not follow the mesh are compared, '
+              'for information'
               .format(sizes(meshes), ref.get('gmsh', '?'),
-                      sizes(ref['meshes']),
-                      'for information' if tol is None else
-                      'with tolerance {:g}'.format(tol)))
+                      sizes(ref['meshes'])))
     for rel in sorted(set(files) | set(ref['files'])):
         if rel in binary:
             print('[reference] {}: binary file, skipped'.format(rel))
@@ -569,7 +540,7 @@ def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
         if not nb:
             print('[reference] {}: not compared'.format(rel))
             continue
-        ok = tol is None or diff <= tol
+        ok = not same_mesh or diff <= REFERENCE_TOLERANCE
         print('[reference] {}: {} values, max relative difference {:.1e}{}'
               .format(rel, nb, diff, '' if ok else ' FAILED'))
         if not ok:
@@ -729,15 +700,13 @@ def main(argv=None):
         help='Shell-style string of arguments for gmsh, split exactly as a '
              'shell would (e.g. "microstrip.geo -2"). Empty (the default) '
              'skips the gmsh step. Several gmsh commands, run one after the '
-             'other, are given by repeating the option (or separated by '
-             '" ; ").')
+             'other, are given by repeating the option.')
     parser.add_argument(
         '--getdp-options', metavar='STRING', action='append', default=[],
         help='Shell-style string of arguments for getdp (e.g. '
              '"microstrip.pro -solve Ele -pos Map"). Empty (the default) '
              'skips the getdp step. Several getdp commands, run one after '
-             'the other, are given by repeating the option (or separated by '
-             '" ; ").')
+             'the other, are given by repeating the option.')
     parser.add_argument(
         '--extra-files', metavar='PATH', action='append', default=[],
         help='Extra file or directory to copy into the temp working tree '
@@ -771,20 +740,8 @@ def main(argv=None):
     parser.add_argument(
         '--reference', metavar='FILE', default='',
         help='JSON file with the reference summary of the results of the '
-             'run without MPI, which is compared with it.')
-    parser.add_argument(
-        '--update', action='store_true',
-        help='Write the file of --reference instead of comparing with it '
-             '(also with the environment variable GETDP_TEST_UPDATE).')
-    parser.add_argument(
-        '--reference-tolerance', metavar='VALUE', type=float, default=1e-6,
-        help='Largest accepted relative difference with the reference, on '
-             'the meshes of the reference (default: 1e-6).')
-    parser.add_argument(
-        '--loose-tolerance', metavar='VALUE', type=float, default=None,
-        help='Largest accepted relative difference with the reference on '
-             'other meshes than those of the reference (default: none, the '
-             'differences are only printed).')
+             'run without MPI, which is compared with it (or written, with '
+             'the environment variable GETDP_TEST_UPDATE).')
     parser.add_argument(
         '--requires', metavar='TEXT', action='append', default=[],
         help='Text that "getdp -info" must print for the test to run (e.g. '
@@ -797,7 +754,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     ranks = [int(n) for n in args.ranks.split(',') if n.strip()]
     update = bool(args.reference) and (
-        args.update or
         os.environ.get('GETDP_TEST_UPDATE', '0') not in ('', '0'))
     if ranks and not args.mpiexec:
         sys.stderr.write('ERROR: --ranks needs --mpiexec\n')
@@ -809,22 +765,11 @@ def main(argv=None):
             'ERROR: --workdir does not exist: {}\n'.format(source_workdir))
         return 2
 
-    # the arguments of each gmsh and getdp command (separated by ";")
-    def commands(options):
-        cmds = []
-        for option in options:
-            cmds.append([])
-            for word in _split_options(option):
-                if word == ';':
-                    cmds.append([])
-                else:
-                    cmds[-1].append(word)
-        return [c for c in cmds if c]
-    gmsh_commands = commands(args.gmsh_options)
-    getdp_commands = commands(args.getdp_options)
-    gmsh_args = gmsh_commands[0] if gmsh_commands else []
-    getdp_args = getdp_commands[0] if getdp_commands else []
-    if not gmsh_args and not getdp_args:
+    # the arguments of each gmsh and getdp command
+    gmsh_commands = [_split_options(o) for o in args.gmsh_options if o.strip()]
+    getdp_commands = [_split_options(o) for o in args.getdp_options
+                      if o.strip()]
+    if not gmsh_commands and not getdp_commands:
         sys.stderr.write(
             'ERROR: at least one of --gmsh-options or --getdp-options '
             'must be non-empty\n')
@@ -850,7 +795,7 @@ def main(argv=None):
     try:
         temp_root, run_dir = setup_temp_workdir(
             source_workdir, args.extra_files, label)
-    except (FileNotFoundError, ValueError, OSError) as exc:
+    except OSError as exc:
         sys.stderr.write('ERROR setting up temp workdir: {}\n'.format(exc))
         return 2
     print('[setup] temp run dir: {}'.format(run_dir), flush=True)
@@ -870,7 +815,7 @@ def main(argv=None):
         # The parallel runs start from a copy of the meshed run directory,
         # next to it in the temp tree (so that ``..'' includes still resolve).
         parallel_dirs = []
-        if rc == 0 and getdp_args:
+        if rc == 0 and getdp_commands:
             for n in ranks:
                 copy = os.path.join(temp_root, 'mpi{}'.format(n))
                 shutil.copytree(temp_root, copy,
@@ -900,8 +845,7 @@ def main(argv=None):
 
         if rc == 0 and args.reference:
             rc = check_reference(args.reference, run_dir, meshes, args.gmsh,
-                                 args.ignore, args.reference_tolerance,
-                                 args.loose_tolerance, update)
+                                 args.ignore, update)
             if rc != 0:
                 failing_step = 'comparison with the reference'
 

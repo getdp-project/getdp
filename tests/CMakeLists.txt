@@ -43,41 +43,17 @@ endif()
 set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
     --gmsh ${GMSH} --getdp $<TARGET_FILE:getdp>)
 
-# getdp_test(NAME <name>
-#            [DIR <dir>]              directory of the files, relative to the
-#                                     sources (default: tests)
-#            [GMSH "<options>" ...]   the gmsh command(s), run one after the
-#                                     other
-#            [GETDP "<options>" ...]  the getdp command(s), the same
-#            [BINARY]                 the run without MPI writes binary files
-#            [MPI_ONLY]               only the parallel test
-#            [NO_MPI]                 no parallel test
-#            [RANKS "<n>,<m>"]        the numbers of ranks of the parallel test
-#                                     (default: TEST_MPI_RANKS)
-#            [IGNORE <file> ...]      result files that are not compared
-#            [TOLERANCE <value>]      the largest relative difference with the
-#                                     reference (default: 1e-6)
-#            [LOOSE_TOLERANCE <value>]
-#                                     the same on other meshes than those of
-#                                     the reference (default: none, the
-#                                     differences are only printed)
-#            [MPI_TOLERANCE <value>]  the largest relative difference between
-#                                     a parallel run and the run without MPI
-#                                     (default: 1e-5)
-#            [EXTRA_FILES <path> ...] files outside DIR that the test needs
-#            [REQUIRES "<text>" ...]  what "getdp -info" must print for the
-#                                     test to run, e.g. "real arithmetic" (the
-#                                     test is otherwise reported as skipped)
-#            [EXPECT "<text>" ...]    what the run without MPI must print
+# getdp_test(NAME <name> GMSH "<options>" ... GETDP "<options>" ... [...])
 #
-# adds the test <name> (unless MPI_ONLY) and, in a build with MPI, the test
-# <name>_mpi (unless NO_MPI). The parallel runs write text files, which are
-# compared with those of the run without MPI. The text files of the run without
-# MPI are compared with the reference ref/<name>.json, by the test <name>, and
-# by <name>_mpi if there is no test <name> or if it writes binary files.
+# (all the options are described in README.md) adds the test <name> (unless
+# MPI_ONLY) and, in a build with MPI, the test <name>_mpi (unless NO_MPI). The
+# parallel runs write text files, which are compared with those of the run
+# without MPI. The text files of the run without MPI are compared with the
+# reference ref/<name>.json, by the test <name>, and by <name>_mpi if there is no
+# test <name> or if it writes binary files.
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
-                        "NAME;DIR;RANKS;TOLERANCE;LOOSE_TOLERANCE;MPI_TOLERANCE"
+                        "NAME;DIR;MPI_TOLERANCE"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES;EXPECT" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -105,12 +81,6 @@ function(getdp_test)
     list(APPEND args --tolerance ${T_MPI_TOLERANCE})
   endif()
   set(reference --reference ${CMAKE_CURRENT_SOURCE_DIR}/ref/${T_NAME}.json)
-  if(T_TOLERANCE)
-    list(APPEND reference --reference-tolerance ${T_TOLERANCE})
-  endif()
-  if(T_LOOSE_TOLERANCE)
-    list(APPEND reference --loose-tolerance ${T_LOOSE_TOLERANCE})
-  endif()
   if(NOT T_MPI_ONLY)
     # (binary files are not compared with the reference: they are only
     # written if the test <name>_mpi exists, which does this comparison)
@@ -124,18 +94,14 @@ function(getdp_test)
     set_tests_properties(${T_NAME} PROPERTIES SKIP_RETURN_CODE 77)
   endif()
   if(TEST_MPI AND NOT T_NO_MPI)
-    set(ranks "${TEST_MPI_RANKS}")
-    if(T_RANKS)
-      set(ranks "${T_RANKS}")
-    endif()
     if(NOT T_MPI_ONLY AND NOT T_BINARY)
       set(reference "")
     endif()
     add_test(NAME ${T_NAME}_mpi
              COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${reference}
-                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}")
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${TEST_MPI_RANKS}")
     # (the largest number of ranks)
-    string(REPLACE "," ";" ranks_list "${ranks}")
+    string(REPLACE "," ";" ranks_list "${TEST_MPI_RANKS}")
     set(n 1)
     foreach(r ${ranks_list})
       if(r GREATER n)
@@ -166,11 +132,9 @@ endif()
 # prisms, 4: hexahedra and prisms)
 set(cube "legendre.geo -3 -setnumber dim 3 -setnumber shape")
 
-# ---------------------------------------------------------------------------
 # 1. Tutorials: the first resolution and post-operation of each one (#1), with
 # some of their parameters; the heavier ones on a coarser mesh than the
 # tutorial's (MESH), as their parallel tests compare all their fields
-# ---------------------------------------------------------------------------
 
 # tutorial_test(<name> <directory in tutorials> <file> "<parameters>"
 #               [MESH "<options of gmsh only>"] [options of getdp_test])
@@ -575,9 +539,7 @@ if(HAVE_GMSH_HIERARCHICAL)
   endif()
 endif()
 
-# ---------------------------------------------------------------------------
 # 2. Function spaces and constraints
-# ---------------------------------------------------------------------------
 
 # the global basis functions of the cuts that Gmsh computes (Cohomology), in
 # the T-Omega and A-v formulations (the latter with a tree gauge), with the
@@ -628,12 +590,6 @@ getdp_test(NAME prism_node_2f GMSH "prism_node_2f.geo -3"
 getdp_test(NAME node_xyz_2e GMSH "node_xyz_2e.geo -2"
            GETDP "node_xyz_2e.pro -solve Check")
 
-# values of functions in a complex system: the product of a symmetric tensor
-# by a tensor, no imaginary part left in the value of a real function, the
-# derivative of the trilinear interpolation (see function_values.pro)
-getdp_test(NAME function_values GMSH "time_schemes.geo -1"
-           GETDP "function_values.pro -msh time_schemes.msh -solve Check")
-
 # a quantity evaluated at given coordinates, with the quantity also used in
 # the current element (see quantity_at_point.pro)
 getdp_test(NAME quantity_at_point GMSH "on_positive_side.geo -2"
@@ -673,16 +629,6 @@ getdp_test(NAME link_chain GMSH "link_chain.geo -3"
 # init_associated.pro)
 getdp_test(NAME init_associated GMSH "link_floquet.geo -2"
            GETDP "init_associated.pro -msh link_floquet.msh -solve Check")
-
-# nested strings, LinSpace with one point, Round at run time, a SubSpace
-# appended to a function space and Exit[] (see parse_nested.pro)
-getdp_test(NAME parse_nested GMSH "time_schemes.geo -1"
-           GETDP "parse_nested.pro -msh time_schemes.msh -solve Check")
-
-# functions of two regions defined on lists of regions, and a declared
-# function defined as another one (see function_definitions.pro)
-getdp_test(NAME function_definitions GMSH "time_schemes.geo -1"
-           GETDP "function_definitions.pro -msh time_schemes.msh -solve Check")
 
 # a Link of coefficient -1 that links the node on the axis of an anti-periodic
 # sector with itself makes it zero (#239, see self_link.pro)
@@ -767,9 +713,27 @@ if(HAVE_GMSH_HIERARCHICAL)
                     -solve Check")
 endif()
 
-# ---------------------------------------------------------------------------
+# All as the main list of a group that is generated: ElementsOf[All, ...],
+# EdgesOf[All, ConnectedTo ...] and ChangeOfCoordinates[NodesOf[All], ...]
+# (see group_all.pro)
+getdp_test(NAME group_all GMSH "group_all.geo -2"
+           GETDP "group_all.pro -solve R")
+# ElementsOf[..., ConnectedTo ...], the pairs of elements of Trace, is an
+# error as the domain of a term (it was silently empty)
+getdp_test(NAME group_connected_to_domain NO_MPI GMSH "group_all.geo -2"
+           GETDP "group_all.pro -solve R -pos Domain")
+set_tests_properties(group_connected_to_domain PROPERTIES
+                     PASS_REGULAR_EXPRESSION
+                     "can only be used as the argument of Trace")
+
+# BF_Edge_2E on prisms and pyramids: with BF_Edge it must contain the linear
+# fields on meshes of hexahedra and prisms, and of hexahedra, pyramids and
+# tetrahedra (see edge_2e.pro)
+getdp_test(NAME edge_2e GMSH "prism_node_2f.geo -3" "pyramids.geo -3 -setnumber n 2"
+           GETDP "edge_2e.pro -msh prism_node_2f.msh -solve Check"
+                 "edge_2e.pro -msh pyramids.msh -solve Check")
+
 # 3. Assembly
-# ---------------------------------------------------------------------------
 
 # automatic Jacobian and integration: the default of the terms, 'Jacobian
 # Auto' and 'Integration Auto', compared with explicit methods (see auto.pro)
@@ -848,9 +812,26 @@ foreach(c 1 2 3)
              REQUIRES "Multi-Harmonic" "real arithmetic")
 endforeach()
 
-# ---------------------------------------------------------------------------
+# the degree of the quadrature of Integration Auto: with an axisymmetric
+# Jacobian, for the functions made of BF_Node on curved elements, and for the
+# Legendre functions of the edges of quadrangles (see auto_degree.pro)
+getdp_test(NAME auto_degree GMSH "parallel.geo -2 -clscale 4"
+                                 "auto_degree.geo -2 -order 2"
+           GETDP "auto_degree.pro -msh parallel.msh -solve Axi"
+                 "auto_degree.pro -msh auto_degree.msh -solve Curved")
+if(HAVE_GMSH_HIERARCHICAL)
+  getdp_test(NAME auto_degree_edges GMSH "legendre.geo -2 -setnumber shape 5"
+             GETDP "auto_degree.pro -msh legendre.msh -solve Edges")
+endif()
+
+# SurAxi at a node on the axis (a Form1P field), and VolAxiSqu on an 8-node
+# quadrangle near the axis (see axi_axis.pro)
+getdp_test(NAME axi_axis_sur GMSH "axi_axis.geo -2"
+           GETDP "axi_axis.pro -solve R")
+getdp_test(NAME axi_axis_squ GMSH "axi_axis.geo -setnumber Shape 1 -2"
+           GETDP "axi_axis.pro -setnumber Shape 1 -solve R")
+
 # 4. Post-processing
-# ---------------------------------------------------------------------------
 
 # OnSection on a mesh of order 2, of all the elements and of the surfaces only
 # (Dimension 2), see on_section.pro
@@ -1015,9 +996,27 @@ if(HAVE_GMSH)
              GETDP "field_several_views.pro -msh field_several_views.msh -solve Check")
 endif()
 
-# ---------------------------------------------------------------------------
+# MaxOverTime and FourierSteinmetz with the solutions at the bounds of their
+# interval, the file names of AppendExpressionToFileName $Time and
+# AppendTimeStepToFileName, a support of elements (q[ElementsOf[...]]) that
+# leaves the quantity as it is, TimeValue and TimeStep without solution, and
+# OnRegion NodesOf with Format NodeTable and GmshParsed (see
+# post_steps_supports.pro)
+getdp_test(NAME post_steps_supports GMSH "on_positive_side.geo -2"
+           GETDP "post_steps_supports.pro -msh on_positive_side.msh -solve Run \
+                  -pos Intervals"
+                 "post_steps_supports.pro -msh on_positive_side.msh \
+                  -solve Check -restart")
+
+# the evaluation at a point on a line along z and on a surface in the plane
+# y = 0 (see point_search_embedded.pro)
+getdp_test(NAME point_search_line GMSH "point_search_embedded.geo -1"
+           GETDP "point_search_embedded.pro -solve R")
+getdp_test(NAME point_search_plane
+           GMSH "point_search_embedded.geo -setnumber Shape 1 -2"
+           GETDP "point_search_embedded.pro -setnumber Shape 1 -solve R")
+
 # 5. Solvers
-# ---------------------------------------------------------------------------
 
 # EigenSolve: the first modes of the Laplacian on the unit square, checked in
 # the run and from the .res file, where each eigenvector stores its eigenvalue
@@ -1058,6 +1057,27 @@ if(HAVE_SLEPC)
              REQUIRES "complex arithmetic")
 endif()
 
+# EigenSolve: Arpack on a real system (Type Real), a second EigenSolve on the
+# same system, which must keep the eigenvectors of the first (see
+# eigen_solve.pro), the constant terms of a rational problem (see
+# eigen_solve_polynomial.pro) and the scaling of the eigenvectors of a complex
+# system, the same with PETSc in real and in complex arithmetic (see
+# eigen_scaling.pro)
+if(HAVE_ARPACK)
+  getdp_test(NAME eigen_solve_arpack_real NO_MPI GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve EigenReal -arpack")
+endif()
+if(HAVE_SLEPC)
+  getdp_test(NAME eigen_solve_twice GMSH "parallel.geo -2"
+             GETDP "eigen_solve.pro -msh parallel.msh -solve Twice")
+  getdp_test(NAME eigen_solve_rational_constant GMSH "parallel.geo -2"
+             GETDP "eigen_solve_polynomial.pro -msh parallel.msh \
+                    -solve RationalConstant"
+             REQUIRES "complex arithmetic")
+  getdp_test(NAME eigen_scaling GMSH "parallel.geo -2 -clscale 4"
+             GETDP "eigen_scaling.pro -msh parallel.msh -solve Eigen")
+endif()
+
 # the line search of IterativeLoopAdvanced (LineSearch): Newton's method on
 # atan(u) = 0 from u = 2 diverges without it and converges with it (see
 # line_search.pro)
@@ -1091,18 +1111,6 @@ getdp_test(NAME nsx_grad_helmholtz GMSH "nsx_grad_helmholtz.geo -2"
            GETDP "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R"
                  "nsx_grad_helmholtz.pro -msh nsx_grad_helmholtz.msh -solve R -setnumber Dim 2")
 
-# the hysteresis models (energy-based, Jiles-Atherton) at given fields and
-# past states (see hysteresis_functions.pro)
-getdp_test(NAME hysteresis_functions GMSH "hysteresis_functions.geo -1"
-           GETDP "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 1"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 2"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 3"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 4"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 5"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 6"
-                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 7"
-           REQUIRES "Gsl")
-
 # IterativeTimeReduction: time steps reduced at a change of sign or of
 # reference, with a Flag (see time_reduction.pro)
 getdp_test(NAME time_reduction GMSH "time_reduction.geo -1"
@@ -1128,16 +1136,6 @@ getdp_test(NAME saved_times GMSH "time_schemes.geo -1"
 # relaxation_factor.pro)
 getdp_test(NAME relaxation_factor GMSH "time_schemes.geo -1"
            GETDP "relaxation_factor.pro -msh time_schemes.msh -solve R")
-
-# Bessel functions at 0, and of a complex argument in a real system (see
-# bessel_functions.pro)
-getdp_test(NAME bessel_functions GMSH "time_schemes.geo -1"
-           GETDP "bessel_functions.pro -msh time_schemes.msh -solve R")
-
-# Python scripts with a relative and an absolute path (see python_path.pro)
-getdp_test(NAME python_path GMSH "time_schemes.geo -1"
-           GETDP "./python_path.pro -msh time_schemes.msh -solve R"
-           EXTRA_FILES python_path.py REQUIRES "Python")
 
 # CopyDegreesOfFreedom, with a fixed value that waits for a pre-resolution and
 # has an associated unknown (see copy_dofs.pro)
@@ -1223,11 +1221,6 @@ getdp_test(NAME pre_empty_group
            GETDP "pre_empty_group.pro -msh pre_empty_group_a.msh -pre R -cal"
                  "pre_empty_group.pro -msh pre_empty_group_a.msh -pos P")
 
-# TanhC2, Im, Cart2Pol, SetCumulativeVariable, DyadGreenHom and
-# AcousticFieldHardCylinder (see complex_functions.pro)
-getdp_test(NAME complex_functions GMSH "time_schemes.geo -1"
-           GETDP "complex_functions.pro -msh time_schemes.msh -solve R")
-
 # a quantity whose function space only belongs to a system of a pre-resolution,
 # in a term of the main formulation and without terms (see
 # pre_resolution_space.pro)
@@ -1272,10 +1265,6 @@ getdp_test(NAME print_append NO_MPI GMSH "print_append.geo -2"
 getdp_test(NAME gauss_singular GMSH "gauss_singular.geo -2"
            GETDP "gauss_singular.pro -msh gauss_singular.msh -solve R")
 
-# the force functions of F_Misc.cpp, assembled (see force_functions.pro)
-getdp_test(NAME force_functions GMSH "force_functions.geo -3"
-           GETDP "force_functions.pro -msh force_functions.msh -solve R")
-
 # integral quantities with the Laplace and BiotSavart kernels at two
 # frequencies: the same at both (see integral_quantity_frequencies.pro)
 getdp_test(NAME integral_quantity_frequencies
@@ -1313,19 +1302,6 @@ getdp_test(NAME integral_quantity_steps GMSH "integral_quantity_table.geo -2"
                  "integral_quantity_steps.pro -msh integral_quantity_table.msh -solve Steps -v 99"
            EXPECT "Integral quantity 'a': computed from the table")
 
-# the '%' of the formats and of the messages (#249, #250, see
-# printf_percent.pro), with a '%' in the command line; and a command line longer
-# than the messages, with -cpu
-set(numbers)
-foreach(i RANGE 1 60)
-  string(APPEND numbers " -setnumber parameter_${i} ${i}")
-endforeach()
-getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
-           GETDP "printf_percent.pro -msh integral_local_quantity.msh -solve Run -setstring Name case%d%s%s%s"
-                 "printf_percent.pro -msh integral_local_quantity.msh -solve Run -cpu ${numbers}"
-           EXPECT "case%d%s%s%s" "Load = 150 %" "Done: 100%" "Share = 60 %"
-                  "Done: 50% of the steps")
-
 # Prints at points on the interface between two regions, of quantities defined
 # in one of them (#247, see interface_points.pro)
 getdp_test(NAME interface_points GMSH "interface_points.geo -2"
@@ -1344,10 +1320,13 @@ getdp_test(NAME change_of_coordinates GMSH "post_integral_xyz.geo -2"
 
 # a linear solve that fails (a direct solver on a singular matrix) or does not
 # converge (an iterative solver) is not an error: a warning, a negative
-# $KSPConvergedReason, and the resolution goes on (see solver_failure.pro)
+# $KSPConvergedReason, and the resolution goes on; with
+# -getdp_fallback_direct, the solve is done again with a direct solver (see
+# solver_failure.pro)
 if(HAVE_PETSC)
   getdp_test(NAME solver_failure GMSH "solver_failure.geo -1"
-             GETDP "solver_failure.pro -solve Check")
+             GETDP "solver_failure.pro -solve Check"
+                   "solver_failure.pro -solve Fallback")
 endif()
 
 # the electrostatic problem of tutorial 1 with a Cholesky factorization by
@@ -1690,7 +1669,8 @@ if(TEST_HYPRE)
   # 12-13), 7: a static solve before the time steps, whose preconditioner must
   # not be kept (-getdp_reuse_preconditioner), 8: PRESB with the cleaning asked
   # for with -getdp_ams_clean_rhs; and a solve with SetCommSelf on the first
-  # rank only, under mpirun (ams_air_self.pro)
+  # rank only, under mpirun (ams_air_self.pro; with -cpu, whose times are those
+  # of the operations of all the ranks)
   function(ams_air_test name opts)
     getdp_test(NAME ams_air_${name} GMSH "ams_air.geo -3" ${ARGN}
                GETDP "ams_air.pro -msh ams_air.msh ${opts} -getdp_solver auto \
@@ -1719,7 +1699,7 @@ if(TEST_HYPRE)
              GETDP "solver_state.pro -msh ams_air.msh -solve Systems")
   getdp_test(NAME ams_air_self MPI_ONLY GMSH "ams_air.geo -3"
              GETDP "ams_air_self.pro -msh ams_air.msh -setnumber Source 1 \
-                    -solve Self -getdp_solver auto")
+                    -solve Self -getdp_solver auto -cpu")
   # the same in BF_HcurlLegendreNoGrad of order 2 with -getdp_solver auto: AMS
   # on the Whitney functions, with the discrete gradient of the periodic
   # nodes, and SOR on the others (32 iterations, 65-68 on 2 and 3 ranks: on
@@ -1736,15 +1716,186 @@ if(TEST_HYPRE)
   endif()
 endif()
 
-# ---------------------------------------------------------------------------
-# 6. Parallel computing
-# ---------------------------------------------------------------------------
+# TimeLoopRungeKutta with a constraint that has a TimeFunction (see
+# runge_kutta_constraint.pro)
+getdp_test(NAME runge_kutta_constraint GMSH "read_solution_schemes.geo -1"
+           GETDP "runge_kutta_constraint.pro -msh read_solution_schemes.msh -solve R")
+# TimeLoopRungeKutta with SaveSolutions and -restart, the time steps of
+# TimeLoopAdaptive (first step, breakpoints, maximum time step, tight
+# tolerance at the first step, -restart) and Break in an IterativeLoop (see
+# time_loop_controls.pro)
+set(cmd "time_loop_controls.pro -msh time_schemes.msh")
+getdp_test(NAME time_loop_controls GMSH "time_schemes.geo -1"
+           GETDP "${cmd} -solve RungeKutta"
+                 "${cmd} -pos Saved"
+                 "${cmd} -solve RungeKutta -setnumber TEnd 0.5 -name stage1"
+                 "${cmd} -solve RungeKutta -restart -res stage1.res"
+                 "${cmd} -pos Saved -setnumber Stage 2"
+                 "${cmd} -solve Adaptive -setnumber Check 1"
+                 "${cmd} -solve Adaptive -setnumber Check 2"
+                 "${cmd} -solve Adaptive -setnumber Check 3"
+                 "${cmd} -solve Adaptive -setnumber Check 4"
+                 "${cmd} -solve Adaptive -setnumber Check 5 -name stage1"
+                 "${cmd} -solve Adaptive -setnumber Check 5 -setnumber TEnd 1.02 \
+                  -restart -name stage1 -res stage1.res"
+                 "${cmd} -solve BreakLoop")
+
+# 6. Functions and scripting
+
+# values of functions in a complex system: the product of a symmetric tensor
+# by a tensor, no imaginary part left in the value of a real function, the
+# derivative of the trilinear interpolation (see function_values.pro)
+getdp_test(NAME function_values GMSH "time_schemes.geo -1"
+           GETDP "function_values.pro -msh time_schemes.msh -solve Check")
+
+# functions of two regions defined on lists of regions, and a declared
+# function defined as another one (see function_definitions.pro)
+getdp_test(NAME function_definitions GMSH "time_schemes.geo -1"
+           GETDP "function_definitions.pro -msh time_schemes.msh -solve Check")
+
+# nested strings, LinSpace with one point, Round at run time, a SubSpace
+# appended to a function space and Exit[] (see parse_nested.pro)
+getdp_test(NAME parse_nested GMSH "time_schemes.geo -1"
+           GETDP "parse_nested.pro -msh time_schemes.msh -solve Check")
+
+# the hysteresis models (energy-based, Jiles-Atherton) at given fields and
+# past states (see hysteresis_functions.pro)
+getdp_test(NAME hysteresis_functions GMSH "hysteresis_functions.geo -1"
+           GETDP "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 1"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 2"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 3"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 4"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 5"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 6"
+                 "hysteresis_functions.pro -msh hysteresis_functions.msh -solve R -setnumber Set 7"
+           REQUIRES "Gsl")
+
+# Bessel functions at 0, and of a complex argument in a real system (see
+# bessel_functions.pro)
+getdp_test(NAME bessel_functions GMSH "time_schemes.geo -1"
+           GETDP "bessel_functions.pro -msh time_schemes.msh -solve R")
+
+# Python scripts with a relative and an absolute path (see python_path.pro)
+getdp_test(NAME python_path GMSH "time_schemes.geo -1"
+           GETDP "./python_path.pro -msh time_schemes.msh -solve R"
+           EXTRA_FILES python_path.py REQUIRES "Python")
+
+# TanhC2, Im, Cart2Pol, SetCumulativeVariable, DyadGreenHom and
+# AcousticFieldHardCylinder (see complex_functions.pro)
+getdp_test(NAME complex_functions GMSH "time_schemes.geo -1"
+           GETDP "complex_functions.pro -msh time_schemes.msh -solve R")
+
+# the force functions of F_Misc.cpp, assembled (see force_functions.pro)
+getdp_test(NAME force_functions GMSH "force_functions.geo -3"
+           GETDP "force_functions.pro -msh force_functions.msh -solve R")
+
+# the '%' of the formats and of the messages (#249, #250, see
+# printf_percent.pro), with a '%' in the command line; and a command line longer
+# than the messages, with -cpu
+set(numbers)
+foreach(i RANGE 1 60)
+  string(APPEND numbers " -setnumber parameter_${i} ${i}")
+endforeach()
+getdp_test(NAME printf_percent GMSH "integral_local_quantity.geo -2"
+           GETDP "printf_percent.pro -msh integral_local_quantity.msh -solve Run -setstring Name case%d%s%s%s"
+                 "printf_percent.pro -msh integral_local_quantity.msh -solve Run -cpu ${numbers}"
+           EXPECT "case%d%s%s%s" "Load = 150 %" "Done: 100%" "Share = 60 %"
+                  "Done: 50% of the steps")
+
+# ElementVol[] on quadrangles that are not parallelograms (see
+# element_vol.pro)
+getdp_test(NAME element_vol GMSH "group_all.geo -2"
+           GETDP "element_vol.pro -msh group_all.msh -solve R")
+
+# the analytic integration of Laplace[]{2D} at a node of the source line, and
+# of Laplace[] and Helmholtz[] with BF_Node on a triangle (see
+# analytic_green.pro)
+getdp_test(NAME analytic_green GMSH "analytic_green.geo -2"
+           GETDP "analytic_green.pro -msh analytic_green.msh -solve R")
+# which is not available with BF_Node on a quadrangle: the runs must stop with
+# this error (they pass if it is printed)
+getdp_test(NAME analytic_green_quadrangle_laplace NO_MPI
+           GMSH "analytic_green.geo -2"
+           GETDP "analytic_green.pro -msh analytic_green.msh -solve R \
+                  -setnumber Source 4 -setnumber Green 1")
+getdp_test(NAME analytic_green_quadrangle_helmholtz NO_MPI
+           GMSH "analytic_green.geo -2"
+           GETDP "analytic_green.pro -msh analytic_green.msh -solve R \
+                  -setnumber Source 4 -setnumber Green 2")
+set_tests_properties(analytic_green_quadrangle_laplace PROPERTIES
+  PASS_REGULAR_EXPRESSION "Laplace.. with BF_Node is not available on quad")
+set_tests_properties(analytic_green_quadrangle_helmholtz PROPERTIES
+  PASS_REGULAR_EXPRESSION "Helmholtz.. with BF_Node is not available on quad")
+# Sqrt, Log and powers of the opposite of a real number, the incidence angle
+# of AcousticFieldSoftCylinder and AcousticFieldHardCylinder, and VirtualWork
+# of a complex vector, in a complex system (see function_values_complex.pro)
+getdp_test(NAME function_values_complex GMSH "time_schemes.geo -1"
+           GETDP "function_values_complex.pro -msh time_schemes.msh -solve R")
+# an exception in the code or in the script of Python[] is an error: the runs
+# must stop with it (they pass if it is printed; see python_error.pro)
+getdp_test(NAME python_error NO_MPI GMSH "time_schemes.geo -1"
+           GETDP "python_error.pro -msh time_schemes.msh -solve R"
+           REQUIRES "Python")
+getdp_test(NAME python_error_script NO_MPI GMSH "time_schemes.geo -1"
+           GETDP "python_error.pro -msh time_schemes.msh -solve R \
+                  -setnumber Script 1"
+           EXTRA_FILES python_error.py REQUIRES "Python")
+set_tests_properties(python_error python_error_script PROPERTIES
+  PASS_REGULAR_EXPRESSION "Error +: [^\n]*Python error in")
+
+# the functions of the power law of superconductors (see superconductor.pro)
+getdp_test(NAME superconductor GMSH "time_schemes.geo -1"
+           GETDP "superconductor.pro -msh time_schemes.msh -solve R")
+
+# the features that no other test uses: WithConstant in a tree of edges,
+# Collocation, NormalG, DyadicProduct, QuadraturePointValue, ValueFromFile,
+# ReadTable with a value in the name of the file, GetRank, and the lists of
+# CopySolution, ... with SendToServer (see small_features.pro)
+getdp_test(NAME small_features GMSH "small_features.geo -3"
+           GETDP "small_features.pro -msh small_features.msh -solve Check")
+
+# Include of a string variable without ';', ranges and For loops with a
+# fractional step, '-=' on groups, For and Call in parsed strings, '%%' in
+# Sprintf, a constraint Type given after its Case, and a group defined again
+# as the support of an integral (see parser_scripting.pro)
+getdp_test(NAME parser_scripting GMSH "time_schemes.geo -1"
+           GETDP "parser_scripting.pro -msh time_schemes.msh -solve Check")
+
+# operands that crashed: StrSub outside the string, dJn and dYn with a negative
+# order (see bad_operands.pro)
+getdp_test(NAME bad_operands NO_MPI GMSH "time_schemes.geo -1"
+           GETDP "bad_operands.pro -msh time_schemes.msh -solve R")
+# and those that must stop with an error (the runs pass if it is printed): a
+# number used as a list of strings, a modulo by zero in a constant expression
+# and at run time, a time derivative without any solution
+foreach(which 1 2 3 4)
+  getdp_test(NAME bad_operands_error_${which} NO_MPI
+             GMSH "time_schemes.geo -1"
+             GETDP "bad_operands.pro -msh time_schemes.msh -solve R \
+                    -setnumber Which ${which}")
+endforeach()
+set_tests_properties(bad_operands_error_1 PROPERTIES
+  PASS_REGULAR_EXPRESSION "String Constant needed: n")
+set_tests_properties(bad_operands_error_2 bad_operands_error_3 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Error +: [^\n]*Division by zero")
+set_tests_properties(bad_operands_error_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Time derivative .Dt. without any solution")
+
+# 7. Parallel computing
 
 # the exchange of run-time variables and of fields between the ranks
 # (BroadcastVariables, GatherVariables, ScatterVariables, BroadcastFields),
 # checked in the run (see broadcast.pro)
 getdp_test(NAME broadcast GMSH "parallel.geo -2"
            GETDP "broadcast.pro -msh parallel.msh -solve Broadcast")
+
+# a field that is printed by all the ranks and read back at once, with
+# GmshRead, GmshMerge and GmshOpen and a value in the name of the file (see
+# gmsh_read.pro)
+if(HAVE_GMSH)
+  getdp_test(NAME gmsh_read GMSH "gmsh_read.geo -2"
+             GETDP "gmsh_read.pro -msh gmsh_read.msh -solve Check")
+endif()
 
 # The other tests are only run on several ranks (MPI_ONLY)
 
@@ -1842,12 +1993,10 @@ getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
 getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
            GETDP "scaling.pro -solve Solve")
 
-# ---------------------------------------------------------------------------
-# 7. Domain decomposition (only run on several ranks): the subdomains of the
+# 8. Domain decomposition (only run on several ranks): the subdomains of the
 # preconditioners are the mesh partitions with their overlap (gmsh -overlap,
 # getdp -getdp_mesh_overlap). The 6 partitions of the meshes are merged for 2
 # and 3 ranks, and the tests fail above a number of GMRES iterations.
-# ---------------------------------------------------------------------------
 
 # the meshes (not named like the files of the partitions of another mesh,
 # e.g. parallel_2.msh) and the problems solved on them
@@ -1951,177 +2100,3 @@ if(TEST_HPDDM)
              GETDP "generate_only.pro -msh parallel_overlap.msh -solve Check \
                     -pos Check ${hpddm} ${max_it} 16")
 endif()
-
-# audit section 3: functions
-# the analytic integration of Laplace[]{2D} at a node of the source line, and
-# of Laplace[] and Helmholtz[] with BF_Node on a triangle (see
-# analytic_green.pro)
-getdp_test(NAME analytic_green GMSH "analytic_green.geo -2"
-           GETDP "analytic_green.pro -msh analytic_green.msh -solve R")
-# which is not available with BF_Node on a quadrangle: the runs must stop with
-# this error (they pass if it is printed)
-getdp_test(NAME analytic_green_quadrangle_laplace NO_MPI
-           GMSH "analytic_green.geo -2"
-           GETDP "analytic_green.pro -msh analytic_green.msh -solve R \
-                  -setnumber Source 4 -setnumber Green 1")
-getdp_test(NAME analytic_green_quadrangle_helmholtz NO_MPI
-           GMSH "analytic_green.geo -2"
-           GETDP "analytic_green.pro -msh analytic_green.msh -solve R \
-                  -setnumber Source 4 -setnumber Green 2")
-set_tests_properties(analytic_green_quadrangle_laplace PROPERTIES
-  PASS_REGULAR_EXPRESSION "Laplace.. with BF_Node is not available on quad")
-set_tests_properties(analytic_green_quadrangle_helmholtz PROPERTIES
-  PASS_REGULAR_EXPRESSION "Helmholtz.. with BF_Node is not available on quad")
-# Sqrt, Log and powers of the opposite of a real number, the incidence angle
-# of AcousticFieldSoftCylinder and AcousticFieldHardCylinder, and VirtualWork
-# of a complex vector, in a complex system (see function_values_complex.pro)
-getdp_test(NAME function_values_complex GMSH "time_schemes.geo -1"
-           GETDP "function_values_complex.pro -msh time_schemes.msh -solve R")
-# an exception in the code or in the script of Python[] is an error: the runs
-# must stop with it (they pass if it is printed; see python_error.pro)
-getdp_test(NAME python_error NO_MPI GMSH "time_schemes.geo -1"
-           GETDP "python_error.pro -msh time_schemes.msh -solve R"
-           REQUIRES "Python")
-getdp_test(NAME python_error_script NO_MPI GMSH "time_schemes.geo -1"
-           GETDP "python_error.pro -msh time_schemes.msh -solve R \
-                  -setnumber Script 1"
-           EXTRA_FILES python_error.py REQUIRES "Python")
-set_tests_properties(python_error python_error_script PROPERTIES
-  PASS_REGULAR_EXPRESSION "Error +: [^\n]*Python error in")
-
-# audit section 3: post
-# MaxOverTime and FourierSteinmetz with the solutions at the bounds of their
-# interval, the file names of AppendExpressionToFileName $Time and
-# AppendTimeStepToFileName, a support of elements (q[ElementsOf[...]]) that
-# leaves the quantity as it is, TimeValue and TimeStep without solution, and
-# OnRegion NodesOf with Format NodeTable and GmshParsed (see
-# post_steps_supports.pro)
-getdp_test(NAME post_steps_supports GMSH "on_positive_side.geo -2"
-           GETDP "post_steps_supports.pro -msh on_positive_side.msh -solve Run \
-                  -pos Intervals"
-                 "post_steps_supports.pro -msh on_positive_side.msh \
-                  -solve Check -restart")
-
-# audit section 3: geometry
-# All as the main list of a group that is generated: ElementsOf[All, ...],
-# EdgesOf[All, ConnectedTo ...] and ChangeOfCoordinates[NodesOf[All], ...]
-# (see group_all.pro)
-getdp_test(NAME group_all GMSH "group_all.geo -2"
-           GETDP "group_all.pro -solve R")
-# ElementsOf[..., ConnectedTo ...], the pairs of elements of Trace, is an
-# error as the domain of a term (it was silently empty)
-getdp_test(NAME group_connected_to_domain NO_MPI GMSH "group_all.geo -2"
-           GETDP "group_all.pro -solve R -pos Domain")
-set_tests_properties(group_connected_to_domain PROPERTIES
-                     PASS_REGULAR_EXPRESSION
-                     "can only be used as the argument of Trace")
-# ElementVol[] on quadrangles that are not parallelograms (see
-# element_vol.pro)
-getdp_test(NAME element_vol GMSH "group_all.geo -2"
-           GETDP "element_vol.pro -msh group_all.msh -solve R")
-# the evaluation at a point on a line along z and on a surface in the plane
-# y = 0 (see point_search_embedded.pro)
-getdp_test(NAME point_search_line GMSH "point_search_embedded.geo -1"
-           GETDP "point_search_embedded.pro -solve R")
-getdp_test(NAME point_search_plane
-           GMSH "point_search_embedded.geo -setnumber Shape 1 -2"
-           GETDP "point_search_embedded.pro -setnumber Shape 1 -solve R")
-# SurAxi at a node on the axis (a Form1P field), and VolAxiSqu on an 8-node
-# quadrangle near the axis (see axi_axis.pro)
-getdp_test(NAME axi_axis_sur GMSH "axi_axis.geo -2"
-           GETDP "axi_axis.pro -solve R")
-getdp_test(NAME axi_axis_squ GMSH "axi_axis.geo -setnumber Shape 1 -2"
-           GETDP "axi_axis.pro -setnumber Shape 1 -solve R")
-
-# audit section 3: parser
-# Include of a string variable without ';', ranges and For loops with a
-# fractional step, '-=' on groups, For and Call in parsed strings, '%%' in
-# Sprintf, a constraint Type given after its Case, and a group defined again
-# as the support of an integral (see parser_scripting.pro)
-getdp_test(NAME parser_scripting GMSH "time_schemes.geo -1"
-           GETDP "parser_scripting.pro -msh time_schemes.msh -solve Check")
-
-# audit section 3: basis-eigen
-# BF_Edge_2E on prisms and pyramids: with BF_Edge it must contain the linear
-# fields on meshes of hexahedra and prisms, and of hexahedra, pyramids and
-# tetrahedra (see edge_2e.pro)
-getdp_test(NAME edge_2e GMSH "prism_node_2f.geo -3" "pyramids.geo -3 -setnumber n 2"
-           GETDP "edge_2e.pro -msh prism_node_2f.msh -solve Check"
-                 "edge_2e.pro -msh pyramids.msh -solve Check")
-# the degree of the quadrature of Integration Auto: with an axisymmetric
-# Jacobian, for the functions made of BF_Node on curved elements, and for the
-# Legendre functions of the edges of quadrangles (see auto_degree.pro)
-getdp_test(NAME auto_degree GMSH "parallel.geo -2 -clscale 4"
-                                 "auto_degree.geo -2 -order 2"
-           GETDP "auto_degree.pro -msh parallel.msh -solve Axi"
-                 "auto_degree.pro -msh auto_degree.msh -solve Curved")
-if(HAVE_GMSH_HIERARCHICAL)
-  getdp_test(NAME auto_degree_edges GMSH "legendre.geo -2 -setnumber shape 5"
-             GETDP "auto_degree.pro -msh legendre.msh -solve Edges")
-endif()
-# EigenSolve: Arpack on a real system (Type Real), a second EigenSolve on the
-# same system, which must keep the eigenvectors of the first (see
-# eigen_solve.pro), the constant terms of a rational problem (see
-# eigen_solve_polynomial.pro) and the scaling of the eigenvectors of a complex
-# system, the same with PETSc in real and in complex arithmetic (see
-# eigen_scaling.pro)
-if(HAVE_ARPACK)
-  getdp_test(NAME eigen_solve_arpack_real NO_MPI GMSH "parallel.geo -2"
-             GETDP "eigen_solve.pro -msh parallel.msh -solve EigenReal -arpack")
-endif()
-if(HAVE_SLEPC)
-  getdp_test(NAME eigen_solve_twice GMSH "parallel.geo -2"
-             GETDP "eigen_solve.pro -msh parallel.msh -solve Twice")
-  getdp_test(NAME eigen_solve_rational_constant GMSH "parallel.geo -2"
-             GETDP "eigen_solve_polynomial.pro -msh parallel.msh \
-                    -solve RationalConstant"
-             REQUIRES "complex arithmetic")
-  getdp_test(NAME eigen_scaling GMSH "parallel.geo -2 -clscale 4"
-             GETDP "eigen_scaling.pro -msh parallel.msh -solve Eigen")
-endif()
-
-# audit section 3: operations
-# TimeLoopRungeKutta with a constraint that has a TimeFunction (see
-# runge_kutta_constraint.pro)
-getdp_test(NAME runge_kutta_constraint GMSH "read_solution_schemes.geo -1"
-           GETDP "runge_kutta_constraint.pro -msh read_solution_schemes.msh -solve R")
-# TimeLoopRungeKutta with SaveSolutions and -restart, the time steps of
-# TimeLoopAdaptive (first step, breakpoints, maximum time step, tight
-# tolerance at the first step, -restart) and Break in an IterativeLoop (see
-# time_loop_controls.pro)
-set(cmd "time_loop_controls.pro -msh time_schemes.msh")
-getdp_test(NAME time_loop_controls GMSH "time_schemes.geo -1"
-           GETDP "${cmd} -solve RungeKutta"
-                 "${cmd} -pos Saved"
-                 "${cmd} -solve RungeKutta -setnumber TEnd 0.5 -name stage1"
-                 "${cmd} -solve RungeKutta -restart -res stage1.res"
-                 "${cmd} -pos Saved -setnumber Stage 2"
-                 "${cmd} -solve Adaptive -setnumber Check 1"
-                 "${cmd} -solve Adaptive -setnumber Check 2"
-                 "${cmd} -solve Adaptive -setnumber Check 3"
-                 "${cmd} -solve Adaptive -setnumber Check 4"
-                 "${cmd} -solve Adaptive -setnumber Check 5 -name stage1"
-                 "${cmd} -solve Adaptive -setnumber Check 5 -setnumber TEnd 1.02 \
-                  -restart -name stage1 -res stage1.res"
-                 "${cmd} -solve BreakLoop")
-
-# audit section 4
-# operands that crashed: StrSub outside the string, dJn and dYn with a negative
-# order (see bad_operands.pro)
-getdp_test(NAME bad_operands NO_MPI GMSH "time_schemes.geo -1"
-           GETDP "bad_operands.pro -msh time_schemes.msh -solve R")
-# and those that must stop with an error (the runs pass if it is printed): a
-# number used as a list of strings, a modulo by zero in a constant expression
-# and at run time, a time derivative without any solution
-foreach(which 1 2 3 4)
-  getdp_test(NAME bad_operands_error_${which} NO_MPI
-             GMSH "time_schemes.geo -1"
-             GETDP "bad_operands.pro -msh time_schemes.msh -solve R \
-                    -setnumber Which ${which}")
-endforeach()
-set_tests_properties(bad_operands_error_1 PROPERTIES
-  PASS_REGULAR_EXPRESSION "String Constant needed: n")
-set_tests_properties(bad_operands_error_2 bad_operands_error_3 PROPERTIES
-  PASS_REGULAR_EXPRESSION "Error +: [^\n]*Division by zero")
-set_tests_properties(bad_operands_error_4 PROPERTIES
-  PASS_REGULAR_EXPRESSION "Time derivative .Dt. without any solution")

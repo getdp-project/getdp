@@ -1,7 +1,7 @@
 /* Test of the search of the element that contains a point, in a 3D mesh with
    surfaces: a point is in a volume if there is one, even if it is close to a
    triangle of a surface, and otherwise in a surface only if it is on it. The
-   test is run without MPI and on several ranks (see utils/misc/run_test.py),
+   test is run without MPI and on several ranks (see tests/run_test.py),
    and the results must be the same:
 
    getdp search.pro -solve Laplace -pos Points

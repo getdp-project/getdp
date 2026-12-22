@@ -62,6 +62,12 @@ Resolution {
       EndIf
       BroadcastVariables[$g]{{3, 5}}{0};
       Test[$g_3 != 3 || $g_5 != 5] { Error["Wrong variable after BroadcastVariables with numbers"]; }
+      // (numbers of 7 digits, all of which must be in the names)
+      If(MPI_Rank == 0)
+        Evaluate[ $g_1000001 = 1, $g_1000002 = 2 ];
+      EndIf
+      BroadcastVariables[$g]{{1000001, 1000002}}{0};
+      Test[$g_1000001 != 1 || $g_1000002 != 2] { Error["Wrong variable after BroadcastVariables with large numbers"]; }
       Evaluate[ $h~{MPI_Rank} = 400 + MPI_Rank ];
       BroadcastVariables[$h]{MPI_Rank};
       For r In {0:last}

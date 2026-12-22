@@ -1,5 +1,5 @@
 /* GenerateOnly, on the unit square of parallel.geo, run without MPI and on
-   several ranks (see utils/misc/run_test.py):
+   several ranks (see tests/run_test.py):
 
    getdp generate_only.pro -msh parallel.msh -solve Check -pos Check
 

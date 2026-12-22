@@ -1,5 +1,5 @@
 /* Automatic Jacobian and integration, on the unit square of parallel.geo, run
-   without MPI and on several ranks (see utils/misc/run_test.py):
+   without MPI and on several ranks (see tests/run_test.py):
 
    getdp auto.pro -msh parallel.msh -solve Check -pos Check
 

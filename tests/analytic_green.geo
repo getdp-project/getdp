@@ -1,6 +1,7 @@
 // Geometry of analytic_green.pro: a source line in the plane z = 0 and a line
 // that starts at one of its nodes; a triangle and a quadrangle (one element
-// each), and a line of evaluation points above them
+// each), a line of evaluation points above them, and a line between the middles
+// of two edges of the triangle
 Point(1) = {0, 0, 0};
 Point(2) = {2, 0, 0};
 Point(3) = {2, 1, 0};
@@ -31,6 +32,10 @@ Point(31) = {0.4, 2.3, 0.5};
 Point(32) = {2.6, 2.5, 0.3};
 Line(31) = {31, 32};
 
+Point(41) = {0.5, 2, 0};
+Point(42) = {0.65, 2.4, 0};
+Line(41) = {41, 42};
+
 Transfinite Curve{:} = 2;
 Transfinite Surface{1, 2};
 Recombine Surface{2};
@@ -40,3 +45,4 @@ Physical Curve(2) = {2};
 Physical Surface(3) = {1};
 Physical Surface(4) = {2};
 Physical Curve(5) = {31};
+Physical Curve(6) = {41};

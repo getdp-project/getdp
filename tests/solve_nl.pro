@@ -1,5 +1,5 @@
 /* SolveNL (PETSc SNES) on the unit square of parallel.geo, run without MPI and
-   on several ranks (see utils/misc/run_test.py):
+   on several ranks (see tests/run_test.py):
 
    getdp solve_nl.pro -msh parallel.msh -solve Linear -pos Linear
      a linear problem, solved by SolveNL and by Solve, which must give the

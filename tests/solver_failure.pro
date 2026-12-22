@@ -10,7 +10,11 @@
    -v'' = 1 on [0, 1] with v(0) = 0: in the system A the stiffness term of the
    right half is left out, so that its matrix is singular (the direct solver
    fails); the system B is complete, v(1) = 0.5, and it is then solved again
-   with an iterative solver limited to 1 iteration (it does not converge). */
+   with an iterative solver limited to 1 iteration (it does not converge).
+
+   With the resolution Fallback, the system B is solved by this iterative
+   solver and the option -getdp_fallback_direct: v(1) = 0.5, as the system is
+   solved again with a direct solver. */
 
 Group {
   Left = Region[1];
@@ -76,6 +80,16 @@ Resolution {
         Error["Wrong $KSPConvergedReason"];
       }
       Test[Abs[$v - 0.5] > 1e-12] { Error["v(1) is not 0.5"]; }
+    }
+  }
+  { Name Fallback;
+    System { { Name B; NameOfFormulation Complete; } }
+    Operation {
+      SetSolverOptions["-ksp_type gmres -pc_type none -ksp_max_it 1 -getdp_fallback_direct"];
+      Generate[B]; Solve[B]; SaveSolution[B];
+      PostOperation[V];
+      Test[$KSPConvergedReason < 0 || Abs[$v - 0.5] > 1e-12] {
+        Error["Wrong solution of the direct solver"]; }
     }
   }
 }

@@ -1,7 +1,7 @@
 /* The T-Omega and A-v formulations of the induction heating device of
    onelab_doc/models/Cohomology, in the frequency domain, with the cuts that
    Gmsh computes in cohomology.geo; run without MPI and on several ranks (see
-   utils/misc/run_test.py):
+   tests/run_test.py):
 
    getdp cohomology.pro -solve TOmega -pos TOmega
      h = t + grad phi in the conductors, h = grad phi in the air, plus the

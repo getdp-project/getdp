@@ -1,6 +1,6 @@
 /* Tests of what GetDP does differently on several MPI ranks, on small scalar
    problems on the unit square. Each test is run without MPI and on several
-   ranks (see utils/misc/run_test.py), and the results must be the same:
+   ranks (see tests/run_test.py), and the results must be the same:
 
    getdp parallel.pro -solve Laplace -pos Points
      the evaluations at points, computed by all the ranks, each one for the
