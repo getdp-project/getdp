@@ -4259,17 +4259,6 @@ LocalTermTerm  :
 	 &EquationTerm_S.Case.LocalTerm.Term.NbrQuantityIndex,
 	 &EquationTerm_S.Case.LocalTerm.Term.QuantityIndexTable,
 	 &EquationTerm_S.Case.LocalTerm.Term.QuantityTraceGroupIndexTable);
-
-      EquationTerm_S.Case.LocalTerm.Term.QuantityIndexPost = 0;
-      for(int i = 0; i < EquationTerm_S.Case.LocalTerm.Term.NbrQuantityIndex; i++) {
-	if((EquationTerm_S.Case.LocalTerm.Term.QuantityIndexTable[i] !=
-	     EquationTerm_S.Case.LocalTerm.Term.DefineQuantityIndexEqu) &&
-	    (EquationTerm_S.Case.LocalTerm.Term.QuantityIndexTable[i] !=
-	     EquationTerm_S.Case.LocalTerm.Term.DefineQuantityIndexDof)) {
-	  EquationTerm_S.Case.LocalTerm.Term.QuantityIndexPost = 1;
-	  break;
-	}
-      }
     }
 
   | tIn GroupRHS tEND

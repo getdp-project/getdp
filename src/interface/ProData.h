@@ -732,7 +732,7 @@ struct EquationTerm {
           OperatorTypeForCanonical_Equ;
         void (*BuiltInFunction_Equ)();
 
-        int NbrQuantityIndex, *QuantityIndexTable, QuantityIndexPost;
+        int NbrQuantityIndex, *QuantityIndexTable;
         int *QuantityTraceGroupIndexTable;
 
         int TypeOperatorEqu, DefineQuantityIndexEqu;
@@ -789,7 +789,7 @@ struct FemLocalTermActive {
   List_T *IntegrationCase_L, *JacobianCase_L;
   int CriterionIndex;
   struct JacobianCase *JacobianCase_P0;
-  int NbrJacobianCase, Flag_ChangeCoord, Flag_InvJac;
+  int NbrJacobianCase, Flag_ChangeCoord;
   double CoefJac;
 
   void (*xChangeOfCoordinatesEqu)(struct Element *, double *, double *);

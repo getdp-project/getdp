@@ -1290,9 +1290,8 @@ void Print_Formulation()
                           FE->Case.LocalTerm.IntegrationMethodIndex))
                          ->Name);
 
-        Message::Check("      /* Involved Quantities (%d) [%d] :",
-                       FE->Case.LocalTerm.Term.NbrQuantityIndex,
-                       FE->Case.LocalTerm.Term.QuantityIndexPost);
+        Message::Check("      /* Involved Quantities (%d) :",
+                       FE->Case.LocalTerm.Term.NbrQuantityIndex);
         for(k = 0; k < FE->Case.LocalTerm.Term.NbrQuantityIndex; k++)
           Message::Check(
             " {%s}", ((struct DefineQuantity *)List_Pointer(
