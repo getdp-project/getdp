@@ -856,5 +856,7 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
 
   Pos_Evaluate(Formulation_P, PQ_P, PostSubOperation_P, rootOnly);
 
+  if(PostSubOperation_P->Format == FORMAT_LOOP_ERROR) Table_StoreLoopResults();
+
   Pos_CloseFile(PostSubOperation_P);
 }

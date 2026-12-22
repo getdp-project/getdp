@@ -19,6 +19,9 @@
 #include "F.h"
 #include "MallocUtils.h"
 #include "Message.h"
+#if defined(HAVE_MPI)
+#include <mpi.h>
+#endif
 
 #define TWO_PI 6.2831853071795865
 
@@ -657,11 +660,6 @@ static void pruneHarmonics(std::vector<double> &v, List_T *harmonics)
 // the values of the nodes or of the elements, also sent to ONELAB if asked
 void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
 {
-  List_T *Solutions_L;
-  double valr;
-  bool PostOpSolutionGenerated;
-  struct Solution *Solution_P = NULL, Solution_S;
-
   switch(PSO_P->Format) {
   case FORMAT_NXUNV:
     if(View.Stream) {
@@ -760,38 +758,58 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     }
   } break;
   case FORMAT_LOOP_ERROR:
-    Solutions_L = ((struct PostOpSolutions *)List_Pointer(Run.PostOpData_L,
-                                                          Run.PostOpDataIndex))
-                    ->Solutions_L;
-    PostOpSolutionGenerated = false;
-    if(List_Nbr(Solutions_L) > 0) {
-      Solution_P =
-        (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
-      PostOpSolutionGenerated = (Solution_P->TimeStep == (int)Current.TimeStep);
-    }
-    if(!PostOpSolutionGenerated) {
-      Solution_S.Time = Current.Time;
-      Solution_S.TimeStep = Current.TimeStep;
-      Solution_S.SolutionExist = 1;
-      Solution_S.TimeFunctionValues = NULL;
-      LinAlg_CreateVector(&Solution_S.x, Current.DofData,
-                          List_Nbr(View.PostOpResults), true); // sequential!
-      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
-        List_Read(View.PostOpResults, i, &valr);
-        LinAlg_SetDoubleInVector(valr, &Solution_S.x, i);
-      }
-      LinAlg_AssembleVector(&Solution_S.x);
-      List_Add(Solutions_L, &Solution_S);
-    }
-    else {
-      for(int i = 0; i < List_Nbr(View.PostOpResults); i++) {
-        List_Read(View.PostOpResults, i, &valr);
-        LinAlg_SetDoubleInVector(valr, &Solution_P->x, i);
-      }
-      LinAlg_AssembleVector(&Solution_P->x);
-    }
-    List_Delete(View.PostOpResults);
-    View.PostOpResults = NULL;
+    // stored by all the ranks once the Print is done, see
+    // Table_StoreLoopResults (the list exists even without any value)
+    if(!View.PostOpResults)
+      View.PostOpResults = List_Create(1000, 1000, sizeof(double));
     break;
   }
+}
+
+// Stores the values of a Print done for a loop (FORMAT_LOOP_ERROR) as the
+// result of its post-operation at the current time step. All the ranks call it
+// after the Print, as each one keeps the results in a sequential vector to
+// compute the same error ratios. With rank-local Dofs, some Prints are only
+// written by the first rank (see Pos_Parallel.cpp): it then sends the values.
+void Table_StoreLoopResults()
+{
+  int nb = View.PostOpResults ? List_Nbr(View.PostOpResults) : -1;
+  std::vector<double> values(std::max(nb, 0));
+  for(int i = 0; i < nb; i++) List_Read(View.PostOpResults, i, &values[i]);
+  if(View.PostOpResults) List_Delete(View.PostOpResults);
+  View.PostOpResults = NULL;
+
+  double time[2] = {Current.Time, Current.TimeStep};
+#if defined(HAVE_MPI)
+  if(Dof_UseLocalDofs() && Message::GetCommSize() > 1) {
+    MPI_Bcast(&nb, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(time, 2, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+    values.resize(std::max(nb, 0));
+    MPI_Bcast(values.data(), (int)values.size(), MPI_DOUBLE, 0, MPI_COMM_WORLD);
+  }
+#endif
+  if(nb < 0) return; // the operation has no values (e.g. it prints a string)
+
+  List_T *Solutions_L = ((struct PostOpSolutions *)List_Pointer(
+                           Run.PostOpData_L, Run.PostOpDataIndex))
+                          ->Solutions_L;
+  struct Solution *Solution_P = NULL;
+  if(List_Nbr(Solutions_L) > 0)
+    Solution_P =
+      (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
+  if(!Solution_P || Solution_P->TimeStep != (int)time[1]) {
+    struct Solution Solution_S;
+    Solution_S.Time = time[0];
+    Solution_S.TimeStep = (int)time[1];
+    Solution_S.SolutionExist = 1;
+    Solution_S.TimeFunctionValues = NULL;
+    LinAlg_CreateVector(&Solution_S.x, Current.DofData, nb,
+                        true); // sequential!
+    List_Add(Solutions_L, &Solution_S);
+    Solution_P =
+      (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
+  }
+  for(int i = 0; i < nb; i++)
+    LinAlg_SetDoubleInVector(values[i], &Solution_P->x, i);
+  LinAlg_AssembleVector(&Solution_P->x);
 }

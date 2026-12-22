@@ -1504,6 +1504,9 @@ parallel_test(fields "-solve Fields -pos Fields")
 parallel_test(transfer "-solve Transfer")
 parallel_test(periodic "-solve Periodic -pos Periodic")
 parallel_test(regions "-solve Laplace -pos Regions")
+# loops with tolerances on a post-operation (see parallel_loop.pro)
+getdp_test(NAME parallel_loop MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel_loop.pro -msh parallel.msh -solve Loop -pos Loop")
 # all the Dofs on all the ranks
 parallel_test(points_all_dofs "-solve Laplace -pos Points -all-dofs")
 

@@ -121,6 +121,10 @@ void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,
 void Format_PostFooter(struct PostSubOperation *PSO_P, int Store,
                        bool SendToServer = true);
 
+// Stores the values of a Print done for a loop (FORMAT_LOOP_ERROR), on all the
+// ranks, which all call it after the Print
+void Table_StoreLoopResults();
+
 // Writes a post element in the format of the Print. ExtraColumns (or NULL for
 // 0 0 0) gives the three values written after the coordinates of each node in
 // the Gnuplot and Table formats: the parameters of a grid (OnLine, OnPlane,
