@@ -2,10 +2,10 @@
    parallel.geo, run without MPI and on several ranks (see run_test.py):
 
    getdp parallel_loop.pro -msh parallel.msh -solve Loop -pos Loop
-     a nonlinear diffusion problem, with a tolerance on the maximum of the
-     solution in TimeLoopAdaptive and in IterativeLoopAdvanced. The first Print
-     of the post-operation is written by the first rank only and the second one
-     by all of them, but all the ranks need the values of both. */
+     a nonlinear diffusion problem, with a tolerance on the values of the
+     solution in TimeLoopAdaptive and in IterativeLoopAdvanced. The Print of
+     the post-operation is written by the first rank only, but all the ranks
+     need its values. */
 
 Group {
   Domain = Region[1];
@@ -83,10 +83,10 @@ Resolution {
       InitSolution[A]; SaveSolution[A];
       TimeLoopAdaptive[ 0, 0.5, 0.01, 1e-4, 0.1, "Euler", {},
         System { { A, 0.05, 0.05, LinfNorm } }
-        PostOperation { { Maximum, 0.05, 0.05, LinfNorm } } ] {
+        PostOperation { { Values, 0.05, 0.05, LinfNorm } } ] {
         IterativeLoopAdvanced[ 30, 1,
           System { { A, 1e-8, 1e-8, Solution LinfNorm } }
-          PostOperation { { Maximum, 1e-8, 1e-8, LinfNorm } } ] {
+          PostOperation { { Values, 1e-8, 1e-8, LinfNorm } } ] {
           Generate[A]; Solve[A];
         }
       } {
@@ -100,18 +100,15 @@ PostProcessing {
   { Name Diffusion; NameOfFormulation Diffusion;
     Quantity {
       { Name u; Value { Term { [ {u} ]; In Domain; Jacobian Vol; } } }
-      { Name max; Value { Term { Type Global; [ #7 ]; In Domain; } } }
     }
   }
 }
 
 PostOperation {
-  { Name Maximum; NameOfPostProcessing Diffusion;
+  { Name Values; NameOfPostProcessing Diffusion;
     Operation {
-      Print[ u, OnElementsOf Domain, StoreMaxInRegister 7, Format Table,
-        LastTimeStepOnly, File "loop_u.txt" ];
-      Print[ max, OnRegion Domain, Format TimeTable, LastTimeStepOnly,
-        File "loop_max.txt" ];
+      Print[ u, OnElementsOf Domain, Format Table, LastTimeStepOnly,
+        File "loop_u.txt" ];
     }
   }
   { Name Loop; NameOfPostProcessing Diffusion;
