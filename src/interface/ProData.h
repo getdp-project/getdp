@@ -858,7 +858,6 @@ struct GlobalEquationTerm {
 #define DTDTDTDTDTDOF_ 7
 #define JACNL_ 10
 #define NEVERDT_ 11
-#define DTNL_ 12
 #define DTDOFJACNL_ 13
 #define EIG_ 14
 #define NLEIG1DOF_ 20

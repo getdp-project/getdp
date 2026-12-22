@@ -204,7 +204,6 @@ AssembleTerm_Pointer Cal_GetAssembleTermFunction(int TypeTimeDerivative)
   case JACNL_: return Cal_AssembleTerm_JacNL;
   case DTDOFJACNL_: return Cal_AssembleTerm_DtDofJacNL;
   case NEVERDT_: return Cal_AssembleTerm_NeverDt;
-  case DTNL_: return Cal_AssembleTerm_DtNL;
   case NLEIG1DOF_: return Cal_AssembleTerm_NLEig1Dof;
   case NLEIG2DOF_: return Cal_AssembleTerm_NLEig2Dof;
   case NLEIG3DOF_: return Cal_AssembleTerm_NLEig3Dof;
@@ -506,40 +505,6 @@ void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[])
     return;
   }
   Cal_AssembleTerm_DtDof(Equ, Dof, Val);
-}
-
-// Work in progress
-void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[])
-{
-  if(Cal_MarkPass(Equ, Val, Run.TypeTime == TIME_THETA)) return;
-  if(Run.TypeAssembly == ASSEMBLY_SEPARATE) {
-    Message::Error("DtNL not implemented for separate assembly");
-  }
-  else {
-    if(Current.NbrHar == 1) {
-      switch(Run.TypeTime) {
-      case TIME_STATIC:
-        if(Warning_DtStatic.first())
-          Message::Info(3, "Discarded DtDof term in static analysis");
-        break;
-      case TIME_THETA:
-        Cal_AssembleCurrent(Equ, Dof, Val[0] / Current.DTime);
-        Cal_AssemblePast(Equ, Dof, Val[0] / Current.DTime, 1);
-        break;
-      case TIME_NEWMARK:
-        Message::Error(
-          "DtNL not implemented for separate assembly with Newmark scheme");
-        return;
-      case TIME_GEAR:
-        Message::Error("DtNL not implemented for Gear's method");
-        return;
-      }
-    }
-    else {
-      Message::Error(
-        "DtNL not implemented for separate assembly in harmonic analysis");
-    }
-  }
 }
 
 // Second order Time Derivative

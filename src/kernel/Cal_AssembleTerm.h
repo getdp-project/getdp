@@ -22,7 +22,6 @@ bool Cal_GetAssembleTermMatrix(int TypeTimeDerivative, gMatrix **Mat,
 void Cal_AssembleTerm_NoDt(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDof(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_Dt(struct Dof *Equ, struct Dof *Dof, double Val[]);
-void Cal_AssembleTerm_DtNL(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDtDtDof(struct Dof *Equ, struct Dof *Dof, double Val[]);
 void Cal_AssembleTerm_DtDtDtDtDof(struct Dof *Equ, struct Dof *Dof,

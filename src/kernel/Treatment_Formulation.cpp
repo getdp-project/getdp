@@ -524,7 +524,6 @@ static bool Is_DtTerm(int TypeTimeDerivative)
   switch(TypeTimeDerivative) {
   case DT_:
   case DTDOF_:
-  case DTNL_:
   case DTDT_:
   case DTDTDOF_:
   case DTDOFJACNL_: return true;
@@ -541,7 +540,6 @@ bool Is_BlockPastSolutionsTerm(int TypeTimeDerivative)
   switch(TypeTimeDerivative) {
   case DT_:
   case DTDOF_:
-  case DTNL_:
   case DTDT_:
   case DTDTDOF_: return true;
   case NODT_: return Run.Midpoint;

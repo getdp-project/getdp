@@ -355,7 +355,7 @@ struct doubleXstring{
 %token        tSymmetry
 %token    tIntegral tdeRham tGlobalTerm tGlobalEquation
 %token        tDt tDtDof tDtDt tDtDtDof tDtDtDtDof tDtDtDtDtDof tDtDtDtDtDtDof
-%token        tJacNL tDtDofJacNL tNeverDt tDtNL tEig
+%token        tJacNL tDtDofJacNL tNeverDt tEig
 %token        tAtAnteriorTimeStep tMaxOverTime tFourierSteinmetz
 %token        tIn
 
@@ -4509,7 +4509,6 @@ TermOperator :
   | tJacNL         { Type_TermOperator = JACNL_         ; }
   | tDtDofJacNL    { Type_TermOperator = DTDOFJACNL_    ; }
   | tNeverDt       { Type_TermOperator = NEVERDT_       ; }
-  | tDtNL          { Type_TermOperator = DTNL_          ; }
   | tEig           { Type_TermOperator = EIG_           ; }
 
  ;
@@ -9096,9 +9095,11 @@ Affectation :
       if(!Tree_Query(ConstantTable_L, &Constant_S))
 	vyyerror(0, "Unknown Constant: %s", $2);
       else
-	if(Constant_S.Type != VAR_LISTOFFLOAT)
+	if(Constant_S.Type == VAR_CHAR)
+          Message::Direct($1, "%s: %s", $2, Constant_S.Value.Char);
+	else if(Constant_S.Type == VAR_FLOAT)
           Message::Direct($1, "%s: %g", $2, Constant_S.Value.Float);
-	else {
+	else if(Constant_S.Type == VAR_LISTOFFLOAT) {
           Message::Direct($1, "%s: Dimension %d", $2, List_Nbr(Constant_S.Value.List));
 	  for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
 	    double d;
@@ -10412,7 +10413,7 @@ CharExprNoVar :
 	if($3[i] == '/' || $3[i] == '\\')
 	  break;
       }
-      if(i <= 0)
+      if(i < 0)
 	strcpy($$, $3);
       else
 	strcpy($$, &$3[i+1]);

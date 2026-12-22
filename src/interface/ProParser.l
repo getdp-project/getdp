@@ -194,7 +194,6 @@ DtDtDof                      return tDtDtDof;
 DtDtDtDof                    return tDtDtDtDof;
 DtDtDtDtDof                  return tDtDtDtDtDof;
 DtDtDtDtDtDof                return tDtDtDtDtDtDof;
-DtNL                         return tDtNL;
 
 Echo                         return tEcho;
 Eig                          return tEig;
@@ -376,6 +375,7 @@ Operation                    return tOperation;
 OperationEnd                 return tOperationEnd;
 OptimizerInitialize          return tOptimizerInitialize;
 OptimizerUpdate              return tOptimizerUpdate;
+OptimizerFinalize            return tOptimizerFinalize;
 Order                        return tOrder;
 OriginSystem                 return tOriginSystem;
 OverrideTimeStepValue        return tOverrideTimeStepValue;

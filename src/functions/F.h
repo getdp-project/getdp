@@ -207,7 +207,6 @@ void F_CoordXYZS(F_ARG);
 
 // F_Misc
 
-void F_Printf(F_ARG);
 void F_Rand(F_ARG);
 void F_CompElementNum(F_ARG);
 void F_ElementNum(F_ARG);
