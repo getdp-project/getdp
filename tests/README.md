@@ -25,9 +25,11 @@ A test runs `gmsh` and then `getdp` in a copy of a directory of the sources
 The reference of a test is a summary of the text files (`.txt`, `.dat`,
 `.pos`) that its run without MPI writes: for the lines of each length of each
 file, their number and the sum, the sum of the absolute values, the smallest
-and the largest value of each column. It also holds the numbers of nodes and
-elements of the meshes it was made on, with a checksum of their elements, and
-the version of Gmsh that made them.
+and the largest value of each column, and the same for the time values of a
+mesh-based Gmsh view (they are not compared if the reference does not have them,
+as those written before December 22, 2026). It also holds the numbers of nodes
+and elements of the meshes it was made on, with a checksum of their elements,
+and the version of Gmsh that made them.
 
 - On the meshes of the reference, all the values must match, to a relative
   tolerance of 1e-6 (`TOLERANCE`); a file that is missing or new fails the

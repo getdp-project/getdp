@@ -332,10 +332,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
       struct Solution *Solution_P = Current.DofData->CurrentSolution;
       if(toTime) {
         Gmsh_Printf("1\n");
-        const std::size_t i = (std::size_t)ts * numParts + har;
-        Gmsh_Printf("%.16g\n", (i < View.HarmonicTimes.size()) ?
-                                  View.HarmonicTimes[i] :
-                                  0.);
+        Gmsh_Printf("%.16g\n", *(double *)List_Pointer(View.TimeValues, step));
       }
       else if(Solution_P && Solution_P->HasEigenvalue) {
         Gmsh_Printf(Current.NbrHar > 1 ? "3\n" : "2\n");
@@ -580,13 +577,8 @@ void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
         F_MHToTime0(k + i, &Value[i], &TmpValue, k, HarmonicToTime, &TimeMH);
         for(int j = 0; j < NbComp; j++)
           list.push_back(Gmsh_Component(ValueType, TmpValue.Val, j));
-        if(!i) {
-          // the instants of the period
-          List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &TimeMH);
-          const std::size_t n = (std::size_t)TimeStep * HarmonicToTime + k;
-          if(View.HarmonicTimes.size() <= n) View.HarmonicTimes.resize(n + 1);
-          View.HarmonicTimes[n] = TimeMH;
-        }
+        // (the instants of the period)
+        if(!i) List_Put(View.TimeValues, HarmonicToTime * TimeStep + k, &TimeMH);
       }
     }
   }

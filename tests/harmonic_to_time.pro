@@ -1,8 +1,9 @@
 /* HarmonicToTime in mesh-based views, at two frequencies set in a loop by
    SetFrequency: the instants of each view span one period of its own
    frequency (0 to 0.5 s at 2 Hz, 0 to 0.25 s at 4 Hz), and the values are
-   Re[u] cos(wt) - Im[u] sin(wt); then, with Real, a real solution, which has
-   no instants: HarmonicToTime is ignored (with a warning)
+   Re[u] cos(wt) - Im[u] sin(wt); then a smoothed view of the two steps, which
+   only has the last one (0 to 0.25 s); then, with Real, a real solution, which
+   has no instants: HarmonicToTime is ignored (with a warning)
 
    getdp harmonic_to_time.pro -msh harmonic_to_time.msh -solve R
    getdp harmonic_to_time.pro -msh harmonic_to_time.msh -solve Real */
@@ -56,10 +57,12 @@ Resolution {
     System { { Name A; NameOfFormulation F; Type Complex; Frequency 2; } }
     Operation {
       For i In {1:2}
+        SetTimeStep[i];
         SetFrequency[A, 2 * i];
         Generate[A]; Solve[A]; SaveSolution[A];
         PostOperation[Map~{i}];
       EndFor
+      PostOperation[Smoothed];
     }
   }
   { Name Real;
@@ -85,6 +88,12 @@ PostProcessing {
 }
 
 PostOperation {
+  { Name Smoothed; NameOfPostProcessing P;
+    Operation {
+      Print[ u, OnElementsOf Omega, HarmonicToTime 3, Smoothing,
+        File "u_smoothed.pos" ];
+    }
+  }
   { Name MapReal; NameOfPostProcessing PReal;
     Operation {
       Print[ u, OnElementsOf Omega, HarmonicToTime 3, File "u_real.pos" ];

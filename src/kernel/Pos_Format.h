@@ -72,12 +72,9 @@ struct ViewState {
   int PartitionNumber = 0;
   // with Iso: the elements of the view, cut at the iso-values at the end
   List_T *IsoElements = NULL;
-  // the time values of the steps of a list-based Gmsh view
+  // the time values of the steps of a Gmsh view, in the order of the values of
+  // its elements (with HarmonicToTime: the instants of each time step)
   List_T *TimeValues = NULL;
-  // the instants of HarmonicToTime (in a period), for the steps of a
-  // mesh-based Gmsh view: those of the time step t (with its frequencies) at
-  // t * HarmonicToTime, ...
-  std::vector<double> HarmonicTimes;
   // Gmsh: whether the lists below are reset at the next element; the values
   // of the elements of each shape and kind, with the number of elements in
   // each list; the strings (e.g. the legend) of a binary list-based view

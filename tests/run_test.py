@@ -35,9 +35,10 @@ options).
 Reference: with --reference, a summary of the result files of the run without
 MPI (for the lines of each length of each text file, their number and the
 sum, the sum of the absolute values, the smallest and the largest value of
-each column) is compared with the one stored in the given JSON file, which
-also holds the numbers of nodes and elements of the meshes it was made on and
-a checksum of their elements.
+each column, and the same for the time values of a mesh-based Gmsh view) is
+compared with the one stored in the given JSON file, which also holds the
+numbers of nodes and elements of the meshes it was made on and a checksum of
+their elements.
 On the same meshes all the values must match, to --reference-tolerance. On
 other meshes (another version of Gmsh, another machine) only the values whose
 number does not follow the mesh are compared: their differences are printed,
@@ -437,6 +438,18 @@ def compare_summaries(new, ref, same_mesh):
     return diff, nb
 
 
+def view_times(path):
+    """Return the summary (see summarize) of the time values of the sections
+    of a mesh-based Gmsh view, which read_numbers leaves out, or None if the
+    file is not such a view."""
+    with open(path, errors='replace') as f:
+        lines = f.read().split('\n')
+    # (after the number of string tags, these tags and the number of real tags)
+    times = [[float(lines[i + 3 + int(lines[i + 1])])]
+             for i, line in enumerate(lines) if line == '$ElementNodeData']
+    return summarize(times)['1'] if times else None
+
+
 def write_reference(path, reference):
     """Write a reference file, with the 4 numbers of a column on a line."""
     text = json.dumps(reference, indent=1, sort_keys=True)
@@ -470,6 +483,9 @@ def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
             continue
         rows = numbers_of(full)
         files[rel] = None if rows is None else summarize(rows)
+        times = view_times(full)
+        if rows is not None and times:
+            files[rel]['times'] = times
     nb_failed = 0
 
     if update:
@@ -540,6 +556,8 @@ def check_reference(path, run_dir, meshes, gmsh, ignored, tolerance,
         if ref['files'][rel] is None:
             result = None
         else:
+            if 'times' not in ref['files'][rel]:  # an older reference
+                files[rel].pop('times', None)
             result = compare_summaries(files[rel], ref['files'][rel],
                                        same_mesh)
         if result is None:
