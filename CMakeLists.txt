@@ -923,7 +923,13 @@ if(WIN32 AND NOT MSVC)
   if(ENABLE_MINGW_STATIC)
     set(FLAGS "${FLAGS} -static")
   endif()
-  set_target_properties(getdp PROPERTIES LINK_FLAGS "${FLAGS} -municode")
+  # ask Windows for low memory addresses: OpenBLAS < 0.3.15 cuts the address of
+  # a buffer to 32 bits in the dense LU factorization, and then crashes
+  if(HAVE_64BIT_SIZE_T)
+    set(LOW_ADDRESSES "-Wl,--disable-high-entropy-va")
+  endif()
+  set_target_properties(getdp PROPERTIES LINK_FLAGS
+                        "${FLAGS} ${LOW_ADDRESSES} -municode")
   if(ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
     set_target_properties(shared PROPERTIES LINK_FLAGS "${FLAGS}")
     # remove -Wl,-Bdynamic flags
