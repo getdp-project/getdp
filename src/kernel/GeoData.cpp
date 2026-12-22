@@ -1034,6 +1034,7 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->Nodes = NULL;
   GeoData_P->Elements = NULL;
   GeoData_P->GeometryVersion = 0;
+  GeoData_P->Moved = false;
 
   GeoData_P->NbrElementsWithEdges = GeoData_P->NbrElementsWithFacets = 0;
   GeoData_P->NumCurrentEdge = GeoData_P->NumCurrentFacet = 0;
@@ -2354,6 +2355,7 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
                              double *z)
 {
   Geo_GeometryChanged(Current.GeoData);
+  if(Current.GeoData) Current.GeoData->Moved = true;
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2372,6 +2374,7 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
 void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 {
   Geo_GeometryChanged(Current.GeoData);
+  if(Current.GeoData) Current.GeoData->Moved = true;
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2388,6 +2391,7 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
 void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 {
   Geo_GeometryChanged(Current.GeoData);
+  if(Current.GeoData) Current.GeoData->Moved = true;
   int i;
   struct Geo_Node *Geo_Node_P;
 
@@ -2404,6 +2408,7 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
 void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
 {
   Geo_GeometryChanged(Current.GeoData);
+  if(Current.GeoData) Current.GeoData->Moved = true;
   int i;
   struct Geo_Node *Geo_Node_P;
 

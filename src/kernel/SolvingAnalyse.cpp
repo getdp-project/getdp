@@ -173,6 +173,31 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
     for(int j = 0; j < List_Nbr(DofData_P->FunctionSpaceIndex); j++)
       spaces.push_back(*(int *)List_Pointer(DofData_P->FunctionSpaceIndex, j));
   }
+  // (nor to a system of a pre-resolution, which then gives the quantity)
+  for(i = 0; i < List_Nbr(Run.PreResolutionIndex_L); i++) {
+    struct PreResolutionInfo *Info_P =
+      (struct PreResolutionInfo *)List_Pointer(Run.PreResolutionIndex_L, i);
+    struct Resolution *Resolution2_P =
+      (struct Resolution *)List_Pointer(Problem_S.Resolution, Info_P->Index);
+    if(!List_Nbr(Resolution2_P->DefineSystem) ||
+       (struct DefineSystem *)List_Pointer(Resolution2_P->DefineSystem, 0) ==
+         DefineSystem_P0)
+      continue; // the resolution being pre-processed
+    for(int j = 0; j < List_Nbr(Resolution2_P->DefineSystem); j++) {
+      struct DefineSystem *DefineSystem2_P =
+        (struct DefineSystem *)List_Pointer(Resolution2_P->DefineSystem, j);
+      for(k = 0; k < List_Nbr(DefineSystem2_P->FormulationIndex); k++) {
+        List_Read(DefineSystem2_P->FormulationIndex, k, &Index_Formulation);
+        Formulation_P = (struct Formulation *)List_Pointer(
+          Problem_S.Formulation, Index_Formulation);
+        for(int q = 0; q < List_Nbr(Formulation_P->DefineQuantity); q++) {
+          struct DefineQuantity *Q = (struct DefineQuantity *)List_Pointer(
+            Formulation_P->DefineQuantity, q);
+          if(Q->DofDataIndex < 0) spaces.push_back(Q->FunctionSpaceIndex);
+        }
+      }
+    }
+  }
   for(i = 0; i < Nbr_DefineSystem; i++) {
     DefineSystem_P = DefineSystem_P0 + i;
     DofData_P = DofData_P0 + i;
@@ -818,9 +843,10 @@ static void Init_Current(int Nbr_DefineSystem, struct DofData *DofData_P0)
   Current.RelativeDifference = 0.;
   Current.RelaxationFactor = 1.;
   Current.Breakpoint = -1;
-  // (the number of harmonics is that of the system of an operation; FIXME:
-  // it is not set if an expression is evaluated without a system)
-  Current.NbrHar = 1;
+  // (the number of harmonics is that of the system of an operation; before
+  // any of them, e.g. for a Print of an expression, that of the first system)
+  Current.NbrHar =
+    (Nbr_DefineSystem > 0 && DofData_P0->NbrHar > 0) ? DofData_P0->NbrHar : 1;
   Current.NbrSystem = Nbr_DefineSystem; // (needed by Dt[])
   Current.DofData_P0 = DofData_P0;
 }
@@ -960,6 +986,7 @@ static void Run_PreResolutions(struct Analysis &A)
     // FIXME: this is normally not necessary - to investigate (hmm with MPI)
     LinAlg_SetCommWorld();
 
+    bool keptSystems = false;
     if(PreResolutionInfo_S.Type == PR_GLOBALBASISFUNCTION) {
       for(int j = 0; j < Nbr_DefineSystem2; j++) {
         struct DofData *DofData_P = DofData2_P0 + j;
@@ -976,10 +1003,28 @@ static void Run_PreResolutions(struct Analysis &A)
       // systems of the pre-resolution, including their matrices and solvers
       // (e.g. LU factors), so that they don't stay in memory during the
       // whole main resolution
-      for(int j = 0; j < Nbr_DefineSystem2; j++)
-        Dof_FreeDofData(DofData2_P0 + j);
+      // (a system with a function space that no system of the main
+      // resolution has is kept: the quantities of that space are evaluated
+      // with it)
+      for(int j = 0; j < Nbr_DefineSystem2; j++) {
+        struct DofData *DofData_P = DofData2_P0 + j;
+        bool keep = false;
+        for(int k = 0; k < List_Nbr(DofData_P->FunctionSpaceIndex); k++) {
+          bool found = false;
+          for(int l = 0; l < A.Nbr_DefineSystem && !found; l++)
+            found = List_Search((A.DofData_P0 + l)->FunctionSpaceIndex,
+                                List_Pointer(DofData_P->FunctionSpaceIndex, k),
+                                fcmp_int);
+          if(!found) keep = true;
+        }
+        if(keep)
+          keptSystems = true;
+        else
+          Dof_FreeDofData(DofData_P);
+      }
     }
-    List_Delete(DofData2_L); // the DofData structs have been copied or freed
+    // the DofData structs have been copied or freed, unless one is kept
+    if(!keptSystems) List_Delete(DofData2_L);
 
     Current.NbrSystem = A.Nbr_DefineSystem;
     Current.DofData_P0 = A.DofData_P0;

@@ -1197,6 +1197,16 @@ namespace {
       else if(Term.CanonicalWholeQuantity != CWQ_DOF) {
         Message::Error("Bad expression for full analytic integration");
       }
+      // the analytic formulas are those of the plain elements: no
+      // axisymmetric or other transformation
+      int TypeJacobian = Element->JacobianCase->TypeJacobian;
+      if(TypeJacobian != JACOBIAN_VOL && TypeJacobian != JACOBIAN_SUR &&
+         TypeJacobian != JACOBIAN_LIN) {
+        Message::Error("Analytic integration is only available with the "
+                       "Jacobian Vol, Sur or Lin");
+        return;
+      }
+      Factor *= FI->CoefJac;
 
       if(FI->SymmetricalMatrix) {
         // the same test and shape functions: half of the matrix

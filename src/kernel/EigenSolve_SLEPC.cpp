@@ -167,14 +167,16 @@ static void _realToComplex(Vec xr, Vec xi, LocalComplexVec &z)
   _try(VecRestoreArrayRead(xi, &i));
 }
 
-// (u, v) = sum of conj(u_k) v_k over all the ranks
+// (u, v) = sum of conj(u_k) v_k over all the ranks of the communicator of the
+// vector x the local parts come from (one rank after MPI_SetCommSelf)
 static std::complex<double> _dot(const LocalComplexVec &u,
-                                 const LocalComplexVec &v)
+                                 const LocalComplexVec &v, Vec x)
 {
   std::complex<double> s = 0.;
   for(std::size_t k = 0; k < u.size(); k++) s += std::conj(u[k]) * v[k];
   double in[2] = {s.real(), s.imag()}, out[2];
-  MPI_Allreduce(in, out, 2, MPI_DOUBLE, MPI_SUM, PETSC_COMM_WORLD);
+  MPI_Allreduce(in, out, 2, MPI_DOUBLE, MPI_SUM,
+                PetscObjectComm((PetscObject)x));
   return std::complex<double>(out[0], out[1]);
 }
 
@@ -247,7 +249,7 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
       PetscReal nr, ni;
       _try(VecNorm(xr, NORM_2, &nr));
       _try(VecNorm(xi, NORM_2, &ni));
-      double nz2 = _dot(z, z).real(), nw2 = nr * nr + ni * ni;
+      double nz2 = _dot(z, z, xr).real(), nw2 = nr * nr + ni * ni;
       // |z|^2 is between |w|^2 and 2 |w|^2 for an eigenvalue of the complex
       // system, 0 for a spurious one
       if(nz2 < 1e-6 * nw2) {
@@ -262,11 +264,11 @@ static void _storeEigenVectors(struct DofData *DofData_P, PetscInt nconv, EPS ep
         if(std::abs(keptValues[j] - lambda) >
            1e-3 * std::max(std::abs(lambda), std::abs(keptValues[j])))
           continue;
-        std::complex<double> c = _dot(keptVectors[j], r);
+        std::complex<double> c = _dot(keptVectors[j], r, xr);
         for(std::size_t k = 0; k < r.size(); k++)
           r[k] -= c * keptVectors[j][k];
       }
-      double nr2 = _dot(r, r).real();
+      double nr2 = _dot(r, r, xr).real();
       if(nr2 < 1e-4 * nz2) {
         Message::Debug("Skipping second copy of eigenvalue %g + i * %g", re,
                        im);

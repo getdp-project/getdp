@@ -67,8 +67,10 @@ int Cal_GetSeparateIndex(int TypeTimeDerivative)
   switch(TypeTimeDerivative) {
   case NODT_:
   case NEVERDT_: return 1;
+  case DT_: // assembled as DtDof in separate matrices
   case DTDOF_:
   case NLEIG6DOF_: return 2;
+  case DTDT_: // assembled as DtDtDof
   case DTDTDOF_:
   case NLEIG5DOF_: return 3;
   case DTDTDTDOF_:

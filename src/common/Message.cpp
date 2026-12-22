@@ -112,6 +112,16 @@ static void gslErrorHandler(const char *reason, const char *file, int line,
 // the command line arguments, given to Python when it starts
 static std::vector<std::string> _pythonArgs;
 
+#if defined(HAVE_PETSC)
+static void _finalizeMPIAtExit()
+{
+  int initialized, finalized;
+  MPI_Initialized(&initialized);
+  MPI_Finalized(&finalized);
+  if(initialized && !finalized) MPI_Finalize();
+}
+#endif
+
 void Message::Initialize(int argc, char **argv)
 {
   _startTime = GetTimeOfDay();
@@ -119,7 +129,11 @@ void Message::Initialize(int argc, char **argv)
 #if defined(HAVE_PETSC)
   int initialized;
   MPI_Initialized(&initialized);
-  if(!initialized) MPI_Init(&argc, &argv);
+  if(!initialized) {
+    MPI_Init(&argc, &argv);
+    // (if the run does not finalize MPI itself, see Finalize)
+    atexit(_finalizeMPIAtExit);
+  }
   MPI_Comm_rank(MPI_COMM_WORLD, &_commRank);
   MPI_Comm_size(MPI_COMM_WORLD, &_commSize);
   MPI_Comm_set_errhandler(MPI_COMM_WORLD, MPI_ERRORS_RETURN);
@@ -170,8 +184,9 @@ void Message::Finalize(bool finalizeMPI)
 {
 #if defined(HAVE_PETSC)
   // also on a single rank: mpirun reports an error if a process that called
-  // MPI_Init exits without calling MPI_Finalize; but not if GetDP will run
-  // again in this process (MPI cannot be initialized a second time)
+  // MPI_Init exits without calling MPI_Finalize; but not if GetDP can run
+  // again in this process (MPI cannot be initialized a second time): MPI is
+  // then finalized when the process exits
   int initialized, finalized;
   MPI_Initialized(&initialized);
   MPI_Finalized(&finalized);

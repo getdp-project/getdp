@@ -1031,6 +1031,10 @@ if(HAVE_SLEPC)
   # asked: those that converged are kept)
   eigen_test(eigen_solve_max_it "-eps_nev 40 -eps_max_it 1"
              EXPECT "only the converged eigenpairs are kept")
+  # EigenSolve of a complex system after MPI_SetCommSelf, with another number
+  # of eigenvalues on each rank (see eigen_comm_self.pro)
+  getdp_test(NAME eigen_comm_self GMSH "post_regions.geo -2"
+             GETDP "eigen_comm_self.pro -msh post_regions.msh -solve Eigen")
 elseif(HAVE_ARPACK)
   eigen_test(eigen_solve "" NO_MPI)
 endif()
@@ -1219,6 +1223,45 @@ getdp_test(NAME pre_empty_group
 # AcousticFieldHardCylinder (see complex_functions.pro)
 getdp_test(NAME complex_functions GMSH "time_schemes.geo -1"
            GETDP "complex_functions.pro -msh time_schemes.msh -solve R")
+
+# a quantity whose function space only belongs to a system of a pre-resolution,
+# in a term of the main formulation and without terms (see
+# pre_resolution_space.pro)
+getdp_test(NAME pre_resolution_space GMSH "pre_resolution_space.geo -2"
+           GETDP "pre_resolution_space.pro -msh pre_resolution_space.msh -solve R_0"
+                 "pre_resolution_space.pro -msh pre_resolution_space.msh -solve R_1")
+
+# the imaginary part of an expression evaluated before the first operation on a
+# complex system (see harmonics_before_system.pro)
+getdp_test(NAME harmonics_before_system GMSH "time_schemes.geo -1"
+           GETDP "harmonics_before_system.pro -msh time_schemes.msh -solve R")
+
+# ReadSolution of several solutions followed by TimeLoopBDF of order 2 or
+# TimeLoopNewmark, with a constraint with a TimeFunction (see
+# read_solution_schemes.pro)
+foreach(sch 0 1)
+  set(cmd "read_solution_schemes.pro -msh read_solution_schemes.msh -solve R \
+           -setnumber Sch ${sch}")
+  getdp_test(NAME read_solution_schemes_${sch} NO_MPI
+             GMSH "read_solution_schemes.geo -1"
+             GETDP "${cmd}" "${cmd} -setnumber Stage 1 -name stage1"
+                   "${cmd} -setnumber Stage 2 -res stage1.res")
+endforeach()
+
+# GenerateSeparate with a Dt[] or DtDt[] term on a region that some ranks do
+# not have (see separate_dt.pro)
+getdp_test(NAME separate_dt GMSH "separate_dt.geo -2"
+           GETDP "separate_dt.pro -msh separate_dt.msh -solve R -setnumber dt 2"
+                 "separate_dt.pro -msh separate_dt.msh -solve R -setnumber dt 3"
+                 "separate_dt.pro -msh separate_dt.msh -solve R -setnumber dt 4")
+
+# Prints appended to a Gmsh file at each time step, on a fixed and on a moving
+# mesh, and a vector quantity that is not defined on all the elements printed
+# (see print_append.pro)
+getdp_test(NAME print_append NO_MPI GMSH "print_append.geo -2"
+           GETDP "print_append.pro -msh print_append.msh -solve Fixed"
+                 "print_append.pro -msh print_append.msh -solve Moving"
+                 "print_append.pro -msh print_append.msh -solve Check")
 
 # the Gauss quadratures with a 1/R singularity on triangles (see
 # gauss_singular.pro)

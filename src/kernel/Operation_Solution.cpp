@@ -689,11 +689,18 @@ void Operation_ReadSolution(struct Resolution *Resolution_P,
     return;
   }
 
-  DofData_P->CurrentSolution = (struct Solution *)List_Pointer(
-    DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
-  Free(DofData_P->CurrentSolution->TimeFunctionValues);
-  DofData_P->CurrentSolution->TimeFunctionValues =
-    Get_TimeFunctionValues(DofData_P);
+  // the values of the time functions of all the solutions, each at its own
+  // time (the schemes that use several past solutions need them); the last
+  // solution read is the current one, and its time the current time
+  for(int i = 0; i < List_Nbr(DofData_P->Solutions); i++) {
+    struct Solution *Solution_P =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, i);
+    Current.Time = Solution_P->Time;
+    Current.TimeStep = Solution_P->TimeStep;
+    Free(Solution_P->TimeFunctionValues);
+    Solution_P->TimeFunctionValues = Get_TimeFunctionValues(DofData_P);
+    DofData_P->CurrentSolution = Solution_P;
+  }
 }
 
 void Operation_TransferSolution(struct Resolution *Resolution_P,

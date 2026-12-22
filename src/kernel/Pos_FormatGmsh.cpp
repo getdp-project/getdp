@@ -76,7 +76,8 @@ static int Gmsh_NumComponents(int Type)
 // "list-based", i.e. as lists of independent elements given by the coordinates
 // of their nodes. A Print on the elements of the mesh is mesh-based (unless
 // -list-based); all the others, which create their own elements (cuts, grids,
-// skins, iso-values, values at Gauss points, ...), move the nodes or need what
+// skins, iso-values, values at Gauss points, ...), move the nodes (also a
+// Print appended to a file after the mesh has moved) or need what
 // only the list-based format has (the frequencies of a FrequencyLegend), are
 // list-based. (A mesh-based view needs no TimeLegend nor EigenvalueLegend: the
 // time or the eigenvalue of each step is in the file, and Gmsh shows it with
@@ -89,7 +90,8 @@ bool Format_GmshMeshBased(struct PostSubOperation *PSO_P)
          PSO_P->StoreInField < 0 && !PSO_P->Skin && !PSO_P->Iso &&
          !PSO_P->DecomposeInSimplex && !PSO_P->Gauss &&
          PSO_P->ChangeOfCoordinates[0] < 0 &&
-         PSO_P->Legend != LEGEND_FREQUENCY;
+         PSO_P->Legend != LEGEND_FREQUENCY &&
+         !(PSO_P->CatFile && Current.GeoData && Current.GeoData->Moved);
 }
 
 void Gmsh_ResetStaticLists()
@@ -1182,7 +1184,21 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
     if(!PSO_P->FileOut) return;
   }
   if(Format_GmshMeshBased(PSO_P)) {
-    for(int kind = 0; kind < GmshNumKinds; kind++) {
+    // the scalar zeros of the elements on which a vector or a tensor quantity
+    // is not defined would make a second view, of scalars: they are left out
+    bool skipScalars = false;
+    for(int shape = 0; shape < GmshNumShapes; shape++)
+      for(int kind = 1; kind < GmshNumKinds; kind++)
+        if(View.GmshNb[shape][kind]) skipScalars = true;
+    for(int shape = 0; shape < GmshNumShapes && skipScalars; shape++) {
+      const std::vector<double> &list = View.GmshList[shape][0];
+      const int nb = View.GmshNb[shape][0];
+      if(!nb) continue;
+      const std::size_t stride = list.size() / nb;
+      for(std::size_t j = 0; j < list.size() && skipScalars; j++)
+        if(j % stride && list[j] != 0.) skipScalars = false;
+    }
+    for(int kind = skipScalars ? 1 : 0; kind < GmshNumKinds; kind++) {
       int N[GmshNumShapes];
       std::vector<double> *L[GmshNumShapes];
       for(int shape = 0; shape < GmshNumShapes; shape++) {

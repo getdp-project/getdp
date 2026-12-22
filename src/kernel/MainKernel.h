@@ -6,6 +6,7 @@
 #ifndef MAIN_KERNEL_H
 #define MAIN_KERNEL_H
 
-int MainKernel(int argc, char *argv[]);
+// (finalizeMPI: false if GetDP can run again in the same process)
+int MainKernel(int argc, char *argv[], bool finalizeMPI = true);
 
 #endif

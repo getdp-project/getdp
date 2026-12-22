@@ -625,7 +625,7 @@ std::vector<std::string> &getdpGetString(const std::string &name)
   return GetDPStrings[name];
 }
 
-int MainKernel(int argc, char *argv[])
+int MainKernel(int argc, char *argv[], bool finalizeMPI)
 {
   if(argc < 2) Info(0, argv[0]);
 
@@ -749,7 +749,7 @@ int MainKernel(int argc, char *argv[])
 
   Free_GlobalVariables();
   Free(sargv);
-  Message::Finalize(!Opt.CalledWithOnelabServer);
+  Message::Finalize(finalizeMPI);
   return Message::GetErrorCount();
 }
 
@@ -764,17 +764,19 @@ int getdp(const std::vector<std::string> &args, void *ptr)
   int argc = args.size();
   std::vector<char *> argv(argc + 1, (char *)0);
   for(int i = 0; i < argc; i++) argv[i] = (char *)args[i].c_str();
-  if(!Opt.CalledWithOnelabServer) return MainKernel(argc, &argv[0]);
+  // (MPI is not finalized: getdp() can be called again in the same process;
+  // if GetDP initialized it, it is finalized when the process exits)
+  if(!Opt.CalledWithOnelabServer) return MainKernel(argc, &argv[0], false);
   // errors throw within the program that runs the ONELAB server: free what
   // the run left, so that the next run starts afresh
   try {
-    return MainKernel(argc, &argv[0]);
+    return MainKernel(argc, &argv[0], false);
   } catch(...) {
     int errors = Message::GetErrorCount() ? Message::GetErrorCount() : 1;
     Clear_NamedVectors();
     Clear_LineSearch();
     Free_GlobalVariables();
-    Message::Finalize(!Opt.CalledWithOnelabServer);
+    Message::Finalize(false);
     return errors;
   }
 }

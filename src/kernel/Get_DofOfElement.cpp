@@ -11,6 +11,7 @@
 #include "Get_ConstraintOfElement.h"
 #include "ExtendedGroup.h"
 #include "BF.h"
+#include "ProDefine.h"
 #include "Message.h"
 
 // What the functions of this file share while they associate, with an
@@ -123,13 +124,32 @@ void Get_DofOfElement(struct Element *Element,
     // the interpolation order is lower or equal to the maximum order allowed
     // the element is in the support of the BasisFunction
 
+    bool inSupport =
+      (GroupSupport_P->Type == REGIONLIST &&
+       List_Search(GroupSupport_P->InitialList, &Element->Region, fcmp_int)) ||
+      (GroupSupport_P->Type == ELEMENTLIST &&
+       Check_IsEntityInExtendedGroup(GroupSupport_P, Element->Num, 0));
+
+    // (the Legendre functions do not exist on pyramids: leaving these without
+    // functions would give a field that is zero there, and not conforming)
+    if(inSupport && !(BasisFunction_P->ElementType & Current.Element->Type) &&
+       (Current.Element->Type &
+        (PYRAMID | PYRAMID_2 | PYRAMID_2_13N | PYRAMID_3)) &&
+       BF_IsLegendre(BasisFunction_P->Function)) {
+      static struct BasisFunction *reported = NULL; // once per function
+      if(reported != BasisFunction_P)
+        Message::Error(
+          "Legendre basis functions are not available on elements "
+          "of type %s (element %d)",
+          Get_StringForDefine(Element_Type, Current.Element->Type),
+          Element->Num);
+      reported = BasisFunction_P;
+      return;
+    }
+
     if((BasisFunction_P->ElementType & Current.Element->Type) &&
        (Run.MaxOrder < 0. || BasisFunction_P->Order <= Run.MaxOrder) &&
-       ((GroupSupport_P->Type == REGIONLIST &&
-         List_Search(GroupSupport_P->InitialList, &Element->Region,
-                     fcmp_int)) ||
-        (GroupSupport_P->Type == ELEMENTLIST &&
-         Check_IsEntityInExtendedGroup(GroupSupport_P, Element->Num, 0)))) {
+       inSupport) {
       struct Group *GroupEntity_P = (struct Group *)List_Pointer(
         Problem_S.Group, BasisFunction_P->EntityIndex);
       const struct DofOfElementContext Context = {

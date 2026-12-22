@@ -8,6 +8,8 @@
 //   Ruth Sabariego
 
 #include <math.h>
+#include <complex>
+#include <algorithm>
 #include "F.h"
 #include "GeoData.h"
 #include "DofData.h"

@@ -509,6 +509,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
   Message::Debug("Moving band meshed (area = %e)", MB->Area);
 
   Free_ElementSearch(Current.GeoData);
+  Current.GeoData->Moved = true;
   Free_ElementTraceSearch();
 }
 

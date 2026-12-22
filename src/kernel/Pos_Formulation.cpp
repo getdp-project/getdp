@@ -890,10 +890,13 @@ static void Pos_FormulationPrint(struct Formulation *Formulation_P,
   Pos_OpenFile(PostSubOperation_P);
   Pos_CheckOptions(PostSubOperation_P, mode);
 
+  // two blank lines for -index in gnuplot (not in the Gmsh formats: a
+  // mesh-based file must start with $MeshFormat)
   if(View.Stream && PostSubOperation_P->CatFile == 2 &&
-     !Format_IsVTU(PostSubOperation_P->Format))
+     !Format_IsVTU(PostSubOperation_P->Format) &&
+     PostSubOperation_P->Format != FORMAT_GMSH &&
+     PostSubOperation_P->Format != FORMAT_GMSH_PARSED)
     fprintf(View.Stream, "\n\n");
-  // two blanks lines for -index in gnuplot
 
   Format_PostFormat(PostSubOperation_P);
 

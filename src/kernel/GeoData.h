@@ -113,6 +113,11 @@ struct GeoData {
   // Cal_IntegralQuantity.cpp) is computed again
   std::size_t GeometryVersion;
 
+  // the nodes have been moved or the elements changed during the run
+  // (ChangeOfCoordinates, moving band): Prints appended to a file are then
+  // list-based, as a mesh-based Gmsh file has one mesh for all its steps
+  bool Moved;
+
   // In parallel, with rank-local Dofs, each rank only has the part of the mesh
   // it needs: the first rank reads the mesh and sends their part to the other
   // ranks (Geo_SendParts, Geo_ReceivePart), or each rank reads the mesh file of
