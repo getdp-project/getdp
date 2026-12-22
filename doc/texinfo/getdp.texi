@@ -8256,8 +8256,9 @@ inside the regions without mass term. AMS is given these nodes (with PETSc
 3.18 or later), and the right-hand side loses its part on their gradients
 and on the gradient of a potential equal to 1 on each floating region with
 mass term (none of whose nodes is on the boundary of the unknowns, e.g. a
-conductor with eddy currents only, away from the boundary), which are also
-in the kernel. The small conductivity in the air that such a formulation
+conductor with eddy currents only, away from the boundary) and on each
+separate boundary with fixed edges, with the conductors that touch it, which
+are also in the kernel. The small conductivity in the air that such a formulation
 needs otherwise is then useless; if there is one, and it is so small that
 the mass term is negligible at some nodes only, nothing is done. The same is
 done for AMS in a fieldsplit or in PRESB (see below), and such a

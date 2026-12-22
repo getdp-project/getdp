@@ -28,6 +28,9 @@ Physical Surface("Bottom", 11) = Surface In BoundingBox{-r, -r, -e, r, r, e};
 Physical Surface("Top", 12) = Surface In BoundingBox{-r, -r, hBox - e, r, r,
                                                      hBox + e};
 Physical Surface("Boundary", 13) = CombinedBoundary{ Volume{:}; };
+Physical Surface("Planes", 14) = {
+  Surface In BoundingBox{-1, -1, -e, 1, 1, e},
+  Surface In BoundingBox{-1, -1, hBox - e, 1, 1, hBox + e}};
 
 MeshSize{ PointsOf{ Volume{:}; } } = 3 * lc;
 MeshSize{ PointsOf{ Volume{1, 4, 5}; } } = 1.5 * lc;

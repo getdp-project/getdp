@@ -1695,6 +1695,12 @@ if(TEST_HYPRE)
                   -setnumber SigmaAir 1 -solve Harmonic -pos Map"
                REQUIRES "Multi-Harmonic" EXPECT "keeps the direct solver"
                MPI_TOLERANCE 1e-4)
+  # 10, 11: two separate planes where n x a = 0, that no conductor joins (AMS
+  # does not converge if the right-hand side is not cleaned on them)
+  ams_air_test(10 "-setnumber Source 1 -setnumber Separate 1 -solve Transient \
+                   -pos Map")
+  ams_air_test(11 "-setnumber Source 1 -setnumber Separate 1 -solve Harmonic \
+                   -pos Map")
   # what a solver keeps from one solve to the next (see solver_state.pro):
   # with -getdp_solver auto, not the options of the fields of the previous
   # system

@@ -488,73 +488,117 @@ static Mat _selectGradients(Mat G, const std::vector<char> &inside,
   return GS;
 }
 
-// Returns the gradients in the kernel of a matrix without mass term: those of
-// the nodes whose edges are all unknowns, and that of a potential equal to 1 on
-// each separate boundary (nodes connected by edges that are not unknowns, e.g.
-// one of two symmetry planes) and to 0 on the other nodes. The gradient of a
-// single node of a boundary is not in the kernel, and the right-hand side has a
-// part on it (e.g. with a source that reaches the boundary). All these gradients
-// sum to zero: one of the boundaries is left out. myNodes are the nodes of the
-// columns of G of this rank (see _numberAMSNodes).
-static Mat _getKernelGradients(Mat G, const AMSEdges &a,
-                               const std::vector<int> &myNodes)
-{
-  // the sets of connected nodes: on this rank, then on all the ranks from
-  // (node, node of the same set, properties)
-  const int UNKNOWN = 1; // the node has an edge unknown
-  const int ZERO = 2; // the potential must be 0 (e.g. antiperiodic links)
-  std::unordered_map<int, int> parent, properties;
-  auto find = [&](int num) {
+// Sets of connected numbers, each known by its smallest one (the same whatever
+// the partition of the mesh)
+struct ConnectedSets {
+  std::unordered_map<PetscInt, PetscInt> parent;
+  PetscInt find(PetscInt num)
+  {
     parent.emplace(num, num);
     while(parent[num] != num) num = parent[num] = parent[parent[num]];
     return num;
-  };
-  // (the smallest number, for the same sets whatever the partition)
-  auto connect = [&](int num0, int num1) {
-    int r0 = find(num0), r1 = find(num1);
+  }
+  void connect(PetscInt num0, PetscInt num1)
+  {
+    PetscInt r0 = find(num0), r1 = find(num1);
     parent[std::max(r0, r1)] = std::min(r0, r1);
-  };
-  for(auto &ed : a.edges) {
-    if(ed.row >= 0 || ed.row == AMSEdges::LINKED) continue;
-    connect(a.nodes[ed.n[0]], a.nodes[ed.n[1]]);
-    for(int j = 0; j < 2; j++) {
-      int &p = properties[a.nodes[ed.n[j]]];
-      if(a.minRow[ed.n[j]] != INT_MAX) p |= UNKNOWN;
-      if(ed.s[0] != ed.s[1]) p |= ZERO;
-    }
   }
-  std::vector<int> all;
-  for(auto &p : properties) {
-    all.push_back(p.first);
-    all.push_back(find(p.first));
-    all.push_back(p.second);
-  }
+};
+
+// Returns the gradients in the kernel of a matrix without mass term, or without
+// mass term in some regions: those of the nodes with inside[i] (i-th column of G
+// on this rank, for the node myNodes[i], see _numberAMSNodes), and those of a
+// potential equal to 1 on a set of the other nodes and to 0 elsewhere. The nodes
+// with the same label[i] (on all the ranks) are in the same set, e.g. a
+// conductor, and so are those of the same boundary, i.e. connected by edges that
+// are not unknowns, e.g. one of two symmetry planes: a set can be a floating
+// conductor (their number is returned in nbFloating), a boundary, or boundaries
+// and the conductors that touch them. The gradient of a single node of a
+// boundary is not in the kernel, and the right-hand side has a part on it (e.g.
+// with a source that reaches the boundary). All these gradients sum to zero: one
+// of the sets with a boundary is left out.
+static Mat _getKernelGradients(Mat G, const AMSEdges &a,
+                               const std::vector<int> &myNodes,
+                               const std::vector<char> &inside,
+                               const std::vector<PetscInt> &label,
+                               PetscInt &nbFloating)
+{
   PetscMPIInt size;
   MPI_Comm_size(PetscObjectComm((PetscObject)G), &size);
+
+  // the boundaries: on this rank, then on all the ranks from (node, node of the
+  // same boundary, whether the potential must be 0 there, e.g. with
+  // antiperiodic links)
+  ConnectedSets boundaries;
+  std::map<PetscInt, int> zero; // node -> 1 if the potential must be 0
+  for(auto &ed : a.edges) {
+    if(ed.row >= 0 || ed.row == AMSEdges::LINKED) continue;
+    boundaries.connect(a.nodes[ed.n[0]], a.nodes[ed.n[1]]);
+    for(int j = 0; j < 2; j++)
+      zero[a.nodes[ed.n[j]]] |= (ed.s[0] != ed.s[1]);
+  }
+  std::vector<PetscInt> all;
+  for(auto &z : zero) {
+    all.push_back(z.first);
+    all.push_back(boundaries.find(z.first));
+    all.push_back(z.second);
+  }
   if(size > 1) Message::Gather(all, true);
-  for(std::size_t k = 0; k + 2 < all.size(); k += 3) connect(all[k], all[k + 1]);
-  std::map<int, int> sets; // smallest node -> properties
   for(std::size_t k = 0; k + 2 < all.size(); k += 3)
-    sets[find(all[k])] |= all[k + 2];
-  bool zero = false;
-  for(auto &s : sets)
-    if((s.second & UNKNOWN) && (s.second & ZERO)) zero = true;
-  std::map<int, PetscInt> index;
-  bool leaveOut = !zero;
-  for(auto &s : sets) {
-    if(!(s.second & UNKNOWN) || (s.second & ZERO)) continue;
-    if(leaveOut)
+    boundaries.connect(all[k], all[k + 1]);
+  zero.clear(); // boundary -> 1 if the potential must be 0
+  for(std::size_t k = 0; k + 2 < all.size(); k += 3)
+    zero[boundaries.find(all[k])] |= (int)all[k + 2];
+
+  // the labels and the boundary (or -1) of their nodes
+  std::set<std::pair<PetscInt, PetscInt> > touch;
+  for(std::size_t i = 0; i < myNodes.size(); i++) {
+    if(inside[i]) continue;
+    bool outside = a.outside[a.nodeIndex.at(myNodes[i])];
+    touch.insert({label[i], outside ? boundaries.find(myNodes[i]) : -1});
+  }
+  all.clear();
+  for(auto &t : touch) {
+    all.push_back(t.first);
+    all.push_back(t.second);
+  }
+  if(size > 1) Message::Gather(all, true);
+
+  // the sets: the labels connected by the boundaries
+  ConnectedSets sets;
+  std::map<PetscInt, PetscInt> labelOf; // boundary -> one of its labels
+  for(std::size_t k = 0; k + 1 < all.size(); k += 2) {
+    sets.find(all[k]);
+    if(all[k + 1] < 0) continue;
+    auto it = labelOf.emplace(all[k + 1], all[k]).first;
+    sets.connect(all[k], it->second);
+  }
+  const int BOUNDARY = 1, ZERO = 2;
+  std::map<PetscInt, int> properties;
+  bool leaveOut = true;
+  for(std::size_t k = 0; k + 1 < all.size(); k += 2) {
+    int &p = properties[sets.find(all[k])];
+    if(all[k + 1] < 0) continue;
+    p |= BOUNDARY;
+    if(zero[all[k + 1]]) p |= ZERO, leaveOut = false;
+  }
+  std::map<PetscInt, PetscInt> index;
+  nbFloating = 0;
+  for(auto &p : properties) {
+    if(p.second & ZERO) continue;
+    if(!(p.second & BOUNDARY))
+      nbFloating++;
+    else if(leaveOut) {
       leaveOut = false;
-    else
-      index.emplace(s.first, (PetscInt)index.size());
+      continue;
+    }
+    index.emplace(p.first, (PetscInt)index.size());
   }
 
-  std::vector<char> inside(myNodes.size());
   std::vector<PetscInt> set(myNodes.size(), -1);
   for(std::size_t i = 0; i < myNodes.size(); i++) {
-    inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
     if(inside[i]) continue;
-    auto it = index.find(find(myNodes[i]));
+    auto it = index.find(sets.find(label[i]));
     if(it != index.end()) set[i] = it->second;
   }
   return _selectGradients(G, inside, set, (PetscInt)index.size());
@@ -574,15 +618,13 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
 //
 // The kernel of A then also has the gradient of a potential equal to 1 on each
 // floating conductor (a region with mass term that does not reach the boundary
-// of the unknowns, e.g. a conductor with eddy currents only), equal to 0 on the
-// other nodes: G e_c, with e_c the indicator of its nodes in N, which are
-// connected by the terms of N above the rounding errors, and none of which is
-// on the boundary of the unknowns (G has a column for the nodes there too, so
-// that the gradients of all the sets sum to zero). Removing the part of the
-// right-hand side on the gradients of the interior nodes only would make it
-// incompatible on these.
-static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G,
-                                const std::vector<char> &outside)
+// of the unknowns, e.g. a conductor with eddy currents only) or on each separate
+// boundary, with the conductors that touch it, and equal to 0 on the other nodes
+// (see _getKernelGradients). The nodes of a conductor are connected by the terms
+// of N above the rounding errors. Removing the part of the right-hand side on
+// the gradients of the interior nodes only would make it incompatible on these.
+static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G, const AMSEdges &a,
+                                const std::vector<int> &myNodes)
 {
   Mat Gclean = NULL;
 #if PETSC_VERSION_GE(3, 18, 0) // PCHYPREAMSSetInteriorNodes
@@ -705,41 +747,13 @@ static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G,
     _try(VecScatterDestroy(&scat));
     _try(ISDestroy(&gis));
     _try(VecDestroy(&glab));
-    // the floating sets: those without a node on the boundary of the unknowns
-    // (with an edge that is not an unknown, e.g. on a Dirichlet boundary),
-    // whose gradient is then not in the kernel
     _try(VecDestroy(&lab));
-    std::map<PetscInt, int> grounded; // label -> 1 if not floating
-    for(PetscInt i = 0; i < n; i++) {
-      if(inside[i]) continue;
-      int &g = grounded[label[find(i)]];
-      if(outside[i]) g = 1;
-    }
-    // (the sets of all the ranks of the communicator of G)
-    std::vector<PetscInt> all;
-    for(auto &g : grounded) {
-      all.push_back(g.first);
-      all.push_back(g.second);
-    }
-    PetscMPIInt size;
-    MPI_Comm_size(comm, &size);
-    if(size > 1) Message::Gather(all, true);
-    std::map<PetscInt, int> sets;
-    for(std::size_t k = 0; k + 1 < all.size(); k += 2)
-      sets[all[k]] |= (int)all[k + 1];
-    std::map<PetscInt, PetscInt> floating; // label -> index
-    for(auto &s : sets)
-      if(!s.second) floating.emplace(s.first, (PetscInt)floating.size());
-    PetscInt nf = (PetscInt)floating.size();
-
     // the gradients to clean
-    std::vector<PetscInt> set(n, -1);
-    for(PetscInt i = 0; i < n; i++) {
-      if(inside[i]) continue;
-      auto it = floating.find(label[find(i)]);
-      if(it != floating.end()) set[i] = it->second;
-    }
-    Gclean = _selectGradients(G, inside, set, nf);
+    std::vector<PetscInt> labels(n, -1);
+    for(PetscInt i = 0; i < n; i++)
+      if(!inside[i]) labels[i] = label[find(i)];
+    PetscInt nf;
+    Gclean = _getKernelGradients(G, a, myNodes, inside, labels, nf);
     Message::Info("AMS: %ld nodes in the regions without mass term, %ld "
                   "floating region(s) with mass term",
                   (long)PetscRealPart(num), (long)nf);
@@ -832,10 +846,10 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_check", &check,
                            NULL));
   bool found = false; // (no mass term found by _checkAMS)
+  std::vector<char> inside(nloc);
+  for(PetscInt i = 0; i < nloc; i++)
+    inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
   if(!given || check) {
-    std::vector<char> inside(nloc);
-    for(PetscInt i = 0; i < nloc; i++)
-      inside[i] = !a.outside[a.nodeIndex.at(myNodes[i])];
     PetscReal r = _checkAMS(A, G, inside);
     if(check) Message::Info("AMS check: |A G x| / (|A| |G x|) = %g", r);
     if(!given && r < 1e-13) zeroBeta = PETSC_TRUE, found = true;
@@ -843,10 +857,7 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   if(zeroBeta) _try(PCHYPRESetBetaPoissonMatrix(pc, NULL));
   Mat G0 = NULL;
   if(!zeroBeta) {
-    std::vector<char> outside(nloc);
-    for(PetscInt i = 0; i < nloc; i++)
-      outside[i] = a.outside[a.nodeIndex.at(myNodes[i])];
-    G0 = _setAMSInteriorNodes(pc, A, G, outside);
+    G0 = _setAMSInteriorNodes(pc, A, G, a, myNodes);
   }
   PetscInt nrows;
   _try(MatGetSize(A, &nrows, NULL));
@@ -860,7 +871,12 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs", &clean, NULL));
   Mat Gk = NULL;
   if(found || clean) {
-    Gk = _getKernelGradients(G, a, myNodes);
+    // (each node of the boundaries has a label of its own: its column)
+    PetscInt cstart, nf;
+    _try(MatGetOwnershipRangeColumn(G, &cstart, NULL));
+    std::vector<PetscInt> labels(nloc);
+    for(PetscInt i = 0; i < nloc; i++) labels[i] = cstart + i;
+    Gk = _getKernelGradients(G, a, myNodes, inside, labels, nf);
     _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_kernel",
                             (PetscObject)Gk));
   }

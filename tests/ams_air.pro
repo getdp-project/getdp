@@ -10,7 +10,10 @@
    fieldsplit); Source = 1: a current density imposed in the coil, which is not
    exactly divergence-free once discretized (plain AMS). With Rest = 1, another
    unknown (a global one, with no coupling) makes PRESB a field of a fieldsplit
-   in the frequency domain. A small conductivity in the air (SigmaAir), at a
+   in the frequency domain. With Separate = 1, n x a = 0 on the bottom and the
+   top of the box only, and the bar that joins them does not conduct: the
+   gradient of a potential equal to 1 on one of these planes is also in the
+   kernel. A small conductivity in the air (SigmaAir), at a
    low frequency (Freq) or a large time step, gives a mass term in the air
    that is not negligible at all its nodes: nothing is then given to AMS.
    Resolution StaticTransient solves the problem without mass term (static),
@@ -29,7 +32,8 @@ DefineConstant[
   SigmaAir = 0,
   Freq = 50,
   Frequencies = 1,
-  Rest = 0
+  Rest = 0,
+  Separate = 0
 ];
 Freqs() = {Freq};
 If(Frequencies == 2)
@@ -43,7 +47,11 @@ Group {
   Block = Region[4];
   Bottom = Region[11];
   Top = Region[12];
-  Boundary = Region[13];
+  If(Separate)
+    Boundary = Region[14];
+  Else
+    Boundary = Region[13];
+  EndIf
   Conductors = Region[{Bar, Block}];
   Domain = Region[{Bar, Air, Coil, Block}];
 }
@@ -51,7 +59,11 @@ Group {
 Function {
   mu0 = 4e-7 * Pi;
   nu[] = 1 / mu0;
-  sigma[Bar] = 6e7;
+  If(Separate)
+    sigma[Bar] = 0;
+  Else
+    sigma[Bar] = 6e7;
+  EndIf
   sigma[Block] = 3.5e7;
   sigma[Region[{Air, Coil}]] = SigmaAir;
   js[] = 1e7 * Vector[-Y[], X[], 0] / Sqrt[X[]^2 + Y[]^2];
