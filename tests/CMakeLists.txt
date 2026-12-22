@@ -1781,6 +1781,10 @@ getdp_test(NAME parallel_outputs MPI_ONLY GMSH "parallel.geo -2"
                   -pos Variables"
            IGNORE parallel_outputs_parts.pos parallel_outputs_whole.pos)
 
+# a system on a small region: some ranks have no Dofs (see parallel_small.pro)
+getdp_test(NAME parallel_small MPI_ONLY GMSH "parallel_small.geo -2"
+           GETDP "parallel_small.pro -solve Small -pos Small")
+
 # a pre-processing done by another run of getdp
 getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
            GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"

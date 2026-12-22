@@ -1849,37 +1849,12 @@ bool Dof_HasOnlyOwnDofs()
 // others). Each Dof is sent by each rank that has it.
 static List_T *Dof_GatherDofsOnFirstRank(struct DofData *DofData_P)
 {
-  List_T *all = NULL;
-#if defined(HAVE_MPI)
-  const int me = Message::GetCommRank(), np = Message::GetCommSize();
-  const long long chunk = 1 << 30;
-  long long n = List_Nbr(DofData_P->DofList);
-  std::vector<long long> counts(np);
-  MPI_Gather(&n, 1, MPI_LONG_LONG, &counts[0], 1, MPI_LONG_LONG, 0,
-             MPI_COMM_WORLD);
-  if(me) {
-    char *p = (char *)List_Pointer(DofData_P->DofList, 0);
-    for(long long left = n * sizeof(struct Dof); left > 0; left -= chunk) {
-      MPI_Send(p, (int)std::min(left, chunk), MPI_BYTE, 0, 0, MPI_COMM_WORLD);
-      p += chunk;
-    }
-    return NULL;
-  }
-  long long total = 0;
-  for(int i = 0; i < np; i++) total += counts[i];
-  std::vector<char> buf(total * sizeof(struct Dof));
-  if(n) memcpy(&buf[0], List_Pointer(DofData_P->DofList, 0), n * sizeof(struct Dof));
-  char *p = total ? &buf[0] + n * sizeof(struct Dof) : NULL;
-  for(int i = 1; i < np; i++) {
-    for(long long left = counts[i] * sizeof(struct Dof); left > 0; left -= chunk) {
-      MPI_Recv(p, (int)std::min(left, chunk), MPI_BYTE, i, 0, MPI_COMM_WORLD,
-               MPI_STATUS_IGNORE);
-      p += std::min(left, chunk);
-    }
-  }
-  all = Dof_SortedList((struct Dof *)buf.data(), total);
-#endif
-  return all;
+  std::vector<struct Dof> all(List_Nbr(DofData_P->DofList));
+  for(std::size_t i = 0; i < all.size(); i++)
+    List_Read(DofData_P->DofList, i, &all[i]);
+  Message::Gather(all, false);
+  if(Message::GetCommRank()) return NULL;
+  return Dof_SortedList(all.data(), all.size());
 }
 
 void Dof_TransferDofTreeToList(struct DofData *DofData_P)
