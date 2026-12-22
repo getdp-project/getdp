@@ -737,10 +737,9 @@ void Operation_TransferSolution(struct Resolution *Resolution_P,
       return;
     }
 
-    Init_Solution(&Solution_S, DofData2_P);
-    LinAlg_ZeroVector(&Solution_S.x);
-
     if(List_Nbr(DofData_P->Solutions)) {
+      Init_Solution(&Solution_S, DofData2_P);
+      LinAlg_ZeroVector(&Solution_S.x);
       Solution_P = (struct Solution *)List_Pointer(
         DofData_P->Solutions, List_Nbr(DofData_P->Solutions) - 1);
       Dof_TransferSolution(DofData_P, &Solution_P->x, DofData2_P,

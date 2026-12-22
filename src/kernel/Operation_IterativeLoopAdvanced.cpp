@@ -353,6 +353,11 @@ void Operation_IterativeLoopAdvanced
 
   ClearLEPostOperation(Resolution_P, DofData_P0, GeoData_P0, LEPostOp_L,
                        LEPostOpNames_L, PostOpSolutionPrevious_L, false);
+  // (the empty lists created above)
+  if(!Operation_P->Case.IterativeLoop.IterativeLoopSystems_L)
+    List_Delete(ILsystems_L);
+  if(!Operation_P->Case.IterativeLoop.IterativeLoopPOs_L)
+    List_Delete(LEPostOp_L);
 
   Run.PostOpData_L = SavePostOpData_L;
   Run.PostOpDataIndex = SavePostOpDataIndex;

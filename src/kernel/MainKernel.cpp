@@ -82,16 +82,17 @@ static void Info(int level, char *arg0)
       "instead of mesh-based ones when possible\n"
       "Other options:\n"
       "  -check                    interactive check of problem structure\n"
-      "  -v num                    set verbosity level (default: 5)\n"
+      "  -v num                    set verbosity level (default: 5; or "
+      "-verbose)\n"
       "  -cpu                      report CPU times for all operations\n"
       "  -p num                    set progress indicator update (default: "
-      "10)\n"
+      "10; or -progress)\n"
       "  -onelab name [address]    communicate with ONELAB (file or server "
       "address)\n"
       "  -setnumber name value     set constant number name=value (or -sn)\n"
       "  -setstring name value     set constant string name=value (or -ss)\n"
       "  -setlist name n v1 ... vn set constant list of numbers name={v1, ..., "
-      "vn}\n"
+      "vn} (or -setlistofnumbers)\n"
       "  -version                  show version number\n"
       "  -info                     show detailed version information\n"
       "  -help                     show this message\n",
@@ -124,8 +125,7 @@ static void Info(int level, char *arg0)
             packages.c_str());
 #endif
 #if defined(HAVE_GMSH)
-    fprintf(stderr, "Gmsh lib version : %s%s (%s)\n", GMSH_VERSION,
-            GMSH_EXTRA_VERSION, GMSH_DATE);
+    fprintf(stderr, "Gmsh lib version : %s (%s)\n", GMSH_VERSION, GMSH_DATE);
     fprintf(stderr, "Gmsh lib options :%s\n", GMSH_CONFIG_OPTIONS);
 #endif
     fprintf(stderr, "Packaged by      : %s\n", GETDP_PACKAGER);
@@ -233,7 +233,8 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
 
       else if(!strcmp(argv[i] + 1, "setstring") || !strcmp(argv[i] + 1, "ss")) {
         i++;
-        if(i + 1 < argc && argv[i][0] != '-' && argv[i + 1][0] != '-') {
+        // (the value can start with '-', e.g. solver options)
+        if(i + 1 < argc && argv[i][0] != '-') {
           CommandLineStrings[argv[i]] =
             std::vector<std::string>(1, argv[i + 1]);
           i += 2;

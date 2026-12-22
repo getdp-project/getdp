@@ -109,7 +109,9 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
   // Windows where we don't know where to search for ~/.petscrc)
   for(int i = 0; i < *argc - 1; i++) {
     if(!strcmp((*argv)[i], "-solver")) {
-      PetscOptionsInsertFile(MyComm, NULL, (*argv)[i + 1], PETSC_TRUE);
+      _try(PetscOptionsInsertFile(MyComm, NULL, (*argv)[i + 1], PETSC_TRUE));
+      // (read here: not an option that PETSc would report as unused)
+      _try(PetscOptionsClearValue(NULL, "-solver"));
     }
   }
 

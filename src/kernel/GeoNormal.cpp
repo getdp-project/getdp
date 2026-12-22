@@ -3,6 +3,7 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
+#include <vector>
 #include <string.h>
 #include <math.h>
 #include "ProData.h"
@@ -24,7 +25,6 @@ int fcmp_NXE(const void *a, const void *b)
 // The other option (looping over the elements) is faster, but it is not clear
 // how to get a minimal memory cost simply, without many reallocs.
 
-#define MAX_NBR_NXE_INCIDENCE 20
 
 static int RegionIndexForNXE = -1;
 
@@ -35,7 +35,8 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
   struct Geo_Element *GeoElement;
   struct Group *Group_P;
 
-  int i, j, tmp[MAX_NBR_NXE_INCIDENCE];
+  int i, j;
+  std::vector<int> tmp;
 
   Group_P = (struct Group *)List_Pointer(Problem_S.Group, InIndex);
 
@@ -66,14 +67,14 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
             // this is to have orientation of elements adjacent to the node
             // only valid for line elements!
 
-            tmp[NXE.NbrEntities] = ((!j) ? -1 : 1) * GeoElement->Num;
+            tmp.push_back(((!j) ? -1 : 1) * GeoElement->Num);
             NXE.NbrEntities++;
           }
         }
       }
     }
     NXE.NumEntities = (int *)Malloc(NXE.NbrEntities * sizeof(int));
-    memcpy(NXE.NumEntities, tmp, NXE.NbrEntities * sizeof(int));
+    memcpy(NXE.NumEntities, tmp.data(), NXE.NbrEntities * sizeof(int));
     Tree_Add(Current.GeoData->NodesXElements, &NXE);
     *NbrElements = NXE.NbrEntities;
     *NumElements = NXE.NumEntities;

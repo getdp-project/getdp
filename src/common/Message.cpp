@@ -126,6 +126,9 @@ void Message::Initialize(int argc, char **argv)
 {
   _startTime = GetTimeOfDay();
   _errorCount = 0;
+  // (not those of a previous run, with the library)
+  _verbosity = 5;
+  _infoCpu = false;
 #if defined(HAVE_PETSC)
   int initialized;
   MPI_Initialized(&initialized);

@@ -816,9 +816,9 @@ static void Dof_PrintScalarPRE(gScalar *S)
   double d[2];
   Dof_GetScalarPRE(S, d);
   if(gSCALAR_SIZE == 2)
-    Dof_PrintfPRE("%.16g %.16g", d[0], d[1]);
+    Dof_PrintfPRE("%.17g %.17g", d[0], d[1]);
   else
-    Dof_PrintfPRE("%.16g", d[0]);
+    Dof_PrintfPRE("%.17g", d[0]);
 }
 
 static void Dof_WriteDofPRE(void *a, void *b)
@@ -864,11 +864,11 @@ static void Dof_WriteDofPRE(void *a, void *b)
     Dof_PrintfPRE(" %d\n", Dof_P->Case.Unknown.PartitionOrNonLocal);
     break;
   case DOF_LINK:
-    Dof_PrintfPRE("%.16g %d\n", Dof_P->Case.Link.Coef,
+    Dof_PrintfPRE("%.17g %d\n", Dof_P->Case.Link.Coef,
             Dof_P->Case.Link.EntityRef);
     break;
   case DOF_LINKCPLX:
-    Dof_PrintfPRE("%.16g %.16g %d\n", Dof_P->Case.Link.Coef,
+    Dof_PrintfPRE("%.17g %.17g %d\n", Dof_P->Case.Link.Coef,
             Dof_P->Case.Link.Coef2, Dof_P->Case.Link.EntityRef);
     break;
   }
@@ -1256,11 +1256,10 @@ void Dof_WriteFileRES_MHtoTime(char *Name_File, struct DofData *DofData_P,
              LinAlg_PrintVector(File_RES, &x);
 
     fprintf(File_RES, "$EndSolution\n");
+    LinAlg_DestroyVector(&x);
   }
 
   Dof_CloseFile(DOF_RES);
-
-  LinAlg_DestroyVector(&x);
 }
 
 void Dof_WriteFileRES(char *Name_File, struct DofData *DofData_P, int Format,

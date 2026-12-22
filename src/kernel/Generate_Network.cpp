@@ -168,7 +168,10 @@ struct ConstraintActive *Generate_Network(char *Name,
       MatLoop[i][Num_col[n + j]] = (j == i) ? 1 : 0;
   }
 
-  // FIXME: deallocate MatA, Flag_row and Num_col
+  for(int i = 0; i < n; i++) Free(MatA[i]);
+  Free(MatA);
+  Free(Flag_row);
+  Free(Num_col);
 
   // (written by the first rank only, under another name until it is complete:
   // the other ranks may be reading the cache)
