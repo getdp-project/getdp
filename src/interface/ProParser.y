@@ -9621,7 +9621,15 @@ FExpr :
   | FExpr '|' FExpr                  { $$ = (int)$1 | (int)$3;     }
   | FExpr '&' FExpr                  { $$ = (int)$1 & (int)$3;     }
   | FExpr '/' FExpr                  { $$ = $1 / $3;     }
-  | FExpr '%' FExpr                  { $$ = (int)$1 % (int)$3;  }
+  | FExpr '%' FExpr
+    {
+      if((int)$3)
+        $$ = (int)$1 % (int)$3;
+      else {
+        vyyerror(0, "Division by zero in '%%'");
+        $$ = 0.;
+      }
+    }
   | FExpr '^' FExpr                  { $$ = pow($1,$3);  }
   | FExpr '<' FExpr                  { $$ = $1 < $3;     }
   | FExpr '>' FExpr                  { $$ = $1 > $3;     }
@@ -10476,8 +10484,12 @@ CharExprNoVar :
 
   | tStrSub LP CharExpr ',' FExpr ',' FExpr RP
     {
+      // (a start beyond the string gives an empty string, a negative length
+      // the rest of the string)
       std::string in = $3;
-      std::string out = in.substr((int)$5, (int)$7);
+      std::size_t start = std::min((std::size_t)std::max(0., $5), in.size());
+      std::string out =
+        in.substr(start, $7 < 0. ? std::string::npos : (std::size_t)$7);
       $$ = (char *)Malloc((out.size() + 1) * sizeof(char));
       strcpy($$, out.c_str());
       Free($3);
@@ -10486,7 +10498,8 @@ CharExprNoVar :
   | tStrSub LP CharExpr ',' FExpr RP
     {
       std::string in = $3;
-      std::string out = in.substr((int)$5, std::string::npos);
+      std::size_t start = std::min((std::size_t)std::max(0., $5), in.size());
+      std::string out = in.substr(start, std::string::npos);
       $$ = (char *)Malloc((out.size() + 1) * sizeof(char));
       strcpy($$, out.c_str());
       Free($3);
@@ -10755,10 +10768,12 @@ MultiCharExpr :
         vyyerror(0, "Unknown Constant: %s", $1.char2);
       else
         // (copies: the users of the list free its strings, e.g. StrCat)
-        if(Constant_S.Type != VAR_LISTOFCHAR) {
+        if(Constant_S.Type == VAR_CHAR) {
           char *c = strSave(Constant_S.Value.Char);
           List_Add($$, &c);
         }
+        else if(Constant_S.Type != VAR_LISTOFCHAR)
+          vyyerror(0, "String Constant needed: %s", $1.char2);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
             char * c;

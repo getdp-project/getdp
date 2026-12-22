@@ -1328,8 +1328,9 @@ Cross product. The evaluation of both arguments must result in vectors.
 Division.
 @item %
 Modulo. The evaluation of the second argument must result in a scalar value.
-In a constant expression both arguments are first truncated to integers
-(@code{5.5 % 2} is 1).
+Both arguments are first truncated to integers (@code{5.5 % 2} is 1; see
+@code{Fmod} for the remainder of real numbers), and the second one cannot then
+be zero.
 @item +
 Addition.
 @item -

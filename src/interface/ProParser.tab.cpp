@@ -2241,27 +2241,27 @@ static const yytype_uint16 yyrline[] =
     9581,  9582,  9583,  9584,  9585,  9586,  9587,  9588,  9589,  9590,
     9591,  9592,  9593,  9594,  9595,  9596,  9597,  9598,  9599,  9600,
     9601,  9602,  9603,  9604,  9605,  9609,  9610,  9614,  9615,  9616,
-    9617,  9618,  9619,  9620,  9621,  9622,  9623,  9624,  9625,  9626,
-    9627,  9628,  9629,  9630,  9631,  9632,  9633,  9634,  9635,  9636,
-    9637,  9638,  9639,  9640,  9641,  9642,  9643,  9644,  9645,  9646,
-    9647,  9648,  9649,  9650,  9651,  9652,  9653,  9654,  9655,  9656,
-    9657,  9658,  9659,  9660,  9661,  9663,  9665,  9667,  9669,  9674,
-    9675,  9676,  9677,  9678,  9679,  9680,  9681,  9682,  9683,  9684,
-    9685,  9686,  9688,  9689,  9690,  9693,  9692,  9702,  9705,  9710,
-    9715,  9721,  9727,  9732,  9752,  9757,  9763,  9769,  9774,  9779,
-    9784,  9793,  9798,  9802,  9807,  9812,  9819,  9832,  9833,  9839,
-    9840,  9846,  9845,  9868,  9870,  9875,  9877,  9882,  9887,  9894,
-    9897,  9903,  9906,  9909,  9918,  9930,  9936,  9939,  9942,  9955,
-    9964,  9973,  9982,  9991, 10000, 10009, 10024, 10039, 10054, 10069,
-   10080, 10096, 10107, 10126, 10154, 10160, 10177, 10182, 10187, 10228,
-   10248, 10257, 10266, 10295, 10306, 10317, 10326, 10335, 10347, 10350,
-   10354, 10359, 10362, 10365, 10384, 10399, 10414, 10434, 10444, 10454,
-   10465, 10477, 10486, 10495, 10502, 10521, 10530, 10544, 10551, 10556,
-   10561, 10568, 10582, 10588, 10594, 10599, 10606, 10605, 10616, 10622,
-   10630, 10635, 10640, 10664, 10666, 10672, 10675, 10682, 10687, 10692,
-   10699, 10704, 10706, 10711, 10716, 10721, 10723, 10725, 10737, 10742,
-   10749, 10771, 10780, 10780, 10781, 10781, 10785, 10796, 10806, 10820,
-   10829, 10840, 10866, 10868, 10874, 10875
+    9617,  9618,  9619,  9620,  9621,  9622,  9623,  9624,  9633,  9634,
+    9635,  9636,  9637,  9638,  9639,  9640,  9641,  9642,  9643,  9644,
+    9645,  9646,  9647,  9648,  9649,  9650,  9651,  9652,  9653,  9654,
+    9655,  9656,  9657,  9658,  9659,  9660,  9661,  9662,  9663,  9664,
+    9665,  9666,  9667,  9668,  9669,  9671,  9673,  9675,  9677,  9682,
+    9683,  9684,  9685,  9686,  9687,  9688,  9689,  9690,  9691,  9692,
+    9693,  9694,  9696,  9697,  9698,  9701,  9700,  9710,  9713,  9718,
+    9723,  9729,  9735,  9740,  9760,  9765,  9771,  9777,  9782,  9787,
+    9792,  9801,  9806,  9810,  9815,  9820,  9827,  9840,  9841,  9847,
+    9848,  9854,  9853,  9876,  9878,  9883,  9885,  9890,  9895,  9902,
+    9905,  9911,  9914,  9917,  9926,  9938,  9944,  9947,  9950,  9963,
+    9972,  9981,  9990,  9999, 10008, 10017, 10032, 10047, 10062, 10077,
+   10088, 10104, 10115, 10134, 10162, 10168, 10185, 10190, 10195, 10236,
+   10256, 10265, 10274, 10303, 10314, 10325, 10334, 10343, 10355, 10358,
+   10362, 10367, 10370, 10373, 10392, 10407, 10422, 10442, 10452, 10462,
+   10473, 10485, 10498, 10508, 10515, 10534, 10543, 10557, 10564, 10569,
+   10574, 10581, 10595, 10601, 10607, 10612, 10619, 10618, 10629, 10635,
+   10643, 10648, 10653, 10677, 10679, 10685, 10688, 10695, 10700, 10705,
+   10712, 10717, 10719, 10724, 10729, 10734, 10736, 10738, 10750, 10755,
+   10762, 10786, 10795, 10795, 10796, 10796, 10800, 10811, 10821, 10835,
+   10844, 10855, 10881, 10883, 10889, 10890
 };
 #endif
 
@@ -19876,302 +19876,309 @@ yyreduce:
     break;
 
   case 987:
-#line 9624 "ProParser.y"
-    { (yyval.d) = (int)(yyvsp[(1) - (3)].d) % (int)(yyvsp[(3) - (3)].d);  ;}
+#line 9625 "ProParser.y"
+    {
+      if((int)(yyvsp[(3) - (3)].d))
+        (yyval.d) = (int)(yyvsp[(1) - (3)].d) % (int)(yyvsp[(3) - (3)].d);
+      else {
+        vyyerror(0, "Division by zero in '%%'");
+        (yyval.d) = 0.;
+      }
+    ;}
     break;
 
   case 988:
-#line 9625 "ProParser.y"
+#line 9633 "ProParser.y"
     { (yyval.d) = pow((yyvsp[(1) - (3)].d),(yyvsp[(3) - (3)].d));  ;}
     break;
 
   case 989:
-#line 9626 "ProParser.y"
+#line 9634 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) < (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 990:
-#line 9627 "ProParser.y"
+#line 9635 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) > (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 991:
-#line 9628 "ProParser.y"
+#line 9636 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) <= (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 992:
-#line 9629 "ProParser.y"
+#line 9637 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) >= (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 993:
-#line 9630 "ProParser.y"
+#line 9638 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) == (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 994:
-#line 9631 "ProParser.y"
+#line 9639 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) != (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 995:
-#line 9632 "ProParser.y"
+#line 9640 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) && (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 996:
-#line 9633 "ProParser.y"
+#line 9641 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) || (yyvsp[(3) - (3)].d);    ;}
     break;
 
   case 997:
-#line 9634 "ProParser.y"
+#line 9642 "ProParser.y"
     { (yyval.d) = ((int)(yyvsp[(1) - (3)].d) >> (int)(yyvsp[(3) - (3)].d));  ;}
     break;
 
   case 998:
-#line 9635 "ProParser.y"
+#line 9643 "ProParser.y"
     { (yyval.d) = ((int)(yyvsp[(1) - (3)].d) << (int)(yyvsp[(3) - (3)].d));  ;}
     break;
 
   case 999:
-#line 9636 "ProParser.y"
+#line 9644 "ProParser.y"
     { (yyval.d) = exp((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 1000:
-#line 9637 "ProParser.y"
+#line 9645 "ProParser.y"
     { (yyval.d) = log((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 1001:
-#line 9638 "ProParser.y"
+#line 9646 "ProParser.y"
     { (yyval.d) = log10((yyvsp[(3) - (4)].d));    ;}
     break;
 
   case 1002:
-#line 9639 "ProParser.y"
+#line 9647 "ProParser.y"
     { (yyval.d) = sqrt((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1003:
-#line 9640 "ProParser.y"
+#line 9648 "ProParser.y"
     { (yyval.d) = sin((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 1004:
-#line 9641 "ProParser.y"
+#line 9649 "ProParser.y"
     { (yyval.d) = asin((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1005:
-#line 9642 "ProParser.y"
+#line 9650 "ProParser.y"
     { (yyval.d) = cos((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 1006:
-#line 9643 "ProParser.y"
+#line 9651 "ProParser.y"
     { (yyval.d) = acos((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1007:
-#line 9644 "ProParser.y"
+#line 9652 "ProParser.y"
     { (yyval.d) = tan((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 1008:
-#line 9645 "ProParser.y"
+#line 9653 "ProParser.y"
     { (yyval.d) = atan((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1009:
-#line 9646 "ProParser.y"
+#line 9654 "ProParser.y"
     { (yyval.d) = atan2((yyvsp[(3) - (6)].d),(yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 1010:
-#line 9647 "ProParser.y"
+#line 9655 "ProParser.y"
     { (yyval.d) = sinh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1011:
-#line 9648 "ProParser.y"
+#line 9656 "ProParser.y"
     { (yyval.d) = cosh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1012:
-#line 9649 "ProParser.y"
+#line 9657 "ProParser.y"
     { (yyval.d) = tanh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1013:
-#line 9650 "ProParser.y"
+#line 9658 "ProParser.y"
     { (yyval.d) = atanh((yyvsp[(3) - (4)].d));    ;}
     break;
 
   case 1014:
-#line 9651 "ProParser.y"
+#line 9659 "ProParser.y"
     { (yyval.d) = fabs((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1015:
-#line 9652 "ProParser.y"
+#line 9660 "ProParser.y"
     { (yyval.d) = floor((yyvsp[(3) - (4)].d));    ;}
     break;
 
   case 1016:
-#line 9653 "ProParser.y"
+#line 9661 "ProParser.y"
     { (yyval.d) = ceil((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 1017:
-#line 9654 "ProParser.y"
+#line 9662 "ProParser.y"
     { (yyval.d) = floor((yyvsp[(3) - (4)].d) + 0.5);    ;}
     break;
 
   case 1018:
-#line 9655 "ProParser.y"
+#line 9663 "ProParser.y"
     { (yyval.d) = (((yyvsp[(3) - (4)].d) > 0.) ? 1. : ((yyvsp[(3) - (4)].d) < 0.) ? -1. : 0.); ;}
     break;
 
   case 1019:
-#line 9656 "ProParser.y"
+#line 9664 "ProParser.y"
     { (yyval.d) = fmod((yyvsp[(3) - (6)].d),(yyvsp[(5) - (6)].d));  ;}
     break;
 
   case 1020:
-#line 9657 "ProParser.y"
+#line 9665 "ProParser.y"
     { (yyval.d) = fmod((yyvsp[(3) - (6)].d),(yyvsp[(5) - (6)].d));  ;}
     break;
 
   case 1021:
-#line 9658 "ProParser.y"
+#line 9666 "ProParser.y"
     { (yyval.d) = sqrt((yyvsp[(3) - (6)].d)*(yyvsp[(3) - (6)].d)+(yyvsp[(5) - (6)].d)*(yyvsp[(5) - (6)].d));  ;}
     break;
 
   case 1022:
-#line 9659 "ProParser.y"
+#line 9667 "ProParser.y"
     { (yyval.d) = (yyvsp[(3) - (4)].d) * (double)rand() / (double)RAND_MAX;  ;}
     break;
 
   case 1023:
-#line 9660 "ProParser.y"
+#line 9668 "ProParser.y"
     { (yyval.d) = std::max((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 1024:
-#line 9661 "ProParser.y"
+#line 9669 "ProParser.y"
     { (yyval.d) = std::min((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 1025:
-#line 9663 "ProParser.y"
+#line 9671 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (5)].d)? (yyvsp[(3) - (5)].d) : (yyvsp[(5) - (5)].d); ;}
     break;
 
   case 1026:
-#line 9665 "ProParser.y"
+#line 9673 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (1)].i); ;}
     break;
 
   case 1027:
-#line 9667 "ProParser.y"
+#line 9675 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (1)].i); ;}
     break;
 
   case 1028:
-#line 9669 "ProParser.y"
+#line 9677 "ProParser.y"
     { Message::Direct("Value (line %ld) --> %.16g", getdp_yylinenum, (yyvsp[(1) - (2)].d)); ;}
     break;
 
   case 1029:
-#line 9674 "ProParser.y"
+#line 9682 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (1)].d); ;}
     break;
 
   case 1030:
-#line 9675 "ProParser.y"
+#line 9683 "ProParser.y"
     { (yyval.d) = (double)(yyvsp[(1) - (1)].i); ;}
     break;
 
   case 1031:
-#line 9676 "ProParser.y"
+#line 9684 "ProParser.y"
     { (yyval.d) = 3.1415926535897932; ;}
     break;
 
   case 1032:
-#line 9677 "ProParser.y"
+#line 9685 "ProParser.y"
     { (yyval.d) = (double)DIM_0D; ;}
     break;
 
   case 1033:
-#line 9678 "ProParser.y"
+#line 9686 "ProParser.y"
     { (yyval.d) = (double)DIM_1D; ;}
     break;
 
   case 1034:
-#line 9679 "ProParser.y"
+#line 9687 "ProParser.y"
     { (yyval.d) = (double)DIM_2D; ;}
     break;
 
   case 1035:
-#line 9680 "ProParser.y"
+#line 9688 "ProParser.y"
     { (yyval.d) = (double)DIM_3D; ;}
     break;
 
   case 1036:
-#line 9681 "ProParser.y"
+#line 9689 "ProParser.y"
     { (yyval.d) = Message::GetCommRank(); ;}
     break;
 
   case 1037:
-#line 9682 "ProParser.y"
+#line 9690 "ProParser.y"
     { (yyval.d) = Message::GetCommSize(); ;}
     break;
 
   case 1038:
-#line 9683 "ProParser.y"
+#line 9691 "ProParser.y"
     { (yyval.d) = GETDP_MAJOR_VERSION; ;}
     break;
 
   case 1039:
-#line 9684 "ProParser.y"
+#line 9692 "ProParser.y"
     { (yyval.d) = GETDP_MINOR_VERSION; ;}
     break;
 
   case 1040:
-#line 9685 "ProParser.y"
+#line 9693 "ProParser.y"
     { (yyval.d) = GETDP_PATCH_VERSION; ;}
     break;
 
   case 1041:
-#line 9686 "ProParser.y"
+#line 9694 "ProParser.y"
     { (yyval.d) = GetTotalRam(); ;}
     break;
 
   case 1042:
-#line 9688 "ProParser.y"
+#line 9696 "ProParser.y"
     { (yyval.d) = (double)ImbricatedTest; ;}
     break;
 
   case 1043:
-#line 9689 "ProParser.y"
+#line 9697 "ProParser.y"
     { (yyval.d) = (double)num_include; ;}
     break;
 
   case 1044:
-#line 9690 "ProParser.y"
+#line 9698 "ProParser.y"
     { (yyval.d) = (double)level_include; ;}
     break;
 
   case 1045:
-#line 9693 "ProParser.y"
+#line 9701 "ProParser.y"
     { init_Options(); ;}
     break;
 
   case 1046:
-#line 9695 "ProParser.y"
+#line 9703 "ProParser.y"
     {
       Constant_S.Name = strSave(""); Constant_S.Type = VAR_FLOAT;
       Constant_S.Value.Float = (yyvsp[(3) - (6)].d);
@@ -20181,26 +20188,26 @@ yyreduce:
     break;
 
   case 1047:
-#line 9703 "ProParser.y"
+#line 9711 "ProParser.y"
     { (yyval.d) = (yyvsp[(1) - (1)].d); ;}
     break;
 
   case 1048:
-#line 9706 "ProParser.y"
+#line 9714 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(1) - (3)].c2).char1, (yyvsp[(1) - (3)].c2).char2, (yyvsp[(3) - (3)].c));
     ;}
     break;
 
   case 1049:
-#line 9711 "ProParser.y"
+#line 9719 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(1) - (6)].c2).char1, (yyvsp[(1) - (6)].c2).char2, (yyvsp[(3) - (6)].c), (int)(yyvsp[(5) - (6)].d));
     ;}
     break;
 
   case 1050:
-#line 9716 "ProParser.y"
+#line 9724 "ProParser.y"
     {
       (yyval.d) = Message::GetOnelabNumber((yyvsp[(3) - (4)].c), 0.);
       Free((yyvsp[(3) - (4)].c));
@@ -20208,7 +20215,7 @@ yyreduce:
     break;
 
   case 1051:
-#line 9722 "ProParser.y"
+#line 9730 "ProParser.y"
     {
       (yyval.d) = Message::GetOnelabNumber((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].d));
       Free((yyvsp[(3) - (6)].c));
@@ -20216,14 +20223,14 @@ yyreduce:
     break;
 
   case 1052:
-#line 9728 "ProParser.y"
+#line 9736 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_Float((yyvsp[(1) - (1)].c2).char1, (yyvsp[(1) - (1)].c2).char2);
     ;}
     break;
 
   case 1053:
-#line 9733 "ProParser.y"
+#line 9741 "ProParser.y"
     {
       if ((yyvsp[(2) - (4)].c2).char1) vyyerror(1, "NameSpace '%s' not used yet", (yyvsp[(2) - (4)].c2).char1);
       Constant_S.Name = (yyvsp[(2) - (4)].c2).char2;
@@ -20245,14 +20252,14 @@ yyreduce:
     break;
 
   case 1054:
-#line 9753 "ProParser.y"
+#line 9761 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float_getDim((yyvsp[(2) - (6)].c2).char1, (yyvsp[(2) - (6)].c2).char2, (yyvsp[(4) - (6)].c));
     ;}
     break;
 
   case 1055:
-#line 9758 "ProParser.y"
+#line 9766 "ProParser.y"
     {
       std::string struct_namespace((yyvsp[(3) - (4)].c));
       (yyval.d) = (double)nameSpaces[struct_namespace].size();
@@ -20261,7 +20268,7 @@ yyreduce:
     break;
 
   case 1056:
-#line 9764 "ProParser.y"
+#line 9772 "ProParser.y"
     {
       std::string struct_namespace(std::string(""));
       (yyval.d) = (double)nameSpaces[struct_namespace].size();
@@ -20269,28 +20276,28 @@ yyreduce:
     break;
 
   case 1057:
-#line 9770 "ProParser.y"
+#line 9778 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_Float((yyvsp[(1) - (4)].c2).char1, (yyvsp[(1) - (4)].c2).char2, 2, (int)(yyvsp[(3) - (4)].d));
     ;}
     break;
 
   case 1058:
-#line 9775 "ProParser.y"
+#line 9783 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_Float((yyvsp[(3) - (4)].c2).char1, (yyvsp[(3) - (4)].c2).char2, 1, 0, 0., 1);
     ;}
     break;
 
   case 1059:
-#line 9780 "ProParser.y"
+#line 9788 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (6)].c2).char1, (yyvsp[(3) - (6)].c2).char2, (yyvsp[(5) - (6)].c), 0, 0., 1);
     ;}
     break;
 
   case 1060:
-#line 9785 "ProParser.y"
+#line 9793 "ProParser.y"
     {
       if(find_Index(Problem_S.ExpressionIndices, (yyvsp[(3) - (6)].c)) >= 0)
         (yyval.d) = 1;
@@ -20301,35 +20308,35 @@ yyreduce:
     break;
 
   case 1061:
-#line 9794 "ProParser.y"
+#line 9802 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_Float((yyvsp[(3) - (5)].c2).char1, (yyvsp[(3) - (5)].c2).char2, 1, 0, (yyvsp[(4) - (5)].d), 2);
     ;}
     break;
 
   case 1062:
-#line 9799 "ProParser.y"
+#line 9807 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (7)].c2).char1, (yyvsp[(3) - (7)].c2).char2, (yyvsp[(5) - (7)].c), 0, (yyvsp[(6) - (7)].d), 2);
     ;}
     break;
 
   case 1063:
-#line 9803 "ProParser.y"
+#line 9811 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_Float((yyvsp[(3) - (8)].c2).char1, (yyvsp[(3) - (8)].c2).char2, 2, (int)(yyvsp[(5) - (8)].d), (yyvsp[(7) - (8)].d), 2);
     ;}
     break;
 
   case 1064:
-#line 9808 "ProParser.y"
+#line 9816 "ProParser.y"
     {
       (yyval.d) = Treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (10)].c2).char1, (yyvsp[(3) - (10)].c2).char2, (yyvsp[(5) - (10)].c), (int)(yyvsp[(7) - (10)].d), (yyvsp[(9) - (10)].d), 2);
     ;}
     break;
 
   case 1065:
-#line 9813 "ProParser.y"
+#line 9821 "ProParser.y"
     {
       std::string tmp = Fix_RelativePath((yyvsp[(3) - (4)].c)).c_str();
       (yyval.d) = !StatusFile(tmp);
@@ -20338,7 +20345,7 @@ yyreduce:
     break;
 
   case 1066:
-#line 9820 "ProParser.y"
+#line 9828 "ProParser.y"
     {
       if(find_Index(Problem_S.GroupIndices, (yyvsp[(3) - (4)].c)) >= 0)
         (yyval.d) = 1;
@@ -20349,27 +20356,27 @@ yyreduce:
     break;
 
   case 1067:
-#line 9832 "ProParser.y"
+#line 9840 "ProParser.y"
     { (yyval.d) = 0.; ;}
     break;
 
   case 1068:
-#line 9834 "ProParser.y"
+#line 9842 "ProParser.y"
     { (yyval.d) = (yyvsp[(2) - (2)].d);;}
     break;
 
   case 1069:
-#line 9839 "ProParser.y"
+#line 9847 "ProParser.y"
     { (yyval.c) = NULL; ;}
     break;
 
   case 1070:
-#line 9841 "ProParser.y"
+#line 9849 "ProParser.y"
     { (yyval.c) = (yyvsp[(2) - (2)].c);;}
     break;
 
   case 1071:
-#line 9846 "ProParser.y"
+#line 9854 "ProParser.y"
     {
       std::string struct_namespace((yyvsp[(2) - (3)].c2).char1? (yyvsp[(2) - (3)].c2).char1 : std::string("")),
         struct_name((yyvsp[(2) - (3)].c2).char2);
@@ -20379,7 +20386,7 @@ yyreduce:
     break;
 
   case 1072:
-#line 9853 "ProParser.y"
+#line 9861 "ProParser.y"
     {
       std::string struct_namespace((yyvsp[(2) - (7)].c2).char1? (yyvsp[(2) - (7)].c2).char1 : std::string("")),
         struct_name((yyvsp[(2) - (7)].c2).char2);
@@ -20395,27 +20402,27 @@ yyreduce:
     break;
 
   case 1073:
-#line 9869 "ProParser.y"
+#line 9877 "ProParser.y"
     { (yyval.c2).char1 = NULL; (yyval.c2).char2 = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 1074:
-#line 9871 "ProParser.y"
+#line 9879 "ProParser.y"
     { (yyval.c2).char1 = (yyvsp[(1) - (3)].c); (yyval.c2).char2 = (yyvsp[(3) - (3)].c); ;}
     break;
 
   case 1075:
-#line 9876 "ProParser.y"
+#line 9884 "ProParser.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); flag_tSTRING_alloc = 1; ;}
     break;
 
   case 1076:
-#line 9878 "ProParser.y"
+#line 9886 "ProParser.y"
     { (yyval.c) = strSave("Type"); flag_tSTRING_alloc = 0; ;}
     break;
 
   case 1077:
-#line 9883 "ProParser.y"
+#line 9891 "ProParser.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(List_T*));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].l)));
@@ -20423,19 +20430,19 @@ yyreduce:
     break;
 
   case 1078:
-#line 9888 "ProParser.y"
+#line 9896 "ProParser.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].l)));
     ;}
     break;
 
   case 1079:
-#line 9895 "ProParser.y"
+#line 9903 "ProParser.y"
     { (yyval.l) = List_Create(20,20,sizeof(double)); ;}
     break;
 
   case 1080:
-#line 9898 "ProParser.y"
+#line 9906 "ProParser.y"
     {
       (yyval.l) = List_Create(1,10,sizeof(double));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].d)));
@@ -20443,17 +20450,17 @@ yyreduce:
     break;
 
   case 1081:
-#line 9904 "ProParser.y"
+#line 9912 "ProParser.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 1082:
-#line 9907 "ProParser.y"
+#line 9915 "ProParser.y"
     { (yyval.l) = (yyvsp[(2) - (3)].l); ;}
     break;
 
   case 1083:
-#line 9910 "ProParser.y"
+#line 9918 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20464,7 +20471,7 @@ yyreduce:
     break;
 
   case 1084:
-#line 9919 "ProParser.y"
+#line 9927 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(4) - (5)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20475,7 +20482,7 @@ yyreduce:
     break;
 
   case 1085:
-#line 9931 "ProParser.y"
+#line 9939 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].d)));
@@ -20483,17 +20490,17 @@ yyreduce:
     break;
 
   case 1086:
-#line 9937 "ProParser.y"
+#line 9945 "ProParser.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 1087:
-#line 9940 "ProParser.y"
+#line 9948 "ProParser.y"
     { List_Add((yyval.l), &((yyvsp[(3) - (3)].d))); ;}
     break;
 
   case 1088:
-#line 9943 "ProParser.y"
+#line 9951 "ProParser.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (3)].l)); i++){
 	double d;
@@ -20505,7 +20512,7 @@ yyreduce:
     break;
 
   case 1089:
-#line 9956 "ProParser.y"
+#line 9964 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(2) - (2)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20516,7 +20523,7 @@ yyreduce:
     break;
 
   case 1090:
-#line 9965 "ProParser.y"
+#line 9973 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(3) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20527,7 +20534,7 @@ yyreduce:
     break;
 
   case 1091:
-#line 9974 "ProParser.y"
+#line 9982 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(3) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20538,7 +20545,7 @@ yyreduce:
     break;
 
   case 1092:
-#line 9983 "ProParser.y"
+#line 9991 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(3) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20549,7 +20556,7 @@ yyreduce:
     break;
 
   case 1093:
-#line 9992 "ProParser.y"
+#line 10000 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20560,7 +20567,7 @@ yyreduce:
     break;
 
   case 1094:
-#line 10001 "ProParser.y"
+#line 10009 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -20571,7 +20578,7 @@ yyreduce:
     break;
 
   case 1095:
-#line 10010 "ProParser.y"
+#line 10018 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       if(List_Nbr((yyval.l)) == List_Nbr((yyvsp[(3) - (3)].l))){
@@ -20588,7 +20595,7 @@ yyreduce:
     break;
 
   case 1096:
-#line 10025 "ProParser.y"
+#line 10033 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       if(List_Nbr((yyval.l)) == List_Nbr((yyvsp[(3) - (3)].l))){
@@ -20605,7 +20612,7 @@ yyreduce:
     break;
 
   case 1097:
-#line 10040 "ProParser.y"
+#line 10048 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       if(List_Nbr((yyval.l)) == List_Nbr((yyvsp[(3) - (3)].l))){
@@ -20622,7 +20629,7 @@ yyreduce:
     break;
 
   case 1098:
-#line 10055 "ProParser.y"
+#line 10063 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(1) - (3)].l);
       if(List_Nbr((yyval.l)) == List_Nbr((yyvsp[(3) - (3)].l))){
@@ -20639,7 +20646,7 @@ yyreduce:
     break;
 
   case 1099:
-#line 10070 "ProParser.y"
+#line 10078 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       double step = ((yyvsp[(1) - (3)].d) < (yyvsp[(3) - (3)].d)) ? 1. : -1.;
@@ -20652,7 +20659,7 @@ yyreduce:
     break;
 
   case 1100:
-#line 10081 "ProParser.y"
+#line 10089 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       if(!(yyvsp[(5) - (5)].d) || ((yyvsp[(1) - (5)].d)<(yyvsp[(3) - (5)].d) && (yyvsp[(5) - (5)].d)<0) || ((yyvsp[(1) - (5)].d)>(yyvsp[(3) - (5)].d) && (yyvsp[(5) - (5)].d)>0)){
@@ -20670,7 +20677,7 @@ yyreduce:
     break;
 
   case 1101:
-#line 10097 "ProParser.y"
+#line 10105 "ProParser.y"
     {
       (yyval.l) = List_Create(List_Nbr(Group_S.InitialList),20,sizeof(double));
       int j;
@@ -20683,7 +20690,7 @@ yyreduce:
     break;
 
   case 1102:
-#line 10108 "ProParser.y"
+#line 10116 "ProParser.y"
     {
       if ((yyvsp[(1) - (3)].c2).char1) vyyerror(1, "NameSpace '%s' not used yet", (yyvsp[(1) - (3)].c2).char1);
       (yyval.l) = List_Create(20,20,sizeof(double));
@@ -20704,7 +20711,7 @@ yyreduce:
     break;
 
   case 1103:
-#line 10127 "ProParser.y"
+#line 10135 "ProParser.y"
     {
       if ((yyvsp[(1) - (6)].c2).char1) vyyerror(1, "NameSpace '%s' not used yet", (yyvsp[(1) - (6)].c2).char1);
       (yyval.l) = List_Create(20,20,sizeof(double));
@@ -20734,14 +20741,14 @@ yyreduce:
     break;
 
   case 1104:
-#line 10155 "ProParser.y"
+#line 10163 "ProParser.y"
     {
       (yyval.l) = Treat_Struct_FullName_dot_tSTRING_ListOfFloat((yyvsp[(1) - (5)].c2).char1, (yyvsp[(1) - (5)].c2).char2, (yyvsp[(3) - (5)].c));
     ;}
     break;
 
   case 1105:
-#line 10161 "ProParser.y"
+#line 10169 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       Constant_S.Name = (yyvsp[(3) - (4)].c);
@@ -20760,21 +20767,21 @@ yyreduce:
     break;
 
   case 1106:
-#line 10178 "ProParser.y"
+#line 10186 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
     ;}
     break;
 
   case 1107:
-#line 10183 "ProParser.y"
+#line 10191 "ProParser.y"
     {
       (yyval.l) = (yyvsp[(4) - (6)].l);
     ;}
     break;
 
   case 1108:
-#line 10188 "ProParser.y"
+#line 10196 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       Constant1_S.Name = (yyvsp[(3) - (6)].c); Constant2_S.Name = (yyvsp[(5) - (6)].c);
@@ -20817,7 +20824,7 @@ yyreduce:
     break;
 
   case 1109:
-#line 10229 "ProParser.y"
+#line 10237 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       if(List_Nbr((yyvsp[(3) - (6)].l)) != List_Nbr((yyvsp[(5) - (6)].l))) {
@@ -20839,7 +20846,7 @@ yyreduce:
     break;
 
   case 1110:
-#line 10249 "ProParser.y"
+#line 10257 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)(yyvsp[(7) - (8)].d); i++) {
@@ -20850,7 +20857,7 @@ yyreduce:
     break;
 
   case 1111:
-#line 10258 "ProParser.y"
+#line 10266 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)(yyvsp[(7) - (8)].d); i++) {
@@ -20861,7 +20868,7 @@ yyreduce:
     break;
 
   case 1112:
-#line 10267 "ProParser.y"
+#line 10275 "ProParser.y"
     {
       Message::Barrier();
       FILE *File;
@@ -20892,7 +20899,7 @@ yyreduce:
     break;
 
   case 1113:
-#line 10296 "ProParser.y"
+#line 10304 "ProParser.y"
     {
       Message::Barrier();
       std::vector<double> val;
@@ -20905,7 +20912,7 @@ yyreduce:
     break;
 
   case 1114:
-#line 10307 "ProParser.y"
+#line 10315 "ProParser.y"
     {
       (yyval.l) = List_Create(100, 100, sizeof(double));
       Read_Table(Fix_RelativePath((yyvsp[(3) - (6)].c)), (yyvsp[(5) - (6)].c), (yyval.l));
@@ -20915,7 +20922,7 @@ yyreduce:
     break;
 
   case 1115:
-#line 10318 "ProParser.y"
+#line 10326 "ProParser.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(4) - (5)].d));
@@ -20926,7 +20933,7 @@ yyreduce:
     break;
 
   case 1116:
-#line 10327 "ProParser.y"
+#line 10335 "ProParser.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(4) - (5)].d));
@@ -20937,7 +20944,7 @@ yyreduce:
     break;
 
   case 1117:
-#line 10336 "ProParser.y"
+#line 10344 "ProParser.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(7) - (8)].d));
@@ -20948,32 +20955,32 @@ yyreduce:
     break;
 
   case 1118:
-#line 10348 "ProParser.y"
+#line 10356 "ProParser.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 1119:
-#line 10351 "ProParser.y"
+#line 10359 "ProParser.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 1120:
-#line 10355 "ProParser.y"
-    { (yyval.c) = (yyvsp[(3) - (4)].c); ;}
-    break;
-
-  case 1121:
-#line 10360 "ProParser.y"
-    { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
-    break;
-
-  case 1122:
 #line 10363 "ProParser.y"
     { (yyval.c) = (yyvsp[(3) - (4)].c); ;}
     break;
 
+  case 1121:
+#line 10368 "ProParser.y"
+    { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
+    break;
+
+  case 1122:
+#line 10371 "ProParser.y"
+    { (yyval.c) = (yyvsp[(3) - (4)].c); ;}
+    break;
+
   case 1123:
-#line 10366 "ProParser.y"
+#line 10374 "ProParser.y"
     {
       int size = 1;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
@@ -20994,7 +21001,7 @@ yyreduce:
     break;
 
   case 1124:
-#line 10385 "ProParser.y"
+#line 10393 "ProParser.y"
     {
       (yyval.c) = (char *)Malloc((strlen((yyvsp[(3) - (4)].c)) + 1) * sizeof(char));
       int i;
@@ -21011,7 +21018,7 @@ yyreduce:
     break;
 
   case 1125:
-#line 10400 "ProParser.y"
+#line 10408 "ProParser.y"
     {
       (yyval.c) = (char *)Malloc((strlen((yyvsp[(3) - (4)].c)) + 1) * sizeof(char));
       int i;
@@ -21028,7 +21035,7 @@ yyreduce:
     break;
 
   case 1126:
-#line 10415 "ProParser.y"
+#line 10423 "ProParser.y"
     {
       int size = 1;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
@@ -21050,7 +21057,7 @@ yyreduce:
     break;
 
   case 1127:
-#line 10435 "ProParser.y"
+#line 10443 "ProParser.y"
     {
       int i = 0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -21062,7 +21069,7 @@ yyreduce:
     break;
 
   case 1128:
-#line 10445 "ProParser.y"
+#line 10453 "ProParser.y"
     {
       int i = 0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -21074,7 +21081,7 @@ yyreduce:
     break;
 
   case 1129:
-#line 10455 "ProParser.y"
+#line 10463 "ProParser.y"
     {
       int i=0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -21087,7 +21094,7 @@ yyreduce:
     break;
 
   case 1130:
-#line 10466 "ProParser.y"
+#line 10474 "ProParser.y"
     {
       if((yyvsp[(3) - (8)].d)){
         (yyval.c) = (yyvsp[(5) - (8)].c);
@@ -21101,10 +21108,14 @@ yyreduce:
     break;
 
   case 1131:
-#line 10478 "ProParser.y"
+#line 10486 "ProParser.y"
     {
+      // (a start beyond the string gives an empty string, a negative length
+      // the rest of the string)
       std::string in = (yyvsp[(3) - (8)].c);
-      std::string out = in.substr((int)(yyvsp[(5) - (8)].d), (int)(yyvsp[(7) - (8)].d));
+      std::size_t start = std::min((std::size_t)std::max(0., (yyvsp[(5) - (8)].d)), in.size());
+      std::string out =
+        in.substr(start, (yyvsp[(7) - (8)].d) < 0. ? std::string::npos : (std::size_t)(yyvsp[(7) - (8)].d));
       (yyval.c) = (char *)Malloc((out.size() + 1) * sizeof(char));
       strcpy((yyval.c), out.c_str());
       Free((yyvsp[(3) - (8)].c));
@@ -21112,10 +21123,11 @@ yyreduce:
     break;
 
   case 1132:
-#line 10487 "ProParser.y"
+#line 10499 "ProParser.y"
     {
       std::string in = (yyvsp[(3) - (6)].c);
-      std::string out = in.substr((int)(yyvsp[(5) - (6)].d), std::string::npos);
+      std::size_t start = std::min((std::size_t)std::max(0., (yyvsp[(5) - (6)].d)), in.size());
+      std::string out = in.substr(start, std::string::npos);
       (yyval.c) = (char *)Malloc((out.size() + 1) * sizeof(char));
       strcpy((yyval.c), out.c_str());
       Free((yyvsp[(3) - (6)].c));
@@ -21123,7 +21135,7 @@ yyreduce:
     break;
 
   case 1133:
-#line 10496 "ProParser.y"
+#line 10509 "ProParser.y"
     {
       // ("%%" gives "%", as with values; the result is not longer than $3)
       (yyval.c) = (yyvsp[(3) - (4)].c);
@@ -21132,7 +21144,7 @@ yyreduce:
     break;
 
   case 1134:
-#line 10503 "ProParser.y"
+#line 10516 "ProParser.y"
     {
       std::string tmpstr;
       int i = Print_ListOfDouble((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].l), tmpstr);
@@ -21153,7 +21165,7 @@ yyreduce:
     break;
 
   case 1135:
-#line 10522 "ProParser.y"
+#line 10535 "ProParser.y"
     {
       time_t date_info;
       time(&date_info);
@@ -21164,7 +21176,7 @@ yyreduce:
     break;
 
   case 1136:
-#line 10531 "ProParser.y"
+#line 10544 "ProParser.y"
     {
       char str_date[1024];
       time_t rawtime;
@@ -21180,7 +21192,7 @@ yyreduce:
     break;
 
   case 1137:
-#line 10545 "ProParser.y"
+#line 10558 "ProParser.y"
     {
       std::string action = Message::GetOnelabAction();
       (yyval.c) = (char *)Malloc(action.size() + 1);
@@ -21189,21 +21201,21 @@ yyreduce:
     break;
 
   case 1138:
-#line 10552 "ProParser.y"
+#line 10565 "ProParser.y"
     {
       (yyval.c) = strSave("GetDP");
     ;}
     break;
 
   case 1139:
-#line 10557 "ProParser.y"
+#line 10570 "ProParser.y"
     {
       (yyval.c) = strSave(getdp_yyname.c_str());
     ;}
     break;
 
   case 1140:
-#line 10562 "ProParser.y"
+#line 10575 "ProParser.y"
     {
       std::string tmp = GetDirName(GetFullPath(getdp_yyname));
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -21212,7 +21224,7 @@ yyreduce:
     break;
 
   case 1141:
-#line 10569 "ProParser.y"
+#line 10582 "ProParser.y"
     {
       // the absolute directory of the main file (or of -name), also if it does
       // not exist yet
@@ -21228,7 +21240,7 @@ yyreduce:
     break;
 
   case 1142:
-#line 10583 "ProParser.y"
+#line 10596 "ProParser.y"
     {
       (yyval.c) = strSave(GetFullPath((yyvsp[(3) - (4)].c)).c_str());
       Free((yyvsp[(3) - (4)].c));
@@ -21236,7 +21248,7 @@ yyreduce:
     break;
 
   case 1143:
-#line 10589 "ProParser.y"
+#line 10602 "ProParser.y"
     {
       (yyval.c) = strSave(GetDirName((yyvsp[(3) - (4)].c)).c_str());
       Free((yyvsp[(3) - (4)].c));
@@ -21244,14 +21256,14 @@ yyreduce:
     break;
 
   case 1144:
-#line 10595 "ProParser.y"
+#line 10608 "ProParser.y"
     {
       (yyval.c) = strSave(GetBaseName(getdp_yyname).c_str());
     ;}
     break;
 
   case 1145:
-#line 10600 "ProParser.y"
+#line 10613 "ProParser.y"
     {
       (yyval.c) = strSave(Fix_RelativePath((yyvsp[(3) - (4)].c)).c_str());
       Free((yyvsp[(3) - (4)].c));
@@ -21259,12 +21271,12 @@ yyreduce:
     break;
 
   case 1146:
-#line 10606 "ProParser.y"
+#line 10619 "ProParser.y"
     { init_Options(); ;}
     break;
 
   case 1147:
-#line 10608 "ProParser.y"
+#line 10621 "ProParser.y"
     {
       Constant_S.Name = strSave(""); Constant_S.Type = VAR_CHAR;
       Constant_S.Value.Char = (yyvsp[(3) - (6)].c);
@@ -21275,7 +21287,7 @@ yyreduce:
     break;
 
   case 1148:
-#line 10617 "ProParser.y"
+#line 10630 "ProParser.y"
     {
       (yyval.c) = strSave(Message::GetOnelabString((yyvsp[(3) - (4)].c), "").c_str());
       Free((yyvsp[(3) - (4)].c));
@@ -21283,7 +21295,7 @@ yyreduce:
     break;
 
   case 1149:
-#line 10623 "ProParser.y"
+#line 10636 "ProParser.y"
     {
       (yyval.c) = strSave(Message::GetOnelabString((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].c)).c_str());
       Free((yyvsp[(3) - (6)].c));
@@ -21292,21 +21304,21 @@ yyreduce:
     break;
 
   case 1150:
-#line 10631 "ProParser.y"
+#line 10644 "ProParser.y"
     {
       (yyval.c) = Treat_Struct_FullName_String(NULL, (yyvsp[(3) - (5)].c2).char2, 1, 0, (yyvsp[(4) - (5)].c), 2);
     ;}
     break;
 
   case 1151:
-#line 10636 "ProParser.y"
+#line 10649 "ProParser.y"
     {
       (yyval.c) = Treat_Struct_FullName_dot_tSTRING_String((yyvsp[(3) - (7)].c2).char1, (yyvsp[(3) - (7)].c2).char2, (yyvsp[(5) - (7)].c), 0, (yyvsp[(6) - (7)].c), 2);
     ;}
     break;
 
   case 1152:
-#line 10641 "ProParser.y"
+#line 10654 "ProParser.y"
     {
       const std::string * key_struct = NULL;
       switch (nameSpaces.get_key_struct_from_tag(struct_namespace,
@@ -21330,22 +21342,22 @@ yyreduce:
     break;
 
   case 1153:
-#line 10665 "ProParser.y"
+#line 10678 "ProParser.y"
     { struct_namespace = std::string(""); (yyval.d) = (yyvsp[(2) - (2)].d); ;}
     break;
 
   case 1154:
-#line 10667 "ProParser.y"
+#line 10680 "ProParser.y"
     { struct_namespace = (yyvsp[(1) - (4)].c); Free((yyvsp[(1) - (4)].c)); (yyval.d) = (yyvsp[(4) - (4)].d); ;}
     break;
 
   case 1155:
-#line 10673 "ProParser.y"
+#line 10686 "ProParser.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 1156:
-#line 10676 "ProParser.y"
+#line 10689 "ProParser.y"
     {
       if ((yyvsp[(1) - (1)].c2).char1) vyyerror(1, "NameSpace '%s' not used yet", (yyvsp[(1) - (1)].c2).char1);
       // No need to extend to Struct_FullName (a Tag is not a String)
@@ -21354,48 +21366,48 @@ yyreduce:
     break;
 
   case 1157:
-#line 10683 "ProParser.y"
+#line 10696 "ProParser.y"
     {
       (yyval.c) = Treat_Struct_FullName_String((yyvsp[(1) - (4)].c2).char1, (yyvsp[(1) - (4)].c2).char2, 2, (int)(yyvsp[(3) - (4)].d));
     ;}
     break;
 
   case 1158:
-#line 10688 "ProParser.y"
+#line 10701 "ProParser.y"
     {
       (yyval.c) = Treat_Struct_FullName_dot_tSTRING_String((yyvsp[(1) - (3)].c2).char1, (yyvsp[(1) - (3)].c2).char2, (yyvsp[(3) - (3)].c));
     ;}
     break;
 
   case 1159:
-#line 10693 "ProParser.y"
+#line 10706 "ProParser.y"
     {
       (yyval.c) = Treat_Struct_FullName_dot_tSTRING_String((yyvsp[(1) - (6)].c2).char1, (yyvsp[(1) - (6)].c2).char2, (yyvsp[(3) - (6)].c), (int)(yyvsp[(5) - (6)].d));
     ;}
     break;
 
   case 1160:
-#line 10700 "ProParser.y"
+#line 10713 "ProParser.y"
     { (yyval.l) = (yyvsp[(3) - (4)].l); ;}
     break;
 
   case 1161:
-#line 10705 "ProParser.y"
+#line 10718 "ProParser.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 1162:
-#line 10707 "ProParser.y"
+#line 10720 "ProParser.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 1163:
-#line 10712 "ProParser.y"
+#line 10725 "ProParser.y"
     { (yyval.l) = (yyvsp[(2) - (3)].l); ;}
     break;
 
   case 1164:
-#line 10717 "ProParser.y"
+#line 10730 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(char*));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].c)));
@@ -21403,17 +21415,17 @@ yyreduce:
     break;
 
   case 1165:
-#line 10722 "ProParser.y"
+#line 10735 "ProParser.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 1166:
-#line 10724 "ProParser.y"
+#line 10737 "ProParser.y"
     { List_Add((yyval.l), &((yyvsp[(3) - (3)].c))); ;}
     break;
 
   case 1167:
-#line 10726 "ProParser.y"
+#line 10739 "ProParser.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (3)].l)); i++){
 	char* c;
@@ -21425,7 +21437,7 @@ yyreduce:
     break;
 
   case 1168:
-#line 10738 "ProParser.y"
+#line 10751 "ProParser.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(char*));
       List_Add((yyval.l), &((yyvsp[(2) - (2)].c)));
@@ -21433,14 +21445,14 @@ yyreduce:
     break;
 
   case 1169:
-#line 10743 "ProParser.y"
+#line 10756 "ProParser.y"
     {
       List_Add((yyval.l), &((yyvsp[(4) - (4)].c)));
     ;}
     break;
 
   case 1170:
-#line 10750 "ProParser.y"
+#line 10763 "ProParser.y"
     {
       if ((yyvsp[(1) - (3)].c2).char1) vyyerror(1, "NameSpace '%s' not used yet", (yyvsp[(1) - (3)].c2).char1);
       (yyval.l) = List_Create(20,20,sizeof(char *));
@@ -21449,10 +21461,12 @@ yyreduce:
         vyyerror(0, "Unknown Constant: %s", (yyvsp[(1) - (3)].c2).char2);
       else
         // (copies: the users of the list free its strings, e.g. StrCat)
-        if(Constant_S.Type != VAR_LISTOFCHAR) {
+        if(Constant_S.Type == VAR_CHAR) {
           char *c = strSave(Constant_S.Value.Char);
           List_Add((yyval.l), &c);
         }
+        else if(Constant_S.Type != VAR_LISTOFCHAR)
+          vyyerror(0, "String Constant needed: %s", (yyvsp[(1) - (3)].c2).char2);
         else
           for(int i = 0; i < List_Nbr(Constant_S.Value.List); i++) {
             char * c;
@@ -21465,34 +21479,34 @@ yyreduce:
     break;
 
   case 1171:
-#line 10772 "ProParser.y"
+#line 10787 "ProParser.y"
     {
       (yyval.l) = Treat_Struct_FullName_dot_tSTRING_ListOfString((yyvsp[(1) - (5)].c2).char1, (yyvsp[(1) - (5)].c2).char2, (yyvsp[(3) - (5)].c));
     ;}
     break;
 
   case 1172:
-#line 10780 "ProParser.y"
+#line 10795 "ProParser.y"
     { (yyval.c) = (char*)"("; ;}
     break;
 
   case 1173:
-#line 10780 "ProParser.y"
+#line 10795 "ProParser.y"
     { (yyval.c) = (char*)"["; ;}
     break;
 
   case 1174:
-#line 10781 "ProParser.y"
+#line 10796 "ProParser.y"
     { (yyval.c) = (char*)")"; ;}
     break;
 
   case 1175:
-#line 10781 "ProParser.y"
+#line 10796 "ProParser.y"
     { (yyval.c) = (char*)"]"; ;}
     break;
 
   case 1176:
-#line 10786 "ProParser.y"
+#line 10801 "ProParser.y"
     {
       if ((yyvsp[(3) - (6)].c) != NULL && (yyvsp[(5) - (6)].c) != NULL) {
 	(yyval.i) = strcmp((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].c));
@@ -21506,7 +21520,7 @@ yyreduce:
     break;
 
   case 1177:
-#line 10797 "ProParser.y"
+#line 10812 "ProParser.y"
     {
       if ((yyvsp[(3) - (4)].c) != NULL) {
 	(yyval.i) = strlen((yyvsp[(3) - (4)].c));
@@ -21519,7 +21533,7 @@ yyreduce:
     break;
 
   case 1178:
-#line 10807 "ProParser.y"
+#line 10822 "ProParser.y"
     {
       std::string s((yyvsp[(3) - (6)].c)), substr((yyvsp[(5) - (6)].c));
       if(s.find(substr) != std::string::npos)
@@ -21532,7 +21546,7 @@ yyreduce:
     break;
 
   case 1179:
-#line 10821 "ProParser.y"
+#line 10836 "ProParser.y"
     {
       int n = 0;
       for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
@@ -21544,7 +21558,7 @@ yyreduce:
     break;
 
   case 1180:
-#line 10830 "ProParser.y"
+#line 10845 "ProParser.y"
     {
       int i;
       if ( (i = find_Index(Problem_S.GroupIndices, (yyvsp[(3) - (4)].c))) >= 0 ) {
@@ -21558,7 +21572,7 @@ yyreduce:
     break;
 
   case 1181:
-#line 10841 "ProParser.y"
+#line 10856 "ProParser.y"
     {
       int i, j, indexInGroup;
       indexInGroup = (int)(yyvsp[(5) - (6)].d);
@@ -21584,28 +21598,28 @@ yyreduce:
     break;
 
   case 1182:
-#line 10867 "ProParser.y"
+#line 10882 "ProParser.y"
     { (yyval.i) = 99; ;}
     break;
 
   case 1183:
-#line 10869 "ProParser.y"
+#line 10884 "ProParser.y"
     { (yyval.i) = (int)(yyvsp[(2) - (2)].d); ;}
     break;
 
   case 1184:
-#line 10874 "ProParser.y"
+#line 10889 "ProParser.y"
     { (yyval.i) = 0; ;}
     break;
 
   case 1185:
-#line 10876 "ProParser.y"
+#line 10891 "ProParser.y"
     { (yyval.i) = (yyvsp[(2) - (3)].i); ;}
     break;
 
 
 /* Line 1267 of yacc.c.  */
-#line 21609 "ProParser.tab.cpp"
+#line 21623 "ProParser.tab.cpp"
       default: break;
     }
   YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
@@ -21819,7 +21833,7 @@ yyreturn:
 }
 
 
-#line 10879 "ProParser.y"
+#line 10894 "ProParser.y"
 
 
 // The older names used by the problem (indices in OlderNames), see

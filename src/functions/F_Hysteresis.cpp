@@ -2315,9 +2315,6 @@ void Vector_h_EB(const double b[3], double bc[3], double h[3], double *Xk_all,
       Message::Warning("b_get     : [%.10g, %.10g, %.10g]", bc[0], bc[1],
                        bc[2]);
       Message::Warning("h_get     : [%.10g, %.10g, %.10g]", h[0], h[1], h[2]);
-      if(::FLAG_WARNING >= FLAG_WARNING_STOP_INV) {
-        if(getchar()) {}
-      }
     }
   }
 }
@@ -2764,6 +2761,11 @@ static void EB_Init(F_ARG, params_Cells_EB &p, int past, bool cell)
   for(int k = 0; k < p.N; k++) {
     p.w[k] = x[6 + 2 * k];
     p.kappa[k] = x[7 + 2 * k];
+  }
+
+  if(cell && (p.idcell < 0 || p.idcell >= p.N)) {
+    Message::Error("Cell number %d out of range (1 to %d)", p.idcell + 1, p.N);
+    p.idcell = 0;
   }
 
   if(past < 0) return;

@@ -2089,3 +2089,24 @@ getdp_test(NAME time_loop_controls GMSH "time_schemes.geo -1"
                  "${cmd} -solve Adaptive -setnumber Check 5 -setnumber TEnd 1.02 \
                   -restart -name stage1 -res stage1.res"
                  "${cmd} -solve BreakLoop")
+
+# audit section 4
+# operands that crashed: StrSub outside the string, dJn and dYn with a negative
+# order (see bad_operands.pro)
+getdp_test(NAME bad_operands NO_MPI GMSH "time_schemes.geo -1"
+           GETDP "bad_operands.pro -msh time_schemes.msh -solve R")
+# and those that must stop with an error (the runs pass if it is printed): a
+# number used as a list of strings, a modulo by zero in a constant expression
+# and at run time, a time derivative without any solution
+foreach(which 1 2 3 4)
+  getdp_test(NAME bad_operands_error_${which} NO_MPI
+             GMSH "time_schemes.geo -1"
+             GETDP "bad_operands.pro -msh time_schemes.msh -solve R \
+                    -setnumber Which ${which}")
+endforeach()
+set_tests_properties(bad_operands_error_1 PROPERTIES
+  PASS_REGULAR_EXPRESSION "String Constant needed: n")
+set_tests_properties(bad_operands_error_2 bad_operands_error_3 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Error +: [^\n]*Division by zero")
+set_tests_properties(bad_operands_error_4 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Time derivative .Dt. without any solution")

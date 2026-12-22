@@ -300,6 +300,10 @@ void F_dJn(F_ARG)
   n = (int)A->Val[0];
   x = (A + 1)->Val[0];
 
+  // (J_-n = (-1)^n J_n)
+  const double sign = (n < 0 && n % 2) ? -1. : 1.;
+  n = abs(n);
+
   if(x == 0.) // (the limits: J_1'(0) = 1/2, J_n'(0) = 0 otherwise)
     V->Val[0] = (n == 1) ? 0.5 : 0.;
   else {
@@ -308,6 +312,7 @@ void F_dJn(F_ARG)
     V->Val[0] = dBessel(jntab, n, x);
     Free(jntab);
   }
+  V->Val[0] *= sign;
 
   if(Current.NbrHar > 1) {
     V->Val[MAX_DIM] = 0.;
@@ -330,9 +335,13 @@ void F_dYn(F_ARG)
   n = (int)A->Val[0];
   x = (A + 1)->Val[0];
 
+  // (Y_-n = (-1)^n Y_n)
+  const double sign = (n < 0 && n % 2) ? -1. : 1.;
+  n = abs(n);
+
   yntab = (double *)Malloc((n + 2) * sizeof(double));
   for(k = 0; k < n + 2; k++) { yntab[k] = yn(k, x); }
-  V->Val[0] = dBessel(yntab, n, x);
+  V->Val[0] = sign * dBessel(yntab, n, x);
   Free(yntab);
 
   if(Current.NbrHar > 1) {

@@ -1465,6 +1465,18 @@ void Cal_DivideValue(struct Value *V1, struct Value *V2, struct Value *R)
 
 // R <- V1 % V2
 
+// (both operands are truncated to integers, as in constant expressions: Fmod
+// is the remainder of real numbers)
+static double Cal_Modulo(double a, double b)
+{
+  if(!(int)b) {
+    Message::Error("Division by zero in '%%' (its operands are truncated to "
+                   "integers: see Fmod)");
+    return 0.;
+  }
+  return (int)a % (int)b;
+}
+
 void Cal_ModuloValue(struct Value *V1, struct Value *V2, struct Value *R)
 {
   int k;
@@ -1472,7 +1484,7 @@ void Cal_ModuloValue(struct Value *V1, struct Value *V2, struct Value *R)
   if((V1->Type == SCALAR) && (V2->Type == SCALAR)) {
     for(k = 0; k < Current.NbrHar; k += 2) {
       R->Val[MAX_DIM * k] =
-        (int)V1->Val[MAX_DIM * k] % (int)V2->Val[MAX_DIM * k];
+        Cal_Modulo(V1->Val[MAX_DIM * k], V2->Val[MAX_DIM * k]);
       R->Val[MAX_DIM * (k + 1)] = 0.;
     }
     R->Type = SCALAR;
@@ -1480,15 +1492,11 @@ void Cal_ModuloValue(struct Value *V1, struct Value *V2, struct Value *R)
 
   else if((V1->Type == VECTOR) && (V2->Type == SCALAR)) {
     for(k = 0; k < Current.NbrHar; k += 2) {
-      R->Val[MAX_DIM * k] =
-        (int)V1->Val[MAX_DIM * k] % (int)V2->Val[MAX_DIM * k];
-      R->Val[MAX_DIM * k + 1] =
-        (int)V1->Val[MAX_DIM * k + 1] % (int)V2->Val[MAX_DIM * k];
-      R->Val[MAX_DIM * k + 2] =
-        (int)V1->Val[MAX_DIM * k + 2] % (int)V2->Val[MAX_DIM * k];
-      R->Val[MAX_DIM * (k + 1)] = 0.;
-      R->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      R->Val[MAX_DIM * (k + 1) + 2] = 0.;
+      for(int i = 0; i < 3; i++) {
+        R->Val[MAX_DIM * k + i] =
+          Cal_Modulo(V1->Val[MAX_DIM * k + i], V2->Val[MAX_DIM * k]);
+        R->Val[MAX_DIM * (k + 1) + i] = 0.;
+      }
     }
     R->Type = VECTOR;
   }

@@ -448,6 +448,13 @@ static void Cal_TimeDerivative(WQ_ARGS)
       }
     }
 
+    if(!Current.DofData || !Current.DofData->CurrentSolution) {
+      Message::Error("Time derivative (Dt) without any solution");
+      for(k = 0; k < Current.NbrSystem; k++)
+        (Current.DofData_P0 + k)->CurrentSolution =
+          (Current.DofData_P0 + k)->Save_CurrentSolution;
+      return;
+    }
     SavedTime Saved;
     Current.TimeStep = Current.DofData->CurrentSolution->TimeStep;
     Current.Time = Current.DofData->CurrentSolution->Time;
