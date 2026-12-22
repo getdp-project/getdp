@@ -6247,9 +6247,9 @@ breakpoints closer to each other than the minimum time step lead to a smaller
 time step.  The LTE calculation can be based on all DOFs of a
 system and/or on a PostOperation result. The parameters here are:
 System/PostOperation for LTE assessment, relative LTE tolerance,
-absolute LTE tolerance, norm-type for LTE calculation. Such a PostOperation
-(here and in @code{IterativeLoopAdvanced}) can only have one @code{Print},
-whose values are those of the assessment. The three optional last parameters
+absolute LTE tolerance, norm-type for LTE calculation. The values assessed
+with a PostOperation (here and in @code{IterativeLoopAdvanced}) are those of
+all its @code{Print} operations. The three optional last parameters
 are the target ratio of the LTE to its tolerance for the next step (0.8 by
 default), the maximum factor of increase of the time step (2 by default) and
 the factor of the time step after a nonlinear iteration that has not

@@ -123,6 +123,10 @@ bool Format_IsVTU(int Format);
 // NodeTable or an ElementTable), sent by the first rank to the others (see
 // Pos_FormatTable.cpp)
 void Format_ShareKeptValues(struct PostSubOperation *PSO_P);
+
+// At the end of a post-operation: stores the values of its Prints, if it is
+// that of a convergence criterion
+void Format_StoreLoopErrorValues();
 void Format_PostFormat(struct PostSubOperation *PSO_P);
 
 void Format_PostHeader(struct PostSubOperation *PSO_P, int NbTimeStep,

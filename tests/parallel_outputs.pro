@@ -200,11 +200,19 @@ PostProcessing {
 }
 
 PostOperation {
+  // (the point on the left side has a constant value: the criteria must use the
+  // values of both Prints)
   { Name CritElements; NameOfPostProcessing Nonlinear; LastTimeStepOnly;
-    Operation { Print[ u, OnElementsOf Domain, Format Table ]; }
+    Operation {
+      Print[ u, OnElementsOf Domain, Format Table ];
+      Print[ u, OnPoint {0, 0.47, 0}, Format Table ];
+    }
   }
   { Name CritPoint; NameOfPostProcessing Nonlinear; LastTimeStepOnly;
-    Operation { Print[ u, OnPoint {0.31, 0.47, 0}, Format Table ]; }
+    Operation {
+      Print[ u, OnPoint {0.31, 0.47, 0}, Format Table ];
+      Print[ u, OnPoint {0, 0.47, 0}, Format Table ];
+    }
   }
   { Name Nonlinear; NameOfPostProcessing Nonlinear;
     Operation {

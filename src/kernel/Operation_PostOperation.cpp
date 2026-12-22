@@ -12,6 +12,7 @@
 #include "DofData.h"
 #include "SolvingOperations.h"
 #include "SolvingAnalyse.h"
+#include "Pos_Format.h"
 #include "Message.h"
 #include "MallocUtils.h"
 
@@ -63,6 +64,7 @@ void Operation_PostOperation(Resolution *Resolution_P, DofData *DofData_P0,
         Resolution_P, DofData_P0,
         (struct DefineSystem *)List_Pointer(Resolution_P->DefineSystem, 0),
         GeoData_P0, PostProcessing_P, PostOperation_P);
+      Format_StoreLoopErrorValues();
     }
   }
 
@@ -119,18 +121,6 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
 
       PostSubOperation_L = PostOpSolutions_S.PostOperation_P->PostSubOperation;
       NbrPostSubOperation = List_Nbr(PostSubOperation_L);
-      // (the values of a single Print make the solution of the PostOperation)
-      int NbrPrints = 0;
-      for(int j = 0; j < NbrPostSubOperation; j++)
-        if(((struct PostSubOperation *)List_Pointer(PostSubOperation_L, j))
-             ->Type == POP_PRINT)
-          NbrPrints++;
-      if(NbrPrints > 1) {
-        Message::Error("PostOperation %s of a convergence criterion can only "
-                       "have one Print",
-                       LEPostOp_P->PostOperationName);
-        return;
-      }
       if(NbrPostSubOperation) {
         LEPostOp_P->Save_Format_L =
           List_Create(NbrPostSubOperation, 2, sizeof(int));

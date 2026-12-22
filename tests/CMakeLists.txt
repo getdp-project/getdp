@@ -1785,6 +1785,11 @@ getdp_test(NAME parallel_outputs MPI_ONLY GMSH "parallel.geo -2"
 getdp_test(NAME parallel_small MPI_ONLY GMSH "parallel_small.geo -2"
            GETDP "parallel_small.pro -solve Small -pos Small")
 
+# a post-operation as the convergence criterion of a time loop and of a
+# nonlinear iteration (see parallel_loop.pro)
+getdp_test(NAME parallel_loop MPI_ONLY GMSH "parallel.geo -2"
+           GETDP "parallel_loop.pro -msh parallel.msh -solve Loop -pos Loop")
+
 # a pre-processing done by another run of getdp
 getdp_test(NAME parallel_separate MPI_ONLY GMSH "parallel.geo -2"
            GETDP "parallel.pro -pre Laplace" "parallel.pro -cal -pos Points"

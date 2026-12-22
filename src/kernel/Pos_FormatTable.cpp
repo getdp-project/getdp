@@ -318,10 +318,14 @@ void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
   }
 }
 
-// The values of the post-operation of a convergence criterion (see
-// InitLEPostOperation), kept as a "solution" of the current time step
-static void StoreLoopErrorValues(const std::vector<double> &values)
+// The values of all the Prints of the post-operation of a convergence criterion
+// (see InitLEPostOperation), kept as a "solution" of the current time step
+static std::vector<double> LoopErrorValues;
+static bool HaveLoopErrorValues = false;
+
+void Format_StoreLoopErrorValues()
 {
+  if(!HaveLoopErrorValues) return; // not a convergence criterion
   List_T *Solutions_L =
     ((struct PostOpSolutions *)List_Pointer(Run.PostOpData_L,
                                             Run.PostOpDataIndex))
@@ -338,15 +342,17 @@ static void StoreLoopErrorValues(const std::vector<double> &values)
     Solution_S.TimeStep = Current.TimeStep;
     Solution_S.SolutionExist = 1;
     Solution_S.TimeFunctionValues = NULL;
-    LinAlg_CreateVector(&Solution_S.x, Current.DofData, values.size(),
+    LinAlg_CreateVector(&Solution_S.x, Current.DofData, LoopErrorValues.size(),
                         true); // sequential!
     List_Add(Solutions_L, &Solution_S);
     Solution_P =
       (struct Solution *)List_Pointer(Solutions_L, List_Nbr(Solutions_L) - 1);
   }
-  for(std::size_t i = 0; i < values.size(); i++)
-    LinAlg_SetDoubleInVector(values[i], &Solution_P->x, i);
+  for(std::size_t i = 0; i < LoopErrorValues.size(); i++)
+    LinAlg_SetDoubleInVector(LoopErrorValues[i], &Solution_P->x, i);
   LinAlg_AssembleVector(&Solution_P->x);
+  LoopErrorValues.clear();
+  HaveLoopErrorValues = false;
 }
 
 // What the footer of a Print keeps in memory for the rest of the run: the
@@ -397,8 +403,11 @@ void Format_ShareKeptValues(struct PostSubOperation *PSO_P)
       KeptFormat = -1;
   }
 #endif
-  if(KeptFormat == FORMAT_LOOP_ERROR)
-    StoreLoopErrorValues(KeptValues);
+  if(KeptFormat == FORMAT_LOOP_ERROR) {
+    LoopErrorValues.insert(LoopErrorValues.end(), KeptValues.begin(),
+                           KeptValues.end());
+    HaveLoopErrorValues = true;
+  }
   else if(KeptFormat == PSO_P->Format)
     StoreKeptTable(KeptName.c_str());
   KeptFormat = -1;
@@ -845,7 +854,7 @@ void Table_PostFooter(struct PostSubOperation *PSO_P, bool SendToServer)
     }
   } break;
   case FORMAT_LOOP_ERROR: {
-    // (stored by Format_ShareKeptValues, on all the ranks)
+    // (stored by Format_StoreLoopErrorValues, on all the ranks)
     KeptValues.resize(List_Nbr(View.PostOpResults));
     for(std::size_t i = 0; i < KeptValues.size(); i++)
       List_Read(View.PostOpResults, i, &KeptValues[i]);
