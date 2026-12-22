@@ -308,6 +308,11 @@ void Operation_SaveSolutionExtendedMH(struct Resolution *Resolution_P,
                    "frequencies than the system is completed with zeros when "
                    "it is read");
 
+  if(Message::GetCommSize() > 1) {
+    Message::Error("SaveSolutionExtendedMH is not available in parallel");
+    return;
+  }
+
   if(Current.NbrHar == 1) {
     Message::Warning(
       "ExtendSolutionMH can only be used with multi-harmonics");
@@ -359,6 +364,11 @@ void Operation_SaveSolutionMHToTime(struct Resolution *Resolution_P,
   Message::Warning("SaveSolutionMHtoTime is deprecated: a multi-harmonic "
                    "solution read for a system without frequencies gives its "
                    "value in time; use HarmonicToTime in post-processing");
+
+  if(Message::GetCommSize() > 1) {
+    Message::Error("SaveSolutionMHtoTime is not available in parallel");
+    return;
+  }
 
   if(Current.NbrHar == 1) {
     Message::Warning(
