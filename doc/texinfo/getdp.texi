@@ -393,7 +393,8 @@ geometric database (from the mesh file), identifies the degrees of
 freedom (the unknowns) of the problem and sets up the constraints on
 these degrees of freedom. The pre-processing creates a file with a
 @file{.pre} extension. If @var{resolution-id} is omitted, the list of
-available choices is displayed.
+available choices is displayed. @code{#@var{n}} selects the @var{n}-th
+resolution of this list (starting at 1).
 
 @item -cal
 
@@ -412,7 +413,8 @@ Performs the operations in the @code{PostOperation}(s) selected by the
 @var{post-operation-id}(s). This requires that a processing has been
 performed previously, or that a @code{-cal} option is given on the same
 command line. If @var{post-operation-id} is omitted, the list of available
-choices is displayed.
+choices is displayed. @code{#@var{n}} selects the @var{n}-th post-operation of
+this list (starting at 1; only one can be selected in this way).
 
 @item -msh
 @var{filename}
@@ -469,13 +471,14 @@ a multi-harmonic resolution (see @ref{Resolution}).
 @item -solve
 @var{resolution-id}
 
-Same as @code{-pre @var{resolution-id} -cal}.
+Same as @code{-pre @var{resolution-id} -cal} (also with @code{#@var{n}}).
 
 @item -solver
 @var{filename}
 
 Specifies a solver option file (whose format varies depending on the
-linear algebra toolkit used).
+linear algebra toolkit used). With PETSc the file has one option per line,
+and its options replace those of the command line.
 
 @item -arpack
 
@@ -543,6 +546,16 @@ Surface@{1@}; @}}), while list-based views are always drawn whole.
 @item -check
 
 Lets you check the problem structure interactively.
+
+@item -xdata
+
+Also writes the nodes of the edges (@code{$EdgesXNodes}) and the edges of the
+facets (@code{$FacetsXEdges}) in the @file{.pre} file (for debugging).
+
+@item -petscinfo
+
+Passes the option @code{-info} to PETSc (@code{-info} alone displays the
+version information of GetDP, see below).
 
 @item -v
 @itemx -verbose
@@ -621,7 +634,8 @@ processes, and each process assembles the elements of its partition. A mesh
 partitioned with Gmsh (in a number of partitions equal to, or a multiple of,
 the number of processes) is used as it is; other meshes are partitioned by
 GetDP when they are read, with a simple geometrical method that usually gives
-partitions of lesser quality.
+partitions of lesser quality. Only the partitions of MSH4 files are used: those
+of MSH2 files are ignored.
 
 By default each process only defines the degrees of freedom of its partition
 and only holds its part of the mesh. This is also the case in a later run
@@ -1230,7 +1244,9 @@ end of the string (whichever comes first; or always if the second
 @var{expression-char} to upper or lower case, and @code{LowerCaseIn} converts
 it to lower case except its first character and the characters that follow an
 underscore (e.g. @code{Hello_World} for @code{"HELLO_WORLD"}). @code{StrPrefix} removes the
-extension of a file name, and @code{StrRelative} its directory. @code{Sprintf} is equivalent to the
+extension of a file name (what follows its last dot, even if this dot is in the
+name of a directory, as for @code{BaseFileName}), and @code{StrRelative} its
+directory. @code{Sprintf} is equivalent to the
 @code{sprintf} C function (where @var{expression-char} is a format
 string that can contain floating point formatting characters: @code{%e},
 @code{%g}, etc., and @code{%%} for a percent sign).
@@ -1248,7 +1264,9 @@ files are resolved (@pxref{Comments and scripting features}).
 @code{CurrentFileName} returns the name of the @code{.pro} file being read,
 and @code{BaseFileName} that name without directory and extension.
 @code{AbsolutePath} returns the
-absolute path of a file. @code{DirName} returns the directory of a
+absolute path of an existing file, a relative name being relative to the
+working directory (the name is returned unchanged if the file does not
+exist). @code{DirName} returns the directory of a
 file. @code{FixRelativePath} returns a relative file name preceded by the
 directory of the @code{.pro} file being read (@code{CurrentDirectory}), and an
 absolute one unchanged. @code{OnelabAction} returns the current ONELAB action
@@ -2504,7 +2522,8 @@ Cross product of the two arguments; @var{expression} must be a vector.
 @item Hypot
 @code{[@var{expression},@var{expression}]}
 
-Square root of the sum of the squares of its arguments.
+Square root of the sum of the squares of its arguments (real valued only:
+the imaginary parts are ignored).
 
 @item Norm
 @code{[@var{expression}]}
@@ -2578,7 +2597,8 @@ type of the current system is @code{Complex}, it is identical to
 @code{Fmod[@var{expression},@var{expression-cst}]}
 @code{+}
 @code{(@var{expression}<0 ? @var{expression-cst} : 0)};
-the result is always in [0,@var{expression-cst}[.
+the result is always in [0,@var{expression-cst}[. Not valid in a complex
+system.
 
 @item Interval
 @code{[@var{expression},@var{expression},@var{expression}]@{@var{expression-cst},
@@ -2679,7 +2699,8 @@ Creates a diagonal second-rank tensor of order 3 from 3 scalars.
 @item SquDyadicProduct
 @code{[@var{expression}]}
 
-Dyadic product of the vector given by @var{expression} with itself.
+Dyadic product of the vector given by @var{expression} with itself (real
+valued only).
 
 @item DyadicProduct
 @code{[@var{expression},@var{expression}]}
@@ -3159,7 +3180,8 @@ element is the integral of the determinant of its Jacobian, also on curved
 
 Returns the volume of the regions of tags @var{expression-cst-list},
 whatever the current region, or of the current region without parameters
-(computed as with @code{SurfaceArea}).
+(computed as with @code{SurfaceArea}). The regions can only contain volume
+(3D) elements.
 
 @item CompElementNum
 @code{[]}
@@ -3214,12 +3236,6 @@ triangle) the point lies.
 @noindent
 @var{system-function-id}:
 @ftable @code
-
-@item Printf
-@code{[@var{expression}]}
-
-Prints the value of @var{expression} when evaluated. (@code{MPI_Printf}
-can be used instead, to print the message for all MPI ranks.)
 
 @item AtIndex
 @code{[@var{expression}]@{@var{expression-cst-list}@}}
@@ -3318,13 +3334,16 @@ It is an error if no value was stored for this element at this point.
 @code{[ ]@{ @var{expression-cst-list} @}}
 
 Treats @var{expression-cst-list} as a map of (@var{entity}, @var{value})
-pairs. Useful to specify nodal or element-wise constraints, where
-@var{entity} is the node (mesh vertex) or element number (tag).
+pairs, preceded by the number of pairs: @code{@{@var{n}, @var{entity1},
+@var{value1}, @dots{}, @var{entityn}, @var{valuen}@}}. Useful to specify nodal
+or element-wise constraints, where @var{entity} is the node (mesh vertex) or
+element number (tag).
 
 @item VectorFromIndex
 @code{[ ]@{ @var{expression-cst-list} @}}
 
-Same @code{ValueFromIndex}, but with 3 scalar values per @var{entity}.
+Same as @code{ValueFromIndex}, but with 3 scalar values per @var{entity}
+(the list still starts with the number of entities).
 
 @item ValueFromTable
 @code{[ @var{expression} ]@{ @var{char-expression} @}}
@@ -4428,7 +4447,8 @@ Jacobian @{
     Name @var{jacobian-id};
     Case @{
       @{ Region @var{group-def} | All;
-        Jacobian @var{jacobian-type} < @{ @var{expression-cst-list} @} >; @} @dots{}
+        Jacobian @var{jacobian-type} < @{ @var{expression-cst-list} @} >;
+        < Coefficient @var{expression}; > @} @dots{}
     @}
   @} @dots{}
 @}
@@ -4460,6 +4480,11 @@ is the standard one for their dimension: the terms of a @code{Formulation}
 and the quantities of a @code{PostProcessing} can use @code{Jacobian Auto}
 instead of the name of a @code{Jacobian} object, which is also what they use
 if they specify no Jacobian at all.
+@item
+The optional @code{Coefficient} of a case multiplies the integral terms of
+the formulations (not the quantities of a @code{PostProcessing}) in the
+elements of the case. The @var{expression} is evaluated once per element, and
+only its real scalar value is used.
 @end enumerate
 
 @cindex Jacobian, types
@@ -4521,9 +4546,10 @@ value of @var{center-Z} has no effect and the transformation is in the
 @item VolCylShell
 Volume Jacobian with cylindrical shell transformation, for @var{n}-D
 regions in @var{n}-D geometries, @var{n} = 2 or 3. For @var{n}=2,
-@code{VolCylShell} reverts to @code{VolSphShell} and the @var{axis}
-parameter below has no effect (and should be omitted). An external
-radius of 0 can be used for the Kelvin (inversion) transformation.
+@code{VolCylShell} reverts to @code{VolSphShell} and takes its parameters:
+the @var{axis} parameter below must then be omitted (it would be read as
+@var{center-X}). An external radius of 0 can be used for the Kelvin
+(inversion) transformation.
 
 @i{Parameters}: @var{radius-internal}, @var{radius-external}
                <, @var{axis}, @var{center-X}, @var{center-Y},
@@ -4548,25 +4574,25 @@ Same as @code{VolAxiSqu}, but with spherical shell transformation.
 Volume Jacobian with rectangular shell transformation,
 for @var{n}-D regions in @var{n}-D geometries, @var{n} = 2 or 3.
 
-@i{Parameters}: @var{radius-internal}, @var{radius-external}
-               <, @var{direction},
-                  @var{center-X}, @var{center-Y}, @var{center-Z},
+@i{Parameters}: @var{radius-internal}, @var{radius-external},
+               @var{direction} (1 for X, 2 for Y, 3 for Z)
+               <, @var{center-X}, @var{center-Y}, @var{center-Z},
                   @var{power}, @var{1/infinity} >.
 
 @item VolAxiRectShell
 Same as @code{VolAxi}, but with rectangular shell transformation.
 
-@i{Parameters}: @var{radius-internal}, @var{radius-external}
-               <, @var{direction},
-                  @var{center-X}, @var{center-Y}, @var{center-Z},
+@i{Parameters}: @var{radius-internal}, @var{radius-external},
+               @var{direction} (1 for X, 2 for Y, 3 for Z)
+               <, @var{center-X}, @var{center-Y}, @var{center-Z},
                   @var{power}, @var{1/infinity} >.
 
 @item VolAxiSquRectShell
 Same as @code{VolAxiSqu}, but with rectangular shell transformation.
 
-@i{Parameters}: @var{radius-internal}, @var{radius-external}
-               <, @var{direction},
-                  @var{center-X}, @var{center-Y}, @var{center-Z},
+@i{Parameters}: @var{radius-internal}, @var{radius-external},
+               @var{direction} (1 for X, 2 for Y, 3 for Z)
+               <, @var{center-X}, @var{center-Y}, @var{center-Z},
                   @var{power}, @var{1/infinity} >.
 
 @item VolUniDirShell
@@ -4574,9 +4600,9 @@ Volume Jacobian with a shell transformation in one direction, for 3-D
 regions in 3-D geometries: the distance is measured from the plane normal to
 @var{axis} at the position @var{position-axis} along it.
 
-@i{Parameters}: @var{distance-internal}, @var{distance-external}
-               <, @var{axis}, @var{position-axis},
-                  @var{power}, @var{1/infinity} >.
+@i{Parameters}: @var{distance-internal}, @var{distance-external},
+               @var{axis} (1 for X, 2 for Y, 3 for Z)
+               <, @var{position-axis}, @var{power}, @var{1/infinity} >.
 
 @item VolPlpdX
 Volume Jacobian with a shell transformation along @var{x}, for 2-D regions
@@ -4667,7 +4693,7 @@ Integration @{
   @var{string}
 
 @var{integration-type}:
-  Gauss | GaussLegendre
+  Gauss | GaussLegendre | Collocation
 
 @var{element-type}:
   Line | Triangle | Tetrahedron | @var{etc}
@@ -4740,7 +4766,14 @@ hexahedra; 6, 9, 21 and 42 on prisms; 8 on pyramids.
 Numerical Gauss integration obtained by application of a multiplicative rule
 on the one-dimensional Gauss integration. The number of points is @var{n}
 on lines, @var{n}^2 on triangles and quadrangles, and @var{n}^3 on
-tetrahedra, hexahedra, prisms and pyramids, with @var{n} from 1 to 100.
+tetrahedra, hexahedra and prisms, with @var{n} from 1 to 100. On pyramids
+it is the @code{Gauss} rule with 8 points.
+
+@item Collocation
+Integration with the vertices of the element as points (2 on lines, 3 on
+triangles: the only elements and numbers of points available), with equal
+weights. It is exact for the functions that are linear in the element, and
+it makes the matrix of a product of nodal functions diagonal (mass lumping).
 
 @item Analytic
 Analytic integration, only for some integral quantities with Green
@@ -5144,7 +5177,8 @@ requires GetDP in real arithmetic. With the optional second
 the @code{k} highest frequencies and the lowest ones are left out (the
 highest frequency is not coupled with the @code{k} lowest, the second highest
 with the @code{k-1} lowest, and so on): the matrix is then sparser, but only
-an approximation of the Jacobian matrix.
+an approximation of the Jacobian matrix. @code{k} is ignored in a
+@code{GlobalTerm}.
 
 @item NeverDt
 No time scheme applied to the term: the term is assembled at the current time
@@ -5614,7 +5648,8 @@ Create a new solution vector, add it to the solution vector list for
 are initialized to the values given in a @code{Constraint} of
 @code{Init} type (if two values are given in @code{Init}, the second
 value is used), at each @code{InitSolution}: these values are evaluated at
-the pre-processing, and again by @code{UpdateConstraint}. If no
+the pre-processing, and again by @code{UpdateConstraint} (for local
+quantities only: those of global quantities are not evaluated again). If no
 constraint is provided, the values are initialized
 to zero if the solution vector is the first in the solution list;
 otherwise the values are initialized using the previous solution in the
@@ -5855,7 +5890,8 @@ solution, also when the solutions are read from a @file{.res} file.
 @item SystemCommand
 @code{[@var{expression-char}]}
 
-Execute the system command given by @var{expression-char}.
+Execute the system command given by @var{expression-char} (in parallel,
+on each MPI rank).
 
 @item Error
 @code{[@var{expression-char}]}
@@ -5975,7 +6011,11 @@ number of samples is unknown a priori).
 
 Time loop of a theta scheme. The parameters are: the initial time, the end
 time, the time step and the theta parameter (e.g., 1 for implicit
-Euler, 0.5 for Crank-Nicolson).
+Euler, 0.5 for Crank-Nicolson). The last time step is not shortened: if the
+interval is not a multiple of the time step, the loop ends after the end time
+(e.g. at 1.2 for an end time of 1 and a time step of 0.3), as in the other time
+loops with a given time step (@code{TimeLoopMidpoint}, @code{TimeLoopBDF},
+@code{TimeLoopNewmark}, @code{TimeLoopRungeKutta}).
 
 The scheme solves @code{M dx/dt + F(x,t) = 0}, with the @code{DtDof} terms
 in @code{M dx/dt} and the terms without time derivative in @code{F}, as
@@ -6222,7 +6262,8 @@ correspond to backward differentiation formulas of order 2..6. The
 trapezoidal method is the theta scheme of @code{TimeLoopTheta} with theta =
 0.5 (after a first time step with theta = 1), of second order also for
 nonlinear problems. The order of the method starts at 1 and increases by one
-after each accepted time step up to that of @var{integration-method}; it goes
+after each accepted time step, from the second one (but not after a time
+step that ends at a breakpoint), up to that of @var{integration-method}; it goes
 back to 1 after a nonlinear iteration that has not converged (or a solver
 error), and when a time step of the minimum size is rejected (it is then
 computed again with order 1, and the loop stops if it is still rejected). At
@@ -6256,7 +6297,10 @@ specified range).  E.g. @code{SaveSolution[]} is usually placed in the
 Iterative loop for nonlinear analysis. The parameters are: the maximum
 number of iterations (if no convergence), the relative error to achieve
 and the relaxation factor (multiplies the iterative correction
-@var{dx}). The optional parameter is a flag for testing purposes.
+@var{dx}). The optional parameter is a flag for testing purposes. The error is
+that computed by @code{SolveJac} (or @code{SolveJac_AdaptRelax}): without it,
+e.g. with @code{Generate} and @code{Solve} (Picard iteration), the loop stops
+after one iteration; use @code{IterativeLoopAdvanced} instead.
 
 @item IterativeLoopAdvanced
 @code{[@var{expression-cst},@var{expression},@*
@@ -6595,7 +6639,8 @@ Move the nodes of the group @var{group-id} (of type @code{NodesOf}) to the
 positions given by @var{expression}, a vector evaluated at each node with its
 coordinates as the current ones (@code{X[]}, @code{Y[]}, @code{Z[]}, or
 @code{$X}, @code{$Y}, @code{$Z}), e.g. @code{Rotate[Vector[$X, $Y, $Z], 0, 0,
-$1]} for a rotation about the z axis. The topology of the mesh does not
+$angle]} for a rotation about the z axis by the angle given by the run-time
+variable @code{$angle}. The topology of the mesh does not
 change: the elements follow their nodes. It is used to move a part of the
 mesh with a moving band (@code{MeshMovingBand2D}) or a sliding surface (a
 @code{Link} constraint between coincident curves, updated with
@@ -6781,6 +6826,7 @@ PostProcessing @{
 @var{term-value}:
   [ @var{expression} ]; < In @var{group-def}; >
   < Jacobian @var{jacobian-id} | Auto; >
+  < Type Local | Global | Integral; >
 
 @var{integral-value}:
   [ @var{expression} ]; < In @var{group-def}; >
@@ -6809,6 +6855,11 @@ integral over a region, or over the regions of @var{group-def}, is computed by
 the @code{Print} of the quantity (@code{OnRegion} or @code{OnGlobal},
 possibly with a support @code{@var{post-quantity-id}[@var{group-def}]}): see
 ``What to print, and how'' in @ref{PostOperation}.
+@item
+The type of a term is that of the quantities of its @var{expression}, which
+must all be of the same type (see @ref{Formulation}), and @code{Local} if it
+has none. The optional @code{Type}, given before the @var{expression}, sets
+it instead; it is rarely needed.
 @item
 If @code{NameOfSystem @var{system-id}} is not given, the system is
 automatically selected as the one to which the first quantity listed in
@@ -7207,12 +7258,15 @@ Output the result in a file named @var{expression-char}.
 
 Same as @code{File @var{expression-char}}, except that, if several @code{File >
 @var{expression-char}} options appear in the same @code{PostOperation}, the results
-are concatenated in the file @var{expression-char}.
+are concatenated in the file @var{expression-char}. The file is never emptied:
+as with @code{>>}, the results are appended to an existing file (e.g. that of
+a previous run), which should thus be deleted first (see @code{DeleteFile}).
 
 @item File
 @code{>> @var{expression-char}}
 
-Append the result to a file named @var{expression-char}.
+Append the result to a file named @var{expression-char}, after two blank
+lines (except in the Gmsh formats).
 
 @item AppendToExistingFile
 @var{expression-cst}
@@ -7667,7 +7721,9 @@ plots, etc.
 @item TimeTable
 Time oriented column output. The columns are: @var{time-step} @var{time}
 @var{x-coord} @var{y-coord} @var{z-coord} <@var{x-coord} @var{y-coord}
-@var{z-coord}> @dots{} @var{value}.
+@var{z-coord}> @dots{} @var{value}. The first column is the index of the time
+step among those that are printed, starting at 0 (e.g. always 0 with
+@code{LastTimeStepOnly}).
 
 @item NodeTable
 Table of nodal values, in the form @var{node-number}
@@ -7708,6 +7764,7 @@ column.
 
 @item RegionValue
 The time and the sum of the values of the regions (with @code{OnRegion}).
+No end of line is written: all the time steps are on the same line.
 
 @item FrequencyRegionValue
 Same as @code{RegionValue}, with the frequency instead of the time.
@@ -7934,8 +7991,9 @@ numbered from 0, or from the previous value (here 0, 10 and 11).
 @code{DimNameSpace(@var{namespace})} (@code{DimNameSpace()} for the global
 namespace) gives the number of structures of a namespace, and
 @code{NameStruct(@var{namespace}::#@var{tag})} (@code{NameStruct(#@var{tag})})
-the name of its structure of tag @var{tag}, from which @code{S2N} gives back
-the structure in a loop (e.g. @code{NS::S2N[NameStruct(NS::#i)].Turns}).
+the name of its structure of tag @var{tag}, from which @code{StringToName}
+gives back the structure in a loop
+(e.g. @code{NS::StringToName[NameStruct(NS::#i)].Turns}).
 @code{Delete Struct;} deletes all the structures. Most keywords of GetDP
 (e.g. @code{Value} or @code{Name}) cannot be member names (@code{Type} can).
 See the file @file{examples/struct/struct.geo} of Gmsh.
@@ -8512,8 +8570,9 @@ With @code{-bin}, the line @var{number-of-any-dof} @var{number-of-dof} ends
 with @code{binary}, and the degrees of freedom that follow are written in
 binary: for each one, the six integers @var{dof-basis-function-number},
 @var{dof-entity}, @var{dof-harmonic}, @var{dof-type} and two integers of its
-@var{dof-data}, followed by its values as pairs of doubles (real and
-imaginary parts).
+@var{dof-data}, followed by its values as doubles (real and imaginary
+parts): 2 for the types 2, 3, 7 and 8 (the value, or the coefficient of the
+link), 4 for the type 5 and none for the others.
 @item
 The @code{$SubdomainDofs} fields are only written in a parallel run with
 @code{-getdp_mesh_overlap} (@pxref{Domain decomposition}): for each
@@ -8526,6 +8585,16 @@ writes the file writes those of all the processes. A later run with
 the subdomains of the domain decomposition preconditioners. With
 @code{-bin}, the pairs of integers are written in binary after the line of
 @var{number-of-subdomain-dofs}, which then ends with @code{binary}.
+@item
+The file also holds fields with the geometrical data that the later stages
+need:
+@code{$ElementEdges} and @code{$ElementFacets} (for each element, its number,
+the number of its edges or facets and their numbers; @code{$ElementsXEdges}
+and @code{$ElementsXFacets} in the files of older versions, which are still
+read), @code{$ExtendedGroup} (the index of a group, the number of its entities
+and their numbers), @code{$ElementsOfPartition} (one per process in a
+parallel run where each process only holds its part of the mesh), and, with
+@code{-xdata}, @code{$EdgesXNodes} and @code{$FacetsXEdges}.
 @end enumerate
 
 
@@ -8672,12 +8741,16 @@ You need cmake (@url{http://www.cmake.org}) and a C++ compiler, as well
 as a Fortran compiler depending on the modules/solvers you want to
 use. See @ref{Compiling the source code} and the
 @url{http://gitlab.onelab.info/getdp/getdp/tree/master/README.txt,README.txt}
-file in the top-level source directory for more information.
+file in the top-level source directory for more information. With a PETSc in
+real arithmetic that has hypre, PETSc 3.17 or later is needed (for the PRESB
+preconditioner, see @ref{Solvers}).
 
 @item How can I provide a mesh to GetDP?
 
 GetDP expects input meshes in the native @code{Gmsh} mesh file format
-(cf. @url{http://gmsh.info}).
+(cf. @url{http://gmsh.info}). The current version of this format (MSH4, the
+default of Gmsh) is read with the Gmsh library: a GetDP built without it only
+reads the older versions of the format (e.g. @code{gmsh -format msh2}).
 
 @item How can I visualize the results produced by GetDP?
 

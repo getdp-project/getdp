@@ -32,7 +32,8 @@ adaptation, OpenMP (-nt), Zitsol, Lanczos, Write[], -fd_jacobian, differential
 geometry functions (Hodge, WedgeProduct, PullBack, ...), *_Vinch_K hysteresis
 functions (use *_EB), NSx and NPxGrad operators, and the basis functions
 BF_Edge_2F, _2V, _3E, _3V, _4V, BF_Node_3V and BF_Wire; GetDP now requires
-C++17, CMake 3.10 and PETSc 3.12 (3.25 for PCHPDDM); many bug fixes.
+C++17, CMake 3.10 and PETSc 3.12 (3.17 in real arithmetic with hypre, 3.25 for
+PCHPDDM); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
