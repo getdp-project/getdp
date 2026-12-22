@@ -250,6 +250,19 @@ def result_files(directory):
     return sorted(paths)
 
 
+def largest_value(columns):
+    """Return the largest number of a file, given the smallest value, the
+    largest value and whether all the values are integers for each of its
+    columns. The columns of integers (region, element and node numbers, which
+    are not on the scale of the results) only count for 1e-6 times their
+    largest number."""
+    largest = 1e-300
+    for smallest, biggest, integers in columns:
+        m = max(abs(smallest), abs(biggest))
+        largest = max(largest, 1e-6 * m if integers else m)
+    return largest
+
+
 def compare_numbers(a, b):
     """Return the largest relative difference between two lists of lines of
     numbers, or None if they do not have the same numbers of numbers.
@@ -259,17 +272,18 @@ def compare_numbers(a, b):
     thus compared column by column: a difference is relative to the largest
     number of the reference at the same position in the lines of the same
     length. A column of numbers that are all negligible in both files (at
-    most 1e-6 times the largest number of the reference: rounding errors
-    around zero, e.g. the imaginary parts of real eigenvalues) is not
-    compared; if it is negligible in one file only, it is compared with this
-    threshold.
+    most 1e-6 times the largest number of the reference, see largest_value:
+    rounding errors around zero, e.g. the imaginary parts of real
+    eigenvalues) is not compared; if it is negligible in one file only, it is
+    compared with this threshold.
     """
     if [len(row) for row in a] != [len(row) for row in b]:
         return None
-    largest = max([max(map(abs, row)) for row in a] + [1e-300])
-    noise = 1e-6 * largest
     # the lines of each length, as columns
     lengths = sorted(set(len(row) for row in a))
+    noise = 1e-6 * largest_value(
+        [(min(x), max(x), all(float(v).is_integer() for v in x))
+         for n in lengths for x in zip(*[row for row in a if len(row) == n])])
     diff = 0.
     for n in lengths:
         columns_a = zip(*[row for row in a if len(row) == n])
@@ -406,9 +420,9 @@ def compare_summaries(new, ref, same_mesh):
     keys = [k for k in sorted(ref) if same(k)]
     if same_mesh and (set(new) != set(ref) or len(keys) != len(ref)):
         return None
-    largest = max([max(abs(c[2]), abs(c[3]))
-                   for g in ref.values() for c in g['columns']] + [1e-300])
-    noise = 1e-6 * largest
+    noise = 1e-6 * largest_value(
+        [(c[2], c[3], all(float(v).is_integer() for v in c))
+         for g in ref.values() for c in g['columns']])
     diff, nb = 0., 0
     for k in keys:
         n = ref[k]['lines']

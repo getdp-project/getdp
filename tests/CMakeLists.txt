@@ -112,8 +112,10 @@ function(getdp_test)
     list(APPEND reference --loose-tolerance ${T_LOOSE_TOLERANCE})
   endif()
   if(NOT T_MPI_ONLY)
+    # (binary files are not compared with the reference: they are only
+    # written if the test <name>_mpi exists, which does this comparison)
     set(binary "")
-    if(T_BINARY)
+    if(T_BINARY AND TEST_MPI AND NOT T_NO_MPI)
       set(binary --binary)
     endif()
     add_test(NAME ${T_NAME}
@@ -1702,10 +1704,12 @@ if(TEST_HYPRE)
   # 9: two frequencies, for which -getdp_solver auto keeps the direct solver
   # (AMS would only have the discrete gradient of one harmonic), with a
   # conductivity in the air (the matrix is otherwise singular, and the direct
-  # solver gives a solution that depends on the number of ranks)
+  # solver gives a solution that depends on the number of ranks; the smallest
+  # component of b, 1e-5 times the largest, agrees to 2e-5 between the ranks)
   ams_air_test(9 "-setnumber Source 1 -setnumber Frequencies 2 \
                   -setnumber SigmaAir 1 -solve Harmonic -pos Map"
-               REQUIRES "Multi-Harmonic" EXPECT "keeps the direct solver")
+               REQUIRES "Multi-Harmonic" EXPECT "keeps the direct solver"
+               MPI_TOLERANCE 1e-4)
   # what a solver keeps from one solve to the next (see solver_state.pro):
   # with -getdp_solver auto, not the options of the fields of the previous
   # system
