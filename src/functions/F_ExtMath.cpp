@@ -8,7 +8,6 @@
 //   Ruth Sabariego
 
 #include <math.h>
-#include <complex>
 #include <algorithm>
 #include "F.h"
 #include "GeoData.h"
@@ -33,14 +32,18 @@ void F_Hypot(F_ARG)
 
 void F_TanhC2(F_ARG)
 {
+  // tanh(x + iy) = (tanh(x) + i sin(y) cos(y) / cosh(x)^2) /
+  //                (cos(y)^2 + tanh(x)^2 sin(y)^2),
+  // which does not overflow for a large x, where 1 / cosh(x) is 0 (std::tanh of
+  // a complex number gives nan there with MinGW)
   // (at each frequency; the imaginary part is only read in harmonic systems)
   for(int k = 0; k < std::max(Current.NbrHar, 2); k += 2) {
-    const std::complex<double> t =
-      std::tanh(std::complex<double>(A->Val[MAX_DIM * k],
-                                     (Current.NbrHar > 1) ?
-                                       A->Val[MAX_DIM * (k + 1)] : 0.));
-    V->Val[MAX_DIM * k] = t.real();
-    V->Val[MAX_DIM * (k + 1)] = t.imag();
+    const double x = A->Val[MAX_DIM * k];
+    const double y = (Current.NbrHar > 1) ? A->Val[MAX_DIM * (k + 1)] : 0.;
+    const double t = tanh(x), h = 1. / cosh(x), c = cos(y), s = sin(y);
+    const double d = SQU(c) + SQU(t * s);
+    V->Val[MAX_DIM * k] = t / d;
+    V->Val[MAX_DIM * (k + 1)] = s * c * SQU(h) / d;
   }
   V->Type = SCALAR;
 }

@@ -1074,6 +1074,10 @@ if(HAVE_SLEPC)
              GETDP "eigen_solve_polynomial.pro -msh parallel.msh \
                     -solve RationalConstant"
              REQUIRES "complex arithmetic")
+  # (NLEIGS crashes on Windows, see photonics_p25)
+  if(GETDP_OS MATCHES "^Windows")
+    set_tests_properties(eigen_solve_rational_constant PROPERTIES WILL_FAIL TRUE)
+  endif()
   getdp_test(NAME eigen_scaling GMSH "parallel.geo -2 -clscale 4"
              GETDP "eigen_scaling.pro -msh parallel.msh -solve Eigen")
 endif()
