@@ -3634,8 +3634,8 @@ Biot-Savart functions.
 @item DRhoDJTimesJPowerLaw
 @item DEDJPowerLaw
 @item DRhoDJTimesJPowerLawTS2D
-@item AnisotropicRhoPL
-@item AnisotropicDEDJTensorPL
+@item AnisotropicRhoPowerLaw
+@item AnisotropicDEDJPowerLaw
 @item Lambda_CurrentSharingHom
 
 Functions for power-law model of superconductors.
@@ -8082,6 +8082,8 @@ information message once the problem is read.
 @item @code{F_Cos_wt_p} @tab @code{Cos_wt_p}
 @item @code{F_Sin_wt_p} @tab @code{Sin_wt_p}
 @item @code{F_Period} @tab @code{Period}
+@item @code{AnisotropicRhoPL} @tab @code{AnisotropicRhoPowerLaw}
+@item @code{AnisotropicDEDJTensorPL} @tab @code{AnisotropicDEDJPowerLaw}
 @item @code{CoordX} @tab @code{X}
 @item @code{CoordY} @tab @code{Y}
 @item @code{CoordZ} @tab @code{Z}
