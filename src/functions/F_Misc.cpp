@@ -18,22 +18,13 @@
 
 void F_Rand(F_ARG)
 {
-  int k;
-
   if(A->Type != SCALAR)
     Message::Error("Non scalar argument for function 'Rand");
 
   V->Val[0] = A->Val[0] * (double)rand() / (double)RAND_MAX;
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_CompElementNum(F_ARG)
@@ -925,8 +916,6 @@ void F_dWedzdv(F_ARG)
 
 void F_AssDiag(F_ARG)
 {
-  int k;
-
   if(Fct->NbrParameters == 1)
     Current.flagAssDiag = Fct->Para[0];
   else
@@ -934,15 +923,8 @@ void F_AssDiag(F_ARG)
 
   V->Val[0] = 1.;
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_AtIndex(F_ARG)
@@ -965,11 +947,5 @@ void F_AtIndex(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = ret;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }

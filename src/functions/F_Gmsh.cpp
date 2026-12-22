@@ -289,11 +289,7 @@ void F_Distance(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = sdist;
-  V->Val[MAX_DIM] = 0.;
-  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 }
 
 #else

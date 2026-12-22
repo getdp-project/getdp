@@ -45,15 +45,8 @@ void F_InterpolationLinear(F_ARG)
   // in the harmonic cases, a real scalar, the same at every frequency (like a
   // real constant)
   V->Val[0] = yp;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationLinear(F_ARG)
@@ -83,17 +76,9 @@ void F_dInterpolationLinear(F_ARG)
     dyp = (y[up] - y[lo]) / (x[up] - x[lo]);
   }
 
-  // Allowing interpolation of a real in multi-harmonic case (to change...)
   V->Val[0] = dyp;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationLinear2(F_ARG)
@@ -128,17 +113,9 @@ void F_dInterpolationLinear2(F_ARG)
     yp = y[up] + (xp - x[up]) * a;
   }
 
-  // Allowing interpolation of a real in multi-harmonic case (to change...)
   V->Val[0] = yp;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_InterpolationAkima(F_ARG)
@@ -177,17 +154,9 @@ void F_InterpolationAkima(F_ARG)
          D->Case.Interpolation.ci[lo] * a2 + D->Case.Interpolation.di[lo] * a3;
   }
 
-  // Allowing interpolation of a real in multi-harmonic case (to change...)
   V->Val[0] = yp;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
-
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dInterpolationAkima(F_ARG)
@@ -223,16 +192,9 @@ void F_dInterpolationAkima(F_ARG)
           D->Case.Interpolation.di[lo] * 3. * a2;
   }
 
-  // Extension to multi-harmonic case (to change...)
   V->Val[0] = dyp;
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 bool Fi_InterpolationBilinear(double *x, double *y, double *M, int NL, int NC,

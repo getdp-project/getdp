@@ -23,23 +23,12 @@
 
 void F_Hypot(F_ARG)
 {
-  int k;
-  double tmp;
-
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)
     Message::Error("Non scalar argument(s) for function 'Hypot'");
 
-  if(Current.NbrHar == 1) {
-    V->Val[0] = sqrt(A->Val[0] * A->Val[0] + (A + 1)->Val[0] * (A + 1)->Val[0]);
-  }
-  else {
-    tmp = sqrt(A->Val[0] * A->Val[0] + (A + 1)->Val[0] * (A + 1)->Val[0]);
-    for(k = 0; k < Current.NbrHar; k += 2) {
-      V->Val[MAX_DIM * k] = tmp;
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-    }
-  }
+  V->Val[0] = sqrt(A->Val[0] * A->Val[0] + (A + 1)->Val[0] * (A + 1)->Val[0]);
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_TanhC2(F_ARG)
@@ -1106,7 +1095,6 @@ void F_CompZZ(F_ARG) { get_comp_tensor(8, 5, 2, "CompZZ") }
 // from cartesian to spherical coordinate system
 void F_Cart2Sph(F_ARG)
 {
-  int k;
   double theta, phi;
 
   if((A)->Type != VECTOR)
@@ -1133,27 +1121,8 @@ void F_Cart2Sph(F_ARG)
   V->Val[7] = cos(phi);
   V->Val[8] = 0.;
 
-  for(k = 0; k < Current.NbrHar; k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * k + 1] = V->Val[1];
-    V->Val[MAX_DIM * k + 2] = V->Val[2];
-    V->Val[MAX_DIM * k + 3] = V->Val[3];
-    V->Val[MAX_DIM * k + 4] = V->Val[4];
-    V->Val[MAX_DIM * k + 5] = V->Val[5];
-    V->Val[MAX_DIM * k + 6] = V->Val[6];
-    V->Val[MAX_DIM * k + 7] = V->Val[7];
-    V->Val[MAX_DIM * k + 8] = V->Val[8];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 3] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 4] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 5] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 6] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 7] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 8] = 0.;
-  }
   V->Type = TENSOR;
+  Cal_SetHarmonicValue(V);
 }
 
 // Get Tensor for transformation of vector
@@ -1162,7 +1131,6 @@ void F_Cart2Sph(F_ARG)
 // (x,y,z)-components  ->  (radial, tangential, axial)-components
 void F_Cart2Cyl(F_ARG)
 {
-  int k;
   double theta;
 
   if((A)->Type != VECTOR)
@@ -1180,27 +1148,8 @@ void F_Cart2Cyl(F_ARG)
   V->Val[7] = 0;
   V->Val[8] = 1.;
 
-  for(k = 0; k < Current.NbrHar; k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * k + 1] = V->Val[1];
-    V->Val[MAX_DIM * k + 2] = V->Val[2];
-    V->Val[MAX_DIM * k + 3] = V->Val[3];
-    V->Val[MAX_DIM * k + 4] = V->Val[4];
-    V->Val[MAX_DIM * k + 5] = V->Val[5];
-    V->Val[MAX_DIM * k + 6] = V->Val[6];
-    V->Val[MAX_DIM * k + 7] = V->Val[7];
-    V->Val[MAX_DIM * k + 8] = V->Val[8];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 3] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 4] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 5] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 6] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 7] = 0.;
-    V->Val[MAX_DIM * (k + 1) + 8] = 0.;
-  }
   V->Type = TENSOR;
+  Cal_SetHarmonicValue(V);
 }
 
 // UnitVectorX,Y,Z

@@ -11,6 +11,7 @@
 #include "ProData.h"
 #include "ProDefine.h"
 #include "F.h"
+#include "Cal_Value.h"
 #include "NumericUtils.h"
 #include "MallocUtils.h"
 #include "Message.h"
@@ -30,28 +31,14 @@ void F_Normal(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_Normal requires Kernel");
 #else
-  int k;
-
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)
     Message::Error("No element on which to compute 'F_Normal'");
 
   Geo_CreateNormal(Current.Element->Type, Current.Element->x,
                    Current.Element->y, Current.Element->z, V->Val);
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    V->Val[MAX_DIM + 1] = 0.;
-    V->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * k + 1] = V->Val[1];
-      V->Val[MAX_DIM * k + 2] = V->Val[2];
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-  }
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -93,20 +80,8 @@ void F_NormalG(F_ARG)
     Geo_CreateNormal(Current.Element->Type, Current.Element->x,
                      Current.Element->y, Current.Element->z, V->Val);
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    V->Val[MAX_DIM + 1] = 0.;
-    V->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * k + 1] = V->Val[1];
-      V->Val[MAX_DIM * k + 2] = V->Val[2];
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-  }
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -115,34 +90,19 @@ void F_NormalSource(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_NormalSource requires Kernel");
 #else
-  int k;
-
   if(!Current.ElementSource || Current.ElementSource->Num == NO_ELEMENT)
     Message::Error("No element on which to compute 'F_NormalSource'");
 
   Geo_CreateNormal(Current.ElementSource->Type, Current.ElementSource->x,
                    Current.ElementSource->y, Current.ElementSource->z, V->Val);
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    V->Val[MAX_DIM + 1] = 0.;
-    V->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * k + 1] = V->Val[1];
-      V->Val[MAX_DIM * k + 2] = V->Val[2];
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-  }
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 #endif
 }
 
 void F_Tangent(F_ARG)
 {
-  int k;
   double tx, ty, tz, norm;
 
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)
@@ -162,25 +122,12 @@ void F_Tangent(F_ARG)
   default: Message::Error("Function 'Tangent' only valid for Line Elements");
   }
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    V->Val[MAX_DIM + 1] = 0.;
-    V->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * k + 1] = V->Val[1];
-      V->Val[MAX_DIM * k + 2] = V->Val[2];
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-  }
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_TangentSource(F_ARG)
 {
-  int k;
   double tx, ty, tz, norm;
 
   if(!Current.ElementSource || Current.ElementSource->Num == NO_ELEMENT)
@@ -201,20 +148,8 @@ void F_TangentSource(F_ARG)
     Message::Error("Function 'TangentSource' only valid for Line Elements");
   }
 
-  if(Current.NbrHar != 1) {
-    V->Val[MAX_DIM] = 0.;
-    V->Val[MAX_DIM + 1] = 0.;
-    V->Val[MAX_DIM + 2] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * k + 1] = V->Val[1];
-      V->Val[MAX_DIM * k + 2] = V->Val[2];
-      V->Val[MAX_DIM * (k + 1)] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 1] = 0.;
-      V->Val[MAX_DIM * (k + 1) + 2] = 0.;
-    }
-  }
   V->Type = VECTOR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 #if defined(HAVE_KERNEL)
@@ -226,7 +161,6 @@ void F_ElementVol(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_ElementVol requires Kernel");
 #else
-  int k;
   double Vol = 0.;
   MATRIX3x3 Jac;
 
@@ -262,12 +196,7 @@ void F_ElementVol(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = fabs(Vol);
-  V->Val[MAX_DIM] = 0.;
-
-  for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -476,23 +405,14 @@ static double Get_MeasureOfFunction(struct Function *Fct, int what)
 }
 #endif
 
-static void Set_ScalarOfAllHarmonics(struct Value *V, double val)
-{
-  V->Type = SCALAR;
-  V->Val[0] = val;
-  V->Val[MAX_DIM] = 0.;
-  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = val;
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
-}
-
 void F_SurfaceArea(F_ARG)
 {
 #if !defined(HAVE_KERNEL)
   Message::Error("F_SurfaceArea requires Kernel");
 #else
-  Set_ScalarOfAllHarmonics(V, Get_MeasureOfFunction(Fct, 0));
+  V->Val[0] = Get_MeasureOfFunction(Fct, 0);
+  V->Type = SCALAR;
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -501,7 +421,9 @@ void F_GetVolume(F_ARG)
 #if !defined(HAVE_KERNEL)
   Message::Error("F_GetVolume requires Kernel");
 #else
-  Set_ScalarOfAllHarmonics(V, Get_MeasureOfFunction(Fct, 1));
+  V->Val[0] = Get_MeasureOfFunction(Fct, 1);
+  V->Type = SCALAR;
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -554,12 +476,7 @@ void F_GetNumElements(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Fct->Active->Case.GetNumElements.Value;
-  V->Val[MAX_DIM] = 0.;
-
-  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -572,11 +489,7 @@ void F_GetNumNodes(F_ARG)
   V->Type = SCALAR;
   V->Val[0] = Current.GeoData->IsPart ? NumNodesOfAllRanks :
                                         Geo_GetNbrGeoNodes();
-  V->Val[MAX_DIM] = 0.;
-  for(int k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -588,7 +501,7 @@ void F_CellSize(F_ARG)
   double cellSize, Vol;
   MATRIX3x3 Jac;
   double c11, c21, c12, c22, DetJac;
-  int i, k;
+  int i;
 
   if(!Current.Element || Current.Element->Num == NO_ELEMENT)
     Message::Error("No element on which to compute 'CellSize'");
@@ -643,11 +556,7 @@ void F_CellSize(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = cellSize;
-  V->Val[MAX_DIM] = 0.;
-  for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 #endif
 }
 
@@ -718,12 +627,7 @@ void F_SquNormEdgeValues(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = valSum;
-  V->Val[MAX_DIM] = 0.;
-
-  for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-    V->Val[MAX_DIM * k] = V->Val[0];
-    V->Val[MAX_DIM * (k + 1)] = 0.;
-  }
+  Cal_SetHarmonicValue(V);
 #endif
 }
 

@@ -21,21 +21,13 @@
 // C math functions (scalar, 1 argument, imaginary part set to zero)
 
 #define scalar_real_1_arg(func, string)                                        \
-  int k;                                                                       \
-                                                                               \
   if(A->Type != SCALAR)                                                        \
     Message::Error("Non scalar argument for function '" string "'");           \
   if(Current.NbrHar > 1 && A->Val[MAX_DIM] != 0.)                              \
     Message::Error("Function '" string "' only accepts real arguments");       \
   V->Val[0] = func(A->Val[0]);                                                 \
-  if(Current.NbrHar > 1) {                                                     \
-    V->Val[MAX_DIM] = 0.;                                                      \
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
-      V->Val[MAX_DIM * k] = V->Val[0];                                         \
-      V->Val[MAX_DIM * (k + 1)] = 0.;                                          \
-    }                                                                          \
-  }                                                                            \
-  V->Type = SCALAR;
+  V->Type = SCALAR;                                                            \
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 
 void F_Floor(F_ARG) { scalar_real_1_arg(floor, "Floor") }
 void F_Ceil(F_ARG) { scalar_real_1_arg(ceil, "Ceil") }
@@ -102,8 +94,6 @@ void F_Abs(F_ARG) { scalar_cmplx_1_arg(std::abs, "Abs") }
 // C math functions (scalar, 2 arguments, imaginary part set to zero)
 
 #define scalar_real_2_arg(func, string)                                        \
-  int k;                                                                       \
-                                                                               \
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)                             \
     Message::Error("Non scalar argument(s) for function '" string "'");        \
   if(Current.NbrHar > 1 &&                                                     \
@@ -111,14 +101,8 @@ void F_Abs(F_ARG) { scalar_cmplx_1_arg(std::abs, "Abs") }
     Message::Error("Function '" string "' only accepts real arguments");       \
                                                                                \
   V->Val[0] = func(A->Val[0], (A + 1)->Val[0]);                                \
-  if(Current.NbrHar > 1) {                                                     \
-    V->Val[MAX_DIM] = 0.;                                                      \
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {       \
-      V->Val[MAX_DIM * k] = V->Val[0];                                         \
-      V->Val[MAX_DIM * (k + 1)] = 0.;                                          \
-    }                                                                          \
-  }                                                                            \
-  V->Type = SCALAR;
+  V->Type = SCALAR;                                                            \
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 
 void F_Atan2(F_ARG) { scalar_real_2_arg(atan2, "Atan2") }
 void F_Fmod(F_ARG) { scalar_real_2_arg(fmod, "Fmod") }
@@ -129,7 +113,6 @@ void F_Fmod(F_ARG) { scalar_real_2_arg(fmod, "Fmod") }
 
 void F_Sign(F_ARG)
 {
-  int k;
   double x;
 
   if(A->Type != SCALAR)
@@ -143,59 +126,37 @@ void F_Sign(F_ARG)
   else
     V->Val[0] = 0.;
 
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Min, Max
 
 void F_Min(F_ARG)
 {
-  int k;
-
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)
     Message::Error("Non scalar argument(s) for function Min");
 
   V->Val[0] = (A->Val[0] < (A + 1)->Val[0]) ? A->Val[0] : (A + 1)->Val[0];
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_Max(F_ARG)
 {
-  int k;
-
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)
     Message::Error("Non scalar argument(s) for function Max");
 
   V->Val[0] = (A->Val[0] > (A + 1)->Val[0]) ? A->Val[0] : (A + 1)->Val[0];
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Bessel functions jn, yn and their derivatives
 
 void F_Jn(F_ARG)
 {
-  int k, n;
+  int n;
   double x;
 
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)
@@ -206,14 +167,8 @@ void F_Jn(F_ARG)
 
   V->Val[0] = jn(n, x);
 
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_JnComplex(F_ARG)
@@ -260,7 +215,7 @@ void F_KnComplex(F_ARG)
 
 void F_Yn(F_ARG)
 {
-  int k, n;
+  int n;
   double x;
 
   if(A->Type != SCALAR || (A + 1)->Type != SCALAR)
@@ -271,14 +226,8 @@ void F_Yn(F_ARG)
 
   V->Val[0] = yn(n, x);
 
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 double dBessel(double *tab, int n, double x)
@@ -314,14 +263,8 @@ void F_dJn(F_ARG)
   }
   V->Val[0] *= sign;
 
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 void F_dYn(F_ARG)
@@ -344,14 +287,8 @@ void F_dYn(F_ARG)
   V->Val[0] = sign * dBessel(yntab, n, x);
   Free(yntab);
 
-  if(Current.NbrHar > 1) {
-    V->Val[MAX_DIM] = 0.;
-    for(k = 2; k < std::min(NBR_MAX_HARMONIC, Current.NbrHar); k += 2) {
-      V->Val[MAX_DIM * k] = V->Val[0];
-      V->Val[MAX_DIM * (k + 1)] = V->Val[MAX_DIM];
-    }
-  }
   V->Type = SCALAR;
+  if(Current.NbrHar > 1) Cal_SetHarmonicValue(V);
 }
 
 // Spherical Bessel functions jn, yn and their derivatives
