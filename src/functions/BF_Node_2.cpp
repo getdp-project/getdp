@@ -171,8 +171,8 @@ void BF_Node_2E(struct Element *Element, int NumEntity, double u, double v,
     }
     else {
       double Na, Nb;
-      BF_Node(Element, Pyr_EdgeNodes[NumEntity - 1][0], u, v, w, &Na);
-      BF_Node(Element, Pyr_EdgeNodes[NumEntity - 1][1], u, v, w, &Nb);
+      BF_Node_1N(Element, Pyr_EdgeNodes[NumEntity - 1][0], u, v, w, &Na);
+      BF_Node_1N(Element, Pyr_EdgeNodes[NumEntity - 1][1], u, v, w, &Nb);
       *s = Na * Nb;
     }
     break;
@@ -283,7 +283,7 @@ void BF_Node_2F(struct Element *Element, int NumEntity, double u, double v,
     }
     else {
       double N[4];
-      for(int i = 0; i < 4; i++) BF_Node(Element, i + 1, u, v, w, &N[i]);
+      for(int i = 0; i < 4; i++) BF_Node_1N(Element, i + 1, u, v, w, &N[i]);
       *s = 0.5 * (N[0] * N[2] + N[1] * N[3]);
     }
     break;
@@ -642,10 +642,10 @@ void BF_GradNode_2E(struct Element *Element, int NumEntity, double u, double v,
       double Na, Nb, dNa[3], dNb[3];
       const int a = Pyr_EdgeNodes[NumEntity - 1][0];
       const int b = Pyr_EdgeNodes[NumEntity - 1][1];
-      BF_Node(Element, a, u, v, w, &Na);
-      BF_Node(Element, b, u, v, w, &Nb);
-      BF_GradNode(Element, a, u, v, w, dNa);
-      BF_GradNode(Element, b, u, v, w, dNb);
+      BF_Node_1N(Element, a, u, v, w, &Na);
+      BF_Node_1N(Element, b, u, v, w, &Nb);
+      BF_GradNode_1N(Element, a, u, v, w, dNa);
+      BF_GradNode_1N(Element, b, u, v, w, dNb);
       for(int d = 0; d < 3; d++) s[d] = Na * dNb[d] + Nb * dNa[d];
     }
     break;
@@ -782,8 +782,8 @@ void BF_GradNode_2F(struct Element *Element, int NumEntity, double u, double v,
     else {
       double N[4], dN[4][3];
       for(int i = 0; i < 4; i++) {
-        BF_Node(Element, i + 1, u, v, w, &N[i]);
-        BF_GradNode(Element, i + 1, u, v, w, dN[i]);
+        BF_Node_1N(Element, i + 1, u, v, w, &N[i]);
+        BF_GradNode_1N(Element, i + 1, u, v, w, dN[i]);
       }
       for(int d = 0; d < 3; d++)
         s[d] = 0.5 * (N[2] * dN[0][d] + N[0] * dN[2][d] + N[3] * dN[1][d] +

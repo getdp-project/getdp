@@ -75,14 +75,9 @@ static int Pri_Edge_2E(int NumEntity, double u, double v, double w, int Curl,
 static void Pyr_Edge_2E(struct Element *Element, int NumEntity, double u,
                         double v, double w, int Curl, double s[])
 {
-  // the vertex functions of the first-order pyramid, also on the higher-order
-  // pyramids
-  static struct Element Pyr;
-  Pyr.Type = PYRAMID;
-
   double r[3] = {0., 0., 0.};
   s[0] = s[1] = s[2] = 0.;
-  if(!Curl) BF_GradNode_2E(&Pyr, NumEntity, u, v, w, s);
+  if(!Curl) BF_GradNode_2E(Element, NumEntity, u, v, w, s);
   BF_Edge_2E_PyramidBase(Element, NumEntity, u, v, w, Curl, r);
   for(int d = 0; d < 3; d++) s[d] += r[d];
 }

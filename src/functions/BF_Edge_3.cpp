@@ -480,9 +480,7 @@ void BF_Edge_2E_PyramidBase(struct Element *Element, int NumEntity, double u,
     Message::Error("Could not build BF_Edge_2E on the base of a pyramid");
     return;
   }
-  static struct Element Pyr;
-  Pyr.Type = PYRAMID;
-  if(!Curl) BF_GradNode_2F(&Pyr, PYR_BASE_FACET, u, v, w, gB);
+  if(!Curl) BF_GradNode_2F(Element, PYR_BASE_FACET, u, v, w, gB);
 
   const double c16 = 16. * 45. / 16.;
   const double sXi = xiDir[0] * m[0] + xiDir[1] * m[1];
@@ -521,7 +519,7 @@ static void Pri_Lambda(double u, double v, double lam[3], double dlam[3][3])
 // trace on the facet is the tetrahedron's, and the tangential trace is zero
 // on all the other faces -- whatever their shape.
 //
-// PYRAMID: N_i N_j grad N_k with the (rational) vertex functions of BF_Node.
+// PYRAMID: N_i N_j grad N_k with the (rational) vertex functions, BF_Node_1N.
 // Its curl, grad(N_i N_j) x grad N_k, is bounded at the apex.
 //
 // PRISM: g(w) lambda_i lambda_j grad lambda_k, with lambda the barycentric
@@ -550,21 +548,16 @@ static int Pyr_TriangleFunction(struct Element *Element, int NumEntity,
     else j = n[m];
   }
 
-  // the vertex functions of the first-order pyramid, also on the higher-order
-  // pyramids (where BF_Node gives the Lagrange functions of their nodes)
-  static struct Element Pyr;
-  Pyr.Type = PYRAMID;
-
   double Ni, Nj, dNi[3], dNj[3], dNk[3];
-  BF_Node(&Pyr, i, u, v, w, &Ni);
-  BF_Node(&Pyr, j, u, v, w, &Nj);
-  BF_GradNode(&Pyr, k, u, v, w, dNk);
+  BF_Node_1N(Element, i, u, v, w, &Ni);
+  BF_Node_1N(Element, j, u, v, w, &Nj);
+  BF_GradNode_1N(Element, k, u, v, w, dNk);
   if(!Curl) {
     for(m = 0; m < 3; m++) s[m] = Ni * Nj * dNk[m];
     return 1;
   }
-  BF_GradNode(&Pyr, i, u, v, w, dNi);
-  BF_GradNode(&Pyr, j, u, v, w, dNj);
+  BF_GradNode_1N(Element, i, u, v, w, dNi);
+  BF_GradNode_1N(Element, j, u, v, w, dNj);
   double dP[3];
   for(m = 0; m < 3; m++) dP[m] = Nj * dNi[m] + Ni * dNj[m];
   s[0] = dP[1] * dNk[2] - dP[2] * dNk[1];

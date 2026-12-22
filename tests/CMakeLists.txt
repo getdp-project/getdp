@@ -921,10 +921,12 @@ getdp_test(NAME measure GMSH "measure.geo -3 -setnumber Shape 1 -part 3"
 getdp_test(NAME foil_winding GMSH "foil_winding.geo -2"
            GETDP "foil_winding.pro -msh foil_winding.msh -solve Check")
 
-# second-order edge elements on the pyramids of a second-order mesh, which must
-# give a linear field exactly (#227, see pyramids.pro)
+# second-order edge and nodal elements on the pyramids of a second-order mesh,
+# which must give a linear field and a quadratic function exactly (#227, see
+# pyramids.pro)
 getdp_test(NAME pyramids GMSH "pyramids.geo -3 -order 2"
-           GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a")
+           GETDP "pyramids.pro -msh pyramids.msh -solve MagSta_a"
+                 "pyramids.pro -msh pyramids.msh -solve Projection")
 
 # solutions added and removed between two solves (#226): CreateSolution and
 # RemoveLastSolution in a time loop (see create_solution.pro)
