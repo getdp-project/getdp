@@ -150,6 +150,17 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
     return;
   }
 
+  // the terms are assembled in a matrix and a right-hand side of their own,
+  // which are then added to the system (those of a GenerateMHMovingSeparate
+  // of the system are kept)
+  gMatrix Save_A = DofData_P->A_MH_moving;
+  gVector Save_b = DofData_P->b_MH_moving;
+  LinAlg_CreateMatrix(&DofData_P->A_MH_moving, DofData_P, DofData_P->NbrDof,
+                      DofData_P->NbrDof);
+  LinAlg_CreateVector(&DofData_P->b_MH_moving, DofData_P, DofData_P->NbrDof);
+  LinAlg_ZeroMatrix(&DofData_P->A_MH_moving);
+  LinAlg_ZeroVector(&DofData_P->b_MH_moving);
+
   Run.GenerateGroup =
     (struct Group *)List_Pointer(Problem_S.Group, Op.GroupIndex);
   Alloc_MHMovingMatrix();
@@ -157,7 +168,7 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
   const double Save_Time = Current.Time, Save_DTime = Current.DTime;
   const double Save_TimeStep = Current.TimeStep;
 
-  Run.MHMovingAssemblyType = 1; // in the system (A, b)
+  Run.MHMovingAssemblyType = 1;
   for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
     Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMoving");
     Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,
@@ -174,19 +185,27 @@ void Operation_GenerateMHMoving(struct Resolution *Resolution_P,
   Free_MHMovingMatrix();
   Run.GenerateGroup = NULL;
 
-  LinAlg_AssembleMatrix(&DofData_P->A);
-  LinAlg_AssembleVector(&DofData_P->b);
-  // after a GenerateJac, the Jacobian matrix got the terms too (see
-  // Cal_AssembleTerm_MHMoving), and the residual b - A x is that of the whole
-  // system
+  LinAlg_AssembleMatrix(&DofData_P->A_MH_moving);
+  LinAlg_AssembleVector(&DofData_P->b_MH_moving);
+  LinAlg_AddMatrixMatrix(&DofData_P->A, &DofData_P->A_MH_moving,
+                         &DofData_P->A);
+  LinAlg_AddVectorVector(&DofData_P->b, &DofData_P->b_MH_moving,
+                         &DofData_P->b);
+  // after a GenerateJac, the Jacobian matrix A + JacNL gets the terms too,
+  // and the residual b - A x is that of the whole system
   if(DofData_P->Flag_Init[0] == 2) {
-    LinAlg_AssembleMatrix(&DofData_P->Jac);
+    LinAlg_AddMatrixMatrix(&DofData_P->Jac, &DofData_P->A_MH_moving,
+                           &DofData_P->Jac);
     LinAlg_ProdMatrixVector(&DofData_P->A, &DofData_P->CurrentSolution->x,
                             &DofData_P->res);
     LinAlg_SubVectorVector(&DofData_P->b, &DofData_P->res, &DofData_P->res);
     LinAlg_DummyVector(&DofData_P->res);
   }
   DofData_P->Flag_MHMovingInSystem = 1;
+  LinAlg_DestroyMatrix(&DofData_P->A_MH_moving);
+  LinAlg_DestroyVector(&DofData_P->b_MH_moving);
+  DofData_P->A_MH_moving = Save_A;
+  DofData_P->b_MH_moving = Save_b;
 
   Run.MHMovingAssemblyType = 0;
 }
@@ -249,7 +268,7 @@ void Operation_GenerateMHMovingSeparate(struct Resolution *Resolution_P,
   const double Save_Time = Current.Time, Save_DTime = Current.DTime;
   const double Save_TimeStep = Current.TimeStep;
 
-  Run.MHMovingAssemblyType = 2; // in A_MH_moving and b_MH_moving
+  Run.MHMovingAssemblyType = 1;
   for(int iTime = 0; iTime < Op.NbrStep; iTime++) {
     Set_MHMovingTime(iTime, Op.NbrStep, Op.Period, "GenerateMHMovingSeparate");
     Treatment_Operation(Resolution_P, Op.Operation, DofData_P0, GeoData_P0,

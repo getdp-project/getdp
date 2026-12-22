@@ -2014,9 +2014,8 @@ struct RunState {
 
   // --- Multi-harmonic moving band
 
-  // how the terms of the moving band are assembled by GenerateMHMoving and
-  // GenerateMHMovingSeparate (0 otherwise): 1 in the system (A, b), 2 in the
-  // matrix of the moving band (A_MH_moving)
+  // 1 while GenerateMHMoving and GenerateMHMovingSeparate assemble the terms
+  // of the moving band (in A_MH_moving and b_MH_moving)
   int MHMovingAssemblyType = 0;
   // the matrix that couples the harmonics for the current position of the
   // moving band

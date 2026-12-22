@@ -785,9 +785,10 @@ void Cal_AssembleTerm_NeverDt(struct Dof *Equ, struct Dof *Dof, double Val[])
 
 void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
 {
-  // Run.MHMovingAssemblyType = 1 => in the system (A, b)
-  // Run.MHMovingAssemblyType = 2 => in the matrix and the right-hand side of
-  //   the moving band (A_MH_moving, b_MH_moving)
+  // The terms are assembled in the matrix and the right-hand side of the
+  // moving band (A_MH_moving, b_MH_moving), also for GenerateMHMoving, which
+  // then adds them to the system: adding them one by one to the assembled
+  // matrix of the system, outside its pattern, is very slow
   // (in real arithmetic only: in complex arithmetic, the unknowns of a
   // frequency would be assembled at once, see Cal_AssembleTerm_NoDt)
 
@@ -795,17 +796,10 @@ void Cal_AssembleTerm_MHMoving(struct Dof *Equ, struct Dof *Dof, double Val[])
   // band are real, without time derivative; Equ + k and Dof + l are the
   // unknowns of the harmonics k and l in real arithmetic)
   struct DofData *D = Current.DofData;
-  // (after a GenerateJac, the Jacobian matrix A + JacNL gets them too)
-  const bool jac = (Run.MHMovingAssemblyType == 1 && D->Flag_Init[0] == 2);
   for(int k = 0; k < Current.NbrHar; k++)
     for(int l = 0; l < Current.NbrHar; l++) {
       double tmp = Val[0] * Run.MHMovingMatrix[k][l];
-      if(Run.MHMovingAssemblyType == 1) {
-        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->A, &D->b);
-        if(jac) Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->Jac, NULL);
-      }
-      else
-        Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->A_MH_moving,
-                          &D->b_MH_moving);
+      Dof_AssembleInMat(Equ + k, Dof + l, 1, &tmp, &D->A_MH_moving,
+                        &D->b_MH_moving);
     }
 }
