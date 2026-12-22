@@ -1867,8 +1867,9 @@ getdp_test(NAME bad_operands NO_MPI GMSH "time_schemes.geo -1"
            GETDP "bad_operands.pro -msh time_schemes.msh -solve R")
 # and those that must stop with an error (the runs pass if it is printed): a
 # number used as a list of strings, a modulo by zero in a constant expression
-# and at run time, a time derivative without any solution
-foreach(which 1 2 3 4)
+# and at run time, a time derivative without any solution, an overflow of
+# JnComplex and of KnComplex
+foreach(which 1 2 3 4 5 6)
   getdp_test(NAME bad_operands_error_${which} NO_MPI
              GMSH "time_schemes.geo -1"
              GETDP "bad_operands.pro -msh time_schemes.msh -solve R \
@@ -1880,6 +1881,10 @@ set_tests_properties(bad_operands_error_2 bad_operands_error_3 PROPERTIES
   PASS_REGULAR_EXPRESSION "Error +: [^\n]*Division by zero")
 set_tests_properties(bad_operands_error_4 PROPERTIES
   PASS_REGULAR_EXPRESSION "Time derivative .Dt. without any solution")
+set_tests_properties(bad_operands_error_5 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Overflow in 'JnComplex'")
+set_tests_properties(bad_operands_error_6 PROPERTIES
+  PASS_REGULAR_EXPRESSION "Overflow in 'KnComplex'")
 
 # 7. Parallel computing
 

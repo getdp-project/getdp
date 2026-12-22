@@ -2436,12 +2436,14 @@ order given by the first @var{expression} for the value of the second
 Returns the Bessel function of the first kind of integer order given by the
 first @var{expression} for the complex value of the second
 @var{expression}, at each frequency of a complex system (in a real system, the
-imaginary part of the argument is 0).
+imaginary part of the argument is 0). An overflow, for an imaginary part above
+about 700 in absolute value, is an error.
 
 @item KnComplex
 @code{[@var{expression},@var{expression}]}
 
-Same as @code{JnComplex}, for the modified Bessel function of the second kind.
+Same as @code{JnComplex}, for the modified Bessel function of the second kind
+(which overflows for a real part below about -700, or very close to 0).
 
 @item JnSph
 @code{[@var{expression},@var{expression}]}

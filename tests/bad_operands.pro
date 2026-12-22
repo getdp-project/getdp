@@ -2,10 +2,11 @@
 // - StrSub with a start outside the string (an empty string beyond the end)
 //   and with a negative length (the rest of the string);
 // - dJn and dYn with a negative order (J_-n = (-1)^n J_n, Y_-n = (-1)^n Y_n);
-// - with -setnumber Which 1 to 4, what must stop with an error: a numeric
+// - with -setnumber Which 1 to 6, what must stop with an error: a numeric
 //   constant used as a list of strings (1), a modulo by zero in a constant
 //   expression (2) and at run time, where both operands are truncated to
-//   integers (3), and a time derivative without any solution (4).
+//   integers (3), a time derivative without any solution (4), and an overflow
+//   of JnComplex, in a complex system (5), and of KnComplex (6).
 // Mesh: time_schemes.geo.
 
 DefineConstant[ Which = 0 ];
@@ -52,7 +53,13 @@ Formulation {
 }
 Resolution {
   { Name R;
-    System { { Name A; NameOfFormulation F; } }
+    System {
+      { Name A; NameOfFormulation F;
+        If(Which == 5)
+          Type Complex; Frequency 1;
+        EndIf
+      }
+    }
     Operation {
       // (scipy.special.jvp and yvp at 3.7)
       Print[{dJn[-1, 3.7], dJn[-2, 3.7], dYn[-1, 3.7], dYn[-3, 3.7],
@@ -73,6 +80,12 @@ Resolution {
       EndIf
       If(Which == 4)
         Print[{Dt[$Time^2]}];
+      EndIf
+      If(Which == 5)
+        Print[{JnComplex[0, Complex[1, 800]]}];
+      EndIf
+      If(Which == 6)
+        Print[{KnComplex[0, -800]}];
       EndIf
     }
   }

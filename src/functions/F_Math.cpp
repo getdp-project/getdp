@@ -180,12 +180,13 @@ void F_JnComplex(F_ARG)
   // (at each frequency)
   const int nh = std::max(2, std::min(NBR_MAX_HARMONIC, Current.NbrHar));
   for(int k = 0; k < nh; k += 2) {
-    double valr, vali;
+    double valr = 0., vali = 0.;
     const double xr = (A + 1)->Val[MAX_DIM * k];
     // (no imaginary part in a real system)
     const double xi =
       (Current.NbrHar > 1) ? (A + 1)->Val[MAX_DIM * (k + 1)] : 0.;
-    BesselJnComplex(n, 1, xr, xi, &valr, &vali);
+    if(BesselJnComplex(n, 1, xr, xi, &valr, &vali) == BESSEL_OVERFLOW)
+      Message::Error("Overflow in 'JnComplex' (argument %g + i * %g)", xr, xi);
     V->Val[MAX_DIM * k] = valr;
     V->Val[MAX_DIM * (k + 1)] = vali;
   }
@@ -201,12 +202,13 @@ void F_KnComplex(F_ARG)
   // (at each frequency)
   const int nh = std::max(2, std::min(NBR_MAX_HARMONIC, Current.NbrHar));
   for(int k = 0; k < nh; k += 2) {
-    double valr, vali;
+    double valr = 0., vali = 0.;
     const double xr = (A + 1)->Val[MAX_DIM * k];
     // (no imaginary part in a real system)
     const double xi =
       (Current.NbrHar > 1) ? (A + 1)->Val[MAX_DIM * (k + 1)] : 0.;
-    BesselKnComplex(n, 1, xr, xi, &valr, &vali);
+    if(BesselKnComplex(n, 1, xr, xi, &valr, &vali) == BESSEL_OVERFLOW)
+      Message::Error("Overflow in 'KnComplex' (argument %g + i * %g)", xr, xi);
     V->Val[MAX_DIM * k] = valr;
     V->Val[MAX_DIM * (k + 1)] = vali;
   }
