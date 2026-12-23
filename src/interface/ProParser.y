@@ -4313,13 +4313,13 @@ LocalTermTerm  :
       Free($2);
     }
 
-  | tSTRING '[' tINT ']' tEND
+  | tSTRING '[' FExpr ']' tEND
     { if(strcmp($1, "MatrixIndex"))
 	vyyerror(0, "Unknown option of a term: %s", $1);
-      else if($3 >= 0)
-	EquationTerm_S.Case.LocalTerm.MatrixIndex = $3;
+      else if((int)$3 >= 0)
+	EquationTerm_S.Case.LocalTerm.MatrixIndex = (int)$3;
       else
-	vyyerror(0, "Wrong MatrixIndex: %d", $3);
+	vyyerror(0, "Wrong MatrixIndex: %d", (int)$3);
       Free($1);
     }
 

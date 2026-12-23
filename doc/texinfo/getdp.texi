@@ -4981,7 +4981,7 @@ Formulation @{
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
            < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
-           < MatrixIndex[@var{integer}]; > @} > @dots{}
+           < MatrixIndex[@var{expression-cst}]; > @} > @dots{}
      < GlobalTerm
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < SubType @var{equation-term-sub-type}; > @} > @dots{}
@@ -5073,8 +5073,8 @@ by default they are @code{Jacobian Auto} and @code{Integration Auto}, the
 Jacobian and the quadrature being chosen for each element (@pxref{Jacobian},
 and @pxref{Integration}).
 @item
-@code{MatrixIndex[@var{integer}]} puts a local term in a block of the matrix
-of the system (0 by default): the blocks 1, 2 and 3 are those of
+@code{MatrixIndex[@var{expression-cst}]} puts a local term in a block of the
+matrix of the system (0 by default): the blocks 1, 2 and 3 are those of
 @code{GenerateOnly}, and a block with a role given by @code{SetSolverMatrix}
 is kept apart from the system (@pxref{Resolution}). Otherwise the index is
 ignored.

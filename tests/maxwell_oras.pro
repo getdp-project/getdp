@@ -28,6 +28,11 @@
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 10,
                 ReBeta = 0.25, ImBeta = 0.25, GenEO = 0 ];
 
+// The block (MatrixIndex) of the operator of the GenEO eigenproblems, which
+// SetSolverMatrix keeps apart from the system: 4 is the first number that is not
+// a block of GenerateOnly (0 to 3)
+GenEOBlock = 4;
+
 Group {
   Left = Region[1]; Right = Region[2];
   BoundaryLeft = Region[3]; BoundaryRight = Region[4];
@@ -91,9 +96,9 @@ Formulation {
       // the positive operator of the GenEO eigenproblems
       If(GenEO)
         Integral { [ Dof{d e}, {d e} ]; In Domain; Jacobian Vol;
-          Integration I; MatrixIndex[4]; }
+          Integration I; MatrixIndex[GenEOBlock]; }
         Integral { [ k[]^2 * Dof{e}, {e} ]; In Domain; Jacobian Vol;
-          Integration I; MatrixIndex[4]; }
+          Integration I; MatrixIndex[GenEOBlock]; }
       EndIf
     }
   }
@@ -104,7 +109,7 @@ Resolution {
     System { { Name A; NameOfFormulation Maxwell; Type Complex; } }
     Operation {
       If(GenEO)
-        SetSolverMatrix[A, 4, "GenEO"];
+        SetSolverMatrix[A, GenEOBlock, "GenEO"];
       EndIf
       Generate[A]; Solve[A]; SaveSolution[A];
     }
