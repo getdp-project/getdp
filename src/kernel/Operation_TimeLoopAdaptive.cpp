@@ -251,6 +251,36 @@ void CalcIntegrationCoefficients(Resolution *Resolution_P, DofData *DofData_P0,
 }
 #endif
 
+// Removes the solutions of the current time step, which is rejected, of the
+// systems that are not in the criterion (Predictor sets those of the others for
+// the next try): the next try starts from the last accepted time step, and not
+// from the rejected solution, which can have NaNs
+static void Remove_RejectedSolutions(Resolution *Resolution_P,
+                                     DofData *DofData_P0, List_T *TLAsystems_L)
+{
+  for(int i = 0; i < List_Nbr(Resolution_P->DefineSystem); i++) {
+    bool predicted = false;
+    for(int j = 0; j < List_Nbr(TLAsystems_L); j++) {
+      TimeLoopAdaptiveSystem TLAsystem;
+      List_Read(TLAsystems_L, j, &TLAsystem);
+      if(TLAsystem.SystemIndex == i) predicted = true;
+    }
+    DofData *DofData_P = DofData_P0 + i;
+    const int n = List_Nbr(DofData_P->Solutions);
+    if(predicted || n < 2) continue;
+    Solution *Solution_P =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, n - 1);
+    if(Solution_P->TimeStep != (int)Current.TimeStep) continue;
+    if(Solution_P->SolutionExist) {
+      LinAlg_DestroyVector(&Solution_P->x);
+      Free(Solution_P->TimeFunctionValues);
+    }
+    List_Pop(DofData_P->Solutions);
+    DofData_P->CurrentSolution =
+      (struct Solution *)List_Pointer(DofData_P->Solutions, n - 2);
+  }
+}
+
 void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
                List_T *TLAsystems_L, List_T *TLAPostOp_L, int Order,
                List_T *xPredicted_L, List_T *PostOpSolPredicted_L)
@@ -846,6 +876,7 @@ void Operation_TimeLoopAdaptive(Resolution *Resolution_P,
         List_Read(Breakpoints_L, BreakpointNum, &nextBreakpoint);
       }
       Current.Time = Time_Previous;
+      Remove_RejectedSolutions(Resolution_P, DofData_P0, TLAsystems_L);
       BreakpointAtThisStep =
         (bool)List_Search(Breakpoints_L, &Current.Time, fcmp_double);
     }

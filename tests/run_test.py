@@ -57,6 +57,7 @@ import zlib
 SKIPPED = 77  # the exit code of a skipped test
 
 # the largest relative difference with a reference made on the same meshes
+# (default of --reference-tolerance)
 REFERENCE_TOLERANCE = 1e-6
 
 
@@ -440,7 +441,8 @@ def write_reference(path, reference):
     os.replace(tmp, path)
 
 
-def check_reference(path, run_dir, meshes, gmsh, ignored, update):
+def check_reference(path, run_dir, meshes, gmsh, ignored, update,
+                    tolerance=REFERENCE_TOLERANCE):
     """Compare the summary of the text result files of a run directory with
     the reference stored in ``path'' (see the top of the file), or write this
     reference if ``update''. ``meshes'' is the mesh_fingerprint of the run.
@@ -540,7 +542,7 @@ def check_reference(path, run_dir, meshes, gmsh, ignored, update):
         if not nb:
             print('[reference] {}: not compared'.format(rel))
             continue
-        ok = not same_mesh or diff <= REFERENCE_TOLERANCE
+        ok = not same_mesh or diff <= tolerance
         print('[reference] {}: {} values, max relative difference {:.1e}{}'
               .format(rel, nb, diff, '' if ok else ' FAILED'))
         if not ok:
@@ -728,6 +730,11 @@ def main(argv=None):
              'the sequential run, column by column in each file '
              '(default: 1e-5).')
     parser.add_argument(
+        '--reference-tolerance', metavar='VALUE', type=float,
+        default=REFERENCE_TOLERANCE,
+        help='Largest accepted relative difference with the reference '
+             '(default: 1e-6).')
+    parser.add_argument(
         '--ignore', metavar='FILE', action='append', default=[],
         help='Name of a result file that is not compared, with the parallel '
              'runs or with the reference (a result that is not unique, for '
@@ -845,7 +852,8 @@ def main(argv=None):
 
         if rc == 0 and args.reference:
             rc = check_reference(args.reference, run_dir, meshes, args.gmsh,
-                                 args.ignore, update)
+                                 args.ignore, update,
+                                 args.reference_tolerance)
             if rc != 0:
                 failing_step = 'comparison with the reference'
 

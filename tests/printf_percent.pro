@@ -77,6 +77,8 @@ Resolution {
       Generate[A]; Solve[A]; SaveSolution[A];
       Print[ {60}, Format "Share = %g %%" ];
       Print[ {60, 3}, Format "%g %% and %g", File "print_resolution.txt" ];
+      // (the conversions without value are left out)
+      Print[ {1.5, 2.5}, Format "%g %g %g", File "print_surplus.txt" ];
       PostOperation[U];
     }
   }

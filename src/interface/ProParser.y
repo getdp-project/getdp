@@ -11577,8 +11577,8 @@ std::string Print_String(const char *format)
 
 // The values of the list with a printf format: each conversion takes the next
 // value, and "%%" gives "%". Returns 0, or the number of values left if there
-// are too many, or -1 if there are too few (the conversions without value are
-// then kept as they are).
+// are too many, or -1 if there are too few (the format then ends at the first
+// conversion without value).
 int Print_ListOfDouble(const char *format, List_T *list, std::string &buffer)
 {
   const std::string f(format);
@@ -11619,7 +11619,7 @@ int Print_ListOfDouble(const char *format, List_T *list, std::string &buffer)
       }
     }
     else
-      buffer += f.substr(i, end - i);
+      break;
     i = end;
   }
 

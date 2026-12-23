@@ -1620,9 +1620,7 @@ void LinAlg_AddProdVectorDoubleProdVectorDouble(double alpha, gVector *V1,
                                                 gVector *V3)
 {
   PetscScalar alpha1 = alpha, beta1 = beta;
-  PetscScalar gamma1 = 0.0;
   // V3 = alpha V1 + beta V2, also when some of the vectors are the same
-  // (VecAXPBYPCZ needs three different vectors)
   if(V1->V == V2->V) {
     if(V3->V != V1->V) _try(VecCopy(V1->V, V3->V));
     _try(VecScale(V3->V, alpha1 + beta1));
@@ -1631,8 +1629,11 @@ void LinAlg_AddProdVectorDoubleProdVectorDouble(double alpha, gVector *V1,
     _try(VecAXPBY(V3->V, beta1, alpha1, V2->V));
   else if(V3->V == V2->V)
     _try(VecAXPBY(V3->V, alpha1, beta1, V1->V));
-  else
-    _try(VecAXPBYPCZ(V3->V, alpha1, beta1, gamma1, V1->V, V2->V));
+  else {
+    // (not VecAXPBYPCZ, which keeps the NaNs of V3 if alpha is 1)
+    _try(VecCopy(V1->V, V3->V));
+    _try(VecAXPBY(V3->V, beta1, alpha1, V2->V));
+  }
   _markseq(V3);
 }
 

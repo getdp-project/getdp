@@ -53,7 +53,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 # test <name> or if it writes binary files.
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
-                        "NAME;DIR;MPI_TOLERANCE"
+                        "NAME;DIR;MPI_TOLERANCE;REFERENCE_TOLERANCE"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES;EXPECT" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -79,6 +79,9 @@ function(getdp_test)
   endforeach()
   if(T_MPI_TOLERANCE)
     list(APPEND args --tolerance ${T_MPI_TOLERANCE})
+  endif()
+  if(T_REFERENCE_TOLERANCE)
+    list(APPEND args --reference-tolerance ${T_REFERENCE_TOLERANCE})
   endif()
   set(reference --reference ${CMAKE_CURRENT_SOURCE_DIR}/ref/${T_NAME}.json)
   if(NOT T_MPI_ONLY)
@@ -1706,11 +1709,12 @@ if(TEST_HYPRE)
   # (AMS would only have the discrete gradient of one harmonic), with a
   # conductivity in the air (the matrix is otherwise singular, and the direct
   # solver gives a solution that depends on the number of ranks; the smallest
-  # component of b, 1e-5 times the largest, agrees to 2e-5 between the ranks)
+  # component of b, 1e-5 times the largest, agrees to 1e-4 between the ranks,
+  # and with other versions of MUMPS)
   ams_air_test(9 "-setnumber Source 1 -setnumber Frequencies 2 \
                   -setnumber SigmaAir 1 -solve Harmonic -pos Map"
                REQUIRES "Multi-Harmonic" EXPECT "keeps the direct solver"
-               MPI_TOLERANCE 1e-4)
+               MPI_TOLERANCE 1e-4 REFERENCE_TOLERANCE 1e-4)
   # 10, 11: two separate planes where n x a = 0, that no conductor joins (AMS
   # does not converge if the right-hand side is not cleaned on them)
   ams_air_test(10 "-setnumber Source 1 -setnumber Separate 1 -solve Transient \
@@ -1764,6 +1768,16 @@ getdp_test(NAME time_loop_controls GMSH "time_schemes.geo -1"
                  "${cmd} -solve Adaptive -setnumber Check 5 -setnumber TEnd 1.02 \
                   -restart -name stage1 -res stage1.res"
                  "${cmd} -solve BreakLoop")
+# TimeLoopAdaptive when time steps give NaNs: the next try starts from the last
+# accepted time step, with a criterion on a system or on a PostOperation, and
+# with vectors that had NaNs (see time_loop_rejected.pro)
+set(cmd "time_loop_rejected.pro -msh time_loop_rejected.msh -solve R")
+getdp_test(NAME time_loop_rejected GMSH "time_loop_rejected.geo -1"
+           GETDP "${cmd}"
+                 "${cmd} -setnumber PostCriterion 1"
+                 "${cmd} -setnumber AddByHand 1"
+                 "${cmd} -setnumber PostCriterion 1 -setnumber AddByHand 1"
+           EXPECT "No valid solution found")
 
 # 6. Functions and scripting
 

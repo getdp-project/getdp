@@ -21,7 +21,8 @@ fixed by a resolution (the .pre files of older versions with edges or facets are
 not read any more); quantities without Dof{} terms get their degrees of freedom;
 Init values are applied at each InitSolution; ranges and For loops with a
 fractional step include their last value; a Print at time values or time steps
-without solution prints nothing; element supports of integral quantities are
+without solution prints nothing; Print[q[A], OnRegion B] of a Term is 0 if A and
+B are disjoint (A was ignored); element supports of integral quantities are
 intersected with the domain of the quantity; ChangeOfCoordinates in Print starts
 from the mesh coordinates at each time step; the radius of wires is a parameter
 of Laplace and GradLaplace; the incidence angle of AcousticFieldSoftCylinder and

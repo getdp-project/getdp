@@ -6337,7 +6337,9 @@ all its @code{Print} operations. The three optional last parameters
 are the target ratio of the LTE to its tolerance for the next step (0.8 by
 default), the maximum factor of increase of the time step (2 by default) and
 the factor of the time step after a nonlinear iteration that has not
-converged or a solver error (0.25 by default).
+converged or a solver error (0.25 by default). When a time step is rejected,
+the systems that are not in the criterion start again from the solution of the
+last accepted time step.
 
 Possible choices for @var{integration-method} are: @code{"Euler"},
 @code{"Trapezoidal"}, @code{"Gear_2"}, @code{"Gear_3"}, @code{"Gear_4"},
