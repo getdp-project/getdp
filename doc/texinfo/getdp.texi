@@ -8411,10 +8411,10 @@ The domain decomposition preconditioners of PETSc (@code{-pc_type asm},
 extended algebraically through the graph of the matrix
 (@code{-pc_asm_overlap}).
 
-With a mesh partitioned by Gmsh with an overlap, one partition per process
-(or a multiple of their number) and layers of elements of the neighboring
-partitions around each one, and the option @code{-getdp_mesh_overlap}, the
-subdomain of a process is instead its mesh partition extended by its overlap:
+With a mesh partitioned by Gmsh with an overlap, one partition per process (or
+more: they are merged) and layers of elements of the neighboring partitions
+around each one, and the option @code{-getdp_mesh_overlap}, the subdomain of a
+process is instead its mesh partition extended by its overlap:
 the unknowns of these elements, through the Link constraints if any (a periodic
 copy of an unknown stands for it), and those of the global quantities they
 involve. This is usually a much better subdomain for edge elements than the

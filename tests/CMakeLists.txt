@@ -2077,6 +2077,13 @@ getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
 getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
            GETDP "${helmholtz} -setnumber TransmissionOrder 2 ${asm} \
                   ${max_it} 60")
+# with a number of partitions that is not a multiple of the number of ranks: they
+# are merged, unevenly
+getdp_test(NAME helmholtz_oras_uneven MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -part 5 -overlap 1 -save_all \
+                 -o helmholtz_oras_uneven.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_oras_uneven.msh \
+                  -solve Helmholtz -pos Helmholtz ${asm} ${max_it} 60")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
 # transmission condition being on the tangential trace of the electric field,
 # on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2

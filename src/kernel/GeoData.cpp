@@ -215,8 +215,8 @@ void Geo_ForEachElementContaining(struct GeoData *GeoData_P,
 // its elements are thus partitioned here, by recursive coordinate bisection of
 // the elements that are in no element of higher dimension, the others following
 // the element that contains them (or by merging its partitions, if their number
-// is a multiple of the number of ranks). Partitioning the mesh with Gmsh gives
-// better partitions.
+// is a multiple of the number of ranks, or if it is larger and their overlap is
+// used). Partitioning the mesh with Gmsh gives better partitions.
 static void Geo_SetPartitions(struct GeoData *GeoData_P)
 {
   int np = Message::GetCommSize(), n = List_Nbr(GeoData_P->Elements);
@@ -226,7 +226,7 @@ static void Geo_SetPartitions(struct GeoData *GeoData_P)
     nbr = std::max(
       nbr, ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, i))->Partition);
   if(nbr == np) return;
-  if(nbr > np && nbr % np == 0) {
+  if(nbr > np && (nbr % np == 0 || GeoData_P->Overlap)) {
     Message::Info("Merging the %d mesh partitions for %d ranks", nbr, np);
     for(int i = 0; i < n; i++) {
       struct Geo_Element *e =
@@ -241,6 +241,9 @@ static void Geo_SetPartitions(struct GeoData *GeoData_P)
       Message::Warning("The overlap of the mesh partitions is not used (they "
                        "are not those of the ranks)");
       GeoData_P->Overlap->clear();
+      Geo_FreeElements(GeoData_P->OverlapBoundary);
+      GeoData_P->OverlapBoundary =
+        List_Create(1, 1, sizeof(struct Geo_Element));
     }
     // the barycenters of the elements
     std::vector<double> x[3];
@@ -2254,10 +2257,11 @@ bool Geo_IsElementInOverlapOfThisRank(int Index_Element)
 // evaluated in the material of the subdomain along its boundary, also where
 // it lies on an interface between two regions. Each one is a facet of one
 // element of the subdomain exactly: the facets between two elements of the
-// subdomain (between partitions merged on a rank) are left out. (An element of
-// the subdomain in several regions gives the first one.) Their edges and
-// facets get their numbers in the mesh. Computed when the mesh or its part
-// changes.
+// subdomain (between partitions merged on a rank) are left out, and a facet on
+// the boundary of the overlaps of several partitions of the rank is given once.
+// (An element of the subdomain in several regions gives the first one.) Their
+// edges and facets get their numbers in the mesh. Computed when the mesh or its
+// part changes.
 const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
 {
   static const struct GeoData *geo = NULL;
@@ -2288,7 +2292,8 @@ const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
     for(int k = 0; k < ge->NbrNodes; k++)
       around[abs(ge->NumNodes[k])].push_back(e);
   }
-  std::vector<int> top;
+  std::vector<int> top, nodes;
+  std::set<std::vector<int> > done; // the nodes of the elements of mine
   for(int i = 0; i < nb; i++) {
     struct Geo_Element *b = &b0[i];
     if(Geo_RankOfPartition(b->Partition) != me || !b->NbrNodes) continue;
@@ -2314,6 +2319,10 @@ const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
       if(first < 0) first = e;
     }
     if(keys.size() != 1) continue;
+    nodes.assign(b->NumNodes, b->NumNodes + b->NbrNodes);
+    for(int &t : nodes) t = abs(t);
+    std::sort(nodes.begin(), nodes.end());
+    if(!done.insert(nodes).second) continue;
     b->Region = Geo_GetGeoElement(first)->Region;
     if(GeoData_P->NumCurrentEdge && !b->NbrEdges) Geo_CreateEdgesOfElement(b);
     if(GeoData_P->NumCurrentFacet && !b->NbrFacets) Geo_CreateFacetsOfElement(b);
