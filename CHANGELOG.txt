@@ -1,44 +1,34 @@
 4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial; faster
 parsing, assembly, integral quantities and post-processing, with less memory;
 improved MPI support (meshes partitioned when read, each process holding the
-unknowns of its partition, .pre, .res and field maps written in parallel);
-hierarchical function spaces of arbitrary order (BF_*Legendre, with tree gauges)
-and 2nd order edge elements on all element types; automatic entities, Jacobians
-and integration rules (Auto); automatic iterative solvers (-getdp_solver auto:
-BoomerAMG, AMS, PRESB), reuse of preconditioners and domain decomposition,
-overlapping (PCASM, PCHPDDM, ORAS) or substructured (-getdp_substructured), with
-transmission conditions up to Pade approximations and PMLs; inexact Newton with
-line search and PETSc SNES in SolveNL; 2nd order time stepping also for
-nonlinear problems and circuits, new TimeLoopMidpoint and TimeLoopBDF; faster
-multi-harmonic analysis, on the common period of the frequencies, which can
-start a time stepping and read solutions with other frequencies; field maps on
-high-order elements, mesh-based in MSH 4.2 by default; VTU output for ParaView
-(NodeVTU, ElementVTU); FourierTransform of each region; SurfaceArea and
-GetVolume of curved elements and of lists of regions; new ReadTable,
-SingleProcess and ValueFromMap.
-Incompatible changes: output files are relative to the main file
-(MainDirectory); SLEPc is the default eigensolver; .res format 1.2 (frequencies
-and eigenvalues stored apart from the time) and .pre files with the unknowns
-fixed by a resolution (the .pre files of older versions with edges or facets are
-not read any more); quantities without Dof{} terms get their degrees of freedom;
-Init values are applied at each InitSolution; ranges and For loops with a
-fractional step include their last value; a Print at time values or time steps
-without solution prints nothing; Print[q[A], OnRegion B] of a Term is 0 if A and
-B are disjoint (A was ignored); element supports of integral quantities are
-intersected with the domain of the quantity; ChangeOfCoordinates in Print starts
-from the mesh coordinates at each time step; the radius of wires is a parameter
-of Laplace and GradLaplace; the incidence angle of AcousticFieldSoftCylinder and
-AcousticFieldHardCylinder has the opposite sign; errors in Python code stop the
-run; renamed IterativeLoopAdvanced, SetSolverOptions, WithConstant
-(AlignedWith), MHFromTime and MHCouplingFromTime (the older names are reported);
-removed the deprecated or broken combined quantities in Print, old mesh
-adaptation, OpenMP (-nt), -xdata, Zitsol, Lanczos, Write[], -fd_jacobian,
-differential geometry functions (Hodge, WedgeProduct, PullBack, ...), *_Vinch_K
-hysteresis functions (use *_EB), NSx and NPxGrad operators, and the basis
-functions BF_Edge_2F, _2V, _3E, _3V, _4V, BF_Node_3V and BF_Wire; GetDP now
-requires C++17, CMake 3.10 and PETSc 3.12 (3.17 in real arithmetic with hypre,
-3.25 for PCHPDDM), and its mesh-based views Gmsh 5.0 (use -list-based for older
-versions); many bug fixes.
+unknowns of its partition, parallel output); hierarchical function spaces of
+arbitrary order (BF_*Legendre) and 2nd order edge elements on all element types;
+automatic entities, Jacobians and integration rules (Auto); automatic iterative
+solvers (-getdp_solver auto) and domain decomposition, overlapping or
+substructured, with optimized transmission conditions; inexact Newton, line
+search and PETSc SNES in SolveNL; 2nd order time stepping for nonlinear problems
+and circuits (TimeLoopMidpoint, TimeLoopBDF); faster multi-harmonic analysis,
+which can start a time stepping; mesh-based field maps on high-order elements
+and VTU output; new ReadTable, SingleProcess and ValueFromMap.
+Incompatible changes: output files are relative to the main file; SLEPc is the
+default eigensolver; new .res (1.2) and .pre formats (the .pre files of older
+versions with edges or facets are not read any more); quantities without Dof{}
+terms get their degrees of freedom; Init values are applied at each
+InitSolution; ranges and For loops with a fractional step include their last
+value; Print prints nothing at times without solution, gives 0 for a Term on a
+region disjoint from OnRegion, and starts ChangeOfCoordinates from the mesh
+coordinates at each time step; element supports of integral quantities are
+intersected with their domain; the radius of wires is a parameter of Laplace and
+GradLaplace; the incidence angle of AcousticField*Cylinder has the opposite
+sign; errors in Python code stop the run; renamed IterativeLoopAdvanced,
+SetSolverOptions, WithConstant, MHFromTime and MHCouplingFromTime (the older
+names are reported); removed combined quantities in Print, old mesh adaptation,
+OpenMP (-nt), -xdata, Zitsol, Lanczos, Write[], -fd_jacobian, differential
+geometry functions, *_Vinch_K hysteresis functions (use *_EB), NSx and NPxGrad
+operators, and the basis functions BF_Edge_2F, _2V, _3E, _3V, _4V, BF_Node_3V
+and BF_Wire; GetDP now requires C++17, CMake 3.10, PETSc 3.12 (3.17 in real
+arithmetic with hypre, 3.25 for PCHPDDM) and, for mesh-based views, Gmsh 5.0
+(use -list-based for older versions); many bug fixes.
 
 3.5.0 (May 13, 2022): generalized Trace operator on non-conforming meshes; new
 Errf function; source code reorganization.
