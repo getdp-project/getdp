@@ -1801,15 +1801,31 @@ void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P)
 // basis function D1 on the entity D2. A Dof is defined once, by the first
 // constraint (or the absence of constraint) found for it; Set gives its type
 // and its data, for the harmonic k.
+//
+// An unknown belongs to the lowest of the partitions (Partition > 0) of the
+// elements that use it, not to that of the first one, which depends on the order
+// of the elements (with the overlap of the mesh partitions a rank also has
+// elements of the other partitions): the unknowns of the nodes, edges and facets
+// of an interface between two partitions then all have the same owner. The
+// restricted additive Schwarz methods, which take each unknown from its owner,
+// need it to converge well with basis functions of order 2 and more.
 template <class SetFunction>
-static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set)
+static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set,
+                           int Partition = 0)
 {
   struct Dof Dof;
   Dof.NumType = D1;
   Dof.Entity = D2;
   for(int k = 0; k < NbrHar; k += gSCALAR_SIZE) {
     Dof.Harmonic = k;
-    if(Dof_Find(Current.DofData, &Dof, true)) continue;
+    if(struct Dof *found = Dof_Find(Current.DofData, &Dof, true)) {
+      if(Partition > 0 &&
+         (found->Type == DOF_UNKNOWN || found->Type == DOF_UNKNOWN_INIT) &&
+         found->Case.Unknown.NumDof == -1 &&
+         found->Case.Unknown.PartitionOrNonLocal > Partition)
+        found->Case.Unknown.PartitionOrNonLocal = Partition;
+      continue;
+    }
     Set(Dof, k);
     Dof_Add(Current.DofData, &Dof);
   }
@@ -1879,7 +1895,7 @@ void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
     LinAlg_SetScalar(&Dof.Val2, &Val2[k]);
     Dof.Case.Unknown.NumDof = -1;
     Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-  });
+  }, PartitionOrNonLocal);
 }
 
 // An unknown with an initial value given by another resolution
@@ -1895,7 +1911,7 @@ void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
     LinAlg_ZeroScalar(&Dof.Val2);
     Dof.Case.Unknown.NumDof = -1;
     Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-  });
+  }, PartitionOrNonLocal);
 }
 
 // A Dof linked to the Dof of another entity, times a real coefficient (Link)
@@ -1929,7 +1945,7 @@ void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal)
     Dof.Type = DOF_UNKNOWN;
     Dof.Case.Unknown.NumDof = -1;
     Dof.Case.Unknown.PartitionOrNonLocal = PartitionOrNonLocal;
-  });
+  }, PartitionOrNonLocal);
 }
 
 bool Dof_UseLocalDofs()
