@@ -82,6 +82,9 @@ struct _SubdomainMatrix {
   // long as their subdomain is the same (rows)
   std::map<int, _Storage> blocks;
   std::vector<PetscInt> rows;
+  // without overlap, the transmission terms on the interfaces (see
+  // _getSubdomainWithInterfaces)
+  std::map<int, _Storage> interfaces;
 };
 static std::map<int, _SubdomainMatrix> _subdomainMatrices;
 
@@ -154,8 +157,10 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
 #else
   const bool hpddm = false;
 #endif
-  if(!set || !(hpddm || (!strcmp(type, PCASM) && transmission)) ||
-     D->NbrDof != n ||
+  const bool needed = Opt.Substructured ?
+    transmission :
+    (set && (hpddm || (!strcmp(type, PCASM) && transmission)));
+  if(!needed || D->NbrDof != n ||
      !_getSubdomainRows(D, n, lo, hi, PetscObjectComm((PetscObject)A->M),
                         _sub.rows)) {
     m.blocks.clear();
@@ -181,6 +186,8 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
   _sub.block = nullptr;
   _sub.local = _Storage(0, (PetscInt)_sub.rows.size());
   if(transmission) _sub.boundary = _Storage(0, (PetscInt)_sub.rows.size());
+  _sub.interfaces.clear();
+  _sub.neighbor = -1;
   _sub.blocks = std::move(m.blocks);
   m.blocks.clear();
   return true;
@@ -190,9 +197,10 @@ bool LinAlg_AssemblesSubdomainMatrix() { return _sub.A != nullptr; }
 
 void LinAlg_SubdomainMatrixOnly(bool only) { _sub.only = only; }
 
-void LinAlg_SubdomainTransmissionTerms(bool transmission)
+void LinAlg_SubdomainTransmissionTerms(bool transmission, int neighbor)
 {
   _sub.transmission = transmission;
+  _sub.neighbor = neighbor;
 }
 
 void LinAlg_SubdomainBlock(int k, bool apart)
@@ -276,6 +284,8 @@ void LinAlg_EndSubdomainMatrix()
     _try(MatDuplicate(m.N, MAT_COPY_VALUES, &m.ORAS));
     _try(MatSetOption(m.ORAS, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
     for(PetscInt i = 0; i < n; i++) _setRow(m.ORAS, i, _sub.boundary.row(i));
+    for(auto &s : _sub.interfaces)
+      for(PetscInt i = 0; i < n; i++) _setRow(m.ORAS, i, s.second.row(i));
     _try(MatAssemblyBegin(m.ORAS, MAT_FINAL_ASSEMBLY));
     _try(MatAssemblyEnd(m.ORAS, MAT_FINAL_ASSEMBLY));
   }
@@ -286,12 +296,29 @@ void LinAlg_EndSubdomainMatrix()
   m.blocks = std::move(_sub.blocks);
   _sub.blocks.clear();
   m.rows = _sub.rows;
+  m.interfaces = std::move(_sub.interfaces);
+  _sub.interfaces.clear();
   _sub.A = _sub.Jac = nullptr;
   _sub.only = _sub.transmission = _sub.apart = false;
   _sub.block = nullptr;
   _sub.local = _Storage();
   _sub.boundary = _Storage();
   std::vector<PetscInt>().swap(_sub.rows);
+}
+
+bool _getSubdomainWithInterfaces(gMatrix *A, Mat *M,
+                                 std::vector<PetscInt> **rows,
+                                 std::map<int, _Storage> **interfaces,
+                                 int *generation)
+{
+  auto it = A->D ? _subdomainMatrices.find(A->D->Id) : _subdomainMatrices.end();
+  if(it == _subdomainMatrices.end() || !it->second.ORAS || it->second.of != A)
+    return false;
+  *M = it->second.ORAS;
+  *rows = &it->second.rows;
+  *interfaces = &it->second.interfaces;
+  *generation = it->second.generation;
+  return true;
 }
 
 // whether the preconditioner of a solver uses the local matrix of an older

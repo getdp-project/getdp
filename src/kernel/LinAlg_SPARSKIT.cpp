@@ -478,7 +478,7 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
 void LinAlg_EndSubdomainMatrix() {}
 bool LinAlg_AssemblesSubdomainMatrix() { return false; }
 void LinAlg_SubdomainMatrixOnly(bool only) {}
-void LinAlg_SubdomainTransmissionTerms(bool transmission) {}
+void LinAlg_SubdomainTransmissionTerms(bool transmission, int neighbor) {}
 void LinAlg_SubdomainBlock(int k, bool apart) {}
 void LinAlg_FlushElementCache() {}
 
@@ -495,6 +495,17 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   Solver->Params.Re_Use_LU = 1;
   solve_matrix(&A->M, &Solver->Params, B->V, X->V);
   Solver->Params.Re_Use_LU = tmp;
+}
+
+void LinAlg_SolveMultiple(gMatrix *A, std::vector<gVector> &B, gSolver *Solver,
+                          std::vector<gVector *> &X, int solverIndex)
+{
+  for(std::size_t i = 0; i < B.size() && i < X.size(); i++) {
+    if(!i)
+      LinAlg_Solve(A, &B[i], Solver, X[i], solverIndex);
+    else
+      LinAlg_SolveAgain(A, &B[i], Solver, X[i], solverIndex);
+  }
 }
 
 int LinAlg_SolveNL(gMatrix *A, gVector *B, gMatrix *J, gVector *R,

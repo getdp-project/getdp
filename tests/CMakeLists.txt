@@ -1158,6 +1158,12 @@ getdp_test(NAME generate_list_of_rhs GMSH "generate_list_of_rhs.geo -1"
            GETDP "generate_list_of_rhs.pro -msh generate_list_of_rhs.msh \
                   -solve R")
 
+# SolveListOfRHS: all the right-hand sides at once, compared with the solution
+# for each of them (see solve_list_of_rhs.pro)
+getdp_test(NAME solve_list_of_rhs
+           GMSH "helmholtz_oras.geo -2 -o solve_list_of_rhs.msh"
+           GETDP "solve_list_of_rhs.pro -msh solve_list_of_rhs.msh -solve R")
+
 # IterativeTimeReduction that reaches NbrMaxIteration (see
 # time_reduction_max.pro)
 getdp_test(NAME time_reduction_max GMSH "time_reduction.geo -1"
@@ -2077,13 +2083,37 @@ getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
 getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
            GETDP "${helmholtz} -setnumber TransmissionOrder 2 ${asm} \
                   ${max_it} 60")
-# with a number of partitions that is not a multiple of the number of ranks: they
-# are merged, unevenly
+# with several sources, solved together by the block GMRES of HPDDM (KSPHPDDM)
+# (27 iterations; -ksp_type hpddm needs PETSc with HPDDM, as PCHPDDM)
+if(TEST_HPDDM)
+  getdp_test(NAME helmholtz_oras_list_of_rhs MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "solve_list_of_rhs.pro -msh helmholtz_oras.msh -solve R \
+                    ${asm} ${max_it} 60 -ksp_type hpddm -ksp_hpddm_type gmres \
+                    -setnumber Tol 1e-5")
+endif()
+# the substructured optimized Schwarz method: the same terms, on the interfaces
+# of the partitions without overlap (46 iterations on 3 ranks; 123 with the
+# condition of first order)
+set(substructured "-getdp_substructured -ksp_type gmres -ksp_rtol 1e-12")
+getdp_test(NAME helmholtz_substructured MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+                 -o helmholtz_substructured.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_substructured.msh \
+                  -solve Helmholtz -pos Helmholtz ${substructured} \
+                  -setnumber TransmissionOrder 2 ${max_it} 80")
+# the two methods with a number of partitions that is not a multiple of the
+# number of ranks: they are merged, unevenly
 getdp_test(NAME helmholtz_oras_uneven MPI_ONLY
            GMSH "helmholtz_oras.geo -2 -part 5 -overlap 1 -save_all \
                  -o helmholtz_oras_uneven.msh"
            GETDP "helmholtz_oras.pro -msh helmholtz_oras_uneven.msh \
                   -solve Helmholtz -pos Helmholtz ${asm} ${max_it} 60")
+getdp_test(NAME helmholtz_substructured_uneven MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -part 5 -save_all \
+                 -o helmholtz_substructured_uneven.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_substructured_uneven.msh \
+                  -solve Helmholtz -pos Helmholtz ${substructured} \
+                  -setnumber TransmissionOrder 2 ${max_it} 80")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
 # transmission condition being on the tangential trace of the electric field,
 # on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2

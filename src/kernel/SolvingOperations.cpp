@@ -267,6 +267,10 @@ void Treatment_Operation(struct Resolution *Resolution_P, List_T *Operation_L,
       Operation_Solve(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                       Resolution2_P, DofData2_P0);
       break;
+    case OPERATION_SOLVELISTOFRHS:
+      Operation_SolveListOfRHS(Resolution_P, Operation_P, DofData_P0,
+                               GeoData_P0, Resolution2_P, DofData2_P0);
+      break;
     case OPERATION_SOLVENL:
       Operation_SolveNL(Resolution_P, Operation_P, DofData_P0, GeoData_P0,
                         Resolution2_P, DofData2_P0);

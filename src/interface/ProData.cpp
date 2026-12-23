@@ -1392,6 +1392,7 @@ void Print_Operation(struct Resolution *RE, List_T *Operation_L)
     case OPERATION_GENERATEONLYJAC:
     case OPERATION_GENERATESEPARATE:
     case OPERATION_SOLVE:
+    case OPERATION_SOLVELISTOFRHS:
     case OPERATION_SOLVEJAC:
     case OPERATION_SOLVENL:
     case OPERATION_INITSOLUTION:

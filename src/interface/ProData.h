@@ -1496,6 +1496,7 @@ struct IterativeLoopSystem {
 #define OPERATION_READTABLE 120
 #define OPERATION_SETSOLVERMATRIX 121
 #define OPERATION_TIMELOOPBDF 122
+#define OPERATION_SOLVELISTOFRHS 123
 
 // The roles of the blocks of a system given by SetSolverMatrix
 #define SOLVERMATRIX_GENEO 1 // right-hand side of the GenEO eigenproblems
@@ -1781,6 +1782,10 @@ struct Options {
   // read, to extend the partitions of the ranks to it (PETSc option
   // -getdp_mesh_overlap, see LinAlg_InitializeSolver)
   bool MeshOverlap = false;
+  // whether the subdomains of the ranks are their partitions, without overlap,
+  // for the substructured solver (PETSc option -getdp_substructured, which
+  // also sets MeshOverlap, see LinAlg_PETSC_OSM.cpp)
+  bool Substructured = false;
 
   // --- Output
 

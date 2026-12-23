@@ -985,8 +985,11 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   if(subdomainMatrix) {
     Run.AddAllRows = true;
     LinAlg_SubdomainMatrixOnly(true);
-    LinAlg_SubdomainTransmissionTerms(true);
     for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
+      // (without overlap, for the interface with the rank on the other side)
+      LinAlg_SubdomainTransmissionTerms(
+        true, Opt.Substructured ? Geo_RankOfPartition(ge->ElementaryRegion) :
+                                  -1);
       Element.GeoElement = ge;
       Element.Num = ge->Num;
       Element.Type = ge->Type;

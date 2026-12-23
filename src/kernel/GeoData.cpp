@@ -215,8 +215,9 @@ void Geo_ForEachElementContaining(struct GeoData *GeoData_P,
 // its elements are thus partitioned here, by recursive coordinate bisection of
 // the elements that are in no element of higher dimension, the others following
 // the element that contains them (or by merging its partitions, if their number
-// is a multiple of the number of ranks, or if it is larger and their overlap is
-// used). Partitioning the mesh with Gmsh gives better partitions.
+// is a multiple of the number of ranks, or if it is larger and their overlap or
+// their interfaces are used). Partitioning the mesh with Gmsh gives better
+// partitions.
 static void Geo_SetPartitions(struct GeoData *GeoData_P)
 {
   int np = Message::GetCommSize(), n = List_Nbr(GeoData_P->Elements);
@@ -1366,8 +1367,22 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
   std::vector<std::pair<int, int> > boundaries; // (entity, partition)
+  std::vector<int> others; // see below
   for(const auto &dt : dimTags) {
     if(dt.first != dim && dt.first != dim - 1) continue;
+    if(Opt.Substructured) {
+      // without overlap, the boundaries of the subdomains are the interfaces
+      // between two partitions, once for each of them, with the other one
+      std::vector<int> p;
+      if(dt.first == dim - 1) gmsh::model::getPartitions(dt.first, dt.second, p);
+      if(p.size() == 2) {
+        boundaries.push_back({dt.second, p[0]});
+        others.push_back(p[1]);
+        boundaries.push_back({dt.second, p[1]});
+        others.push_back(p[0]);
+      }
+      continue;
+    }
     // the entities of the model (not partitioned)
     std::vector<int> partitions, physicals;
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
@@ -1408,7 +1423,8 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
   struct Geo_Element e;
   e.NbrEdges = e.NbrFacets = 0;
   e.NumEdges = e.NumFacets = NULL;
-  for(auto &b : boundaries) {
+  for(std::size_t ib = 0; ib < boundaries.size(); ib++) {
+    const auto &b = boundaries[ib];
     gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags,
                                    dim - 1, b.first);
     for(std::size_t i = 0; i < elementTypes.size(); i++) {
@@ -1417,7 +1433,8 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       for(std::size_t j = 0; j < elementTags[i].size(); j++) {
         e.Num = (int)elementTags[i][j];
         e.Region = 0; // (see Geo_GetOverlapBoundaryOfThisRank)
-        e.ElementaryRegion = b.first;
+        // (or the partition on the other side of an interface)
+        e.ElementaryRegion = Opt.Substructured ? others[ib] : b.first;
         e.Partition = b.second;
         e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
         for(int k = 0; k < e.NbrNodes; k++)
@@ -1426,7 +1443,11 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
-  if(GeoData_P->Overlap->empty())
+  if(Opt.Substructured)
+    Message::Info("%d elements on the interfaces of the %d mesh partitions",
+                  List_Nbr(GeoData_P->OverlapBoundary) / 2,
+                  GeoData_P->NbrPartitions);
+  else if(GeoData_P->Overlap->empty())
     Message::Warning("The mesh partitions have no overlap (gmsh -part n "
                      "-overlap k)");
   else

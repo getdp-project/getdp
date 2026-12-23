@@ -141,6 +141,11 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
   PetscBool overlap = PETSC_FALSE;
   PetscOptionsGetBool(NULL, NULL, "-getdp_mesh_overlap", &overlap, NULL);
   Opt.MeshOverlap = overlap;
+  // or, for the substructured solver, the partitions without overlap
+  PetscBool substructured = PETSC_FALSE;
+  PetscOptionsGetBool(NULL, NULL, "-getdp_substructured", &substructured, NULL);
+  Opt.Substructured = substructured;
+  if(substructured) Opt.MeshOverlap = true;
 }
 
 static void _clearGhosts();
@@ -149,6 +154,7 @@ void LinAlg_FinalizeSolver()
 {
   if(SolverInitialized) {
     _clearGhosts();
+    _clearSubstructured();
     _clearSubdomainMatrices();
 #if defined(HAVE_SLEPC)
     SlepcFinalize();
@@ -429,6 +435,14 @@ _SubdomainAssembly _sub;
 
 static _Storage &_subdomainStorage()
 {
+  if(_sub.transmission && _sub.neighbor >= 0) {
+    auto it = _sub.interfaces.find(_sub.neighbor);
+    if(it == _sub.interfaces.end())
+      it = _sub.interfaces
+             .emplace(_sub.neighbor, _Storage(0, (PetscInt)_sub.rows.size()))
+             .first;
+    return it->second;
+  }
   if(_sub.transmission) return _sub.boundary;
   return _sub.block ? *_sub.block : _sub.local;
 }
@@ -2483,6 +2497,87 @@ static void _unlock(Vec v)
   if(state < 0) _try(VecLockWriteSet(v, PETSC_FALSE));
 }
 
+// Sets up the linear solver kspIndex of Solver for the matrix A (and the
+// right-hand side B, for its tolerance), with a new preconditioner if precond:
+// keep tells whether the preconditioner of the previous solve is nevertheless
+// kept (see _reuseFactor), and reused whether the matrix the solver was set up
+// with is used again (see _getOperator)
+static void _setupSolver(gMatrix *A, Vec B, gSolver *Solver, int precond,
+                         int kspIndex, bool &keep, bool &reused)
+{
+  // With -getdp_mat_spd the user states that the matrices are symmetric
+  // positive definite, which GetDP cannot know: a Cholesky factorization by
+  // MUMPS then does no pivoting (SYM = 1 instead of 2). The flags are set
+  // before each solve, as an assembly resets them.
+  PetscBool spd = PETSC_FALSE;
+  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_mat_spd", &spd, NULL));
+  if(spd) {
+    _try(MatSetOption(A->M, MAT_SYMMETRIC, PETSC_TRUE));
+    _try(MatSetOption(A->M, MAT_SPD, PETSC_TRUE));
+  }
+
+  KSP &ksp = Solver->ksp[kspIndex];
+  const double reuseRate = Solver->state->ksp[kspIndex].reuseRate;
+  int &subdomainMatrix = Solver->state->ksp[kspIndex].subdomainMatrix;
+  // whether the preconditioner of the previous solve is kept for this new
+  // matrix (see _reuseFactor)
+  double reuseFactor = _reuseFactor();
+  keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0.);
+  // (not a preconditioner whose right-hand sides are cleaned with what was
+  // found from its matrix, which the new one may not share, e.g. a mass term)
+  if(keep && _cleansRHSForAMS(ksp)) keep = false;
+  // A solver whose preconditioner cannot be set up again for a new matrix is
+  // created again instead: hypre's AMS does not free the data of its previous
+  // setup, and PCHPDDM gets the local matrices of the subdomains before its
+  // setup
+  if(ksp && precond && !keep &&
+     (_usesAMS(ksp) || _subdomainMatrixChanged(subdomainMatrix, A)))
+    _destroyKSP(Solver, kspIndex);
+  reused = false;
+  if(!ksp) {
+    _createKSP(&ksp, A->M);
+    if(_autoSolverOn()) _autoSolver(A->D, ksp, A->M);
+  }
+  else
+    reused = _setOperators(ksp, A->M, keep ? 0 : precond);
+  if(keep) Message::Info("Keeping the preconditioner of the previous solve");
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+
+  // override the default options with the ones from the option database (if
+  // any)
+  _try(KSPSetFromOptions(ksp));
+  _setLinearSolverTolerance(ksp, Solver, kspIndex, B);
+  _setFields(A->D, pc, A->M);
+  _setMeshOverlapSubdomains(A, pc, &subdomainMatrix);
+  if(_needsAMSSetup(pc))
+    _setupAMS(A->D, pc, A->M);
+  else
+    _setupAMSOfFields(A->D, ksp, pc, A->M);
+  _setupPRESB(A->D, ksp, pc, A->M);
+
+  PetscInt n;
+  _try(MatGetSize(A->M, &n, NULL));
+  const char *ksptype = "";
+  _try(KSPGetType(ksp, &ksptype));
+  const char *pctype = "";
+  _try(PCGetType(pc, &pctype));
+
+  // (only a factorization has a solver package)
+  MatSolverType stype = NULL;
+  _try(PCFactorGetMatSolverType(pc, &stype));
+
+  Message::Info("N: %ld - %s %s%s%s", long(n), ksptype, pctype,
+                stype ? " " : "", stype ? stype : "");
+
+  // (PRESB sets AMS up when it is set up, also in a field, whose solver is set
+  // up with the blocks)
+  if(_isPRESB(pc)) {
+    _try(KSPSetUp(ksp));
+    _try(KSPSetUpOnBlocks(ksp));
+  }
+}
+
 static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                    int precond, int kspIndex)
 {
@@ -2499,77 +2594,21 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
     return;
   }
 
+  if(_useSubstructured(A)) {
+    _report(_solveSubstructured(A, {B->V}, {X->V}));
+    _fillseq(X);
+    return;
+  }
+
   if(kspIndex != 0) Message::Info("Using solver index %d", kspIndex);
 
-  // With -getdp_mat_spd the user states that the matrices are symmetric
-  // positive definite, which GetDP cannot know: a Cholesky factorization by
-  // MUMPS then does no pivoting (SYM = 1 instead of 2). The flags are set
-  // before each solve, as an assembly resets them.
-  PetscBool spd = PETSC_FALSE;
-  _try(PetscOptionsGetBool(NULL, NULL, "-getdp_mat_spd", &spd, NULL));
-  if(spd) {
-    _try(MatSetOption(A->M, MAT_SYMMETRIC, PETSC_TRUE));
-    _try(MatSetOption(A->M, MAT_SPD, PETSC_TRUE));
-  }
-
+  bool keep, reused;
+  _setupSolver(A, B->V, Solver, precond, kspIndex, keep, reused);
   KSP &ksp = Solver->ksp[kspIndex];
   double &reuseRate = Solver->state->ksp[kspIndex].reuseRate;
-  int &subdomainMatrix = Solver->state->ksp[kspIndex].subdomainMatrix;
-  // whether the preconditioner of the previous solve is kept for this new
-  // matrix (see _reuseFactor)
   double reuseFactor = _reuseFactor();
-  bool keep = (reuseFactor > 0. && ksp && precond && reuseRate > 0.);
-  // (not a preconditioner whose right-hand sides are cleaned with what was
-  // found from its matrix, which the new one may not share, e.g. a mass term)
-  if(keep && _cleansRHSForAMS(ksp)) keep = false;
-  // A solver whose preconditioner cannot be set up again for a new matrix is
-  // created again instead: hypre's AMS does not free the data of its previous
-  // setup, and PCHPDDM gets the local matrices of the subdomains before its
-  // setup
-  if(ksp && precond && !keep &&
-     (_usesAMS(ksp) || _subdomainMatrixChanged(subdomainMatrix, A)))
-    _destroyKSP(Solver, kspIndex);
-  bool reused = false; // the matrix the KSP was set up with is used again
-  if(!ksp) {
-    _createKSP(&ksp, A->M);
-    if(_autoSolverOn()) _autoSolver(A->D, ksp, A->M);
-  }
-  else
-    reused = _setOperators(ksp, A->M, keep ? 0 : precond);
-  if(keep) Message::Info("Keeping the preconditioner of the previous solve");
   PC pc;
   _try(KSPGetPC(ksp, &pc));
-
-  // override the default options with the ones from the option database (if
-  // any)
-  _try(KSPSetFromOptions(ksp));
-  _setLinearSolverTolerance(ksp, Solver, kspIndex, B->V);
-  _setFields(A->D, pc, A->M);
-  _setMeshOverlapSubdomains(A, pc, &subdomainMatrix);
-  if(_needsAMSSetup(pc))
-    _setupAMS(A->D, pc, A->M);
-  else
-    _setupAMSOfFields(A->D, ksp, pc, A->M);
-  _setupPRESB(A->D, ksp, pc, A->M);
-
-  const char *ksptype = "";
-  _try(KSPGetType(ksp, &ksptype));
-  const char *pctype = "";
-  _try(PCGetType(pc, &pctype));
-
-  // (only a factorization has a solver package)
-  MatSolverType stype = NULL;
-  _try(PCFactorGetMatSolverType(pc, &stype));
-
-  Message::Info("N: %ld - %s %s%s%s", long(i), ksptype, pctype,
-                stype ? " " : "", stype ? stype : "");
-
-  // (PRESB sets AMS up when it is set up, also in a field, whose solver is set
-  // up with the blocks)
-  if(_isPRESB(pc)) {
-    _try(KSPSetUp(ksp));
-    _try(KSPSetUpOnBlocks(ksp));
-  }
   _cleanRHSForAMS(pc, B);
   // a failure of the solver (see _solveErrorHandler) is reported as a failed
   // solve, as when MUMPS fails, instead of a PETSc error with its traceback on
@@ -2586,6 +2625,9 @@ static void _solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
   }
 
 #if defined(PETSC_HAVE_MUMPS)
+  // (only a factorization has a solver package)
+  MatSolverType stype = NULL;
+  _try(PCFactorGetMatSolverType(pc, &stype));
   if(!failed && stype && !strcmp(stype, "mumps")) _checkMumps(pc);
 #endif
 
@@ -2674,6 +2716,89 @@ void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                        int solverIndex)
 {
   _solve(A, B, Solver, X, 0, solverIndex);
+}
+
+// The right-hand sides are the columns of a dense matrix, solved together:
+// with a direct solver, or with KSPHPDDM (-ksp_type hpddm), whose products by
+// the matrix, preconditioners (e.g. PCASM with a direct solver on each
+// subdomain) and orthogonalizations are done on blocks of vectors (of
+// -ksp_matsolve_batch_size columns, by default all). The other solvers of PETSc
+// solve them one after the other.
+void LinAlg_SolveMultiple(gMatrix *A, std::vector<gVector> &B, gSolver *Solver,
+                          std::vector<gVector *> &X, int kspIndex)
+{
+  if(B.empty() || B.size() != X.size()) {
+    Message::Error("Wrong number of right-hand sides (%d) or solutions (%d)",
+                   (int)B.size(), (int)X.size());
+    return;
+  }
+  if(kspIndex < 0 || kspIndex > 9) {
+    Message::Error("Linear Solver index out of range (%d)", kspIndex);
+    return;
+  }
+  PetscInt n, nloc;
+  _try(MatGetSize(A->M, &n, NULL));
+  _try(MatGetLocalSize(A->M, &nloc, NULL));
+  Current.KSPSystemSize = n;
+  if(!n) {
+    Message::Warning("Zero-size system: skipping solve!");
+    return;
+  }
+  if(_useSubstructured(A)) {
+    std::vector<Vec> b, x;
+    for(std::size_t i = 0; i < B.size(); i++) {
+      b.push_back(B[i].V);
+      x.push_back(X[i]->V);
+    }
+    _report(_solveSubstructured(A, b, x));
+    for(gVector *v : X) _fillseq(v);
+    return;
+  }
+
+  if(kspIndex != 0) Message::Info("Using solver index %d", kspIndex);
+
+  bool keep, reused;
+  _setupSolver(A, B[0].V, Solver, 1, kspIndex, keep, reused);
+  KSP ksp = Solver->ksp[kspIndex];
+  PC pc;
+  _try(KSPGetPC(ksp, &pc));
+
+  const PetscInt nrhs = B.size();
+  Message::Info("%d right-hand sides", (int)nrhs);
+  Mat MB, MX;
+  _try(MatCreateDense(MyComm, nloc, PETSC_DECIDE, n, nrhs, NULL, &MB));
+  _try(MatCreateDense(MyComm, nloc, PETSC_DECIDE, n, nrhs, NULL, &MX));
+  for(PetscInt i = 0; i < nrhs; i++) {
+    _cleanRHSForAMS(pc, &B[i]);
+    Vec col;
+    _try(MatDenseGetColumnVecWrite(MB, i, &col));
+    _try(VecCopy(B[i].V, col));
+    _try(MatDenseRestoreColumnVecWrite(MB, i, &col));
+  }
+  _try(MatAssemblyBegin(MB, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(MB, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyBegin(MX, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(MX, MAT_FINAL_ASSEMBLY));
+
+  _try(KSPMatSolve(ksp, MB, MX));
+#if defined(PETSC_HAVE_MUMPS)
+  MatSolverType stype = NULL;
+  _try(PCFactorGetMatSolverType(pc, &stype));
+  if(stype && !strcmp(stype, "mumps")) _checkMumps(pc);
+#endif
+
+  for(PetscInt i = 0; i < nrhs; i++) {
+    Vec col;
+    _try(MatDenseGetColumnVecRead(MX, i, &col));
+    _try(VecCopy(col, X[i]->V));
+    _try(MatDenseRestoreColumnVecRead(MX, i, &col));
+    // get the ghosts of the solution from the ranks that own them
+    _fillseq(X[i]);
+    if(_isHypre(pc)) _gaugeOnTreeForAMS(pc, X[i]);
+  }
+  _try(MatDestroy(&MB));
+  _try(MatDestroy(&MX));
+  if(!_report(ksp)) _destroyKSP(Solver, kspIndex);
 }
 
 void LinAlg_SetSolverOptions(const std::string &opt)

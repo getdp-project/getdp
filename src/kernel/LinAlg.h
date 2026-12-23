@@ -275,8 +275,9 @@ bool LinAlg_AssemblesSubdomainMatrix();
 // terms on its boundary
 void LinAlg_SubdomainMatrixOnly(bool only);
 // The entries added while transmission is set are those of the transmission
-// conditions
-void LinAlg_SubdomainTransmissionTerms(bool transmission);
+// conditions (on the interface with the rank neighbor, for subdomains without
+// overlap)
+void LinAlg_SubdomainTransmissionTerms(bool transmission, int neighbor = -1);
 // The entries added next are those of the block k > 0 of the system
 // (MatrixIndex): they go to the local matrix of the block, and only to it if
 // the block is kept apart from the system (SetSolverMatrix); k = 0 for the
@@ -290,6 +291,9 @@ void LinAlg_Solve(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                   int solverIndex = 0);
 void LinAlg_SolveAgain(gMatrix *A, gVector *B, gSolver *Solver, gVector *X,
                        int solverIndex = 0);
+// Solves A X[i] = B[i] for several right-hand sides at once
+void LinAlg_SolveMultiple(gMatrix *A, std::vector<gVector> &B, gSolver *Solver,
+                          std::vector<gVector *> &X, int solverIndex = 0);
 
 // Solves the nonlinear system of residual R = A(X) X - B and Jacobian matrix
 // Jac with the nonlinear solver solverIndex (0 to 9) of the solver (PETSc
