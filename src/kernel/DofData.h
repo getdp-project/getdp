@@ -136,6 +136,13 @@ struct CorrectionSolutions {
   List_T *Solutions;
 };
 
+// An auxiliary unknown of a subdomain, as an element defines it (see
+// DofData.AuxiliaryDofs): its neighbor, its key, and its constraint
+struct DefinedAuxiliaryDof {
+  int Neighbor, NumType, Entity, Constraint, EntityRef;
+  double Coef, Coef2;
+};
+
 struct DofData {
   int Num;
   // Unique in the run, and kept by the copies of the struct: identifies the
@@ -288,12 +295,15 @@ struct DofData {
   // 0 if a constraint fixes them. They are sorted by neighbor and by key,
   // AuxiliaryNeighbors giving the first one of each neighbor: the substructured
   // solver has unknowns for the interface with each neighbor (its rank), and
-  // there is one set (-1) otherwise. NbrAuxiliaryDofs is -1 until they are
-  // defined, by the first generation that needs them (see
-  // Dof_NumberAuxiliaryDofs).
+  // there is one set (-1) otherwise. They are defined by the first generation
+  // that needs them (AuxiliaryDofsDefined): DefinedAuxiliaryDofs are the
+  // definitions that the elements give meanwhile, with repetitions (see
+  // Dof_StartAuxiliaryDofs).
   int NbrAuxiliaryDofs;
+  bool AuxiliaryDofsDefined;
   std::vector<struct Dof> AuxiliaryDofs;
   std::vector<std::pair<int, int> > AuxiliaryNeighbors;
+  std::vector<struct DefinedAuxiliaryDof> DefinedAuxiliaryDofs;
 };
 
 int fcmp_Dof(const void *a, const void *b);
@@ -400,16 +410,18 @@ void Dof_SetSubdomainElement(bool in);
 void Dof_AddSubdomainDof(int D1, int D2);
 void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ);
 
-// The auxiliary unknowns of the subdomain (see DofData.AuxiliaryDofs):
-// Dof_DefineAuxiliaryDof defines a Dof that is not in the subdomain, with its
-// constraint (NONE, CST_LINK or CST_LINKCPLX, any other one fixing it), and
-// Dof_NumberAuxiliaryDofs numbers those that were defined. With
-// Dof_SearchAuxiliaryDofs(true, neighbor), Dof_GetDofStruct looks for a Dof
-// among those of this neighbor first.
-void Dof_DefineAuxiliaryDof(int D1, int D2, int neighbor, int Constraint,
+// The auxiliary unknowns of the subdomain (see DofData.AuxiliaryDofs). After
+// Dof_StartAuxiliaryDofs, Dof_DefineAuxiliaryDof defines a Dof that is not in
+// the subdomain, with its constraint (NONE, CST_LINK or CST_LINKCPLX, any other
+// one fixing it), and Dof_NumberAuxiliaryDofs numbers those that were defined.
+// Dof_SearchAuxiliaryDofs(true, neighbor) gives the neighbor of the terms that
+// are treated next (-1 without interfaces): Dof_DefineAuxiliaryDof defines the
+// Dofs of this neighbor, and Dof_GetDofStruct looks for a Dof among them first.
+void Dof_StartAuxiliaryDofs(struct DofData *DofData_P);
+void Dof_DefineAuxiliaryDof(int D1, int D2, int Constraint,
                             const double Value[], int D2_Link);
 void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P);
-void Dof_SearchAuxiliaryDofs(bool search, int neighbor = -1);
+void Dof_SearchAuxiliaryDofs(bool search, int neighbor);
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2);
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);

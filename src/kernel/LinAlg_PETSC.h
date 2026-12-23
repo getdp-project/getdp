@@ -56,10 +56,12 @@ inline int _ownerOf(const PetscInt *ranges, int size, PetscInt i)
 // (see LinAlg_StartSubdomainMatrix): the matrices whose entries they get (A,
 // and Jac if not NULL; A is NULL if none is assembled), whether the entries
 // only go to them (the elements of the subdomain that the rank does not
-// assemble), and to the transmission terms (on its boundary) instead of the
-// Neumann matrix, the global equations of the subdomain (sorted) and the rows
-// that the rank owns (lo to hi), and the rows of the Neumann matrix and of the
-// transmission terms, by position in them. The terms of the blocks of the
+// assemble), and to the transmission terms instead of the Neumann matrix, the
+// global equations of the subdomain (sorted) and the rows that the rank owns
+// (lo to hi), and the rows of the Neumann matrix and of the transmission
+// terms, by position in them: those of the interface with each neighbor (its
+// rank) for the substructured solver, all of them (-1) otherwise, neighbor
+// being the current one. The terms of the blocks of the
 // system (MatrixIndex) with GenerateOnly or a role (SetSolverMatrix) go to the
 // local matrix of their block (block), and only to it if the block is kept
 // apart from the system (apart).
@@ -69,9 +71,7 @@ struct _SubdomainAssembly {
   bool only = false, transmission = false, apart = false;
   std::vector<PetscInt> rows;
   PetscInt lo = 0, hi = 0;
-  _Storage local, boundary;
-  // for the substructured solver, the transmission terms of the interface with
-  // each neighbor, instead of boundary (neighbor is the current one)
+  _Storage local;
   std::map<int, _Storage> interfaces;
   int neighbor = -1;
   std::map<int, _Storage> blocks;
@@ -80,6 +80,7 @@ struct _SubdomainAssembly {
 extern _SubdomainAssembly _sub;
 
 void _fillseq(gVector *V);
+PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx);
 void _markseq(gVector *V);
 PetscScalar _getValue(gVector *V, PetscInt i);
 
@@ -127,6 +128,18 @@ void _clearSubdomainMatrices();
 bool _subdomainMatrixChanged(int generation, gMatrix *A);
 void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation);
 KSP _createSubdomainSolver(Mat M, const std::string &prefix);
+
+// A direct solver of a subdomain (see _createSubdomainSolver) with its work
+// space, for several right-hand sides at once: _setNumberOfRHS creates the
+// right-hand sides F and the solutions U (dense, of p columns), if they do not
+// have this number of columns yet, and _solveSubdomain solves for F
+struct _SubdomainSolver {
+  KSP ksp = NULL;
+  Mat F = NULL, U = NULL;
+};
+void _setNumberOfRHS(_SubdomainSolver &s, PetscInt p);
+void _solveSubdomain(_SubdomainSolver &s);
+void _destroySubdomainSolver(_SubdomainSolver &s);
 
 // The matrix of the subdomain of this rank with its transmission conditions,
 // for the last generation of the system of A, on the global equations rows

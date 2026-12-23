@@ -32,6 +32,10 @@
    partitions with or without overlap (see the tests in CMakeLists.txt).
 
    Sheet = 1 adds a surface term between the materials (see helmholtz_oras.geo).
+   PeriodicY = 1 links the top of the domain to its bottom, also for the
+   auxiliary unknowns of the Pade condition. The same problem is solved in 3D on
+   the mesh of helmholtz_oras_3d.geo, where the ends of the boundaries of the
+   subdomains (EndsOfSigma) are lines.
 
    With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
    GenEO eigenproblems of its coarse space, the positive operator -Delta + k^2
@@ -47,7 +51,7 @@
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 30,
                 ReBeta = 0.25, ImBeta = 0.25, GenEO = 0, NbrPade = 0,
-                Pml = 0, PmlStart = 0, Sheet = 0 ];
+                Pml = 0, PmlStart = 0, Sheet = 0, PeriodicY = 0 ];
 
 // The block (MatrixIndex) of the operator of the GenEO eigenproblems, which
 // SetSolverMatrix keeps apart from the system: 4 is the first number that is not
@@ -59,6 +63,10 @@ Group {
   BoundaryLeft = Region[3]; BoundaryRight = Region[4];
   Boundary = Region[{BoundaryLeft, BoundaryRight}];
   Domain = Region[{Left, Right}];
+  // the sheet between the materials (Sheet = 1)
+  Middle = Region[5];
+  // the sides that are linked (PeriodicY = 1)
+  Bottom = Region[6]; Top = Region[7];
   // the boundaries of the subdomains, in the regions of Domain
   Sigma = OverlapBoundary[Domain];
   // and their ends on the boundary, in the regions of Boundary
@@ -83,6 +91,17 @@ Function {
   f[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0]] < 0.05^2) ? 1 : 0;
 }
 
+Constraint {
+  { Name Periodicity;
+    Case {
+      If(PeriodicY)
+        { Region Top; Type Link; RegionRef Bottom; Coefficient 1;
+          Function Vector[X[], Y[] - 1, Z[]]; }
+      EndIf
+    }
+  }
+}
+
 Jacobian {
   { Name Vol; Case { { Region All; Jacobian Vol; } } }
   { Name Sur; Case { { Region All; Jacobian Sur; } } }
@@ -93,14 +112,19 @@ Integration {
   { Name I; Case { { Type Gauss; Case {
     { GeoElement Point; NumberOfPoints 1; }
     { GeoElement Line; NumberOfPoints 2; }
-    { GeoElement Triangle; NumberOfPoints 3; } } } } }
+    { GeoElement Triangle; NumberOfPoints 3; }
+    { GeoElement Tetrahedron; NumberOfPoints 4; } } } } }
 }
 
 FunctionSpace {
   { Name H; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_Node;
-        Support Region[{Domain, Boundary, 5}]; Entity NodesOf[All]; }
+        Support Region[{Domain, Boundary, Middle, Bottom, Top}];
+        Entity NodesOf[All]; }
+    }
+    Constraint {
+      { NameOfCoef un; EntityType NodesOf; NameOfConstraint Periodicity; }
     }
   }
   // the auxiliary unknowns of the Pade condition
@@ -108,7 +132,11 @@ FunctionSpace {
     { Name H~{h}; Type Form0;
       BasisFunction {
         { Name sn; NameOfCoef un; Function BF_Node;
-          Support Region[{Domain, Boundary}]; Entity NodesOf[Sigma]; }
+          Support Region[{Domain, Boundary, Bottom, Top}];
+          Entity NodesOf[Sigma]; }
+      }
+      Constraint {
+        { NameOfCoef un; EntityType NodesOf; NameOfConstraint Periodicity; }
       }
     }
   EndFor
@@ -131,7 +159,7 @@ Formulation {
       Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Boundary; Jacobian Sur;
         Integration I; }
       If(Sheet)
-        Integral { [ (0.4 - 0.7 * i[]) * k0 * Dof{u}, {u} ]; In Region[5];
+        Integral { [ (0.4 - 0.7 * i[]) * k0 * Dof{u}, {u} ]; In Middle;
           Jacobian Sur; Integration I; }
       EndIf
       // the same on the boundaries of the subdomains, in the local matrices of

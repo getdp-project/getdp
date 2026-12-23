@@ -704,7 +704,8 @@ static void Start_SubdomainMatrix(struct DefineSystem *DefineSystem_P,
   const bool transmission = Has_TransmissionTerms(DefineSystem_P);
   if(whole && transmission && Opt.MeshOverlap && Message::GetCommSize() > 1 &&
      Message::GetIsCommWorld() && DofData_P->HasSubdomain &&
-     DofData_P->NbrAuxiliaryDofs < 0) {
+     !DofData_P->AuxiliaryDofsDefined) {
+    Dof_StartAuxiliaryDofs(DofData_P);
     const int Save_Status = Run.Status;
     Run.Status = STATUS_PRE;
     Run.DefineAuxiliaryDofs = true;
@@ -805,12 +806,14 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
                                        Flag_Separate, Flag_Cumulative);
   // the local matrix of the subdomain of the rank, for PCHPDDM, if the whole
   // matrix is generated (with GenerateOnly, from the local matrices of the
-  // blocks, see LinAlg_StartSubdomainMatrix)
+  // blocks, see LinAlg_StartSubdomainMatrix). A generation of the right-hand
+  // side only keeps the matrix, and the local matrix assembled with it.
   const bool whole = !Flag_Separate && !Flag_Cumulative &&
                      !DofData_P->Flag_MHMoving &&
-                     !Run.GenerateGroup && !DofData_P->Flag_RHS &&
-                     !DofData_P->Flag_ListOfRHS;
-  Start_SubdomainMatrix(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, whole);
+                     !Run.GenerateGroup && !DofData_P->Flag_ListOfRHS;
+  if(!DofData_P->Flag_RHS)
+    Start_SubdomainMatrix(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac,
+                          whole);
   {
     MidpointRule midpoint(Flag_Separate);
     Assemble_System(DefineSystem_P, DofData_P0);

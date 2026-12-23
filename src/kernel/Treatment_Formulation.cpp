@@ -557,8 +557,7 @@ static void Treatment_LocalTerm(struct Element *Element,
                                 struct EquationTerm *EquationTerm_P,
                                 struct QuantityStorage *QuantityStorage_P0,
                                 struct DefineQuantity *DefineQuantity_P0,
-                                struct Formulation *Formulation_P,
-                                int Neighbor = -1)
+                                struct Formulation *Formulation_P)
 {
   // the terms of a block with a role are only assembled with the local
   // matrices of the subdomains, and with GenerateOnly, the terms of the blocks
@@ -629,7 +628,7 @@ static void Treatment_LocalTerm(struct Element *Element,
   switch(Run.Status) {
   case STATUS_PRE:
     if(Run.DefineAuxiliaryDofs)
-      Pre_AuxiliaryDofsOfTerm(EquationTerm_P, QuantityStorage_P0, Neighbor);
+      Pre_AuxiliaryDofsOfTerm(EquationTerm_P, QuantityStorage_P0);
     else
       Pre_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
     break;
@@ -939,13 +938,13 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
       LinAlg_SubdomainTransmissionTerms(Opt.Substructured, neighbor);
       for(int i : Get_TermsOfRegion(Formulation_P, Element.Region))
         Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
-                            DefineQuantity_P0, Formulation_P, neighbor);
+                            DefineQuantity_P0, Formulation_P);
       for(int i : Formulation_P->ElementListEquationTermIDs) {
         struct Group *GroupIn_P = (struct Group *)List_Pointer(
           Problem_S.Group, (EquationTerm_P0 + i)->Case.LocalTerm.InIndex);
         if(Check_IsEntityInExtendedGroup(GroupIn_P, Element.Num, 0))
           Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
-                              DefineQuantity_P0, Formulation_P, neighbor);
+                              DefineQuantity_P0, Formulation_P);
       }
       Dof_FlushElementaryMatrix();
     }
@@ -954,17 +953,20 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     Get_SubdomainTermsOfRegion(Formulation_P, OVERLAP, Element.Region, terms);
     for(int i : terms)
       Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
-                          DefineQuantity_P0, Formulation_P, neighbor);
+                          DefineQuantity_P0, Formulation_P);
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
     if(Message::GetErrorCount()) break;
   }
 
-  for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
-    // (see Geo_GetOverlapBoundaryOfThisRank)
+  const std::vector<struct Geo_Element *> &boundary =
+    Geo_GetOverlapBoundaryOfThisRank();
+  const std::vector<int> &neighbors =
+    Geo_GetNeighborsOfOverlapBoundaryOfThisRank();
+  for(std::size_t b = 0; b < boundary.size(); b++) {
     const int neighbor =
-      Opt.Substructured ? Geo_RankOfPartition(ge->ElementaryRegion) : -1;
-    Set_Element(&Element, ge);
+      Opt.Substructured ? Geo_RankOfPartition(neighbors[b]) : -1;
+    Set_Element(&Element, boundary[b]);
     Dof_SearchAuxiliaryDofs(true, neighbor);
     LinAlg_SubdomainTransmissionTerms(true, neighbor);
     LinAlg_StartElementCache();
@@ -972,14 +974,14 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
                                terms);
     for(int i : terms)
       Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
-                          DefineQuantity_P0, Formulation_P, neighbor);
+                          DefineQuantity_P0, Formulation_P);
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
     if(Message::GetErrorCount()) break;
   }
 
-  Dof_SearchAuxiliaryDofs(false);
-  LinAlg_SubdomainTransmissionTerms(false);
+  Dof_SearchAuxiliaryDofs(false, -1);
+  LinAlg_SubdomainTransmissionTerms(false, -1);
   LinAlg_SubdomainMatrixOnly(false);
   Run.AddAllRows = false;
 }

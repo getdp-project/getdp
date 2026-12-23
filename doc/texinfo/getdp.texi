@@ -8558,11 +8558,18 @@ an edge quantity (with coefficients that depend on the problem, the mesh and
 the overlap).
 
 A transmission condition can have auxiliary unknowns, e.g. those of a Pade
-approximation of a square-root operator: the quantities of function spaces whose
-basis functions are on the entities of an @code{OverlapBoundary} group, e.g.
-@code{Entity NodesOf[Sigma]}, with terms on this group only. They are only in the
-local matrices of the subdomains, and are not unknowns of the system (nor in the
-@file{.pre} and @file{.res} files). On an interface that ends on a surface with
+approximation of a square-root operator. They are not declared: the unknowns of
+the terms on @code{Overlap} and @code{OverlapBoundary} groups that no other term
+of the formulation has in the subdomain are auxiliary, i.e. those of a quantity
+that is only in terms on these groups. The function space of the quantity does
+not decide it: its basis functions are written on the entities of the group,
+e.g. @code{Entity NodesOf[Sigma]}, which are those of the regions of the group
+(all the nodes of @code{Domain} for @code{Sigma = OverlapBoundary[Domain]}), and
+only those in the elements of the terms become unknowns. The auxiliary unknowns
+are only in the local matrices of the subdomains, with the constraints of their
+function space (e.g. the @code{Link} constraint of a periodic problem). They are
+not unknowns of the system: they are not in the @file{.pre} and @file{.res}
+files, and cannot be post-processed. On an interface that ends on a surface with
 an absorbing condition, their own condition is a term on @code{OverlapBoundary}
 of this surface. The transmission condition can also be a perfectly matched
 layer (PML) in the overlap, with terms on an @code{Overlap} group, which are
@@ -8601,9 +8608,12 @@ are the integrals of the transmitted data multiplied by the test functions,
 twice per interface. Each iteration solves a system in each subdomain (with the
 options of prefix @code{-sub_}, a factorization by default), and exchanges data
 between neighbors. The tolerance is that of the system on the interfaces; the
-residual of the system itself is printed at the end. The subdomains must only be
-coupled by their interfaces: @code{Link} constraints or global quantities
-between unknowns of several subdomains are not handled (with a warning).
+residual of the system itself is printed at the end. The system on the
+interfaces has no preconditioner (the options @code{-pc_type}, etc. are not for
+it). The subdomains must only be coupled by their interfaces: @code{Link}
+constraints or global quantities between unknowns of several subdomains are not
+handled (with a warning). A system without transmission terms, or solved on a
+single rank, is solved as without @code{-getdp_substructured} (with a message).
 
 PCHPDDM uses the local matrices with these conditions on its first level, and
 the Neumann matrices for its coarse space (GenEO, whose local eigenproblems

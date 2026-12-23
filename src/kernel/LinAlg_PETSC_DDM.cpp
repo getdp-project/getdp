@@ -142,9 +142,9 @@ void _clearSubdomainMatrices()
 //
 // It is only assembled with -getdp_mesh_overlap, for PCHPDDM, or for PCASM
 // with transmission conditions (-pc_type hpddm or asm, without prefix), by the
-// generations that build the whole matrix (not GenerateSeparate, cumulative,
-// right-hand side or group generations: they forget the previous one, A being
-// NULL).
+// generations that build the whole matrix (not GenerateSeparate, cumulative
+// or group generations: they forget the previous one, A being NULL; a
+// generation of the right-hand side only does not come here, and keeps it).
 bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
                                  bool transmission)
 {
@@ -193,7 +193,6 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
   _sub.only = _sub.transmission = _sub.apart = false;
   _sub.block = nullptr;
   _sub.local = _Storage(0, (PetscInt)_sub.rows.size());
-  if(transmission) _sub.boundary = _Storage(0, (PetscInt)_sub.rows.size());
   _sub.interfaces.clear();
   _sub.neighbor = -1;
   _sub.blocks = std::move(m.blocks);
@@ -223,17 +222,18 @@ void LinAlg_SubdomainBlock(int k, bool apart)
   _sub.apart = apart;
 }
 
+// Whether the rank owns the row at position i in its subdomain
+static bool _ownsRow(PetscInt i)
+{ return _sub.rows[i] >= _sub.lo && _sub.rows[i] < _sub.hi; }
+
 // The sequential matrix of the sum of local matrices on the n first rows of
 // the subdomain (on the rows and columns that the rank owns only, with owned)
 static Mat _subdomainSum(const std::vector<_Storage *> &parts, PetscInt n,
                          bool owned)
 {
-  auto own = [&](PetscInt i) {
-    return !owned || (_sub.rows[i] >= _sub.lo && _sub.rows[i] < _sub.hi);
-  };
   std::vector<PetscInt> nnz(n + 1, 0);
   for(PetscInt i = 0; i < n; i++) {
-    if(!own(i)) continue;
+    if(owned && !_ownsRow(i)) continue;
     for(_Storage *S : parts) nnz[i] += (PetscInt)S->row(i).cols().size();
     nnz[i] = std::min(nnz[i], n);
   }
@@ -242,7 +242,7 @@ static Mat _subdomainSum(const std::vector<_Storage *> &parts, PetscInt n,
   std::vector<PetscInt> c;
   std::vector<PetscScalar> v;
   for(PetscInt i = 0; i < n; i++) {
-    if(!own(i)) continue;
+    if(owned && !_ownsRow(i)) continue;
     for(_Storage *S : parts) {
       if(!owned) {
         _setRow(M, i, S->row(i));
@@ -253,7 +253,7 @@ static Mat _subdomainSum(const std::vector<_Storage *> &parts, PetscInt n,
       c.clear();
       v.clear();
       for(std::size_t j = 0; j < cols.size(); j++) {
-        if(!own(cols[j])) continue;
+        if(!_ownsRow(cols[j])) continue;
         c.push_back(cols[j]);
         v.push_back(vals[j]);
       }
@@ -272,7 +272,7 @@ void LinAlg_EndSubdomainMatrix()
   if(!_sub.A) return;
   const PetscInt n = (PetscInt)_sub.rows.size();
   // (without the auxiliary unknowns)
-  const PetscInt ns = n - std::max(_sub.D->NbrAuxiliaryDofs, 0);
+  const PetscInt ns = n - _sub.D->NbrAuxiliaryDofs;
   _SubdomainMatrix &m = _subdomainMatrices[_sub.D->Id];
   // the Neumann matrix of the system: block 0 and the blocks of GenerateOnly
   std::vector<_Storage *> parts(1, &_sub.local);
@@ -291,7 +291,6 @@ void LinAlg_EndSubdomainMatrix()
   if(Dof_GetBlockWithRole(_sub.D, SOLVERMATRIX_NEUMANN))
     m.Neumann = _subdomainSum({blockWithRole(SOLVERMATRIX_NEUMANN)}, ns, false);
   if(m.transmission) {
-    parts.push_back(&_sub.boundary);
     for(auto &s : _sub.interfaces) parts.push_back(&s.second);
     m.ORAS = _subdomainSum(parts, n, false);
   }
@@ -302,13 +301,13 @@ void LinAlg_EndSubdomainMatrix()
   m.blocks = std::move(_sub.blocks);
   _sub.blocks.clear();
   m.rows = _sub.rows;
-  m.interfaces = std::move(_sub.interfaces);
+  // (the transmission terms of each interface, for the substructured solver)
+  if(Opt.Substructured) m.interfaces = std::move(_sub.interfaces);
   _sub.interfaces.clear();
   _sub.A = _sub.Jac = nullptr;
   _sub.only = _sub.transmission = _sub.apart = false;
   _sub.block = nullptr;
   _sub.local = _Storage();
-  _sub.boundary = _Storage();
   std::vector<PetscInt>().swap(_sub.rows);
 }
 
@@ -362,30 +361,45 @@ KSP _createSubdomainSolver(Mat M, const std::string &prefix)
   return ksp;
 }
 
+void _setNumberOfRHS(_SubdomainSolver &s, PetscInt p)
+{
+  Mat M;
+  PetscInt n, current = -1;
+  _try(KSPGetOperators(s.ksp, &M, NULL));
+  _try(MatGetSize(M, &n, NULL));
+  if(s.F) _try(MatGetSize(s.F, NULL, &current));
+  if(current == p) return;
+  if(s.F) _try(MatDestroy(&s.F));
+  if(s.U) _try(MatDestroy(&s.U));
+  _try(MatCreateSeqDense(PETSC_COMM_SELF, n, p, NULL, &s.F));
+  _try(MatCreateSeqDense(PETSC_COMM_SELF, n, p, NULL, &s.U));
+}
+
+void _solveSubdomain(_SubdomainSolver &s)
+{
+  _try(MatAssemblyBegin(s.F, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(s.F, MAT_FINAL_ASSEMBLY));
+  _try(KSPMatSolve(s.ksp, s.F, s.U));
+}
+
+void _destroySubdomainSolver(_SubdomainSolver &s)
+{
+  if(s.ksp) _try(KSPDestroy(&s.ksp));
+  if(s.F) _try(MatDestroy(&s.F));
+  if(s.U) _try(MatDestroy(&s.U));
+}
+
 // The solver in the subdomain when its transmission conditions have auxiliary
 // unknowns, which PCASM does not know: it solves the system of the subdomain
-// with these unknowns, with a zero right-hand side for them, and gives the
-// unknowns of the system to PCASM
-struct _AuxiliarySolver {
-  KSP ksp = NULL;
-  Mat F = NULL, U = NULL; // work space, for a number of right-hand sides
-};
-
-static void _solveWithAuxiliary(_AuxiliarySolver *s, const PetscScalar *x,
+// with these unknowns (s), with a zero right-hand side for them, and gives the
+// n unknowns of the system to PCASM, for p right-hand sides
+static void _solveWithAuxiliary(_SubdomainSolver *s, const PetscScalar *x,
                                 PetscInt lx, PetscScalar *y, PetscInt ly,
                                 PetscInt n, PetscInt p)
 {
-  Mat M;
-  PetscInt all, current = -1;
-  _try(KSPGetOperators(s->ksp, &M, NULL));
-  _try(MatGetSize(M, &all, NULL));
-  if(s->F) _try(MatGetSize(s->F, NULL, &current));
-  if(current != p) {
-    if(s->F) _try(MatDestroy(&s->F));
-    if(s->U) _try(MatDestroy(&s->U));
-    _try(MatCreateSeqDense(PETSC_COMM_SELF, all, p, NULL, &s->F));
-    _try(MatCreateSeqDense(PETSC_COMM_SELF, all, p, NULL, &s->U));
-  }
+  _setNumberOfRHS(*s, p);
+  PetscInt all;
+  _try(MatGetSize(s->F, &all, NULL));
   PetscScalar *f;
   const PetscScalar *u;
   _try(MatZeroEntries(s->F));
@@ -393,9 +407,7 @@ static void _solveWithAuxiliary(_AuxiliarySolver *s, const PetscScalar *x,
   for(PetscInt c = 0; c < p; c++)
     std::copy(x + c * lx, x + c * lx + n, f + c * all);
   _try(MatDenseRestoreArray(s->F, &f));
-  _try(MatAssemblyBegin(s->F, MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd(s->F, MAT_FINAL_ASSEMBLY));
-  _try(KSPMatSolve(s->ksp, s->F, s->U));
+  _solveSubdomain(*s);
   _try(MatDenseGetArrayRead(s->U, &u));
   for(PetscInt c = 0; c < p; c++)
     std::copy(u + c * all, u + c * all + n, y + c * ly);
@@ -405,7 +417,7 @@ static void _solveWithAuxiliary(_AuxiliarySolver *s, const PetscScalar *x,
 static PetscErrorCode _applyAuxiliary(PC pc, Vec X, Vec Y)
 {
   PetscFunctionBeginUser;
-  _AuxiliarySolver *s;
+  _SubdomainSolver *s;
   _try(PCShellGetContext(pc, &s));
   PetscInt n;
   const PetscScalar *x;
@@ -422,7 +434,7 @@ static PetscErrorCode _applyAuxiliary(PC pc, Vec X, Vec Y)
 static PetscErrorCode _applyAuxiliaryToMatrix(PC pc, Mat X, Mat Y)
 {
   PetscFunctionBeginUser;
-  _AuxiliarySolver *s;
+  _SubdomainSolver *s;
   _try(PCShellGetContext(pc, &s));
   PetscInt n, p, lx, ly;
   const PetscScalar *x;
@@ -441,11 +453,9 @@ static PetscErrorCode _applyAuxiliaryToMatrix(PC pc, Mat X, Mat Y)
 static PetscErrorCode _destroyAuxiliary(PC pc)
 {
   PetscFunctionBeginUser;
-  _AuxiliarySolver *s;
+  _SubdomainSolver *s;
   _try(PCShellGetContext(pc, &s));
-  if(s->ksp) _try(KSPDestroy(&s->ksp));
-  if(s->F) _try(MatDestroy(&s->F));
-  if(s->U) _try(MatDestroy(&s->U));
+  _destroySubdomainSolver(*s);
   delete s;
   PetscFunctionReturn(0);
 }
@@ -465,7 +475,7 @@ static void _setAuxiliarySolver(PC pc, Mat M)
   pc->setupcalled = setupcalled;
   const char *p = NULL;
   _try(KSPGetOptionsPrefix(sub[0], &p));
-  _AuxiliarySolver *s = new _AuxiliarySolver;
+  _SubdomainSolver *s = new _SubdomainSolver;
   s->ksp = _createSubdomainSolver(M, p ? p : "");
   _try(KSPSetType(sub[0], KSPPREONLY));
   _try(KSPSetSkipPCSetFromOptions(sub[0], PETSC_TRUE));
@@ -518,7 +528,7 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
 // (the matrix is kept with the preconditioner)
 static void _setORAS(struct DofData *D, PC pc, Mat ORAS)
 {
-  long long aux = std::max(D->NbrAuxiliaryDofs, 0);
+  long long aux = D->NbrAuxiliaryDofs;
   MPI_Allreduce(MPI_IN_PLACE, &aux, 1, MPI_LONG_LONG, MPI_SUM,
                 PetscObjectComm((PetscObject)pc));
   if(aux)

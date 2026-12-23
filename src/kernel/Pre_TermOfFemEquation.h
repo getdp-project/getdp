@@ -15,8 +15,7 @@ void Pre_TermOfFemEquation(struct Element *Element,
                            struct EquationTerm *EquationTerm_P,
                            struct QuantityStorage *QuantityStorage_P0);
 void Pre_AuxiliaryDofsOfTerm(struct EquationTerm *EquationTerm_P,
-                             struct QuantityStorage *QuantityStorage_P0,
-                             int Neighbor);
+                             struct QuantityStorage *QuantityStorage_P0);
 
 void Pre_InitGlobalTermOfFemEquation(
   struct EquationTerm *EquationTerm_P,

@@ -275,9 +275,9 @@ bool LinAlg_AssemblesSubdomainMatrix();
 // terms on its boundary
 void LinAlg_SubdomainMatrixOnly(bool only);
 // The entries added while transmission is set are those of the transmission
-// conditions (on the interface with the rank neighbor, for subdomains without
-// overlap)
-void LinAlg_SubdomainTransmissionTerms(bool transmission, int neighbor = -1);
+// conditions: those of the interface with the rank neighbor for the
+// substructured solver, neighbor being -1 otherwise
+void LinAlg_SubdomainTransmissionTerms(bool transmission, int neighbor);
 // The entries added next are those of the block k > 0 of the system
 // (MatrixIndex): they go to the local matrix of the block, and only to it if
 // the block is kept apart from the system (SetSolverMatrix); k = 0 for the

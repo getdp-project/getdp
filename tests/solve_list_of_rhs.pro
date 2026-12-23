@@ -8,9 +8,13 @@
    system for all of them at once and stores one solution per source. The
    system is then solved for each source with Solve and SolveAgain: getdp stops
    with an error if a solution differs by more than Tol (relative to its norm).
-   With an iterative solver, -ksp_type hpddm solves them by blocks. */
+   With an iterative solver, -ksp_type hpddm solves them by blocks.
 
-DefineConstant[ NbrSources = 5, k0 = 30, Tol = 1e-6 ];
+   On several ranks, the term on Sigma is the transmission condition of the
+   subdomains (see helmholtz_oras.pro), a Pade condition with NbrPade auxiliary
+   unknowns if NbrPade > 0. */
+
+DefineConstant[ NbrSources = 5, k0 = 30, Tol = 1e-6, NbrPade = 0 ];
 
 Group {
   Left = Region[1]; Right = Region[2];
@@ -47,11 +51,24 @@ FunctionSpace {
         Support Region[{Domain, Boundary}]; Entity NodesOf[All]; }
     }
   }
+  For h In {1:NbrPade}
+    { Name H~{h}; Type Form0;
+      BasisFunction {
+        { Name sn; NameOfCoef un; Function BF_Node;
+          Support Region[{Domain, Boundary}]; Entity NodesOf[Sigma]; }
+      }
+    }
+  EndFor
 }
 
 Formulation {
   { Name F; Type FemEquation;
-    Quantity { { Name u; Type Local; NameOfSpace H; } }
+    Quantity {
+      { Name u; Type Local; NameOfSpace H; }
+      For h In {1:NbrPade}
+        { Name phi~{h}; Type Local; NameOfSpace H~{h}; }
+      EndFor
+    }
     Equation {
       Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol; Integration I; }
       Integral { [ -k[]^2 * Dof{u}, {u} ]; In Domain; Jacobian Vol;
@@ -59,8 +76,24 @@ Formulation {
       Integral { [ -f[], {u} ]; In Domain; Jacobian Vol; Integration I; }
       Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Boundary; Jacobian Sur;
         Integration I; }
-      Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Sigma; Jacobian Sur;
-        Integration I; }
+      If(!NbrPade)
+        Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Sigma; Jacobian Sur;
+          Integration I; }
+      Else
+        Integral { [ -i[] * k[] * OSRC_C0[]{NbrPade, Pi/4} * Dof{u}, {u} ];
+          In Sigma; Jacobian Sur; Integration I; }
+        For h In {1:NbrPade}
+          Integral { [ i[] * OSRC_Aj[]{h, NbrPade, Pi/4} / k[] *
+              Dof{d phi~{h}}, {d u} ]; In Sigma; Jacobian Sur; Integration I; }
+          Integral { [ -Dof{u}, {phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+          Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} / k[]^2 *
+              Dof{d phi~{h}}, {d phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+          Integral { [ Dof{phi~{h}}, {phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+        EndFor
+      EndIf
     }
   }
 }

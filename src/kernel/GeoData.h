@@ -197,6 +197,9 @@ bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
 // group function), with the region of the element of the subdomain on their
 // side, and the ends on it of the surfaces of the subdomain, with their region
 const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank();
+// the partition of the neighbor of each of these elements, i.e. on the other
+// side of the interface that the substructured solver puts it on
+const std::vector<int> &Geo_GetNeighborsOfOverlapBoundaryOfThisRank();
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension
 // that contains all its corner nodes, those of the highest dimension first,

@@ -2107,6 +2107,15 @@ getdp_test(NAME helmholtz_oras_pade MPI_ONLY GMSH "${helmholtz_msh}"
            GETDP "${helmholtz} -setnumber NbrPade 4 ${asm} ${max_it} 40")
 getdp_test(NAME helmholtz_oras_pml MPI_ONLY GMSH "${layers_msh}"
            GETDP "${layers} -setnumber PmlStart 0.02 ${asm} ${max_it} 40")
+# with a periodic Link constraint, which the auxiliary unknowns of the Pade
+# condition follow (72-80 iterations, without restart of GMRES)
+getdp_test(NAME helmholtz_oras_periodic MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -setnumber PeriodicY 1 ${overlap} \
+                 -o helmholtz_periodic.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_periodic.msh \
+                  -solve Helmholtz -pos Helmholtz -setnumber PeriodicY 1 \
+                  -setnumber NbrPade 4 ${asm} -ksp_gmres_restart 200 \
+                  ${max_it} 120")
 # with several sources, solved together by the block GMRES of HPDDM (KSPHPDDM)
 # (27 iterations; -ksp_type hpddm needs PETSc with HPDDM, as PCHPDDM)
 if(TEST_HPDDM)
@@ -2135,6 +2144,25 @@ getdp_test(NAME helmholtz_substructured_pade MPI_ONLY
                   -setnumber NbrPade 4 ${max_it} 60")
 getdp_test(NAME helmholtz_substructured_pml MPI_ONLY GMSH "${layers_msh}"
            GETDP "${layers} ${substructured} ${max_it} 45")
+# with several sources, solved together, then one by one after GenerateRHS,
+# which keeps the matrices of the subdomains (50-54 iterations each). The LU
+# factorization of PETSc is for the run on one rank: the problem on the
+# interfaces does not use -pc_type, and the solver that would take the place of
+# the substructured one on several ranks fails with it.
+getdp_test(NAME helmholtz_substructured_list_of_rhs MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+                 -o helmholtz_substructured.msh"
+           GETDP "solve_list_of_rhs.pro -msh helmholtz_substructured.msh \
+                  -solve R -setnumber NbrPade 2 ${substructured} \
+                  -pc_type lu -pc_factor_mat_solver_type petsc ${max_it} 80")
+# in 3D, where the ends of the interfaces on the boundary of the domain are
+# lines (42-48 iterations)
+getdp_test(NAME helmholtz_substructured_3d MPI_ONLY
+           GMSH "helmholtz_oras_3d.geo -3 -part 6 -save_all \
+                 -o helmholtz_3d.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_3d.msh \
+                  -solve Helmholtz -pos Helmholtz ${substructured} \
+                  -setnumber k0 10 -setnumber NbrPade 4 ${max_it} 70")
 # with a surface term of the system on an interface, which must count once
 getdp_test(NAME helmholtz_substructured_sheet MPI_ONLY
            GMSH "helmholtz_oras.geo -setnumber Sheet 1 -save -save_all \

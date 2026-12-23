@@ -18,7 +18,11 @@ extern struct CurrentData Current;
 
 // Points, segments and triangles (the facets of a mesh, with straight sides:
 // those of high order are given by their vertices), and the search of the point
-// of these that is the closest to a given one
+// of these that is the closest to a given one. The last points and their
+// answers are kept: the terms of a formulation ask for the same integration
+// points of an element one after the other, several times each (e.g. 9 times
+// for the tensor of a perfectly matched layer), and the search is what an
+// assembly with such terms spent most of its time in.
 class Surface {
 public:
   // (a quadrangle is two triangles)
@@ -47,15 +51,30 @@ public:
   }
   void build() { _tree.build(); }
   // false if there is nothing
-  bool closest(const double x[3], double c[3]) const
+  bool closest(const double x[3], double c[3])
   {
+    for(const Answer &a : _last) {
+      if(a.x[0] != x[0] || a.x[1] != x[1] || a.x[2] != x[2]) continue;
+      std::copy(a.c, a.c + 3, c);
+      return a.found;
+    }
     const int i = _tree.nearest(x[0], x[1], x[2], [&](int j) {
       double q[3];
       return _closest(_all[j], x, q);
     });
-    if(i < 0) return false;
-    _closest(_all[i], x, c);
-    return true;
+    Answer a;
+    std::copy(x, x + 3, a.x);
+    a.found = (i >= 0);
+    a.c[0] = a.c[1] = a.c[2] = 0.;
+    if(a.found) _closest(_all[i], x, a.c);
+    // (the oldest one is replaced)
+    if(_last.size() < _nbrLast)
+      _last.push_back(a);
+    else
+      _last[_oldest] = a;
+    _oldest = (_oldest + 1) % _nbrLast;
+    std::copy(a.c, a.c + 3, c);
+    return a.found;
   }
 
 private:
@@ -65,6 +84,15 @@ private:
   };
   std::vector<Simplex> _all;
   ElementBoxTree _tree;
+  // the last points x, with the closest point c (if found); more than the
+  // integration points of an element
+  struct Answer {
+    double x[3], c[3];
+    bool found;
+  };
+  static const std::size_t _nbrLast = 64;
+  std::vector<Answer> _last;
+  std::size_t _oldest = 0;
 
   static double _dot(const double a[3], const double b[3])
   { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -151,8 +179,7 @@ static bool Geo_GetFacet(struct Geo_Element *ge, int dim, int i,
 // The facets between the partitions of this rank and their overlap, and those
 // of the boundary of its subdomain, computed when the mesh changes (see
 // GeometryVersion)
-static void Geo_GetSurfacesOfOverlap(const Surface **interface,
-                                     const Surface **boundary)
+static void Geo_GetSurfacesOfOverlap(Surface **interface, Surface **boundary)
 {
   static const struct GeoData *geo = NULL;
   static std::size_t version = 0;
@@ -217,7 +244,7 @@ static void Geo_GetSurfacesOfOverlap(const Surface **interface,
 
 void Geo_VectorFromPartition(double x, double y, double z, double v[3])
 {
-  const Surface *interface, *boundary;
+  Surface *interface, *boundary;
   const double p[3] = {x, y, z};
   double c[3];
   Geo_GetSurfacesOfOverlap(&interface, &boundary);
@@ -227,7 +254,7 @@ void Geo_VectorFromPartition(double x, double y, double z, double v[3])
 
 void Geo_VectorToOverlapBoundary(double x, double y, double z, double v[3])
 {
-  const Surface *interface, *boundary;
+  Surface *interface, *boundary;
   const double p[3] = {x, y, z};
   double c[3];
   Geo_GetSurfacesOfOverlap(&interface, &boundary);

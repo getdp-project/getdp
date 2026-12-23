@@ -435,7 +435,7 @@ _SubdomainAssembly _sub;
 
 static _Storage &_subdomainStorage()
 {
-  if(_sub.transmission && _sub.neighbor >= 0) {
+  if(_sub.transmission) {
     auto it = _sub.interfaces.find(_sub.neighbor);
     if(it == _sub.interfaces.end())
       it = _sub.interfaces
@@ -443,7 +443,6 @@ static _Storage &_subdomainStorage()
              .first;
     return it->second;
   }
-  if(_sub.transmission) return _sub.boundary;
   return _sub.block ? *_sub.block : _sub.local;
 }
 
@@ -1836,8 +1835,7 @@ void LinAlg_AssembleVector(gVector *V)
   _fillseq(V);
 }
 
-static PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm,
-                                    void *mctx)
+PetscErrorCode _myKspMonitor(KSP ksp, PetscInt it, PetscReal rnorm, void *mctx)
 {
   Message::Info("%3ld KSP Residual norm %14.12e", (long)it, rnorm);
   Current.KSPIteration = it;
