@@ -542,6 +542,9 @@ values, whose real tag is the instant. As they refer to the elements of the
 mesh, mesh-based views follow the visibility of the physical groups and the
 elementary entities in Gmsh (e.g.@: @code{Hide "*"; Recursive Show @{
 Surface@{1@}; @}}), while list-based views are always drawn whole.
+Mesh-based views require Gmsh 5.0 or later: older versions of Gmsh read MSH 4.2
+files as MSH 4.1 without any message, and can then allocate enormous amounts of
+memory. Use @code{-list-based} to open the output files with an older Gmsh.
 
 @item -check
 
