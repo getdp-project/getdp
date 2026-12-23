@@ -2097,6 +2097,16 @@ getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
 getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
            GETDP "${helmholtz} -setnumber TransmissionOrder 2 ${asm} \
                   ${max_it} 60")
+# with a Pade condition, whose auxiliary unknowns are only in the local matrices
+# (29-31 iterations), and with a PML in 3 layers of overlap (29 iterations)
+set(layers_msh "helmholtz_oras.geo -2 -part 6 -overlap 3 -save_all \
+                -o helmholtz_layers.msh")
+set(layers "helmholtz_oras.pro -msh helmholtz_layers.msh -solve Helmholtz \
+            -pos Helmholtz -setnumber Pml 1")
+getdp_test(NAME helmholtz_oras_pade MPI_ONLY GMSH "${helmholtz_msh}"
+           GETDP "${helmholtz} -setnumber NbrPade 4 ${asm} ${max_it} 40")
+getdp_test(NAME helmholtz_oras_pml MPI_ONLY GMSH "${layers_msh}"
+           GETDP "${layers} -setnumber PmlStart 0.02 ${asm} ${max_it} 40")
 # with several sources, solved together by the block GMRES of HPDDM (KSPHPDDM)
 # (27 iterations; -ksp_type hpddm needs PETSc with HPDDM, as PCHPDDM)
 if(TEST_HPDDM)
@@ -2115,6 +2125,23 @@ getdp_test(NAME helmholtz_substructured MPI_ONLY
            GETDP "helmholtz_oras.pro -msh helmholtz_substructured.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber TransmissionOrder 2 ${max_it} 80")
+# with a Pade condition (39-43 iterations), and with a PML in the layers of the
+# overlap, which are then those of the transmission operator (29-33 iterations)
+getdp_test(NAME helmholtz_substructured_pade MPI_ONLY
+           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+                 -o helmholtz_substructured.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_substructured.msh \
+                  -solve Helmholtz -pos Helmholtz ${substructured} \
+                  -setnumber NbrPade 4 ${max_it} 60")
+getdp_test(NAME helmholtz_substructured_pml MPI_ONLY GMSH "${layers_msh}"
+           GETDP "${layers} ${substructured} ${max_it} 45")
+# with a surface term of the system on an interface, which must count once
+getdp_test(NAME helmholtz_substructured_sheet MPI_ONLY
+           GMSH "helmholtz_oras.geo -setnumber Sheet 1 -save -save_all \
+                 -o helmholtz_sheet.msh"
+           GETDP "helmholtz_oras.pro -msh helmholtz_sheet.msh \
+                  -solve Helmholtz -pos Helmholtz ${substructured} \
+                  -setnumber Sheet 1 -setnumber NbrPade 4 ${max_it} 150")
 # the two methods with a number of partitions that is not a multiple of the
 # number of ranks: they are merged, unevenly
 getdp_test(NAME helmholtz_oras_uneven MPI_ONLY
@@ -2134,6 +2161,18 @@ getdp_test(NAME helmholtz_substructured_uneven MPI_ONLY
 # and 3 ranks instead of 99-333)
 getdp_test(NAME maxwell_oras MPI_ONLY GMSH "${maxwell_msh}"
            GETDP "${maxwell} ${asm} ${max_it} 50")
+# with the condition of J.-F. Lee, with auxiliary unknowns on edges and nodes
+# (24-35 iterations), and with the substructured solver (89 and 135 iterations on
+# 2 and 3 ranks, more in real arithmetic)
+set(lee "-setnumber Lee 1 -setnumber lc 0.1")
+getdp_test(NAME maxwell_oras_lee MPI_ONLY GMSH "${maxwell_msh}"
+           GETDP "${maxwell} ${lee} ${asm} ${max_it} 50")
+getdp_test(NAME maxwell_substructured_lee MPI_ONLY
+           GMSH "maxwell_oras.geo -3 -setnumber lc 0.1 -part 6 -save_all \
+                 -o maxwell_substructured.msh"
+           GETDP "maxwell_oras.pro -msh maxwell_substructured.msh \
+                  -solve Maxwell -pos Maxwell ${lee} ${substructured} \
+                  -ksp_gmres_restart 300 ${max_it} 300")
 
 if(TEST_HPDDM)
   # PCHPDDM with the GenEO coarse space from the local Neumann matrices
@@ -2148,6 +2187,10 @@ if(TEST_HPDDM)
   # 326 with the restricted ones, i.e. without transmission conditions)
   getdp_test(NAME helmholtz_oras_hpddm MPI_ONLY GMSH "${helmholtz_msh}"
              GETDP "${helmholtz} ${hpddm} ${non_hermitian} ${max_it} 60")
+  # and with the auxiliary unknowns of a Pade condition (32 iterations)
+  getdp_test(NAME helmholtz_oras_pade_hpddm MPI_ONLY GMSH "${helmholtz_msh}"
+             GETDP "${helmholtz} -setnumber NbrPade 4 ${hpddm} \
+                    ${non_hermitian} ${max_it} 40")
   # the GenEO eigenproblems with operators of their own, from terms of the
   # formulation kept apart from the system (MatrixIndex, SetSolverMatrix):
   # H-GenEO, the positive operator -Delta + k^2 on the right-hand side, with

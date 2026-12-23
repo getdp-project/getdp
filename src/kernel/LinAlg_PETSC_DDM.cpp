@@ -38,6 +38,8 @@
 
 #if defined(HAVE_PETSC)
 
+#include <petsc/private/pcimpl.h> // (for _setAuxiliarySolver)
+
 // The rows of the subdomain of this rank, with -getdp_mesh_overlap: its own
 // rows [lo, hi) of the matrix of n rows of the system D and the unknowns of the
 // elements of its subdomain (see Dof_GetSubdomainEquations), sorted.
@@ -68,7 +70,9 @@ static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
 // its generation number (see _subdomainMatrixChanged)
 struct _SubdomainMatrix {
   Mat N = NULL;
-  Mat ORAS = NULL; // N with the transmission conditions, if any
+  // N with the transmission conditions, if any, and with their auxiliary
+  // unknowns, which come after those of the system (see _setORAS)
+  Mat ORAS = NULL;
   // the local matrices of the blocks with a role (SetSolverMatrix), if any:
   // that of the right-hand side of the GenEO eigenproblems, on the rows and
   // columns that the rank owns, and that of their left-hand side
@@ -82,7 +86,7 @@ struct _SubdomainMatrix {
   // long as their subdomain is the same (rows)
   std::map<int, _Storage> blocks;
   std::vector<PetscInt> rows;
-  // without overlap, the transmission terms on the interfaces (see
+  // for the substructured solver, the transmission terms on the interfaces (see
   // _getSubdomainWithInterfaces)
   std::map<int, _Storage> interfaces;
 };
@@ -106,8 +110,8 @@ void _clearSubdomainMatrices()
   _subdomainMatrices.clear();
 }
 
-// GenEO (the coarse space of PCHPDDM from local generalized eigenproblems) needs
-// the matrix of each subdomain with natural (Neumann) conditions on its
+// GenEO (the coarse space of PCHPDDM from local generalized eigenproblems)
+// needs the matrix of each subdomain with natural (Neumann) conditions on its
 // artificial boundary: the contributions of the elements of the subdomain
 // only, not the matrix of the system restricted to its rows. It is assembled
 // with the system, without an assembly of its own: the rank adds the entries
@@ -118,13 +122,16 @@ void _clearSubdomainMatrices()
 // links are followed as for the system matrix. The global terms only add the
 // rows that the rank owns, as for the system.
 //
-// With transmission conditions on the boundary of the subdomain (the terms of
-// the formulation on OverlapBoundary groups, which are only assembled in the
-// local matrices, see Treatment_LocalTerms), the Neumann matrix with these
-// terms is the local matrix of the optimized restricted additive Schwarz
-// method (ORAS): PCASM uses it instead of the restriction of the system matrix
-// to the subdomain, and so does the first level of PCHPDDM, whose coarse space
-// (GenEO) is computed from the Neumann matrix.
+// With transmission conditions (the terms of the formulation on Overlap and
+// OverlapBoundary groups, in the overlap of the subdomain and on its boundary,
+// which are only assembled in the local matrices, see
+// Treatment_SubdomainTerms), the Neumann matrix with these terms is the local
+// matrix of the optimized restricted additive Schwarz method (ORAS): PCASM uses
+// it instead of the restriction of the system matrix to the subdomain, and so
+// does the first level of PCHPDDM, whose coarse space (GenEO) is computed from
+// the Neumann matrix. These terms can have unknowns of their own (see
+// DofData.AuxiliaryDofs), numbered after those of the system: they are the last
+// rows of the subdomain.
 //
 // With GenerateOnly, the local matrix is the sum of those of the blocks of the
 // system (MatrixIndex), which are kept with the blocks: block 0 is _sub.local,
@@ -166,6 +173,7 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
     m.blocks.clear();
     return false;
   }
+  for(int i = 0; i < D->NbrAuxiliaryDofs; i++) _sub.rows.push_back(n + i);
   // the local matrices of the blocks rebuilt by this generation are dropped:
   // all of them without GenerateOnly
   if(!D->Flag_Only || m.rows != _sub.rows)
@@ -215,11 +223,11 @@ void LinAlg_SubdomainBlock(int k, bool apart)
   _sub.apart = apart;
 }
 
-// The sequential matrix of the sum of local matrices on the rows of the
-// subdomain (on the rows and columns that the rank owns only, with owned)
-static Mat _subdomainSum(const std::vector<_Storage *> &parts, bool owned)
+// The sequential matrix of the sum of local matrices on the n first rows of
+// the subdomain (on the rows and columns that the rank owns only, with owned)
+static Mat _subdomainSum(const std::vector<_Storage *> &parts, PetscInt n,
+                         bool owned)
 {
-  const PetscInt n = (PetscInt)_sub.rows.size();
   auto own = [&](PetscInt i) {
     return !owned || (_sub.rows[i] >= _sub.lo && _sub.rows[i] < _sub.hi);
   };
@@ -263,12 +271,14 @@ void LinAlg_EndSubdomainMatrix()
 {
   if(!_sub.A) return;
   const PetscInt n = (PetscInt)_sub.rows.size();
+  // (without the auxiliary unknowns)
+  const PetscInt ns = n - std::max(_sub.D->NbrAuxiliaryDofs, 0);
   _SubdomainMatrix &m = _subdomainMatrices[_sub.D->Id];
   // the Neumann matrix of the system: block 0 and the blocks of GenerateOnly
   std::vector<_Storage *> parts(1, &_sub.local);
   for(auto &b : _sub.blocks)
     if(!Dof_GetBlockRoles(_sub.D, b.first)) parts.push_back(&b.second);
-  m.N = _subdomainSum(parts, false);
+  m.N = _subdomainSum(parts, ns, false);
   // the matrices of the blocks with a role (empty if the subdomain has none of
   // their terms)
   _Storage empty(0, n);
@@ -277,19 +287,15 @@ void LinAlg_EndSubdomainMatrix()
     return it == _sub.blocks.end() ? &empty : &it->second;
   };
   if(Dof_GetBlockWithRole(_sub.D, SOLVERMATRIX_GENEO))
-    m.GenEO = _subdomainSum({blockWithRole(SOLVERMATRIX_GENEO)}, true);
+    m.GenEO = _subdomainSum({blockWithRole(SOLVERMATRIX_GENEO)}, ns, true);
   if(Dof_GetBlockWithRole(_sub.D, SOLVERMATRIX_NEUMANN))
-    m.Neumann = _subdomainSum({blockWithRole(SOLVERMATRIX_NEUMANN)}, false);
+    m.Neumann = _subdomainSum({blockWithRole(SOLVERMATRIX_NEUMANN)}, ns, false);
   if(m.transmission) {
-    _try(MatDuplicate(m.N, MAT_COPY_VALUES, &m.ORAS));
-    _try(MatSetOption(m.ORAS, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
-    for(PetscInt i = 0; i < n; i++) _setRow(m.ORAS, i, _sub.boundary.row(i));
-    for(auto &s : _sub.interfaces)
-      for(PetscInt i = 0; i < n; i++) _setRow(m.ORAS, i, s.second.row(i));
-    _try(MatAssemblyBegin(m.ORAS, MAT_FINAL_ASSEMBLY));
-    _try(MatAssemblyEnd(m.ORAS, MAT_FINAL_ASSEMBLY));
+    parts.push_back(&_sub.boundary);
+    for(auto &s : _sub.interfaces) parts.push_back(&s.second);
+    m.ORAS = _subdomainSum(parts, n, false);
   }
-  _try(ISCreateGeneral(PETSC_COMM_SELF, n, _sub.rows.data(), PETSC_COPY_VALUES,
+  _try(ISCreateGeneral(PETSC_COMM_SELF, ns, _sub.rows.data(), PETSC_COPY_VALUES,
                        &m.is));
   m.of = _sub.Jac ? _sub.Jac : _sub.A;
   m.generation++;
@@ -332,6 +338,147 @@ bool _subdomainMatrixChanged(int generation, gMatrix *A)
   return m == _subdomainMatrices.end() || m->second.generation != generation;
 }
 
+// Creates the direct solver of the matrix M of a subdomain, whose options have
+// the prefix of the solver of the subdomain of PCASM (sub_)
+KSP _createSubdomainSolver(Mat M, const std::string &prefix)
+{
+  KSP ksp;
+  PC pc;
+  _try(KSPCreate(PETSC_COMM_SELF, &ksp));
+  _try(KSPSetOperators(ksp, M, M));
+  _try(KSPSetOptionsPrefix(ksp, prefix.c_str()));
+  _try(KSPSetType(ksp, KSPPREONLY));
+  _try(KSPGetPC(ksp, &pc));
+  _try(PCSetType(pc, PCLU));
+#if defined(PETSC_HAVE_MUMPS)
+  // (the factorization of PETSc is much slower on the subdomains of a 3D mesh.
+  // An option: with PCFactorSetMatSolverType a type of preconditioner given by
+  // the options forgets the solver, or sets the ordering of the LU of PETSc,
+  // which MUMPS then uses instead of its own)
+  _setDefaultOption("-" + prefix + "pc_factor_mat_solver_type", "mumps");
+#endif
+  _try(KSPSetFromOptions(ksp));
+  _try(KSPSetUp(ksp));
+  return ksp;
+}
+
+// The solver in the subdomain when its transmission conditions have auxiliary
+// unknowns, which PCASM does not know: it solves the system of the subdomain
+// with these unknowns, with a zero right-hand side for them, and gives the
+// unknowns of the system to PCASM
+struct _AuxiliarySolver {
+  KSP ksp = NULL;
+  Mat F = NULL, U = NULL; // work space, for a number of right-hand sides
+};
+
+static void _solveWithAuxiliary(_AuxiliarySolver *s, const PetscScalar *x,
+                                PetscInt lx, PetscScalar *y, PetscInt ly,
+                                PetscInt n, PetscInt p)
+{
+  Mat M;
+  PetscInt all, current = -1;
+  _try(KSPGetOperators(s->ksp, &M, NULL));
+  _try(MatGetSize(M, &all, NULL));
+  if(s->F) _try(MatGetSize(s->F, NULL, &current));
+  if(current != p) {
+    if(s->F) _try(MatDestroy(&s->F));
+    if(s->U) _try(MatDestroy(&s->U));
+    _try(MatCreateSeqDense(PETSC_COMM_SELF, all, p, NULL, &s->F));
+    _try(MatCreateSeqDense(PETSC_COMM_SELF, all, p, NULL, &s->U));
+  }
+  PetscScalar *f;
+  const PetscScalar *u;
+  _try(MatZeroEntries(s->F));
+  _try(MatDenseGetArray(s->F, &f));
+  for(PetscInt c = 0; c < p; c++)
+    std::copy(x + c * lx, x + c * lx + n, f + c * all);
+  _try(MatDenseRestoreArray(s->F, &f));
+  _try(MatAssemblyBegin(s->F, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(s->F, MAT_FINAL_ASSEMBLY));
+  _try(KSPMatSolve(s->ksp, s->F, s->U));
+  _try(MatDenseGetArrayRead(s->U, &u));
+  for(PetscInt c = 0; c < p; c++)
+    std::copy(u + c * all, u + c * all + n, y + c * ly);
+  _try(MatDenseRestoreArrayRead(s->U, &u));
+}
+
+static PetscErrorCode _applyAuxiliary(PC pc, Vec X, Vec Y)
+{
+  PetscFunctionBeginUser;
+  _AuxiliarySolver *s;
+  _try(PCShellGetContext(pc, &s));
+  PetscInt n;
+  const PetscScalar *x;
+  PetscScalar *y;
+  _try(VecGetSize(X, &n));
+  _try(VecGetArrayRead(X, &x));
+  _try(VecGetArrayWrite(Y, &y));
+  _solveWithAuxiliary(s, x, n, y, n, n, 1);
+  _try(VecRestoreArrayWrite(Y, &y));
+  _try(VecRestoreArrayRead(X, &x));
+  PetscFunctionReturn(0);
+}
+
+static PetscErrorCode _applyAuxiliaryToMatrix(PC pc, Mat X, Mat Y)
+{
+  PetscFunctionBeginUser;
+  _AuxiliarySolver *s;
+  _try(PCShellGetContext(pc, &s));
+  PetscInt n, p, lx, ly;
+  const PetscScalar *x;
+  PetscScalar *y;
+  _try(MatGetSize(X, &n, &p));
+  _try(MatDenseGetLDA(X, &lx));
+  _try(MatDenseGetLDA(Y, &ly));
+  _try(MatDenseGetArrayRead(X, &x));
+  _try(MatDenseGetArrayWrite(Y, &y));
+  _solveWithAuxiliary(s, x, lx, y, ly, n, p);
+  _try(MatDenseRestoreArrayWrite(Y, &y));
+  _try(MatDenseRestoreArrayRead(X, &x));
+  PetscFunctionReturn(0);
+}
+
+static PetscErrorCode _destroyAuxiliary(PC pc)
+{
+  PetscFunctionBeginUser;
+  _AuxiliarySolver *s;
+  _try(PCShellGetContext(pc, &s));
+  if(s->ksp) _try(KSPDestroy(&s->ksp));
+  if(s->F) _try(MatDestroy(&s->F));
+  if(s->U) _try(MatDestroy(&s->U));
+  delete s;
+  PetscFunctionReturn(0);
+}
+
+// Gives this solver, for the matrix M, to the subdomain of a PCASM, whose
+// options are kept from changing it
+static void _setAuxiliarySolver(PC pc, Mat M)
+{
+  KSP *sub;
+  PC spc;
+  // PCASMGetSubKSP wants a complete setup, but the solvers are already created
+  // here. Later is too late: PCHPDDM only sets its first level up in the first
+  // solve, and factorizes the matrix without the auxiliary unknowns there.
+  auto setupcalled = pc->setupcalled;
+  pc->setupcalled = PETSC_TRUE;
+  _try(PCASMGetSubKSP(pc, NULL, NULL, &sub));
+  pc->setupcalled = setupcalled;
+  const char *p = NULL;
+  _try(KSPGetOptionsPrefix(sub[0], &p));
+  _AuxiliarySolver *s = new _AuxiliarySolver;
+  s->ksp = _createSubdomainSolver(M, p ? p : "");
+  _try(KSPSetType(sub[0], KSPPREONLY));
+  _try(KSPSetSkipPCSetFromOptions(sub[0], PETSC_TRUE));
+  _try(KSPGetPC(sub[0], &spc));
+  _try(PCSetType(spc, PCNONE)); // (forgets the one of a previous setup)
+  _try(PCSetType(spc, PCSHELL));
+  _try(PCShellSetContext(spc, s));
+  _try(PCShellSetApply(spc, _applyAuxiliary));
+  _try(PCShellSetMatApply(spc, _applyAuxiliaryToMatrix));
+  _try(PCShellSetDestroy(spc, _destroyAuxiliary));
+  _try(PCShellSetName(spc, "Subdomain with auxiliary unknowns"));
+}
+
 // The ORAS local matrix replaces the one that PCASM extracts from the system
 // matrix (on the same rows: the subdomain is that of the local matrix), which
 // is changed in place: it cannot be replaced, PETSc keeps data of its own with
@@ -347,7 +494,17 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
   // (the PCASM of the first level of PCHPDDM gets this function from PCHPDDM:
   // the matrix comes with it, see _setMeshOverlapSubdomains)
   Mat N = (Mat)ctx;
+  PetscInt size = 0, all = 0;
   if(N && n == 1) {
+    _try(MatGetSize(N, &all, NULL));
+    _try(MatGetSize(sub[0], &size, NULL));
+  }
+  if(all != size) {
+    // (the matrix has auxiliary unknowns: the solver of the subdomain is
+    // replaced instead)
+    _setAuxiliarySolver(pc, N);
+  }
+  else if(all) {
     PetscErrorCode ierr = MatZeroEntries(sub[0]);
     CHKERRQ(ierr);
     ierr = MatSetOption(sub[0], MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE);
@@ -359,8 +516,14 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
 }
 
 // (the matrix is kept with the preconditioner)
-static void _setORAS(PC pc, Mat ORAS)
+static void _setORAS(struct DofData *D, PC pc, Mat ORAS)
 {
+  long long aux = std::max(D->NbrAuxiliaryDofs, 0);
+  MPI_Allreduce(MPI_IN_PLACE, &aux, 1, MPI_LONG_LONG, MPI_SUM,
+                PetscObjectComm((PetscObject)pc));
+  if(aux)
+    Message::Info("%lld auxiliary unknowns of the transmission conditions",
+                  aux);
   _try(PetscObjectCompose((PetscObject)pc, "getdp_oras", (PetscObject)ORAS));
   _try(PCSetModifySubMatrices(pc, _setORASMatrix, (void *)ORAS));
 }
@@ -443,7 +606,7 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
     if(local && m->second.ORAS) {
       Message::Info("Local matrices of the subdomains with transmission "
                     "conditions (ORAS)");
-      _setORAS(pc, m->second.ORAS);
+      _setORAS(D, pc, m->second.ORAS);
       *generation = m->second.generation;
     }
   }
@@ -529,7 +692,7 @@ void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
       if(!given && !s.Neumann && !s.ORAS)
         _try(PCHPDDMSetSTShareSubKSP(pc, PETSC_TRUE));
       if(s.GenEO) _try(PCHPDDMSetRHSMat(pc, s.GenEO));
-      if(m->second.ORAS) _setORAS(pc, m->second.ORAS);
+      if(m->second.ORAS) _setORAS(D, pc, m->second.ORAS);
       *generation = m->second.generation;
     }
     else

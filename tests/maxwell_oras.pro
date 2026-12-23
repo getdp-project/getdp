@@ -18,6 +18,10 @@
    problem, the mesh and the overlap: here, with one layer of overlap, none of
    a few values helps (25 iterations or more on 8 ranks).
 
+   With Lee = 1 the condition is that of J.-F. Lee, of order 2, with auxiliary
+   unknowns r (on edges) and rho (on nodes) that are only in the matrices of the
+   subdomains (lc being the size of the mesh).
+
    With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
    GenEO eigenproblems of its coarse space, the positive operator curl curl +
    k^2 on each subdomain (H-GenEO, see helmholtz_oras.pro): with ORAS and 40
@@ -26,7 +30,7 @@
    (-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real). */
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 10,
-                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0 ];
+                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0, Lee = 0, lc = 0.07 ];
 
 // The block (MatrixIndex) of the operator of the GenEO eigenproblems, which
 // SetSolverMatrix keeps apart from the system: 4 is the first number that is not
@@ -47,6 +51,7 @@ Function {
   k[Region[{Right, BoundaryRight}]] = 2 * k0;
   i[] = Complex[0, 1];
   beta[] = Complex[ReBeta, ImBeta] / k[];
+  a[] = 1 / (1 + i[] * Sqrt[(Pi / lc)^2 - k[]^2] / k[]);
   // a current in a small ball on the left
   j[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0.5]] < 0.1^2) ?
     Vector[0, 0, 1] : Vector[0, 0, 0];
@@ -70,11 +75,30 @@ FunctionSpace {
         Support Region[{Domain, Boundary}]; Entity EdgesOf[All]; }
     }
   }
+  // the auxiliary unknowns of the condition of J.-F. Lee
+  { Name Hcurl_r; Type Form1;
+    BasisFunction {
+      { Name se; NameOfCoef ee; Function BF_Edge;
+        Support Domain; Entity EdgesOf[Sigma]; }
+    }
+  }
+  { Name Hgrad_rho; Type Form0;
+    BasisFunction {
+      { Name sn; NameOfCoef un; Function BF_Node;
+        Support Domain; Entity NodesOf[Sigma]; }
+    }
+  }
 }
 
 Formulation {
   { Name Maxwell; Type FemEquation;
-    Quantity { { Name e; Type Local; NameOfSpace Hcurl; } }
+    Quantity {
+      { Name e; Type Local; NameOfSpace Hcurl; }
+      If(Lee)
+        { Name r; Type Local; NameOfSpace Hcurl_r; }
+        { Name rho; Type Local; NameOfSpace Hgrad_rho; }
+      EndIf
+    }
     Equation {
       Integral { [ Dof{d e}, {d e} ]; In Domain; Jacobian Vol; Integration I; }
       Integral { [ -k[]^2 * Dof{e}, {e} ]; In Domain; Jacobian Vol;
@@ -85,13 +109,28 @@ Formulation {
         Integration I; }
       // the same on the boundaries of the subdomains, in the local matrices of
       // ORAS only
-      If(Transmission)
+      If(Transmission && !Lee)
         Integral { [ -i[] * k[] * Dof{e}, {e} ]; In Sigma; Jacobian Sur;
           Integration I; }
         If(TransmissionOrder == 2)
           Integral { [ beta[] * Dof{d e}, {d e} ]; In Sigma; Jacobian Sur;
             Integration I; }
         EndIf
+      EndIf
+      // the condition of J.-F. Lee
+      If(Transmission && Lee)
+        Integral { [ -i[] * k[] * Dof{r}, {e} ]; In Sigma; Jacobian Sur;
+          Integration I; }
+        Integral { [ -Dof{e}, {r} ]; In Sigma; Jacobian Sur; Integration I; }
+        Integral { [ Dof{r}, {r} ]; In Sigma; Jacobian Sur; Integration I; }
+        Integral { [ a[] / k[]^2 * Dof{d e}, {d r} ]; In Sigma; Jacobian Sur;
+          Integration I; }
+        Integral { [ a[] / k[]^2 * Dof{d rho}, {r} ]; In Sigma; Jacobian Sur;
+          Integration I; }
+        Integral { [ Dof{rho}, {rho} ]; In Sigma; Jacobian Sur;
+          Integration I; }
+        Integral { [ Dof{r}, {d rho} ]; In Sigma; Jacobian Sur;
+          Integration I; }
       EndIf
       // the positive operator of the GenEO eigenproblems
       If(GenEO)

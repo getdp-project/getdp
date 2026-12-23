@@ -1355,7 +1355,9 @@ static void Geo_SnapNodes(struct GeoData *GeoData_P)
 // model (getOverlapBoundary) and those on an interface between two of them
 // (getOverlapInterfaceBoundary). They are kept in GeoData.OverlapBoundary,
 // apart from the mesh. (The overlaps of the entities of lower dimension, also
-// new elements, are not used.)
+// new elements, are not used.) Without overlap, for the substructured solver,
+// the boundaries of the subdomains are the interfaces between two partitions,
+// once for each of them.
 #if defined(HAVE_GMSH)
 static void Geo_ReadOverlap(struct GeoData *GeoData_P,
                             const gmsh::vectorpair &dimTags, std::size_t maxTag)
@@ -1367,22 +1369,20 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
   std::vector<std::pair<int, int> > boundaries; // (entity, partition)
-  std::vector<int> others; // see below
+  // (Gmsh gives an error for the boundaries of a mesh without overlap)
+  bool hasOverlap = false;
   for(const auto &dt : dimTags) {
-    if(dt.first != dim && dt.first != dim - 1) continue;
-    if(Opt.Substructured) {
-      // without overlap, the boundaries of the subdomains are the interfaces
-      // between two partitions, once for each of them, with the other one
-      std::vector<int> p;
-      if(dt.first == dim - 1) gmsh::model::getPartitions(dt.first, dt.second, p);
-      if(p.size() == 2) {
-        boundaries.push_back({dt.second, p[0]});
-        others.push_back(p[1]);
-        boundaries.push_back({dt.second, p[1]});
-        others.push_back(p[0]);
-      }
-      continue;
+    std::vector<int> partitions, entities, overlaps;
+    if(dt.first != dim || hasOverlap) continue;
+    gmsh::model::getPartitions(dt.first, dt.second, partitions);
+    for(int p = 1; p <= GeoData_P->NbrPartitions && partitions.empty(); p++) {
+      gmsh::model::mesh::getPartitionEntities(dt.first, dt.second, p, entities,
+                                              overlaps);
+      if(!overlaps.empty()) hasOverlap = true;
     }
+  }
+  for(const auto &dt : dimTags) {
+    if(!hasOverlap || (dt.first != dim && dt.first != dim - 1)) continue;
     // the entities of the model (not partitioned)
     std::vector<int> partitions, physicals;
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
@@ -1417,14 +1417,23 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
+  const bool interfaces = Opt.Substructured && !hasOverlap;
+  if(interfaces) {
+    for(const auto &dt : dimTags) {
+      std::vector<int> p;
+      if(dt.first == dim - 1)
+        gmsh::model::getPartitions(dt.first, dt.second, p);
+      if(p.size() == 2)
+        for(int partition : p) boundaries.push_back({dt.second, partition});
+    }
+  }
   if(!GeoData_P->OverlapBoundary)
     GeoData_P->OverlapBoundary =
       List_Create(1000, 1000, sizeof(struct Geo_Element));
   struct Geo_Element e;
   e.NbrEdges = e.NbrFacets = 0;
   e.NumEdges = e.NumFacets = NULL;
-  for(std::size_t ib = 0; ib < boundaries.size(); ib++) {
-    const auto &b = boundaries[ib];
+  for(const auto &b : boundaries) {
     gmsh::model::mesh::getElements(elementTypes, elementTags, elementNodeTags,
                                    dim - 1, b.first);
     for(std::size_t i = 0; i < elementTypes.size(); i++) {
@@ -1432,9 +1441,9 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       e.NbrNodes = elementNodeTags[i].size() / elementTags[i].size();
       for(std::size_t j = 0; j < elementTags[i].size(); j++) {
         e.Num = (int)elementTags[i][j];
-        e.Region = 0; // (see Geo_GetOverlapBoundaryOfThisRank)
-        // (or the partition on the other side of an interface)
-        e.ElementaryRegion = Opt.Substructured ? others[ib] : b.first;
+        // (see Geo_GetOverlapBoundaryOfThisRank)
+        e.Region = 0;
+        e.ElementaryRegion = 0;
         e.Partition = b.second;
         e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
         for(int k = 0; k < e.NbrNodes; k++)
@@ -1443,7 +1452,7 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
-  if(Opt.Substructured)
+  if(interfaces)
     Message::Info("%d elements on the interfaces of the %d mesh partitions",
                   List_Nbr(GeoData_P->OverlapBoundary) / 2,
                   GeoData_P->NbrPartitions);
@@ -2271,6 +2280,164 @@ bool Geo_IsElementInOverlapOfThisRank(int Index_Element)
   return in[Index_Element];
 }
 
+static bool Geo_IsElementInSubdomainOfThisRank(int Index_Element)
+{
+  return Geo_RankOfPartition(Geo_GetGeoElement(Index_Element)->Partition) ==
+           Message::GetCommRank() ||
+         Geo_IsElementInOverlapOfThisRank(Index_Element);
+}
+
+// Whether the element has all the nodes nodes
+static bool Geo_HasNodes(const struct Geo_Element *ge, const int *nodes, int n)
+{
+  for(int k = 0; k < n; k++) {
+    bool found = false;
+    for(int l = 0; l < ge->NbrNodes && !found; l++)
+      found = (abs(ge->NumNodes[l]) == abs(nodes[k]));
+    if(!found) return false;
+  }
+  return true;
+}
+
+// The ends, on the boundary of the subdomain of this rank (its elements mine),
+// of the surfaces of the mesh in the subdomain (whose dimension is dim, around
+// being its elements around each node): the points (dim = 2) or the lines (dim
+// = 3) that are in one element only of a region of the surfaces, and in an
+// element of the boundary. They are where the boundary of the subdomain cuts a
+// surface, e.g. one with an absorbing condition, on which the auxiliary
+// functions of a transmission condition have a condition of their own. They are
+// created here, with the region of the surface, in ends, and added to mine.
+static void
+Geo_AddEndsOfSurfaces(int dim,
+                      const std::unordered_map<int, std::vector<int> > &around,
+                      std::vector<struct Geo_Element *> &mine,
+                      std::vector<struct Geo_Element> &ends)
+{
+  for(struct Geo_Element &e : ends) {
+    Free(e.NumNodes);
+    if(e.NbrEdges) Free(e.NumEdges);
+  }
+  ends.clear();
+  if(dim < 2) return;
+  std::unordered_map<int, std::vector<struct Geo_Element *> > boundary;
+  int num = 0;
+  for(struct Geo_Element *b : mine) {
+    num = std::max(num, b->Num);
+    for(int k = 0; k < b->NbrNodes; k++)
+      boundary[abs(b->NumNodes[k])].push_back(b);
+  }
+
+  // the ends of the elements of the surfaces that touch the boundary: their
+  // number for each region and each end (its vertices)
+  struct End {
+    int nbr;
+    struct Geo_Element *surface, *boundary;
+    int first, second; // the vertices, in the order of the surface
+  };
+  std::map<std::vector<int>, End> all;
+  std::set<std::vector<int> > surfaces; // (each one once)
+  for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
+    struct Geo_Element *s = Geo_GetGeoElement(i);
+    num = std::max(num, s->Num);
+    if(Geo_GetDimOfElement(s->Type) != dim - 1) continue;
+    bool touches = false;
+    for(int k = 0; k < s->NbrNodes && !touches; k++)
+      touches = boundary.count(abs(s->NumNodes[k]));
+    if(!touches) continue;
+    bool in = false;
+    auto top = around.find(abs(s->NumNodes[0]));
+    if(top != around.end())
+      for(std::size_t k = 0; k < top->second.size() && !in; k++)
+        in = Geo_IsElementInSubdomainOfThisRank(top->second[k]) &&
+             Geo_HasNodes(Geo_GetGeoElement(top->second[k]), s->NumNodes,
+                          s->NbrNodes);
+    if(!in) continue;
+    std::vector<int> key(s->NumNodes, s->NumNodes + s->NbrNodes);
+    for(int &v : key) v = abs(v);
+    // (not a surface that is on the boundary of the subdomain)
+    bool on = false;
+    auto near = boundary.find(key[0]);
+    if(near != boundary.end())
+      for(struct Geo_Element *b : near->second)
+        on = on || Geo_HasNodes(b, s->NumNodes, s->NbrNodes);
+    if(on) continue;
+    std::sort(key.begin(), key.end());
+    key.push_back(s->Region);
+    if(!surfaces.insert(key).second) continue;
+
+    int nbr;
+    Geo_GetIM_Den(s->Type, &nbr);
+    if(dim == 2) nbr = 2;
+    for(int k = 0; k < nbr; k++) {
+      int v[2] = {k, k};
+      if(dim == 3) {
+        const int *edge = Geo_GetNodesOfEdgeInElement(s, k);
+        v[0] = abs(edge[0]) - 1;
+        v[1] = abs(edge[1]) - 1;
+      }
+      for(int &w : v) w = abs(s->NumNodes[w]);
+      auto it = boundary.find(v[0]);
+      if(it == boundary.end()) continue;
+      struct Geo_Element *b = NULL;
+      for(struct Geo_Element *e : it->second)
+        if(!b && Geo_HasNodes(e, v, 2)) b = e;
+      if(!b) continue;
+      End end = {0, s, b, v[0], v[1]};
+      all.insert({{s->Region, std::min(v[0], v[1]), std::max(v[0], v[1])}, end})
+        .first->second.nbr++;
+    }
+  }
+
+  for(auto &a : all) {
+    const End &end = a.second;
+    if(end.nbr != 1) continue;
+    // the nodes of the end: its vertices, and the other nodes that the surface
+    // and the boundary share for a curved line
+    std::vector<int> nodes(1, end.first);
+    if(dim == 3) {
+      nodes.push_back(end.second);
+      std::vector<int> inner;
+      for(int k = 0; k < end.surface->NbrNodes; k++) {
+        const int v = abs(end.surface->NumNodes[k]);
+        if(v != end.first && v != end.second &&
+           Geo_HasNodes(end.boundary, &v, 1))
+          inner.push_back(v);
+      }
+      // (from the first vertex to the second one)
+      std::sort(inner.begin(), inner.end(), [&](int a, int b) {
+        const struct Geo_Node *p = Geo_GetGeoNodeOfNum(end.first);
+        const struct Geo_Node *na = Geo_GetGeoNodeOfNum(a);
+        const struct Geo_Node *nb = Geo_GetGeoNodeOfNum(b);
+        return std::hypot(std::hypot(na->x - p->x, na->y - p->y),
+                          na->z - p->z) <
+               std::hypot(std::hypot(nb->x - p->x, nb->y - p->y), nb->z - p->z);
+      });
+      nodes.insert(nodes.end(), inner.begin(), inner.end());
+    }
+    struct Geo_Element e;
+    e.Num = ++num;
+    switch(nodes.size()) {
+    case 1: e.Type = POINT_ELEMENT; break;
+    case 2: e.Type = LINE; break;
+    case 3: e.Type = LINE_2; break;
+    case 4: e.Type = LINE_3; break;
+    default: e.Type = LINE_4; break;
+    }
+    e.Region = end.surface->Region;
+    e.ElementaryRegion = end.boundary->ElementaryRegion;
+    e.Partition = end.boundary->Partition;
+    e.NbrNodes = (int)nodes.size();
+    e.NumNodes = (int *)Malloc(nodes.size() * sizeof(int));
+    std::copy(nodes.begin(), nodes.end(), e.NumNodes);
+    e.NbrEdges = e.NbrFacets = 0;
+    e.NumEdges = e.NumFacets = NULL;
+    if(dim == 3 && Current.GeoData->NumCurrentEdge)
+      Geo_CreateEdgesOfElement(&e);
+    ends.push_back(e);
+  }
+  for(struct Geo_Element &e : ends) mine.push_back(&e);
+}
+
 // The elements of OverlapBoundary of the partitions of this rank that bound
 // its subdomain (its partitions and their overlap), each one with the region
 // of the element of the subdomain on its side: a function of the regions (e.g.
@@ -2281,13 +2448,24 @@ bool Geo_IsElementInOverlapOfThisRank(int Index_Element)
 // subdomain (between partitions merged on a rank) are left out, and a facet on
 // the boundary of the overlaps of several partitions of the rank is given once.
 // (An element of the subdomain in several regions gives the first one.) Their
-// edges and facets get their numbers in the mesh. Computed when the mesh or its
-// part changes.
+// edges and facets get their numbers in the mesh.
+//
+// The elements are followed by the ends of the surfaces of the subdomain (lines
+// in 2D) that its boundary cuts, i.e. their boundary on it: points in 2D, lines
+// in 3D, with the region of the surface (see Geo_AddEndsOfSurfaces).
+//
+// Their ElementaryRegion is the partition of the neighbor that the
+// substructured solver couples them with: that of the element of the subdomain
+// on their side if it is in the overlap, that of the element on the other side
+// otherwise.
+//
+// Computed when the mesh or its part changes.
 const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
 {
   static const struct GeoData *geo = NULL;
   static int nbr = -1;
   static std::vector<struct Geo_Element *> mine;
+  static std::vector<struct Geo_Element> ends;
   struct GeoData *GeoData_P = Current.GeoData;
   const int n = List_Nbr(GeoData_P->Elements);
   if(geo == GeoData_P && nbr == n) return mine;
@@ -2322,33 +2500,42 @@ const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
     // the elements of the subdomain that have all its nodes (the copies of an
     // element in several regions, which have the same nodes, count once)
     std::vector<std::vector<int> > keys;
-    int first = -1;
+    int first = -1, outside = -1;
     for(int e : around[abs(b->NumNodes[0])]) {
       struct Geo_Element *ge = Geo_GetGeoElement(e);
-      if(Geo_RankOfPartition(ge->Partition) != me &&
-         !Geo_IsElementInOverlapOfThisRank(e))
-        continue;
       top.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
       for(int &t : top) t = abs(t);
       std::sort(top.begin(), top.end());
       bool all = true;
       for(int k = 1; k < b->NbrNodes && all; k++)
         all = std::binary_search(top.begin(), top.end(), abs(b->NumNodes[k]));
-      if(!all || std::find(keys.begin(), keys.end(), top) != keys.end())
+      if(!all) continue;
+      if(!Geo_IsElementInSubdomainOfThisRank(e)) {
+        outside = e;
         continue;
+      }
+      if(std::find(keys.begin(), keys.end(), top) != keys.end()) continue;
       keys.push_back(top);
       if(first < 0) first = e;
     }
-    if(keys.size() != 1) continue;
+    // (without an element on its other side, a facet is on the boundary of the
+    // domain: Gmsh also gives those that have no element of lower dimension,
+    // e.g. with a natural boundary condition. The elements around the subdomain
+    // are always on this rank, see Geo_ElementsOfRanks.)
+    if(keys.size() != 1 || outside < 0) continue;
     nodes.assign(b->NumNodes, b->NumNodes + b->NbrNodes);
     for(int &t : nodes) t = abs(t);
     std::sort(nodes.begin(), nodes.end());
     if(!done.insert(nodes).second) continue;
     b->Region = Geo_GetGeoElement(first)->Region;
+    b->ElementaryRegion = Geo_GetGeoElement(first)->Partition;
+    if(Geo_RankOfPartition(b->ElementaryRegion) == me)
+      b->ElementaryRegion = Geo_GetGeoElement(outside)->Partition;
     if(GeoData_P->NumCurrentEdge && !b->NbrEdges) Geo_CreateEdgesOfElement(b);
     if(GeoData_P->NumCurrentFacet && !b->NbrFacets) Geo_CreateFacetsOfElement(b);
     mine.push_back(b);
   }
+  Geo_AddEndsOfSurfaces(dim, around, mine, ends);
   return mine;
 }
 

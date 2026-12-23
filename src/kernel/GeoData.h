@@ -195,7 +195,7 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
 bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
 // the elements of the boundary of the subdomain of this rank (OverlapBoundary
 // group function), with the region of the element of the subdomain on their
-// side
+// side, and the ends on it of the surfaces of the subdomain, with their region
 const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank();
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension

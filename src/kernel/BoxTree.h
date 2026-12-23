@@ -7,6 +7,7 @@
 #define BOX_TREE_H
 
 #include <vector>
+#include <functional>
 
 // Search structure for the boxes that contain a point: a binary tree of
 // bounding boxes (a "bounding volume hierarchy"), as in Octree.cpp of Gmsh.
@@ -35,6 +36,12 @@ public:
   // Give the numbers of the boxes that can contain the point, in increasing
   // order: all those that do, and some of their neighbours
   void search(double x, double y, double z, std::vector<int> &found) const;
+
+  // Give the number of the box whose content is the closest to the point, -1 if
+  // there is none: distance(i) is the squared distance from the point to the
+  // content of the box i
+  int nearest(double x, double y, double z,
+              const std::function<double(int)> &distance) const;
 
   int size() const { return (int)_number.size(); }
 

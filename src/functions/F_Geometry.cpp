@@ -18,6 +18,7 @@
 
 #if defined(HAVE_KERNEL)
 #include "GeoData.h"
+#include "GeoDistance.h"
 #include "DofData.h"
 #include "Get_Geometry.h"
 #include "Get_FunctionValue.h"
@@ -461,6 +462,30 @@ void F_GetNumElements(F_ARG)
 
   V->Type = SCALAR;
   V->Val[0] = Fct->Active->Case.GetNumElements.Value;
+  Cal_SetHarmonicValue(V);
+#endif
+}
+
+// The vectors that give the position in the overlap of the subdomain of this
+// rank, e.g. for the profile of a PML there
+void F_VectorFromPartition(F_ARG)
+{
+#if !defined(HAVE_KERNEL)
+  Message::Error("F_VectorFromPartition requires Kernel");
+#else
+  Geo_VectorFromPartition(Current.x, Current.y, Current.z, V->Val);
+  V->Type = VECTOR;
+  Cal_SetHarmonicValue(V);
+#endif
+}
+
+void F_VectorToOverlapBoundary(F_ARG)
+{
+#if !defined(HAVE_KERNEL)
+  Message::Error("F_VectorToOverlapBoundary requires Kernel");
+#else
+  Geo_VectorToOverlapBoundary(Current.x, Current.y, Current.z, V->Val);
+  V->Type = VECTOR;
   Cal_SetHarmonicValue(V);
 #endif
 }

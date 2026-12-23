@@ -166,7 +166,9 @@ struct MovingBand2D {
 #define EDGESOFTREEIN 21
 #define FACETSOFTREEIN 22
 
-// the boundary of the subdomains of the overlapping domain decomposition
+// the overlap of the subdomains of the overlapping domain decomposition, and
+// their boundary
+#define OVERLAP 49
 #define OVERLAPBOUNDARY 50
 
 // Group.SuppListType
@@ -1782,9 +1784,9 @@ struct Options {
   // read, to extend the partitions of the ranks to it (PETSc option
   // -getdp_mesh_overlap, see LinAlg_InitializeSolver)
   bool MeshOverlap = false;
-  // whether the subdomains of the ranks are their partitions, without overlap,
-  // for the substructured solver (PETSc option -getdp_substructured, which
-  // also sets MeshOverlap, see LinAlg_PETSC_OSM.cpp)
+  // whether the unknowns of the subdomains of the ranks are those of their
+  // partitions, without overlap, for the substructured solver (PETSc option
+  // -getdp_substructured, which also sets MeshOverlap, see LinAlg_PETSC_OSM.cpp)
   bool Substructured = false;
 
   // --- Output
@@ -1845,6 +1847,10 @@ struct RunState {
   // computed by a previous resolution are unknowns of that resolution
   bool AllDofsOnFirstRank = true, PostOnRootOnly = false;
   bool SolveDofsAreUnknowns = false;
+  // whether the treatment of the formulations of a system defines the
+  // auxiliary unknowns of the subdomain of the rank (see
+  // Treatment_SubdomainTerms and DofData.AuxiliaryDofs)
+  bool DefineAuxiliaryDofs = false;
   // the maximum interpolation order of the basis functions (Opt.Order, or
   // the largest order of the adaptation file; negative if it is not
   // restricted)

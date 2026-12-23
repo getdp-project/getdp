@@ -557,7 +557,8 @@ static void Treatment_LocalTerm(struct Element *Element,
                                 struct EquationTerm *EquationTerm_P,
                                 struct QuantityStorage *QuantityStorage_P0,
                                 struct DefineQuantity *DefineQuantity_P0,
-                                struct Formulation *Formulation_P)
+                                struct Formulation *Formulation_P,
+                                int Neighbor = -1)
 {
   // the terms of a block with a role are only assembled with the local
   // matrices of the subdomains, and with GenerateOnly, the terms of the blocks
@@ -627,7 +628,10 @@ static void Treatment_LocalTerm(struct Element *Element,
 
   switch(Run.Status) {
   case STATUS_PRE:
-    Pre_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
+    if(Run.DefineAuxiliaryDofs)
+      Pre_AuxiliaryDofsOfTerm(EquationTerm_P, QuantityStorage_P0, Neighbor);
+    else
+      Pre_TermOfFemEquation(Element, EquationTerm_P, QuantityStorage_P0);
     break;
   case STATUS_CAL:
     Cal_LocalTerm(Element, EquationTerm_P, QuantityStorage_P0,
@@ -846,9 +850,9 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
       if(EquationTerm_P->Type != GALERKIN) continue;
       struct Group *GroupIn_P = (struct Group *)List_Pointer(
         Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-      // (the terms on the boundaries of the subdomains are not on the
-      // elements of their regions, see Treatment_OverlapBoundaryTerms)
-      if(GroupIn_P->Type != ELEMENTLIST &&
+      // (the terms on the overlap of the subdomains and on its boundary are
+      // not on all the elements of their regions, see Treatment_SubdomainTerms)
+      if(GroupIn_P->Type != ELEMENTLIST && GroupIn_P->FunctionType != OVERLAP &&
          GroupIn_P->FunctionType != OVERLAPBOUNDARY &&
          List_Nbr(GroupIn_P->InitialList) &&
          List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
@@ -856,6 +860,128 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
     }
   }
   return it->second;
+}
+
+// The local terms on Overlap or OverlapBoundary groups (FunctionType) that
+// have the region in their support
+static void Get_SubdomainTermsOfRegion(struct Formulation *Formulation_P,
+                                       int FunctionType, int Region,
+                                       std::vector<int> &terms)
+{
+  terms.clear();
+  for(int i = 0; i < List_Nbr(Formulation_P->Equation); i++) {
+    struct EquationTerm *EquationTerm_P =
+      (struct EquationTerm *)List_Pointer(Formulation_P->Equation, i);
+    if(EquationTerm_P->Type != GALERKIN) continue;
+    struct Group *GroupIn_P = (struct Group *)List_Pointer(
+      Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
+    if(GroupIn_P->FunctionType == FunctionType &&
+       List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
+      terms.push_back(i);
+  }
+}
+
+static void Set_Element(struct Element *Element, struct Geo_Element *GeoElement)
+{
+  Element->GeoElement = GeoElement;
+  Element->Num = GeoElement->Num;
+  Element->Type = GeoElement->Type;
+  Element->Region = Current.Region = GeoElement->Region;
+}
+
+// The terms that are only in the local matrix of the subdomain of the rank
+// (see LinAlg_StartSubdomainMatrix), not in the system:
+//
+//  - the terms of the system on the elements of its subdomain that it does not
+//    assemble, i.e. of the overlap of its partition;
+//  - the terms on the Overlap groups, on the same elements: they change the
+//    operator in the overlap (e.g. into that of a perfectly matched layer);
+//  - the terms on the OverlapBoundary groups, on the boundary of the subdomain
+//    (see Geo_GetOverlapBoundaryOfThisRank): its transmission conditions.
+//
+// The terms on the groups are kept apart (LinAlg_SubdomainTransmissionTerms):
+// without them the matrix is the Neumann matrix of the subdomain. For the
+// substructured solver, the unknowns of the subdomain are those of its
+// partition: all these terms make the transmission condition of its interface
+// with the rank that has the element (or the one next to the boundary).
+//
+// The first generation that needs the local matrix treats them twice, first to
+// define the unknowns of these terms that are not in the subdomain
+// (Run.DefineAuxiliaryDofs, see DofData.AuxiliaryDofs).
+static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
+                                     struct QuantityStorage *QuantityStorage_P0)
+{
+  struct EquationTerm *EquationTerm_P0 =
+    (struct EquationTerm *)List_Pointer(Formulation_P->Equation, 0);
+  struct DefineQuantity *DefineQuantity_P0 =
+    (struct DefineQuantity *)List_Pointer(Formulation_P->DefineQuantity, 0);
+  struct Element Element;
+  Get_InitDofOfElement(&Element);
+  std::vector<int> terms;
+
+  Run.AddAllRows = true;
+  LinAlg_SubdomainMatrixOnly(true);
+
+  for(int i_Element : Geo_GetElementOrder()) {
+    struct Geo_Element *ge = Geo_GetGeoElement(i_Element);
+    if(!IsElementInSubdomainOnly(i_Element) ||
+       Dof_IsPartitionOfThisRank(ge->Partition))
+      continue;
+    const int neighbor =
+      Opt.Substructured ? Geo_RankOfPartition(ge->Partition) : -1;
+    Set_Element(&Element, ge);
+    Dof_SearchAuxiliaryDofs(true, neighbor);
+    LinAlg_StartElementCache();
+
+    // the terms of the system (whose Dofs are those of the subdomain, except
+    // for the substructured solver)
+    if(!Run.DefineAuxiliaryDofs || Opt.Substructured) {
+      LinAlg_SubdomainTransmissionTerms(Opt.Substructured, neighbor);
+      for(int i : Get_TermsOfRegion(Formulation_P, Element.Region))
+        Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
+                            DefineQuantity_P0, Formulation_P, neighbor);
+      for(int i : Formulation_P->ElementListEquationTermIDs) {
+        struct Group *GroupIn_P = (struct Group *)List_Pointer(
+          Problem_S.Group, (EquationTerm_P0 + i)->Case.LocalTerm.InIndex);
+        if(Check_IsEntityInExtendedGroup(GroupIn_P, Element.Num, 0))
+          Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
+                              DefineQuantity_P0, Formulation_P, neighbor);
+      }
+      Dof_FlushElementaryMatrix();
+    }
+
+    LinAlg_SubdomainTransmissionTerms(true, neighbor);
+    Get_SubdomainTermsOfRegion(Formulation_P, OVERLAP, Element.Region, terms);
+    for(int i : terms)
+      Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
+                          DefineQuantity_P0, Formulation_P, neighbor);
+    Dof_FlushElementaryMatrix();
+    LinAlg_FlushElementCache();
+    if(Message::GetErrorCount()) break;
+  }
+
+  for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
+    // (see Geo_GetOverlapBoundaryOfThisRank)
+    const int neighbor =
+      Opt.Substructured ? Geo_RankOfPartition(ge->ElementaryRegion) : -1;
+    Set_Element(&Element, ge);
+    Dof_SearchAuxiliaryDofs(true, neighbor);
+    LinAlg_SubdomainTransmissionTerms(true, neighbor);
+    LinAlg_StartElementCache();
+    Get_SubdomainTermsOfRegion(Formulation_P, OVERLAPBOUNDARY, Element.Region,
+                               terms);
+    for(int i : terms)
+      Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
+                          DefineQuantity_P0, Formulation_P, neighbor);
+    Dof_FlushElementaryMatrix();
+    LinAlg_FlushElementCache();
+    if(Message::GetErrorCount()) break;
+  }
+
+  Dof_SearchAuxiliaryDofs(false);
+  LinAlg_SubdomainTransmissionTerms(false);
+  LinAlg_SubdomainMatrixOnly(false);
+  Run.AddAllRows = false;
 }
 
 // The loop on the elements: the local terms that have the element in their
@@ -882,9 +1008,6 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
                           Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
   if(subdomains) Current.DofData->HasSubdomain = true;
-  const bool subdomainMatrix =
-    Run.Status == STATUS_CAL && LinAlg_AssemblesSubdomainMatrix();
-
   Init_TermsOfElements(Formulation_P);
 
   struct Element Element;
@@ -937,23 +1060,17 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     const std::vector<int> &termsOfRegion =
       Get_TermsOfRegion(Formulation_P, Element.Region);
 
-    // (the elements of the subdomain of the rank that it does not assemble are
-    // only treated for its local matrix, see LinAlg_StartSubdomainMatrix)
-    bool subdomainOnly = false;
     if(oneRankPerElement) {
-      if(!IsElementOfThisRank(i_Element)) {
-        if(!subdomainMatrix || !IsElementInSubdomainOnly(i_Element)) continue;
-        subdomainOnly = true;
-        LinAlg_SubdomainMatrixOnly(true);
-      }
+      if(!IsElementOfThisRank(i_Element)) continue;
       Run.AddAllRows = true;
     }
 
-    // the Dofs of the subdomain of the rank (see Dof_GetSubdomainEquations)
+    // the Dofs of the subdomain of the rank (see Dof_GetSubdomainEquations),
+    // those of its partition for the substructured solver
     if(subdomains)
       Dof_SetSubdomainElement(
         Dof_IsPartitionOfThisRank(Element.GeoElement->Partition) ||
-        IsElementInSubdomainOnly(i_Element));
+        (!Opt.Substructured && IsElementInSubdomainOnly(i_Element)));
 
     // the entries added to the vectors by the terms of this element are
     // accumulated, and inserted together after the last term; so are the
@@ -973,7 +1090,6 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 
     Dof_FlushElementaryMatrix();
     LinAlg_FlushElementCache();
-    if(subdomainOnly) LinAlg_SubdomainMatrixOnly(false);
 
     Message::ProgressMeter(
       i_Order + 1, Nbr_Element,
@@ -981,40 +1097,12 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
     if(Message::GetErrorCount()) break;
   }
 
-  // the terms on the boundary of the subdomain of the rank
-  if(subdomainMatrix) {
-    Run.AddAllRows = true;
-    LinAlg_SubdomainMatrixOnly(true);
-    for(struct Geo_Element *ge : Geo_GetOverlapBoundaryOfThisRank()) {
-      // (without overlap, for the interface with the rank on the other side)
-      LinAlg_SubdomainTransmissionTerms(
-        true, Opt.Substructured ? Geo_RankOfPartition(ge->ElementaryRegion) :
-                                  -1);
-      Element.GeoElement = ge;
-      Element.Num = ge->Num;
-      Element.Type = ge->Type;
-      Element.Region = Current.Region = ge->Region;
-      LinAlg_StartElementCache();
-      for(int i_EquTerm = 0; i_EquTerm < Nbr_EquationTerm; i_EquTerm++) {
-        struct EquationTerm *EquationTerm_P = EquationTerm_P0 + i_EquTerm;
-        if(EquationTerm_P->Type != GALERKIN) continue;
-        struct Group *GroupIn_P = (struct Group *)List_Pointer(
-          Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-        if(GroupIn_P->FunctionType == OVERLAPBOUNDARY &&
-           List_Search(GroupIn_P->InitialList, &Element.Region, fcmp_int))
-          treatTerm(i_EquTerm);
-      }
-      Dof_FlushElementaryMatrix();
-      LinAlg_FlushElementCache();
-      if(Message::GetErrorCount()) break;
-    }
-    LinAlg_SubdomainTransmissionTerms(false);
-    LinAlg_SubdomainMatrixOnly(false);
-  }
-
   Run.KeptBlocksOnly = 0;
   Run.AddAllRows = false;
   Dof_SetSubdomainElement(false);
+
+  if(Run.Status == STATUS_CAL && LinAlg_AssemblesSubdomainMatrix())
+    Treatment_SubdomainTerms(Formulation_P, QuantityStorage_P0);
 }
 
 // 3. Global terms
@@ -1226,6 +1314,14 @@ void Treatment_FemFormulation(struct Formulation *Formulation_P)
     List_Create(Nbr_EquationTerm, 1, sizeof(struct FemLocalTermActive));
   Init_EquationTerms(Formulation_P, QuantityStorage_P0, &QuantityStorageNoDof_S,
                      DofForNoDof_P, FemLocalTermActive_L);
+
+  if(Run.DefineAuxiliaryDofs) {
+    Init_TermsOfElements(Formulation_P);
+    Treatment_SubdomainTerms(Formulation_P, QuantityStorage_P0);
+    List_Delete(FemLocalTermActive_L);
+    Free_QuantityStorage(QuantityStorage_L);
+    return;
+  }
 
   Treatment_LocalTerms(Formulation_P, QuantityStorage_P0);
 

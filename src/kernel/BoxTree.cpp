@@ -143,3 +143,45 @@ void BoxTree::search(double x, double y, double z,
   }
   std::sort(found.begin(), found.end());
 }
+
+int BoxTree::nearest(double x, double y, double z,
+                     const std::function<double(int)> &distance) const
+{
+  if(_nodes.empty()) return -1;
+  const double p[3] = {x, y, z};
+  // the squared distance to the box of a node
+  auto toNode = [&](int index) {
+    const Box &b = _nodes[index].box;
+    double d2 = 0.;
+    for(int k = 0; k < 3; k++) {
+      const double d = std::max(std::max(b.min[k] - p[k], p[k] - b.max[k]), 0.);
+      d2 += d * d;
+    }
+    return d2;
+  };
+  int stack[64], n = 0, best = -1;
+  double min = HUGE_VAL;
+  stack[n++] = 0;
+  while(n) {
+    const int index = stack[--n];
+    if(toNode(index) >= min) continue;
+    const Node &node = _nodes[index];
+    if(node.count) {
+      for(int i = node.first; i < node.first + node.count; i++) {
+        const double d2 = distance(_number[i]);
+        if(d2 < min) {
+          min = d2;
+          best = _number[i];
+        }
+      }
+    }
+    else {
+      // (the closest child first)
+      int near = index + 1, far = node.first;
+      if(toNode(far) < toNode(near)) std::swap(near, far);
+      stack[n++] = far;
+      stack[n++] = near;
+    }
+  }
+  return best;
+}

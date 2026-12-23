@@ -192,6 +192,7 @@ void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
 
   DofData_P->SolverDataFileName = Name_SolverDataFile;
   DofData_P->HasSubdomain = false;
+  DofData_P->NbrAuxiliaryDofs = -1;
   DofData_P->Flag_RHS = 0;
   DofData_P->Flag_JacWithA = 0;
   DofData_P->GenerateGroups = NULL;
@@ -2417,6 +2418,29 @@ bool Dof_IsDefined(int D1, int D2)
          NULL;
 }
 
+// Whether Dof_GetDofStruct looks for the auxiliary unknowns of the subdomain,
+// and those of which neighbor (see Dof_SearchAuxiliaryDofs)
+static bool SearchAuxiliaryDofs = false;
+static int NeighborOfAuxiliaryDofs = -1;
+
+static struct Dof *Dof_FindAuxiliary(struct DofData *DofData_P, int neighbor,
+                                     const struct Dof *Dof_P)
+{
+  const std::vector<std::pair<int, int> > &all = DofData_P->AuxiliaryNeighbors;
+  std::vector<struct Dof> &dofs = DofData_P->AuxiliaryDofs;
+  for(std::size_t i = 0; i < all.size(); i++) {
+    if(all[i].first != neighbor) continue;
+    auto end =
+      (i + 1 < all.size()) ? dofs.begin() + all[i + 1].second : dofs.end();
+    auto it = std::lower_bound(dofs.begin() + all[i].second, end, *Dof_P,
+                               [](const struct Dof &a, const struct Dof &b) {
+                                 return fcmp_Dof(&a, &b) < 0;
+                               });
+    if(it != end && !fcmp_Dof(&*it, Dof_P)) return &*it;
+  }
+  return NULL;
+}
+
 struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
 {
   struct Dof Dof;
@@ -2424,6 +2448,11 @@ struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
   Dof.NumType = D1;
   Dof.Entity = D2;
   Dof.Harmonic = D3;
+
+  if(SearchAuxiliaryDofs)
+    if(struct Dof *found =
+         Dof_FindAuxiliary(DofData_P, NeighborOfAuxiliaryDofs, &Dof))
+      return found;
 
   return Dof_Find(DofData_P, &Dof, false);
 }
@@ -2530,6 +2559,132 @@ void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
   equ.erase(std::unique(equ.begin(), equ.end()), equ.end());
 }
 
+// The auxiliary unknowns of the subdomain (see DofData.AuxiliaryDofs), as they
+// are defined by the elements
+struct AuxiliaryDof {
+  int neighbor, NumType, Entity, Constraint, EntityRef;
+  double Coef, Coef2;
+};
+static std::vector<AuxiliaryDof> DefinedAuxiliaryDofs;
+
+void Dof_SearchAuxiliaryDofs(bool search, int neighbor)
+{
+  SearchAuxiliaryDofs = search;
+  NeighborOfAuxiliaryDofs = neighbor;
+}
+
+static bool Dof_IsInSubdomain(struct DofData *DofData_P, int D1, int D2)
+{
+  return std::binary_search(DofData_P->SubdomainDofs.begin(),
+                            DofData_P->SubdomainDofs.end(),
+                            std::pair<int, int>(D1, D2));
+}
+
+void Dof_DefineAuxiliaryDof(int D1, int D2, int neighbor, int Constraint,
+                            const double Value[], int D2_Link)
+{
+  // (the Dofs of the subdomain are sorted for the first one)
+  if(DefinedAuxiliaryDofs.empty()) Dof_SortSubdomainDofs(Current.DofData);
+  if(Dof_IsInSubdomain(Current.DofData, D1, D2)) return;
+  // (an initial value leaves it unknown)
+  if(Constraint == INIT || Constraint == INITFROMRESOLUTION) Constraint = NONE;
+  AuxiliaryDof a = {neighbor, D1, D2, Constraint, 0, 1., 0.};
+  if(Constraint == CST_LINK || Constraint == CST_LINKCPLX) {
+    a.EntityRef = D2_Link;
+    a.Coef = Value[0];
+    if(Constraint == CST_LINKCPLX) a.Coef2 = Value[1];
+  }
+  DefinedAuxiliaryDofs.push_back(a);
+}
+
+void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
+{
+  std::vector<AuxiliaryDof> &all = DefinedAuxiliaryDofs;
+  Dof_SortSubdomainDofs(DofData_P);
+  auto sort = [&]() {
+    std::stable_sort(all.begin(), all.end(),
+                     [](const AuxiliaryDof &a, const AuxiliaryDof &b) {
+                       if(a.neighbor != b.neighbor)
+                         return a.neighbor < b.neighbor;
+                       if(a.NumType != b.NumType) return a.NumType < b.NumType;
+                       return a.Entity < b.Entity;
+                     });
+    all.erase(std::unique(all.begin(), all.end(),
+                          [](const AuxiliaryDof &a, const AuxiliaryDof &b) {
+                            return a.neighbor == b.neighbor &&
+                                   a.NumType == b.NumType &&
+                                   a.Entity == b.Entity;
+                          }),
+              all.end());
+  };
+  sort();
+  // the references of the links that no element has defined are unknowns (last,
+  // so that the definition of an element is kept)
+  for(std::size_t i = 0, n = all.size(); i < n; i++) {
+    const AuxiliaryDof a = all[i];
+    if((a.Constraint == CST_LINK || a.Constraint == CST_LINKCPLX) &&
+       !Dof_IsInSubdomain(DofData_P, a.NumType, a.EntityRef))
+      all.push_back({a.neighbor, a.NumType, a.EntityRef, NONE, 0, 1., 0.});
+  }
+  sort();
+
+  DofData_P->AuxiliaryDofs.clear();
+  DofData_P->AuxiliaryNeighbors.clear();
+  DofData_P->NbrAuxiliaryDofs = 0;
+  for(const AuxiliaryDof &a : all) {
+    if(DofData_P->AuxiliaryNeighbors.empty() ||
+       DofData_P->AuxiliaryNeighbors.back().first != a.neighbor)
+      DofData_P->AuxiliaryNeighbors.push_back(
+        {a.neighbor, (int)DofData_P->AuxiliaryDofs.size()});
+    struct Dof Dof;
+    Dof.NumType = a.NumType;
+    Dof.Entity = a.Entity;
+    for(int k = 0; k < DofData_P->NbrHar; k += gSCALAR_SIZE) {
+      Dof.Harmonic = k;
+      if(a.Constraint == CST_LINK || a.Constraint == CST_LINKCPLX) {
+        Dof.Type = (a.Constraint == CST_LINK) ? DOF_LINK : DOF_LINKCPLX;
+        Dof.Case.Link.EntityRef = a.EntityRef;
+        Dof.Case.Link.Coef = a.Coef;
+        Dof.Case.Link.Coef2 = a.Coef2;
+        Dof.Case.Link.Dof = NULL;
+      }
+      else {
+        Dof.Type = DOF_AUXILIARY;
+        Dof.Case.Unknown.NumDof =
+          (a.Constraint == NONE) ?
+            DofData_P->NbrDof + ++DofData_P->NbrAuxiliaryDofs :
+            0;
+        Dof.Case.Unknown.PartitionOrNonLocal = 0;
+      }
+      DofData_P->AuxiliaryDofs.push_back(Dof);
+    }
+  }
+  // the references of the links (the Dofs no longer move)
+  std::size_t i = 0;
+  for(const AuxiliaryDof &a : all)
+    for(int k = 0; k < DofData_P->NbrHar; k += gSCALAR_SIZE, i++) {
+      if(a.Constraint != CST_LINK && a.Constraint != CST_LINKCPLX) continue;
+      struct Dof Dof;
+      Dof.NumType = a.NumType;
+      Dof.Entity = a.EntityRef;
+      Dof.Harmonic = k;
+      struct Dof *found = Dof_FindAuxiliary(DofData_P, a.neighbor, &Dof);
+      if(!found) found = Dof_Find(DofData_P, &Dof, false);
+      if(!found) Message::Error("No reference for a linked auxiliary unknown");
+      DofData_P->AuxiliaryDofs[i].Case.Link.Dof = found;
+    }
+  all.clear();
+
+  // (the array of the dummy Dofs of a multi-harmonic system is read for all
+  // the equations)
+  if(DofData_P->DummyDof) {
+    const int n = DofData_P->NbrDof + DofData_P->NbrAuxiliaryDofs;
+    DofData_P->DummyDof =
+      (int *)Realloc(DofData_P->DummyDof, (n + 1) * sizeof(int));
+    for(int k = DofData_P->NbrDof; k < n; k++) DofData_P->DummyDof[k] = 0;
+  }
+}
+
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2)
 {
@@ -2607,12 +2762,19 @@ void Dof_AssembleInMat(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
   gScalar tmp, tmp2;
   double valtmp[2], d1, d2;
 
+  // (the auxiliary unknowns fixed by a constraint)
+  if((Equ_P->Type == DOF_AUXILIARY && !Equ_P->Case.Unknown.NumDof) ||
+     (Dof_P->Type == DOF_AUXILIARY && !Dof_P->Case.Unknown.NumDof))
+    return;
+
   switch(Equ_P->Type) {
   case DOF_UNKNOWN:
   case DOF_FIXEDWITHASSOCIATE:
+  case DOF_AUXILIARY:
 
     switch(Dof_P->Type) {
     case DOF_UNKNOWN:
+    case DOF_AUXILIARY:
       if(Current.DofData->Flag_RHS) break;
       if(NbrHar == 1) {
         LinAlg_AddDoubleInMatrix(Val[0], Mat, Equ_P->Case.Unknown.NumDof - 1,
@@ -2837,15 +2999,19 @@ void Dof_FlushElementaryMatrix()
   rowCoef.resize(NbrEqu);
   for(int i = 0; i < NbrEqu; i++) {
     struct Dof *D = resolve(Pending.Equ[i], rowCoef[i]);
-    row[i] = (D->Type == DOF_UNKNOWN || D->Type == DOF_FIXEDWITHASSOCIATE) ?
-               D->Case.Unknown.NumDof - 1 : -1;
+    row[i] = (D->Type == DOF_UNKNOWN || D->Type == DOF_FIXEDWITHASSOCIATE ||
+              D->Type == DOF_AUXILIARY) ?
+               D->Case.Unknown.NumDof - 1 :
+               -1;
   }
   col.resize(NbrDof);
   colCoef.resize(NbrDof);
   order.clear();
   for(int j = 0; j < NbrDof; j++) {
     struct Dof *D = resolve(Pending.Dof[j], colCoef[j]);
-    col[j] = (D->Type == DOF_UNKNOWN) ? D->Case.Unknown.NumDof - 1 : -1;
+    col[j] = (D->Type == DOF_UNKNOWN || D->Type == DOF_AUXILIARY) ?
+               D->Case.Unknown.NumDof - 1 :
+               -1;
     if(col[j] >= 0) order.push_back(j);
   }
   std::sort(order.begin(), order.end(),
@@ -3076,6 +3242,14 @@ gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P)
   const double w = Dof_GetMidpointWeight(DofData_P);
 
   switch(Dof_P->Type) {
+  case DOF_AUXILIARY: {
+    // the value of the unknown of the system with the same key, if any
+    struct Dof *found = Dof_Find(DofData_P, Dof_P, false);
+    if(found) return Dof_GetDofValue(DofData_P, found);
+    LinAlg_ZeroScalar(&tmp);
+    break;
+  }
+
   case DOF_UNKNOWN:
     if(!DofData_P->CurrentSolution->SolutionExist)
       Message::Error("Empty solution in DofData %d", DofData_P->Num);
@@ -3146,6 +3320,14 @@ void Dof_GetRealDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
 void Dof_GetComplexDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
                             double *d1, double *d2)
 {
+  if(Dof_P->Type == DOF_AUXILIARY) { // (as in Dof_GetDofValue)
+    struct Dof *found = Dof_Find(DofData_P, Dof_P, false);
+    if(found)
+      Dof_GetComplexDofValue(DofData_P, found, d1, d2);
+    else
+      *d1 = *d2 = 0.;
+    return;
+  }
   // a linked Dof: the complex value of its reference Dof (which can itself be
   // linked) times the coefficient of the link
   if(Dof_P->Type == DOF_LINK || Dof_P->Type == DOF_LINKCPLX) {

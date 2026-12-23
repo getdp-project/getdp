@@ -173,6 +173,30 @@ void Pre_TermOfFemEquation(struct Element *Element,
   }
 }
 
+// Defines the auxiliary unknowns of the subdomain of the rank for a term that
+// is only in its local matrix (see DofData.AuxiliaryDofs), those of the
+// interface with a neighbor (-1 without interfaces). As in
+// Pre_TermOfFemEquation, an unconstrained Dof needs an equation.
+void Pre_AuxiliaryDofsOfTerm(struct EquationTerm *EquationTerm_P,
+                             struct QuantityStorage *QuantityStorage_P0,
+                             int Neighbor)
+{
+  const int Index[2] = {
+    EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexEqu,
+    EquationTerm_P->Case.LocalTerm.Term.DefineQuantityIndexDof};
+  for(int k = 0; k < 2; k++) {
+    if(Index[k] < 0 || (k == 1 && Index[1] == Index[0])) continue;
+    struct QuantityStorage *QuantityStorage_P = QuantityStorage_P0 + Index[k];
+    for(int i = 0; i < QuantityStorage_P->NbrElementaryBasisFunction; i++) {
+      struct QuantityStorageBasisFunction *BF =
+        &QuantityStorage_P->BasisFunction[i];
+      if(k == 1 && BF->Constraint == NONE) continue;
+      Dof_DefineAuxiliaryDof(BF->CodeBasisFunction, BF->CodeEntity, Neighbor,
+                             BF->Constraint, BF->Value, BF->CodeEntity_Link);
+    }
+  }
+}
+
 void Pre_InitGlobalTermOfFemEquation(struct EquationTerm *EquationTerm_P,
                                      struct QuantityStorage *QuantityStorage_P0)
 {

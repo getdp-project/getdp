@@ -12,6 +12,7 @@ set(SRC
       Gauss_Prism.cpp Gauss_Pyramid.cpp
       Gauss_Auto.cpp
     GeoData.cpp
+      GeoDistance.cpp
       GeoEntity.cpp
       GeoNormal.cpp
       GeoTree.cpp

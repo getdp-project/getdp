@@ -4,21 +4,39 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 // The substructured optimized Schwarz method (-getdp_substructured), on the
-// mesh partitions without overlap.
+// mesh partitions.
 //
 // The matrix A of the system is the sum of those of the subdomains, N_i (the
-// terms on the elements of subdomain i), and the terms of the formulation on
-// OverlapBoundary groups, the same as for ORAS, give a matrix B_ij for the
-// interface between the subdomains i and j. The unknowns are vectors g_ij on
-// the equations of the interfaces, one for each side, and the system on them is
-// solved by a Krylov method:
+// terms on the elements of partition i), and the transmission terms, the same
+// as for ORAS, give a matrix for the interface between the subdomains i and j:
 //
-//   (N_i + sum_j B_ij) u_i = f_i + sum_j g_ij
-//   g_ji = - g_ij + (B_ij + B_ji) u_i
+//   [ B_ij  C_ij ]   on the unknowns u_i of the interface (of the partition i)
+//   [ E_ij  D_ij ]   and on auxiliary unknowns v_ij
+//
+// They are the terms of the formulation on OverlapBoundary groups, on the
+// interface or, if the partitions have an overlap, on the boundary of the
+// overlap of i, those on Overlap groups and those of the system in this overlap
+// (its elements of partition j). The auxiliary unknowns are those of the
+// transmission conditions (e.g. the functions of a Pade approximation) and the
+// unknowns inside the overlap, e.g. of a perfectly matched layer (see
+// DofData.AuxiliaryDofs). They have no right-hand side: eliminating them gives
+// the transmission operator T_ij = B_ij - C_ij D_ij^-1 E_ij.
+//
+// The unknowns of the method are vectors g_ij on the equations of the
+// interfaces, one for each side, and the system on them is solved by a Krylov
+// method:
+//
+//   (N_i + sum_j T_ij) u_i = f_i + sum_j g_ij
+//   g_ji = - g_ij + (T_ij + T_ji) u_i
 //
 // When it holds for all the interfaces, the traces of u_i and u_j are the same,
 // and the sum of the first equations is A u = f, whatever the right-hand side
 // is split into (sum_i f_i = f): each rank takes the equations that it owns.
+//
+// The operators T are never formed. T_ij u_i = B_ij u_i + C_ij v_ij comes with
+// the solution in the subdomain i. T_ji u_i needs the auxiliary unknowns of j,
+// which can be different: i sends B_ji u_i and E_ji u_i, and j subtracts
+// C_ji D_ji^-1 (E_ji u_i), with the factorization of D_ji.
 //
 // The g_ij are the integrals of the transmission data multiplied by the test
 // functions (not their coefficients in a basis of the interface), so that no
@@ -40,15 +58,23 @@
 
 #if defined(HAVE_PETSC)
 
+// A sparse matrix, by rows, whose columns are the positions cols
+struct _Rows {
+  std::vector<PetscInt> cols, ia, ja;
+  std::vector<PetscScalar> a;
+};
+
 // The interface with a neighbor: the positions in the subdomain of its
-// equations (in the same order on both sides), the position of its first
-// unknown on this rank, and the rows of B_ij + B_ji
+// equations (in the same order on both sides) and of the auxiliary equations of
+// this side with terms in E_ij; the position of its first unknown on this rank;
+// the matrix of what is sent (but for - g_ij), whose rows are those of the
+// neighbor: B_ij + B_ji and C_ij on the equations of the interface, then E_ji;
+// and C_ij
 struct _Interface {
   int rank;
-  std::vector<PetscInt> pos;
+  std::vector<PetscInt> pos, aux;
   PetscInt start;
-  std::vector<PetscInt> ia, ja;
-  std::vector<PetscScalar> a;
+  _Rows S, C;
   // the values sent and received, by equation then by right-hand side
   std::vector<PetscScalar> send, recv;
 };
@@ -61,6 +87,11 @@ struct _Substructured {
   PetscInt n = 0, m = 0; // number of equations of the subdomain and unknowns
   std::vector<_Interface> interfaces;
   Mat F = NULL, U = NULL; // work space for the solves in the subdomain
+  // the auxiliary unknowns, the last ones of the subdomain (from nu on): the
+  // solver for the matrices D_ij, and its work space
+  PetscInt nu = 0;
+  KSP auxiliary = NULL;
+  Mat H = NULL, V = NULL;
   std::vector<PetscScalar> work;
 };
 static std::map<int, _Substructured> _substructured;
@@ -72,6 +103,9 @@ static void _drop(_Substructured &s)
   if(s.S) _try(MatDestroy(&s.S));
   if(s.F) _try(MatDestroy(&s.F));
   if(s.U) _try(MatDestroy(&s.U));
+  if(s.auxiliary) _try(KSPDestroy(&s.auxiliary));
+  if(s.H) _try(MatDestroy(&s.H));
+  if(s.V) _try(MatDestroy(&s.V));
   s = _Substructured();
 }
 
@@ -120,15 +154,55 @@ static void _exchange(const std::vector<int> &ranks,
   MPI_Waitall((int)r.size(), r.data(), MPI_STATUSES_IGNORE);
 }
 
+static PetscInt _index(const std::vector<PetscInt> &all, PetscInt e)
+{
+  auto it = std::lower_bound(all.begin(), all.end(), e);
+  return (it == all.end() || *it != e) ? -1 : (PetscInt)(it - all.begin());
+}
+
+// The n rows of S, with the columns that it uses
+static void _setRows(_Storage &S, PetscInt n, _Rows &M)
+{
+  M.ia.push_back(0);
+  for(PetscInt i = 0; i < n; i++) {
+    const std::vector<PetscInt> &cols = S.row(i).cols();
+    const std::vector<PetscScalar> &vals = S.row(i).vals();
+    M.ja.insert(M.ja.end(), cols.begin(), cols.end());
+    M.a.insert(M.a.end(), vals.begin(), vals.end());
+    M.ia.push_back((PetscInt)M.ja.size());
+  }
+  M.cols = M.ja;
+  std::sort(M.cols.begin(), M.cols.end());
+  M.cols.erase(std::unique(M.cols.begin(), M.cols.end()), M.cols.end());
+  for(PetscInt &c : M.ja) c = _index(M.cols, c);
+}
+
+// y += factor * M x for p vectors, x having lx values each and y being by row
+// then by vector
+static void _addProduct(const _Rows &M, PetscScalar factor,
+                        const PetscScalar *x, PetscInt lx, PetscScalar *y,
+                        PetscInt p, std::vector<PetscScalar> &work)
+{
+  work.resize(M.cols.size() * p);
+  for(PetscInt c = 0; c < p; c++)
+    for(std::size_t k = 0; k < M.cols.size(); k++)
+      work[k * p + c] = x[M.cols[k] + c * lx];
+  for(std::size_t i = 0; i + 1 < M.ia.size(); i++)
+    for(PetscInt e = M.ia[i]; e < M.ia[i + 1]; e++) {
+      const PetscScalar a = factor * M.a[e];
+      const PetscScalar *w = &work[M.ja[e] * p];
+      for(PetscInt c = 0; c < p; c++) y[i * p + c] += a * w[c];
+    }
+}
+
 // The interfaces of the subdomain, whose transmission terms are given by
-// position in its equations rows: the terms of the two sides are added, on the
-// equations of both, in the order of their global numbers
+// position in its equations rows (the auxiliary ones are from nbrDof on)
 static void _setupInterfaces(_Substructured &s,
-                             const std::vector<PetscInt> &rows,
+                             const std::vector<PetscInt> &rows, PetscInt nbrDof,
                              std::map<int, _Storage> &terms)
 {
   // (a neighbor may have terms on the interface that this rank does not have,
-  // if the regions on the two sides are not both in the OverlapBoundary group)
+  // if the regions on the two sides are not both in the groups of the terms)
   std::vector<int> mine(Message::GetCommSize(), 0), theirs(mine.size());
   for(auto &t : terms) mine[t.first] = 1;
   MPI_Alltoall(mine.data(), 1, MPI_INT, theirs.data(), 1, MPI_INT,
@@ -137,73 +211,105 @@ static void _setupInterfaces(_Substructured &s,
     if(theirs[r] && !terms.count(r))
       terms.emplace(r, _Storage(0, (PetscInt)rows.size()));
 
+  const PetscInt nu = s.nu =
+    std::lower_bound(rows.begin(), rows.end(), nbrDof) - rows.begin();
+
+  // each side sends the equations of the interface in its terms (their global
+  // numbers), which gives the shared ones
   std::vector<int> ranks;
-  std::vector<std::vector<PetscInt> > ij, ij2; // global equations (i, j)
-  std::vector<std::vector<PetscScalar> > v, v2;
+  std::vector<std::vector<PetscInt> > equ, equ2;
   for(auto &t : terms) {
     ranks.push_back(t.first);
-    ij.push_back(std::vector<PetscInt>());
-    v.push_back(std::vector<PetscScalar>());
+    std::vector<PetscInt> e;
     for(PetscInt i = 0; i < (PetscInt)rows.size(); i++) {
       const std::vector<PetscInt> &cols = t.second.row(i).cols();
-      const std::vector<PetscScalar> &vals = t.second.row(i).vals();
-      for(std::size_t k = 0; k < cols.size(); k++) {
-        ij.back().push_back(rows[i]);
-        ij.back().push_back(rows[cols[k]]);
-        v.back().push_back(vals[k]);
-      }
+      if(i < nu && !cols.empty()) e.push_back(rows[i]);
+      for(PetscInt c : cols)
+        if(c < nu) e.push_back(rows[c]);
     }
+    std::sort(e.begin(), e.end());
+    e.erase(std::unique(e.begin(), e.end()), e.end());
+    equ.push_back(e);
   }
-  _exchange(ranks, ij, ij2, MPIU_INT);
-  _exchange(ranks, v, v2, MPIU_SCALAR);
+  _exchange(ranks, equ, equ2, MPIU_INT);
 
+  // then B_ij and E_ij, as (row, column, value): the positions among these
+  // equations, followed for the rows by those of its auxiliary equations with
+  // terms in E_ij, and the number of rows first
+  std::vector<std::vector<PetscInt> > ij(ranks.size()), ij2;
+  std::vector<std::vector<PetscScalar> > v(ranks.size()), v2;
   s.m = 0;
-  for(std::size_t b = 0; b < ranks.size(); b++) {
+  std::size_t b = 0;
+  for(auto &t : terms) {
+    equ[b].insert(equ[b].end(), equ2[b].begin(), equ2[b].end());
+    std::sort(equ[b].begin(), equ[b].end());
+    equ[b].erase(std::unique(equ[b].begin(), equ[b].end()), equ[b].end());
+    const PetscInt n = (PetscInt)equ[b].size();
     _Interface I;
     I.rank = ranks[b];
     I.start = s.m;
-    std::vector<PetscInt> equ(ij[b]);
-    equ.insert(equ.end(), ij2[b].begin(), ij2[b].end());
-    std::sort(equ.begin(), equ.end());
-    equ.erase(std::unique(equ.begin(), equ.end()), equ.end());
-    auto index = [](const std::vector<PetscInt> &all, PetscInt e) {
-      auto it = std::lower_bound(all.begin(), all.end(), e);
-      return (it == all.end() || *it != e) ? -1 : (PetscInt)(it - all.begin());
-    };
-    for(PetscInt e : equ) {
-      const PetscInt p = index(rows, e);
+    for(PetscInt e : equ[b]) {
+      const PetscInt p = _index(rows, e);
       if(p < 0)
         Message::Error("Equation %ld of the interface with rank %d is not in "
                        "the subdomain", (long)e, I.rank);
       I.pos.push_back(std::max(p, (PetscInt)0));
     }
-    const PetscInt n = (PetscInt)equ.size();
-    _Storage sum(0, n);
-    for(std::size_t k = 0; k < v[b].size(); k++)
-      sum.add(index(equ, ij[b][2 * k]), index(equ, ij[b][2 * k + 1]), v[b][k]);
-    for(std::size_t k = 0; k < v2[b].size(); k++)
-      sum.add(index(equ, ij2[b][2 * k]), index(equ, ij2[b][2 * k + 1]),
-              v2[b][k]);
-    I.ia.push_back(0);
-    for(PetscInt i = 0; i < n; i++) {
-      const std::vector<PetscInt> &cols = sum.row(i).cols();
-      const std::vector<PetscScalar> &vals = sum.row(i).vals();
-      I.ja.insert(I.ja.end(), cols.begin(), cols.end());
-      I.a.insert(I.a.end(), vals.begin(), vals.end());
-      I.ia.push_back((PetscInt)I.ja.size());
+    ij[b].push_back(0);
+    for(PetscInt i = 0; i < (PetscInt)rows.size(); i++) {
+      const std::vector<PetscInt> &cols = t.second.row(i).cols();
+      const std::vector<PetscScalar> &vals = t.second.row(i).vals();
+      PetscInt row = (i < nu) ? _index(equ[b], rows[i]) : -1;
+      for(std::size_t k = 0; k < cols.size(); k++) {
+        if(cols[k] >= nu) continue;
+        if(row < 0) {
+          row = n + (PetscInt)I.aux.size();
+          I.aux.push_back(i);
+        }
+        ij[b].push_back(row);
+        ij[b].push_back(_index(equ[b], rows[cols[k]]));
+        v[b].push_back(vals[k]);
+      }
     }
+    ij[b][0] = n + (PetscInt)I.aux.size();
     s.m += n;
     s.interfaces.push_back(I);
+    b++;
   }
+  _exchange(ranks, ij, ij2, MPIU_INT);
+  _exchange(ranks, v, v2, MPIU_SCALAR);
+
+  b = 0;
+  for(auto &t : terms) {
+    _Interface &I = s.interfaces[b];
+    const PetscInt n = (PetscInt)I.pos.size();
+    _Storage S(0, ij2[b][0]), C(0, n);
+    for(PetscInt i = 0; i < n; i++) {
+      const std::vector<PetscInt> &cols = t.second.row(I.pos[i]).cols();
+      const std::vector<PetscScalar> &vals = t.second.row(I.pos[i]).vals();
+      for(std::size_t k = 0; k < cols.size(); k++) {
+        S.add(i, cols[k], vals[k]);
+        if(cols[k] >= nu) C.add(i, cols[k] - nu, vals[k]);
+      }
+    }
+    for(std::size_t k = 0; k < v2[b].size(); k++)
+      S.add(ij2[b][1 + 2 * k], I.pos[ij2[b][2 + 2 * k]], v2[b][k]);
+    _setRows(S, ij2[b][0], I.S);
+    _setRows(C, n, I.C);
+    b++;
+  }
+}
+
+static void _solveFor(KSP ksp, Mat F, Mat U)
+{
+  _try(MatAssemblyBegin(F, MAT_FINAL_ASSEMBLY));
+  _try(MatAssemblyEnd(F, MAT_FINAL_ASSEMBLY));
+  _try(KSPMatSolve(ksp, F, U));
 }
 
 // Solves in the subdomain for F (n x p)
 static void _solveInSubdomain(_Substructured &s)
-{
-  _try(MatAssemblyBegin(s.F, MAT_FINAL_ASSEMBLY));
-  _try(MatAssemblyEnd(s.F, MAT_FINAL_ASSEMBLY));
-  _try(KSPMatSolve(s.local, s.F, s.U));
-}
+{ _solveFor(s.local, s.F, s.U); }
 
 // The work space for p right-hand sides
 static void _setNumberOfRHS(_Substructured &s, PetscInt p)
@@ -215,9 +321,15 @@ static void _setNumberOfRHS(_Substructured &s, PetscInt p)
   if(s.U) _try(MatDestroy(&s.U));
   _try(MatCreateSeqDense(PETSC_COMM_SELF, s.n, p, NULL, &s.F));
   _try(MatCreateSeqDense(PETSC_COMM_SELF, s.n, p, NULL, &s.U));
+  if(s.auxiliary) {
+    if(s.H) _try(MatDestroy(&s.H));
+    if(s.V) _try(MatDestroy(&s.V));
+    _try(MatCreateSeqDense(PETSC_COMM_SELF, s.n - s.nu, p, NULL, &s.H));
+    _try(MatCreateSeqDense(PETSC_COMM_SELF, s.n - s.nu, p, NULL, &s.V));
+  }
   for(_Interface &I : s.interfaces) {
-    I.send.resize(I.pos.size() * p);
-    I.recv.resize(I.pos.size() * p);
+    I.send.resize((I.S.ia.size() - 1) * p);
+    I.recv.resize((I.pos.size() + I.aux.size()) * p);
   }
 }
 
@@ -248,27 +360,35 @@ static void _transmit(_Substructured &s, const PetscScalar *g, PetscInt lg,
               MPI_COMM_WORLD, &r.back());
   }
   for(_Interface &I : s.interfaces) {
-    const PetscInt n = (PetscInt)I.pos.size();
-    // (the values of the right-hand sides are contiguous for each equation)
-    s.work.resize(n * p);
-    for(PetscInt c = 0; c < p; c++)
-      for(PetscInt k = 0; k < n; k++) s.work[k * p + c] = u[I.pos[k] + c * s.n];
-    for(PetscInt k = 0; k < n; k++) {
-      PetscScalar *v = &I.send[k * p];
+    std::fill(I.send.begin(), I.send.end(), (PetscScalar)0.);
+    if(g)
       for(PetscInt c = 0; c < p; c++)
-        v[c] = g ? -g[I.start + k + c * lg] : (PetscScalar)0.;
-      for(PetscInt e = I.ia[k]; e < I.ia[k + 1]; e++) {
-        const PetscScalar a = I.a[e];
-        const PetscScalar *w = &s.work[I.ja[e] * p];
-        for(PetscInt c = 0; c < p; c++) v[c] += a * w[c];
-      }
-    }
+        for(std::size_t k = 0; k < I.pos.size(); k++)
+          I.send[k * p + c] = -g[I.start + k + c * lg];
+    _addProduct(I.S, 1., u, s.n, I.send.data(), p, s.work);
     r.push_back(MPI_REQUEST_NULL);
     MPI_Isend(I.send.data(), (int)I.send.size(), MPIU_SCALAR, I.rank, 2,
               MPI_COMM_WORLD, &r.back());
   }
   _try(MatDenseRestoreArrayRead(s.U, &u));
   MPI_Waitall((int)r.size(), r.data(), MPI_STATUSES_IGNORE);
+  if(s.auxiliary) {
+    PetscScalar *h;
+    const PetscScalar *v;
+    _try(MatZeroEntries(s.H));
+    _try(MatDenseGetArray(s.H, &h));
+    for(const _Interface &I : s.interfaces)
+      for(PetscInt c = 0; c < p; c++)
+        for(std::size_t k = 0; k < I.aux.size(); k++)
+          h[I.aux[k] - s.nu + c * (s.n - s.nu)] =
+            I.recv[(I.pos.size() + k) * p + c];
+    _try(MatDenseRestoreArray(s.H, &h));
+    _solveFor(s.auxiliary, s.H, s.V);
+    _try(MatDenseGetArrayRead(s.V, &v));
+    for(_Interface &I : s.interfaces)
+      _addProduct(I.C, -1., v, s.n - s.nu, I.recv.data(), p, s.work);
+    _try(MatDenseRestoreArrayRead(s.V, &v));
+  }
   for(const _Interface &I : s.interfaces)
     for(PetscInt c = 0; c < p; c++)
       for(std::size_t k = 0; k < I.pos.size(); k++)
@@ -347,23 +467,19 @@ KSP _solveSubstructured(gMatrix *A, const std::vector<Vec> &B,
     _drop(s);
     s.generation = generation;
     s.n = (PetscInt)rows->size();
-    _setupInterfaces(s, *rows, *terms);
-    // the solver in the subdomain (options with the prefix sub_, as for PCASM)
-    _try(KSPCreate(PETSC_COMM_SELF, &s.local));
-    _try(KSPSetOperators(s.local, M, M));
-    _try(KSPSetOptionsPrefix(s.local, "sub_"));
-    _try(KSPSetType(s.local, KSPPREONLY));
+    _setupInterfaces(s, *rows, A->D->NbrDof, *terms);
+    // (options with the prefix sub_, as for PCASM)
+    s.local = _createSubdomainSolver(M, "sub_");
+    if(s.nu < s.n) {
+      IS is;
+      Mat D;
+      _try(ISCreateStride(PETSC_COMM_SELF, s.n - s.nu, s.nu, 1, &is));
+      _try(MatCreateSubMatrix(M, is, is, MAT_INITIAL_MATRIX, &D));
+      s.auxiliary = _createSubdomainSolver(D, "sub_");
+      _try(MatDestroy(&D)); // (kept by the solver)
+      _try(ISDestroy(&is));
+    }
     PC pc;
-    _try(KSPGetPC(s.local, &pc));
-    _try(PCSetType(pc, PCLU));
-#if defined(PETSC_HAVE_MUMPS)
-    // (as for the subdomains of PCASM; with PCFactorSetMatSolverType a type of
-    // preconditioner given by the options forgets the solver, or sets the
-    // ordering of the LU of PETSc, which MUMPS then uses instead of its own)
-    _setDefaultOption("-sub_pc_factor_mat_solver_type", "mumps");
-#endif
-    _try(KSPSetFromOptions(s.local));
-    _try(KSPSetUp(s.local));
     // the solver on the interfaces
     _try(MatCreateShell(PETSC_COMM_WORLD, s.m, s.m, PETSC_DETERMINE,
                         PETSC_DETERMINE, &s, &s.S));

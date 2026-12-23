@@ -668,9 +668,10 @@ static void Add_PastSteps(struct DofData *DofData_P, bool past)
   LinAlg_FlushElementCache();
 }
 
-// Whether the formulations of the system have terms on the boundaries of the
-// subdomains (OverlapBoundary groups): the transmission conditions of an
-// optimized Schwarz method (see LinAlg_StartSubdomainMatrix)
+// Whether the formulations of the system have terms on the overlap of the
+// subdomains or on its boundary (Overlap and OverlapBoundary groups): the
+// transmission conditions of an optimized Schwarz method (see
+// LinAlg_StartSubdomainMatrix)
 static bool Has_TransmissionTerms(struct DefineSystem *DefineSystem_P)
 {
   for(int i = 0; i < List_Nbr(DefineSystem_P->FormulationIndex); i++) {
@@ -681,14 +682,39 @@ static bool Has_TransmissionTerms(struct DefineSystem *DefineSystem_P)
     for(int j = 0; j < List_Nbr(Formulation_P->Equation); j++) {
       struct EquationTerm *EquationTerm_P =
         (struct EquationTerm *)List_Pointer(Formulation_P->Equation, j);
-      if(EquationTerm_P->Type == GALERKIN &&
-         ((struct Group *)List_Pointer(Problem_S.Group,
-                                       EquationTerm_P->Case.LocalTerm.InIndex))
-             ->FunctionType == OVERLAPBOUNDARY)
-        return true;
+      if(EquationTerm_P->Type != GALERKIN) continue;
+      const int type =
+        ((struct Group *)List_Pointer(Problem_S.Group,
+                                      EquationTerm_P->Case.LocalTerm.InIndex))
+          ->FunctionType;
+      if(type == OVERLAP || type == OVERLAPBOUNDARY) return true;
     }
   }
   return false;
+}
+
+// Starts the assembly of the local matrix of the subdomain of the rank with
+// the system, if a solver needs it: for the whole matrix (whole) only. Its
+// auxiliary unknowns are defined the first time (see DofData.AuxiliaryDofs).
+static void Start_SubdomainMatrix(struct DefineSystem *DefineSystem_P,
+                                  struct DofData *DofData_P,
+                                  struct DofData *DofData_P0, int Flag_Jac,
+                                  bool whole)
+{
+  const bool transmission = Has_TransmissionTerms(DefineSystem_P);
+  if(whole && transmission && Opt.MeshOverlap && Message::GetCommSize() > 1 &&
+     Message::GetIsCommWorld() && DofData_P->HasSubdomain &&
+     DofData_P->NbrAuxiliaryDofs < 0) {
+    const int Save_Status = Run.Status;
+    Run.Status = STATUS_PRE;
+    Run.DefineAuxiliaryDofs = true;
+    Assemble_System(DefineSystem_P, DofData_P0);
+    Run.DefineAuxiliaryDofs = false;
+    Run.Status = Save_Status;
+    Dof_NumberAuxiliaryDofs(DofData_P);
+  }
+  LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
+                              Flag_Jac ? &DofData_P->Jac : NULL, transmission);
 }
 
 // The matrices and the vectors are finalized after their assembly (the
@@ -784,9 +810,7 @@ void Generate_System(struct DefineSystem *DefineSystem_P,
                      !DofData_P->Flag_MHMoving &&
                      !Run.GenerateGroup && !DofData_P->Flag_RHS &&
                      !DofData_P->Flag_ListOfRHS;
-  LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
-                              Flag_Jac ? &DofData_P->Jac : NULL,
-                              Has_TransmissionTerms(DefineSystem_P));
+  Start_SubdomainMatrix(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac, whole);
   {
     MidpointRule midpoint(Flag_Separate);
     Assemble_System(DefineSystem_P, DofData_P0);
@@ -871,9 +895,8 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
     const bool past = Assemble_PastSteps(DefineSystem_P, DofData_P,
                                          DofData_P0, 0, i > 0);
     const bool whole = !Run.ExcludeGroup && !Run.GenerateGroup;
-    LinAlg_StartSubdomainMatrix(DofData_P, whole ? &DofData_P->A : NULL,
-                                Flag_Jac ? &DofData_P->Jac : NULL,
-                                Has_TransmissionTerms(DefineSystem_P));
+    Start_SubdomainMatrix(DefineSystem_P, DofData_P, DofData_P0, Flag_Jac,
+                          whole);
     {
       MidpointRule midpoint(0);
       Assemble_System(DefineSystem_P, DofData_P0);

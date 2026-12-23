@@ -19,6 +19,20 @@
    best of a few values, takes 31 iterations instead of 33 on a mesh twice
    finer (lc = 0.01), and 28 instead of 27 on this one.
 
+   With NbrPade > 0 the condition is instead a Pade approximation, with this
+   number of terms, of the square root of 1 + (tangential Laplacian) / k^2. Its
+   auxiliary unknowns phi are on the boundaries of the subdomains, and only in
+   their matrices: they are not unknowns of the system. With Pml = 1 the overlap
+   of the subdomains is a perfectly matched layer: the terms on Overlap[Domain]
+   are added to those of the system there (the overlap must have a few layers,
+   e.g. -overlap 3; with ORAS the solution of the subdomains is also used next to
+   the partitions, hence the distance PmlStart without damping).
+
+   The same terms are used by the substructured solver (-getdp_substructured), on
+   partitions with or without overlap (see the tests in CMakeLists.txt).
+
+   Sheet = 1 adds a surface term between the materials (see helmholtz_oras.geo).
+
    With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
    GenEO eigenproblems of its coarse space, the positive operator -Delta + k^2
    on each subdomain (H-GenEO), and GenEO = 2 gives the Laplacian for both of
@@ -32,7 +46,8 @@
    -pc_hpddm_levels_1_eps_target_real), 32-35 and 49-52 with Delta-GenEO. */
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 30,
-                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0 ];
+                ReBeta = 0.25, ImBeta = 0.25, GenEO = 0, NbrPade = 0,
+                Pml = 0, PmlStart = 0, Sheet = 0 ];
 
 // The block (MatrixIndex) of the operator of the GenEO eigenproblems, which
 // SetSolverMatrix keeps apart from the system: 4 is the first number that is not
@@ -46,6 +61,10 @@ Group {
   Domain = Region[{Left, Right}];
   // the boundaries of the subdomains, in the regions of Domain
   Sigma = OverlapBoundary[Domain];
+  // and their ends on the boundary, in the regions of Boundary
+  EndsOfSigma = OverlapBoundary[Boundary];
+  // the overlap of the subdomains, in the regions of Domain
+  Layers = Overlap[Domain];
 }
 
 Function {
@@ -53,6 +72,13 @@ Function {
   k[Region[{Right, BoundaryRight}]] = 2 * k0;
   i[] = Complex[0, 1];
   beta[] = Complex[ReBeta, ImBeta] / k[];
+  // the PML in the overlap of the subdomains: n is the direction from the
+  // partition, and the coordinate along it is stretched by s, beyond the
+  // distance PmlStart, with a damping that is infinite on the boundary
+  v[] = VectorFromPartition[];
+  n[] = Unit[v[]];
+  s[] = (Norm[v[]] > PmlStart) ?
+    1 + i[] / (k[] * Norm[VectorToOverlapBoundary[]]) : 1;
   // a source on a small disk on the left
   f[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0]] < 0.05^2) ? 1 : 0;
 }
@@ -60,10 +86,12 @@ Function {
 Jacobian {
   { Name Vol; Case { { Region All; Jacobian Vol; } } }
   { Name Sur; Case { { Region All; Jacobian Sur; } } }
+  { Name Lin; Case { { Region All; Jacobian Lin; } } }
 }
 
 Integration {
   { Name I; Case { { Type Gauss; Case {
+    { GeoElement Point; NumberOfPoints 1; }
     { GeoElement Line; NumberOfPoints 2; }
     { GeoElement Triangle; NumberOfPoints 3; } } } } }
 }
@@ -72,14 +100,28 @@ FunctionSpace {
   { Name H; Type Form0;
     BasisFunction {
       { Name sn; NameOfCoef un; Function BF_Node;
-        Support Region[{Domain, Boundary}]; Entity NodesOf[All]; }
+        Support Region[{Domain, Boundary, 5}]; Entity NodesOf[All]; }
     }
   }
+  // the auxiliary unknowns of the Pade condition
+  For h In {1:NbrPade}
+    { Name H~{h}; Type Form0;
+      BasisFunction {
+        { Name sn; NameOfCoef un; Function BF_Node;
+          Support Region[{Domain, Boundary}]; Entity NodesOf[Sigma]; }
+      }
+    }
+  EndFor
 }
 
 Formulation {
   { Name Helmholtz; Type FemEquation;
-    Quantity { { Name u; Type Local; NameOfSpace H; } }
+    Quantity {
+      { Name u; Type Local; NameOfSpace H; }
+      For h In {1:NbrPade}
+        { Name phi~{h}; Type Local; NameOfSpace H~{h}; }
+      EndFor
+    }
     Equation {
       Integral { [ Dof{d u}, {d u} ]; In Domain; Jacobian Vol; Integration I; }
       Integral { [ -k[]^2 * Dof{u}, {u} ]; In Domain; Jacobian Vol;
@@ -88,15 +130,52 @@ Formulation {
       // absorbing condition: d_n u - i k u = 0
       Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Boundary; Jacobian Sur;
         Integration I; }
+      If(Sheet)
+        Integral { [ (0.4 - 0.7 * i[]) * k0 * Dof{u}, {u} ]; In Region[5];
+          Jacobian Sur; Integration I; }
+      EndIf
       // the same on the boundaries of the subdomains, in the local matrices of
       // ORAS only
-      If(Transmission)
+      If(Transmission && !NbrPade)
         Integral { [ -i[] * k[] * Dof{u}, {u} ]; In Sigma; Jacobian Sur;
           Integration I; }
         If(TransmissionOrder == 2)
           Integral { [ beta[] * Dof{d u}, {d u} ]; In Sigma; Jacobian Sur;
             Integration I; }
         EndIf
+      EndIf
+      // the Pade condition, a rational approximation of the square root of
+      // 1 + (tangential Laplacian) / k^2 with auxiliary unknowns phi, which are
+      // only in the local matrices
+      If(Transmission && NbrPade)
+        Integral { [ -i[] * k[] * OSRC_C0[]{NbrPade, Pi/4} * Dof{u}, {u} ];
+          In Sigma; Jacobian Sur; Integration I; }
+        For h In {1:NbrPade}
+          Integral { [ i[] * OSRC_Aj[]{h, NbrPade, Pi/4} / k[] *
+              Dof{d phi~{h}}, {d u} ]; In Sigma; Jacobian Sur; Integration I; }
+          Integral { [ -Dof{u}, {phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+          Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} / k[]^2 *
+              Dof{d phi~{h}}, {d phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+          Integral { [ Dof{phi~{h}}, {phi~{h}} ]; In Sigma; Jacobian Sur;
+            Integration I; }
+          // absorbing condition of phi at the ends of the boundaries
+          Integral { [ OSRC_Aj[]{h, NbrPade, Pi/4} * Dof{phi~{h}}, {u} ];
+            In EndsOfSigma; Jacobian Lin; Integration I; }
+          Integral { [ OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+              Dof{phi~{h}}, {phi~{h}} ]; In EndsOfSigma; Jacobian Lin;
+            Integration I; }
+        EndFor
+      EndIf
+      // the PML: the difference with the terms of the system on the overlap
+      If(Pml)
+        Integral { [ ((1 / s[] - s[]) * SquDyadicProduct[n[]]) * Dof{d u},
+            {d u} ]; In Layers; Jacobian Vol; Integration I; }
+        Integral { [ (s[] - 1) * Dof{d u}, {d u} ]; In Layers; Jacobian Vol;
+          Integration I; }
+        Integral { [ -k[]^2 * (s[] - 1) * Dof{u}, {u} ]; In Layers;
+          Jacobian Vol; Integration I; }
       EndIf
       // the positive operator of the GenEO eigenproblems
       If(GenEO)

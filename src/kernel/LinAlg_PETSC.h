@@ -70,8 +70,8 @@ struct _SubdomainAssembly {
   std::vector<PetscInt> rows;
   PetscInt lo = 0, hi = 0;
   _Storage local, boundary;
-  // without overlap, the transmission terms on the interface with each
-  // neighbor, instead of boundary (neighbor is the current one)
+  // for the substructured solver, the transmission terms of the interface with
+  // each neighbor, instead of boundary (neighbor is the current one)
   std::map<int, _Storage> interfaces;
   int neighbor = -1;
   std::map<int, _Storage> blocks;
@@ -126,11 +126,13 @@ PC _innerPCOfPRESB(PC pc);
 void _clearSubdomainMatrices();
 bool _subdomainMatrixChanged(int generation, gMatrix *A);
 void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation);
+KSP _createSubdomainSolver(Mat M, const std::string &prefix);
 
 // The matrix of the subdomain of this rank with its transmission conditions,
 // for the last generation of the system of A, on the global equations rows
-// (sorted), and the transmission terms on the interface with each neighbor (by
-// position in rows); returns false if there is none
+// (sorted, those of the auxiliary unknowns being last, from the number of
+// unknowns of the system), and the transmission terms of the interface with
+// each neighbor (by position in rows); returns false if there is none
 bool _getSubdomainWithInterfaces(gMatrix *A, Mat *M,
                                  std::vector<PetscInt> **rows,
                                  std::map<int, _Storage> **interfaces,
