@@ -1360,12 +1360,14 @@ getdp_test(NAME no_terms GMSH "no_terms.geo -2"
 
 # relative paths in a model included from another directory: the files that it
 # writes are relative to the main file, and those it reads to its own directory,
-# with the main file run from its parent directory (see relative_paths/main.pro)
+# with the main file run from its parent directory (see relative_paths.pro; the
+# files are copied in the directories of the test)
 getdp_test(NAME relative_paths GMSH "parallel.geo -2"
            GETDP "relative_paths/main.pro -msh parallel.msh -solve Poisson \
                   -pos Map"
-           EXTRA_FILES relative_paths/main.pro relative_paths/inc/model.pro
-                       relative_paths/inc/table.tab)
+           EXTRA_FILES relative_paths.pro=relative_paths/main.pro
+                       relative_paths_model.pro=relative_paths/inc/model.pro
+                       relative_paths_table.tab=relative_paths/inc/table.tab)
 
 # a static (real) field read in a harmonic (complex) formulation, with the cast
 # <a_dc>[...] (see dc_bias.pro)
@@ -2024,13 +2026,13 @@ getdp_test(NAME parallel_coordinates MPI_ONLY GMSH "parallel.geo -2"
                   -pos Mirror")
 getdp_test(NAME integral_quantity MPI_ONLY GMSH "integral_quantity.geo -2"
            GETDP "integral_quantity.pro -solve MagSta_phi -pos phi")
-getdp_test(NAME moving_band DIR tests/moving_band GMSH "pmsm.geo -2"
-           GETDP "pmsm.pro -setnumber Flag_AnalysisType 1 -setnumber Flag_NL 1 \
-                  -setnumber thetaMax_deg 4 -solve Analysis")
-getdp_test(NAME sliding_surface MPI_ONLY DIR tests/sliding_surface
-           GMSH "mrvl.geo -2"
-           GETDP "mrvl.pro -setstring R_ QuasiStatic -setnumber NumStep 6 \
-                  -solve QuasiStatic -pos \#1")
+getdp_test(NAME moving_band GMSH "moving_band.geo -2"
+           GETDP "moving_band.pro -setnumber Flag_AnalysisType 1 \
+                  -setnumber Flag_NL 1 -setnumber thetaMax_deg 4 \
+                  -solve Analysis")
+getdp_test(NAME sliding_surface MPI_ONLY GMSH "sliding_surface.geo -2"
+           GETDP "sliding_surface.pro -setstring R_ QuasiStatic \
+                  -setnumber NumStep 6 -solve QuasiStatic -pos \#1")
 
 # the scaling benchmark, with the default direct solver (see
 # utils/misc/scaling.py)

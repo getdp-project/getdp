@@ -1,3 +1,268 @@
+/* Test of the moving band (rotation of the rotor in a time domain analysis):
+   the permanent magnet synchronous machine of the ONELAB model
+   "ElectricMachines" (R. Sabariego, J. Gyselinck and C. Geuzaine, see
+   https://onelab.info), without the parts of its geometry that are only for
+   the graphical interface and without its circuit (the currents of the stator
+   are imposed). The machine (pmsm.pro of the model), the laws of its materials
+   (BH.pro) and the template of the formulations of 2D rotating machines
+   (machine_magstadyn_a.pro) are in this file, one after the other. In parallel
+   all the ranks define all the degrees of freedom.
+
+   getdp moving_band.pro -setnumber Flag_AnalysisType 1 -setnumber Flag_NL 1
+     -setnumber thetaMax_deg 4 -solve Analysis */
+
+//
+// Permanent Magnet Synchronous Generator
+//
+
+// Parameters (those of the poles and the numbers of the regions are the same
+// as in moving_band.geo)
+mm = 1e-3 ;
+deg2rad = Pi/180 ;
+
+pp = "Input/Constructive parameters/";
+
+DefineConstant[
+  ResId = "",
+  NbrPolesInModel = { 1, Choices {1="1", 2="2", 4="4", 8="8"},
+    Name "Input/20Number of poles in FE model",
+    Highlight "Blue", Visible 1},
+  InitialRotorAngle_deg = {7.5,
+    Name StrCat[ResId, "Input/21Start rotor angle [deg]"],
+    Highlight "AliceBlue"}
+] ;
+
+InitialRotorAngle = InitialRotorAngle_deg*deg2rad ; // initial rotor angle, 0 if aligned
+
+NbrPolesTot = 8 ; // number of poles in complete cross-section
+NbrPolePairs = NbrPolesTot/2 ;
+
+SymmetryFactor = NbrPolesTot/NbrPolesInModel ;
+Flag_Symmetry = (SymmetryFactor==1)?0:1 ;
+
+NbrSectTotStator  = 24; // number of stator teeth
+
+DefineConstant[
+  AxialLength = {35*mm,  Name StrCat[pp, "Axial length [m]"], Closed 1}
+];
+
+sigma_fe = 0. ; // laminated steel
+DefineConstant[
+  mur_fe = {1000, Name StrCat[pp, "Relative permeability for linear case"]},
+  b_remanent = {1.2, Name StrCat[pp, "Remanent induction [T]"] }
+];
+
+rpm_nominal = 500 ;
+Inominal = 10.9 ; // Nominal current
+
+// Numbers of the physical regions (the same as in moving_band.geo)
+ROTOR_FE     = 1000 ;
+ROTOR_AIR    = 1001 ;
+ROTOR_AIRGAP = 1002 ;
+ROTOR_MAGNET = 1010 ; // Index for first Magnet (1/8 model->1; full model->8)
+
+ROTOR_BND_MOVING_BAND = 1100 ; // Index for first line (1/8 model->1; full model->8)
+ROTOR_BND_A0 = 1200 ;
+ROTOR_BND_A1 = 1201 ;
+SURF_INT     = 1202 ;
+
+STATOR_FE     = 2000 ;
+STATOR_AIR    = 2001 ;
+STATOR_AIRGAP = 2002 ;
+
+STATOR_BND_MOVING_BAND = 2100 ;// Index for first line (1/8 model->1; full model->8)
+STATOR_BND_A0          = 2200 ;
+STATOR_BND_A1          = 2201 ;
+
+STATOR_IND = 2300 ; //Index for first Ind (1/8 model->3; full model->24)
+STATOR_IND_AP = STATOR_IND + 1 ; STATOR_IND_BM = STATOR_IND + 2 ;STATOR_IND_CP = STATOR_IND + 3 ;
+STATOR_IND_AM = STATOR_IND + 4 ; STATOR_IND_BP = STATOR_IND + 5 ;STATOR_IND_CM = STATOR_IND + 6 ;
+
+SURF_EXT = 3000 ; // outer boundary
+
+MOVING_BAND = 9999 ;
+
+NICEPOS = 111111 ;
+
+// (currents imposed in the stator: without them the ONELAB model has a circuit)
+Flag_SrcType_Stator = 1 ;
+
+DefineConstant[
+  Flag_AnalysisType = {0,  Choices{0="Static",  1="Time domain"},
+    Name "Input/19Type of analysis", Highlight "Blue",
+    Help Str["- Use 'Static' to compute static fields created in the machine",
+      "- Use 'Time domain' to compute the dynamic response of the machine"]} ,
+  Flag_NL = { 0, Choices{0,1}, Name "Input/60Nonlinear BH-curve"},
+
+  Flag_NL_law_Type = { 0, Choices{
+      0="Analytical", 1="Interpolated",
+      2="Analytical VH800-65D", 3="Interpolated VH800-65D"},
+    Name "Input/61BH-curve", Highlight "Blue", Visible Flag_NL}
+];
+
+Flag_Cir = !Flag_SrcType_Stator ;
+Flag_ImposedCurrentDensity = Flag_SrcType_Stator ;
+
+Group {
+  Stator_Fe     = Region[STATOR_FE] ;
+  Stator_Al     = Region[{}];
+  Stator_Cu     = Region[{}];
+  Stator_Air    = Region[STATOR_AIR] ;
+  Stator_Airgap = Region[STATOR_AIRGAP] ;
+  Stator_Bnd_A0 = Region[STATOR_BND_A0] ;
+  Stator_Bnd_A1 = Region[STATOR_BND_A1] ;
+
+  Rotor_Fe     = Region[ROTOR_FE] ;
+  Rotor_Al     = Region[{}];
+  Rotor_Cu     = Region[{}];
+  Rotor_Fe     = Region[ROTOR_FE] ;
+  Rotor_Air    = Region[ROTOR_AIR] ;
+  Rotor_Airgap = Region[ROTOR_AIRGAP] ;
+  Rotor_Bnd_A0 = Region[ROTOR_BND_A0] ;
+  Rotor_Bnd_A1 = Region[ROTOR_BND_A1] ;
+
+  MovingBand_PhysicalNb = Region[MOVING_BAND] ;  // Fictitious number for moving band, not in the geo file
+  Surf_Inf = Region[SURF_EXT] ;
+  Surf_bn0 = Region[SURF_INT] ;
+  Surf_cutA0 = Region[{STATOR_BND_A0, ROTOR_BND_A0}];
+  Surf_cutA1 = Region[{STATOR_BND_A1, ROTOR_BND_A1}];
+
+  Dummy = Region[NICEPOS]; // For getting the movement of the rotor
+
+  nbMagnets = NbrPolesTot/SymmetryFactor ;
+  For k In {1:nbMagnets}
+    Rotor_Magnet~{k} = Region[ (ROTOR_MAGNET+k-1) ];
+    Rotor_Magnets += Region[ Rotor_Magnet~{k} ];
+  EndFor
+
+  nbInds = (Flag_Symmetry) ? NbrPolesInModel*NbrSectTotStator/NbrPolesTot : NbrSectTotStator ;
+  Printf("NbrPolesInModel=%g, nbInds=%g SymmetryFactor=%g",
+    NbrPolesInModel, nbInds, SymmetryFactor);
+
+  Stator_Ind_Ap = Region[{}];            Stator_Ind_Am = Region[STATOR_IND_AM];
+  Stator_Ind_Bp = Region[{}];            Stator_Ind_Bm = Region[STATOR_IND_BM];
+  Stator_Ind_Cp = Region[STATOR_IND_CP]; Stator_Ind_Cm = Region[{}];
+  If(NbrPolesInModel > 1)
+    Stator_Ind_Ap += Region[STATOR_IND_AP];
+    Stator_Ind_Bp += Region[STATOR_IND_BP];
+    Stator_Ind_Cm += Region[STATOR_IND_CM];
+  EndIf
+
+  PhaseA = Region[{Stator_Ind_Ap, Stator_Ind_Am}];
+  PhaseB = Region[{Stator_Ind_Bp, Stator_Ind_Bm}];
+  PhaseC = Region[{Stator_Ind_Cp, Stator_Ind_Cm}];
+
+  // FIXME: Just one physical region for nice graph in Onelab
+  PhaseA_pos = Region[Stator_Ind_Am];
+  PhaseB_pos = Region[Stator_Ind_Bm];
+  PhaseC_pos = Region[Stator_Ind_Cp];
+
+  Stator_IndsP = Region[{Stator_Ind_Ap, Stator_Ind_Bp, Stator_Ind_Cp}];
+  Stator_IndsN = Region[{Stator_Ind_Am, Stator_Ind_Bm, Stator_Ind_Cm}];
+
+  Stator_Inds = Region[{PhaseA, PhaseB, PhaseC}] ;
+  Rotor_Inds  = Region[{}] ;
+
+  StatorC  = Region[{}] ;
+  StatorCC = Region[{Stator_Fe}] ;
+  RotorC   = Region[{}] ;
+  RotorCC  = Region[{Rotor_Fe, Rotor_Magnets}] ;
+
+  // Moving band:  with or without symmetry, these BND lines must be complete
+  Stator_Bnd_MB = Region[STATOR_BND_MOVING_BAND];
+  For k In {1:SymmetryFactor}
+    Rotor_Bnd_MB~{k} = Region[ (ROTOR_BND_MOVING_BAND+k-1) ];
+    Rotor_Bnd_MB += Region[ Rotor_Bnd_MB~{k} ];
+  EndFor
+  Rotor_Bnd_MBaux = Region[ {Rotor_Bnd_MB, -Rotor_Bnd_MB~{1}}];
+
+}
+
+Function {
+
+  NbrPhases = 3 ;
+
+  // For a radial remanent b
+  For k In {1:nbMagnets}
+    br[ Rotor_Magnet~{k} ] = (-1)^(k-1) * b_remanent * Vector[ Cos[Atan2[Y[],X[]]], Sin[Atan2[Y[],X[]]], 0 ];
+  EndFor
+
+  //Data for modeling a stranded inductor
+  NbWires[]  = 104 ; // Number of wires per slot
+  // STATOR_IND_AM comprises all the slots in that phase, we need thus to divide by the number of slots
+  nbSlots[] = Ceil[nbInds/NbrPhases/2] ;
+  SurfCoil[] = SurfaceArea[]{STATOR_IND_AM}/nbSlots[] ;//All inductors have the same surface
+/*
+  Surface_PM[] = SurfaceArea[]{ROTOR_MAGNET};
+
+  DefineConstant[ SurfPM = {Surface_PM[ROTOR_MAGNET], ReadOnly 1,
+                          Path "Output/2", Highlight "LightYellow" } ];
+*/
+
+  FillFactor_Winding = 0.5 ; // percentage of Cu in the surface coil side, smaller than 1
+  Factor_R_3DEffects = 1.5 ; // bigger than Adding 50% of resistance
+
+  DefineConstant[ rpm = { rpm_nominal,
+      Name "Input/7speed in rpm",
+      Highlight "AliceBlue", Visible (Flag_AnalysisType==1)} ]; // speed in rpm
+  wr = rpm/60*2*Pi ; // speed in rad_mec/s
+
+  // supply at fixed position
+  DefineConstant[ Freq = { wr*NbrPolePairs/(2*Pi), ReadOnly 1,
+      Name "Output/1Freq", Highlight "LightYellow" } ];
+  Omega = 2*Pi*Freq ;
+  T = 1/Freq ;
+
+  DefineConstant[
+    thetaMax_deg = { 180, Name "Input/21End rotor angle (loop)",
+      Highlight "AliceBlue", Visible (Flag_AnalysisType==1) }
+  ];
+
+  theta0   = InitialRotorAngle + 0. ;
+  thetaMax = thetaMax_deg * deg2rad ; // end rotor angle (used in doing a loop)
+
+  DefineConstant[
+    NbTurns  = { (thetaMax-theta0)/(2*Pi), Name "Input/24Number of revolutions",
+      Highlight "LightGrey", ReadOnly 1, Visible (Flag_AnalysisType==1)},
+    delta_theta_deg = { 1., Name "Input/22Step [deg]",
+      Highlight "AliceBlue", Visible (Flag_AnalysisType==1)}
+  ];
+
+  delta_theta[] = delta_theta_deg * deg2rad ;
+
+  time0 = 0 ; // at initial rotor position
+  delta_time = delta_theta_deg * deg2rad/wr;
+  timemax = thetaMax/wr;
+
+  DefineConstant[
+    NbSteps = { Ceil[(timemax-time0)/delta_time], Name "Input/23Number of steps",
+      Highlight "LightGrey", ReadOnly 1, Visible (Flag_AnalysisType==1)}
+  ];
+
+  RotorPosition[] = InitialRotorAngle + $Time * wr ;
+  RotorPosition_deg[] = RotorPosition[]*180/Pi;
+
+//+++
+  Flag_ParkTransformation = 0 ;
+  Theta_Park[] = ((RotorPosition[] + Pi/8) - Pi/6) * NbrPolePairs; // electrical degrees
+  Theta_Park_deg[] = Theta_Park[]*180/Pi;
+
+  DefineConstant[
+    ID = { 0, Name "Input/50Id stator current",
+      Highlight "AliceBlue", Visible (Flag_SrcType_Stator==1)},
+    IQ = { Inominal, Name "Input/51Iq stator current",
+      Highlight "AliceBlue", Visible (Flag_SrcType_Stator==1)}
+  ] ;
+
+  II = Inominal;
+}
+
+If(Flag_SrcType_Stator)
+  UndefineConstant["Input/8Load resistance"];
+EndIf
+
+// The template of 2D rotating machines
+
 /*
   This template file contains a generic getdp/onelab template for 2D models of
   rotating electrical machines.  Fields are computed with a vector potential
@@ -20,7 +285,6 @@
   Redeclarations are ignored.
 */
 
-//-------------------------------------------------------------------------------------
 // Groups:
 // The groups declared in this section can be defined by the user according to
 // the characteristics of the modelled machine in a "model.pro" file including
@@ -43,7 +307,6 @@ Group {
   MovingBand_PhysicalNb = Region[0] ;
 }
 
-//-------------------------------------------------------------------------------------
 // Constants:
 // Interface constants are declared in this section. Constants declared with
 // a DefineConstant[...] AND with a `Name' attribute are automatically added to
@@ -122,7 +385,6 @@ DefineConstant[
   P_ = {"", Name "GetDP/2PostOperationChoices", Visible 0}
 ];
 
-//-------------------------------------------------------------------------------------
 // Function declaration:
 // Functions that can be defined explicitly outside the template in a calling .pro file
 // are declared here so that their identifiers exist and can be referred to
@@ -138,10 +400,7 @@ Function{
 }
 
 // End of declarations
-//-------------------------------------------------------------------------------------
 
-
-//-------------------------------------------------------------------------------------
 // Defninition of "template groups"
 // Template groups represent the regions in terms of which the assembly or not
 // of FE terms and the postprocessing calculations are controlled.  Template
@@ -201,12 +460,90 @@ Group {
   DomainDummy = Region[12345] ; // Dummy region number for postpro with functions
 }
 
-
-
-//-------------------------------------------------------------------------------------
 // Defninition of functions and variables only used internally
 
-Include "BH.pro"; // nonlinear BH caracteristic of magnetic material
+// The nonlinear BH characteristics of the magnetic materials
+
+Function{
+  // nu = 100. + 10. * exp ( 1.8 * b * b )
+  // analytical
+  nu_1a[] = 100. + 10. * Exp[1.8*SquNorm[$1]] ;
+  dnudb2_1a[] = 18. * Exp[1.8*SquNorm[$1]] ;
+  h_1a[] = nu_1a[$1]*$1 ;
+  dhdb_1a[] = TensorDiag[1,1,1] * nu_1a[$1#1] + 2*dnudb2_1a[#1] * SquDyadicProduct[#1]  ;
+  dhdb_1a_NL[] = 2*dnudb2_1a[$1#1] * SquDyadicProduct[#1]  ;
+
+  // interpolated
+  Mat1_h = {
+    0.0000e+00, 5.5023e+00, 1.1018e+01, 1.6562e+01, 2.2149e+01, 2.7798e+01, 3.3528e+01,
+    3.9363e+01, 4.5335e+01, 5.1479e+01, 5.7842e+01, 6.4481e+01, 7.1470e+01, 7.8906e+01,
+    8.6910e+01, 9.5644e+01, 1.0532e+02, 1.1620e+02, 1.2868e+02, 1.4322e+02, 1.6050e+02,
+    1.8139e+02, 2.0711e+02, 2.3932e+02, 2.8028e+02, 3.3314e+02, 4.0231e+02, 4.9395e+02,
+    6.1678e+02, 7.8320e+02, 1.0110e+03, 1.3257e+03, 1.7645e+03, 2.3819e+03, 3.2578e+03,
+    4.5110e+03, 6.3187e+03, 8.9478e+03, 1.2802e+04, 1.8500e+04, 2.6989e+04, 3.9739e+04,
+    5.9047e+04, 8.8520e+04, 1.3388e+05, 2.0425e+05, 3.1434e+05, 4.8796e+05, 7.6403e+05
+  } ;
+  Mat1_b = {
+    0.0000e+00, 5.0000e-02, 1.0000e-01, 1.5000e-01, 2.0000e-01, 2.5000e-01, 3.0000e-01,
+    3.5000e-01, 4.0000e-01, 4.5000e-01, 5.0000e-01, 5.5000e-01, 6.0000e-01, 6.5000e-01,
+    7.0000e-01, 7.5000e-01, 8.0000e-01, 8.5000e-01, 9.0000e-01, 9.5000e-01, 1.0000e+00,
+    1.0500e+00, 1.1000e+00, 1.1500e+00, 1.2000e+00, 1.2500e+00, 1.3000e+00, 1.3500e+00,
+    1.4000e+00, 1.4500e+00, 1.5000e+00, 1.5500e+00, 1.6000e+00, 1.6500e+00, 1.7000e+00,
+    1.7500e+00, 1.8000e+00, 1.8500e+00, 1.9000e+00, 1.9500e+00, 2.0000e+00, 2.0500e+00,
+    2.1000e+00, 2.1500e+00, 2.2000e+00, 2.2500e+00, 2.3000e+00, 2.3500e+00, 2.4000e+00
+  } ;
+
+  Mat1_b2 = Mat1_b()^2;
+  Mat1_nu = Mat1_h()/Mat1_b();
+  Mat1_nu(0) = Mat1_nu(1);
+
+  Mat1_nu_b2 = ListAlt[Mat1_b2(), Mat1_nu()] ;
+  nu_1[] = InterpolationLinear[ SquNorm[$1] ]{Mat1_nu_b2()} ;
+  dnudb2_1[] = dInterpolationLinear[SquNorm[$1]]{Mat1_nu_b2()} ;
+  h_1[] = nu_1[$1] * $1 ;
+  dhdb_1[] = TensorDiag[1,1,1] * nu_1[$1#1] + 2*dnudb2_1[#1] * SquDyadicProduct[#1]  ;
+  dhdb_1_NL[] = 2*dnudb2_1[$1#1] * SquDyadicProduct[#1] ;
+
+  // nu = 123. + 0.0596 * exp ( 3.504 * b * b )
+  // analytical 3kW machine
+  nu_3kWa[] = 123. + 0.0596 * Exp[3.504*SquNorm[$1]] ;
+  dnudb2_3kWa[] = 0.0596*3.504 * Exp[3.504*SquNorm[$1]] ;
+  h_3kWa[] = nu_3kWa[$1]*$1 ;
+  dhdb_3kWa[] = TensorDiag[1,1,1] * nu_3kWa[$1#1] + 2*dnudb2_3kWa[#1] * SquDyadicProduct[#1]  ;
+  dhdb_3kWa_NL[] = 2*dnudb2_3kWa[$1#1] * SquDyadicProduct[#1]  ;
+
+  // interpolated
+  Mat3kW_h = {
+    0.0000e+00, 6.1465e+00, 1.2293e+01, 1.8440e+01, 2.4588e+01, 3.0736e+01, 3.6886e+01,
+    4.3037e+01, 4.9190e+01, 5.5346e+01, 6.1507e+01, 6.7673e+01, 7.3848e+01, 8.0036e+01,
+    8.6241e+01, 9.2473e+01, 9.8745e+01, 1.0508e+02, 1.1150e+02, 1.1806e+02, 1.2485e+02,
+    1.3199e+02, 1.3971e+02, 1.4836e+02, 1.5856e+02, 1.7137e+02, 1.8864e+02, 2.1363e+02,
+    2.5219e+02, 3.1498e+02, 4.2161e+02, 6.0888e+02, 9.4665e+02, 1.5697e+03, 2.7417e+03,
+    4.9870e+03, 9.3633e+03, 1.8037e+04, 3.5518e+04, 7.1329e+04, 1.4591e+05, 3.0380e+05,
+    6.4363e+05, 1.3872e+06, 3.0413e+06, 6.7826e+06, 1.5386e+07, 3.5504e+07, 8.3338e+07
+  } ;
+  Mat3kW_b = {
+    0.0000e+00, 5.0000e-02, 1.0000e-01, 1.5000e-01, 2.0000e-01, 2.5000e-01, 3.0000e-01,
+    3.5000e-01, 4.0000e-01, 4.5000e-01, 5.0000e-01, 5.5000e-01, 6.0000e-01, 6.5000e-01,
+    7.0000e-01, 7.5000e-01, 8.0000e-01, 8.5000e-01, 9.0000e-01, 9.5000e-01, 1.0000e+00,
+    1.0500e+00, 1.1000e+00, 1.1500e+00, 1.2000e+00, 1.2500e+00, 1.3000e+00, 1.3500e+00,
+    1.4000e+00, 1.4500e+00, 1.5000e+00, 1.5500e+00, 1.6000e+00, 1.6500e+00, 1.7000e+00,
+    1.7500e+00, 1.8000e+00, 1.8500e+00, 1.9000e+00, 1.9500e+00, 2.0000e+00, 2.0500e+00,
+    2.1000e+00, 2.1500e+00, 2.2000e+00, 2.2500e+00, 2.3000e+00, 2.3500e+00, 2.4000e+00
+  } ;
+
+  Mat3kW_b2 = Mat3kW_b()^2;
+  Mat3kW_nu = Mat3kW_h() / Mat3kW_b();
+  Mat3kW_nu(0) = Mat3kW_nu(1);
+
+  Mat3kW_nu_b2 = ListAlt[Mat3kW_b2(), Mat3kW_nu()] ;
+  nu_3kW[] = InterpolationLinear[SquNorm[$1]]{ Mat3kW_nu_b2() } ;
+  dnudb2_3kW[] = dInterpolationLinear[SquNorm[$1]]{ Mat3kW_nu_b2() } ;
+  h_3kW[] = nu_3kW[$1] * $1 ;
+  dhdb_3kW[] = TensorDiag[1,1,1]*nu_3kW[$1#1] + 2*dnudb2_3kW[#1] * SquDyadicProduct[#1] ;
+  dhdb_3kW_NL[] = 2*dnudb2_3kW[$1] * SquDyadicProduct[$1] ;
+
+}
 
 Function {
   mu0 = 4.e-7 * Pi ;
@@ -303,9 +640,6 @@ Function {
   Torque_mag[] = $Tstator ;
 }
 
-
-//-------------------------------------------------------------------------------------
-
 Jacobian {
   { Name Vol; Case { { Region All ; Jacobian Vol; } } }
   { Name Sur; Case { { Region All ; Jacobian Sur; } } }
@@ -323,8 +657,6 @@ Integration {
     }
   }
 }
-
-//-------------------------------------------------------------------------------------
 
 Constraint {
 
@@ -399,7 +731,6 @@ Constraint {
     }
   }
 
-
   //Kinetics
   { Name CurrentPosition ; // [m]
     Case {
@@ -414,8 +745,6 @@ Constraint {
   }
 
 }
-
-//-------------------------------------------------------------------------------------------
 
 FunctionSpace {
   // Magnetic Vector Potential
@@ -490,7 +819,6 @@ FunctionSpace {
     }
   }
 
-
   { Name Velocity ; Type Scalar ;
     BasisFunction {
       { Name sr ; NameOfCoef vr ; Function BF_Region ;
@@ -504,8 +832,6 @@ FunctionSpace {
   }
 
 }
-
-//-------------------------------------------------------------------------------------------
 
 Formulation {
 
@@ -590,7 +916,6 @@ Formulation {
     }
   }
 
- //-------------------------------------------------------------------------------------------
 // Mechanics
 
   { Name Mechanical ; Type FemEquation ;
@@ -610,8 +935,6 @@ Formulation {
   }
 
 }
-
-//-----------------------------------------------------------------------------------------
 
 Resolution {
 
@@ -744,8 +1067,6 @@ Resolution {
     }
   }
 }
-
-//-------------------------------------------------------------------------------------------
 
 PostProcessing {
 
@@ -921,8 +1242,6 @@ PostProcessing {
 
 }
 
-//-------------------------------------------------------------------------------------------
-
 po      = StrCat["Output - Electromagnetics/", ResId];
 poI     = StrCat[po,"0Current [A]/"];
 poV     = StrCat[po,"1Voltage [V]/"];
@@ -930,8 +1249,6 @@ poF     = StrCat[po,"2Flux linkage [Vs]/"];
 poJL    = StrCat[po,"3Joule Losses [W]/"];
 po_mec  = StrCat["Output - Mechanics/", ResId];
 po_mecT = StrCat[po_mec,"0Torque [Nm]/"];
-
-//-------------------------------------------------------------------------------------------
 
 PostOperation Get_LocalFields UsingPost MagStaDyn_a_2D {
   Print[ ir, OnElementsOf Stator_Inds,

@@ -1,6 +1,7 @@
-// The model of relative_paths/main.pro, included from another directory: its
-// output files are written in out_rp/, next to the main file, and it reads
-// table.tab, next to this file.
+// The model of relative_paths.pro, included from another directory (the test
+// copies it as inc/model.pro, see relative_paths.pro): its output files are
+// written in out_rp/, next to the main file, and it reads table.tab, next to
+// this file.
 
 // at the top level, when the file is read
 CreateDir["out_rp"];

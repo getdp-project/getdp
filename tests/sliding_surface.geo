@@ -1,4 +1,44 @@
-Include "mrvl_common.pro";
+// Mesh of sliding_surface.pro: a linear reluctance motor (lc, ws, vs, wt,
+// NbrStaPer, L, NbrDiv and SlidingSurfaceShift are the same there)
+
+mm = 1.e-3 ;
+
+lc = mm * DefineNumber[2, Name "Options/Global mesh size (mm)"];
+If(lc == 0)
+  Error("Global mesh size cannot be zero. Reset to default."); lc=2*mm;
+EndIf
+
+// Geometrical parameters
+ag =  2*mm; // 1*mm
+
+// Rail-stator
+ws = 15*mm;
+cs = 15*mm;
+vs = 21*mm;
+hs = 10*mm;
+
+// Translateur - rotor
+wt = 12*mm;
+ct = 12*mm;
+vt = 12*mm;
+ht = 33*mm;
+
+// Bobines - windings
+hw = 20*mm; // max 30*mm
+vw = 4*mm; // max 5.5*mm
+
+// Air box
+hb = ag+ht+ct+20*mm;
+
+NbrStaPer = 7;
+L = NbrStaPer*(ws+vs);
+Lm = 6*wt+5*vt;
+ym = cs+hs+ag;
+
+// Number of elements on the sliding surface in rotation direction
+NbrDiv = L/lc;
+
+SlidingSurfaceShift = 1.e-4;
 
 Mesh.SurfaceEdges=0;
 
@@ -72,7 +112,6 @@ sAirLayer = news; Plane Surface(sAirLayer) = {ll_al};
 bnd_mrlft() = {};
 bnd_mrgh() = {};
 bnd_mtop() = {};
-
 
 // 2.1 Air gap layer
 pG = newp; Point(pG) = {0,cs+hs+2*ag/3,0,lc1};
@@ -175,7 +214,6 @@ Physical Surface("COILBN",  9) = {sCoils(3),sCoils(8)};
 Physical Surface("COILCP", 10) = {sCoils(4),sCoils(11)};
 Physical Surface("COILCN", 11) = {sCoils(5),sCoils(10)};
 
-
 Physical Line("Noflux" , 12) = {bnd_sbot(),bnd_mtop()};
 
 Physical Line("MoverPerMaster" , 13) = {bnd_mlft()};
@@ -188,14 +226,13 @@ Physical Line("SlidingSlave"   , 18) = {lagsz()};
 Physical Point("Sliding_Submaster", 20) = {pHz};
 Physical Point("Sliding_Subslave",  21) = {pH};
 
-
 // Ensure identical meshes on the periodic faces
 For num In {0:#bnd_mlft()-1}
-  Periodic Line { bnd_mrgh(num) } 
+  Periodic Line { bnd_mrgh(num) }
                  = { bnd_mlft(num) } Translate {L,0,0} ;
 EndFor
 For num In {0:#bnd_slft()-1}
-  Periodic Line { bnd_srgh(num) } 
+  Periodic Line { bnd_srgh(num) }
                  = { bnd_slft(num) } Translate {L,0,0} ;
 EndFor
 

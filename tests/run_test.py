@@ -96,7 +96,9 @@ def setup_temp_workdir(source_workdir, extra_files, name):
 
     Each entry in ``extra_files'' is a path relative to ``source_workdir''
     (e.g. ``../shared.pro''); its target inside the temp tree is computed
-    by applying the same relative path to the temp run dir.
+    by applying the same relative path to the temp run dir, or the path
+    given after ``='' (e.g. ``model.pro=inc/model.pro'', for a test that
+    needs its files in several directories).
 
     Returns ``(temp_root, run_dir)'': ``temp_root'' is the outermost
     temporary directory to remove later, and ``run_dir'' is the cwd to
@@ -117,14 +119,16 @@ def setup_temp_workdir(source_workdir, extra_files, name):
 
     # Copy each extra file, preserving its position relative to run_dir so
     # that relative includes like ``../Lib.pro'' still resolve.
-    for rel in extra_files:
+    for extra in extra_files:
+        rel, _, destination = extra.partition('=')
         # Source path: resolve ``rel'' against the original source_workdir.
         src = os.path.normpath(os.path.join(source_workdir, rel))
         if not os.path.exists(src):
             raise FileNotFoundError(
                 'extra file not found: {!r} (resolved to {})'.format(rel, src))
-        # Destination: the same relative path under the temp run_dir
-        dst = os.path.normpath(os.path.join(run_dir, rel))
+        # Destination: the same relative path under the temp run_dir, unless
+        # another one is given
+        dst = os.path.normpath(os.path.join(run_dir, destination or rel))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         if os.path.isdir(src):
             shutil.copytree(src, dst)
@@ -715,7 +719,8 @@ def main(argv=None):
              '(in addition to the .geo/.pro files in --workdir). PATH is '
              'interpreted relative to --workdir and copied to the same '
              'position relative to the temp run directory, so includes like '
-             '"../Lib.pro" resolve correctly. May be given multiple times.')
+             '"../Lib.pro" resolve correctly, or to the position given after '
+             '"=" (PATH=DESTINATION). May be given multiple times.')
     parser.add_argument(
         '--mpiexec', metavar='PATH', default='',
         help='Path to mpiexec: with --ranks, also run getdp in parallel and '

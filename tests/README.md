@@ -62,8 +62,8 @@ needs hypre) with another.
 
 ## Adding a test
 
-Put the `.geo` and `.pro` files in this directory (or in a directory of their
-own, e.g. `moving_band/`, or use those of a tutorial), and add a call to
+Put the `.geo` and `.pro` files in this directory, which has no subdirectory
+but `ref/` (or use those of a tutorial), and add a call to
 `getdp_test` in `CMakeLists.txt`, in the section it belongs to, with a comment
 saying what is tested:
 
@@ -87,7 +87,7 @@ The options of `getdp_test` are:
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
 | `MPI_TOLERANCE <value>` | the largest relative difference between a parallel run and the run without MPI (default: 1e-5) |
 | `REFERENCE_TOLERANCE <value>` | the largest relative difference with the reference (default: 1e-6) |
-| `EXTRA_FILES <path> ...` | files outside `DIR` that the test needs (e.g. `../Lib.pro`) |
+| `EXTRA_FILES <path> ...` | other files that the test needs: outside `DIR` (e.g. `../Lib.pro`), not a `.geo` or `.pro` file, or to copy in a subdirectory of the run (`<path>=<destination>`, e.g. `model.pro=inc/model.pro`) |
 | `REQUIRES "<text>" ...` | what `getdp -info` must print for the test to run (e.g. `"real arithmetic"`); the test is otherwise reported as skipped |
 | `EXPECT "<text>" ...` | what the run without MPI must print, e.g. a message of `-v 99` that tells that a fast algorithm was used |
 
