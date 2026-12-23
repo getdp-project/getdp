@@ -10,7 +10,7 @@
 #include <vector>
 #include "GeoData.h"
 #include "GeoDistance.h"
-#include "BoxTree.h"
+#include "ElementBoxTree.h"
 #include "ProData.h"
 #include "Message.h"
 
@@ -64,7 +64,7 @@ private:
     double p[3][3];
   };
   std::vector<Simplex> _all;
-  BoxTree _tree;
+  ElementBoxTree _tree;
 
   static double _dot(const double a[3], const double b[3])
   { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }

@@ -6,12 +6,12 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
-#include "BoxTree.h"
+#include "ElementBoxTree.h"
 
 // the largest number of boxes in a leaf
 static const int MaxLeafSize = 8;
 
-void BoxTree::add(const double min[3], const double max[3])
+void ElementBoxTree::add(const double min[3], const double max[3])
 {
   // in single precision, rounded outwards so that the box is not smaller
   Box b;
@@ -39,7 +39,7 @@ static uint64_t spreadBits(uint64_t x)
 // Make the node of the boxes [first, first + count) of the sorted sequence and
 // the nodes below it; its bounding box is computed afterwards, from the
 // leaves up. Returns its index.
-int BoxTree::_buildNode(int first, int count)
+int ElementBoxTree::_buildNode(int first, int count)
 {
   int index = (int)_nodes.size();
   _nodes.push_back(Node());
@@ -56,7 +56,7 @@ int BoxTree::_buildNode(int first, int count)
   return index;
 }
 
-void BoxTree::build()
+void ElementBoxTree::build()
 {
   _nodes.clear();
   std::size_t num = _boxes.size();
@@ -116,7 +116,7 @@ void BoxTree::build()
   std::vector<Node>(_nodes).swap(_nodes);
 }
 
-void BoxTree::search(double x, double y, double z,
+void ElementBoxTree::search(double x, double y, double z,
                      std::vector<int> &found) const
 {
   found.clear();
@@ -144,7 +144,7 @@ void BoxTree::search(double x, double y, double z,
   std::sort(found.begin(), found.end());
 }
 
-int BoxTree::nearest(double x, double y, double z,
+int ElementBoxTree::nearest(double x, double y, double z,
                      const std::function<double(int)> &distance) const
 {
   if(_nodes.empty()) return -1;

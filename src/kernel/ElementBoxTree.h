@@ -3,14 +3,15 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-#ifndef BOX_TREE_H
-#define BOX_TREE_H
+#ifndef ELEMENT_BOX_TREE_H
+#define ELEMENT_BOX_TREE_H
 
 #include <vector>
 #include <functional>
 
 // Search structure for the boxes that contain a point: a binary tree of
-// bounding boxes (a "bounding volume hierarchy"), as in Octree.cpp of Gmsh.
+// bounding boxes (a "bounding volume hierarchy"), as BoxTree.cpp of Gmsh (named
+// differently, as Gmsh is linked with GetDP).
 //
 // The boxes are sorted along a space-filling curve (a Z-order curve through
 // their centers), so that boxes that follow each other are close in space.
@@ -25,7 +26,7 @@
 // the boxes of its nodes, in single precision (rounded outwards), and not
 // those that were added: a search gives the boxes of the leaves that contain
 // the point, which the caller tests itself.
-class BoxTree {
+class ElementBoxTree {
 public:
   // Add a box; boxes are numbered 0, 1, 2, ... in the order they are added
   void add(const double min[3], const double max[3]);

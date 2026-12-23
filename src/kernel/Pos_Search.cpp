@@ -19,7 +19,7 @@
 #include "GeoData.h"
 #include "Get_Geometry.h"
 #include "Pos_Search.h"
-#include "BoxTree.h"
+#include "ElementBoxTree.h"
 #include "Get_DofOfElement.h"
 #include "ExtendedGroup.h"
 #include "DofData.h"
@@ -256,7 +256,7 @@ int PointInElement(struct Element *Element, List_T *ExcludeRegion_L, double x,
 // surfaces, then the curves, each in the order of the mesh.
 
 struct ElementSearch {
-  BoxTree Tree;
+  ElementBoxTree Tree;
   std::vector<struct Geo_Element *> Elements;
   int NbrOfDim[3]; // number of curves, surfaces and volumes
   // whether an element is in several regions (e.g. of a surface in two
