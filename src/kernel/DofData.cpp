@@ -2420,9 +2420,11 @@ bool Dof_IsDefined(int D1, int D2)
 }
 
 // Whether Dof_GetDofStruct looks for the auxiliary unknowns of the subdomain,
-// and those of which neighbor (see Dof_SearchAuxiliaryDofs)
+// those of which neighbor, and whether for an end on the boundary of the
+// subdomain (see Dof_SearchAuxiliaryDofs)
 static bool SearchAuxiliaryDofs = false;
 static int NeighborOfAuxiliaryDofs = -1;
+static bool EndOfAuxiliaryDofs = false;
 
 static struct Dof *Dof_FindAuxiliary(struct DofData *DofData_P, int neighbor,
                                      const struct Dof *Dof_P)
@@ -2450,10 +2452,19 @@ struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
   Dof.Entity = D2;
   Dof.Harmonic = D3;
 
-  if(SearchAuxiliaryDofs)
+  if(SearchAuxiliaryDofs) {
     if(struct Dof *found =
          Dof_FindAuxiliary(DofData_P, NeighborOfAuxiliaryDofs, &Dof))
       return found;
+    // (an end also has the unknowns of the other interfaces)
+    if(EndOfAuxiliaryDofs)
+      for(const std::pair<int, int> &other : DofData_P->AuxiliaryNeighbors) {
+        if(other.first == NeighborOfAuxiliaryDofs) continue;
+        if(struct Dof *found =
+             Dof_FindAuxiliary(DofData_P, other.first, &Dof))
+          return found;
+      }
+  }
 
   return Dof_Find(DofData_P, &Dof, false);
 }
@@ -2561,10 +2572,34 @@ void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
   equ.erase(std::unique(equ.begin(), equ.end()), equ.end());
 }
 
-void Dof_SearchAuxiliaryDofs(bool search, int neighbor)
+void Dof_SearchAuxiliaryDofs(bool search, int neighbor, bool end)
 {
   SearchAuxiliaryDofs = search;
   NeighborOfAuxiliaryDofs = neighbor;
+  EndOfAuxiliaryDofs = end;
+}
+
+void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
+                               std::vector<int> &neighbors,
+                               std::vector<int> &keys)
+{
+  neighbors.assign(DofData_P->NbrAuxiliaryDofs, -1);
+  keys.assign(3 * DofData_P->NbrAuxiliaryDofs, 0);
+  const std::vector<std::pair<int, int> > &all = DofData_P->AuxiliaryNeighbors;
+  const std::vector<struct Dof> &dofs = DofData_P->AuxiliaryDofs;
+  for(std::size_t i = 0; i < all.size(); i++) {
+    const std::size_t end = (i + 1 < all.size()) ? all[i + 1].second :
+                                                   dofs.size();
+    for(std::size_t d = all[i].second; d < end; d++) {
+      if(dofs[d].Type != DOF_AUXILIARY || !dofs[d].Case.Unknown.NumDof)
+        continue;
+      const int e = dofs[d].Case.Unknown.NumDof - DofData_P->NbrDof - 1;
+      neighbors[e] = all[i].first;
+      keys[3 * e] = dofs[d].NumType;
+      keys[3 * e + 1] = dofs[d].Entity;
+      keys[3 * e + 2] = dofs[d].Harmonic;
+    }
+  }
 }
 
 static bool Dof_IsInSubdomain(struct DofData *DofData_P, int D1, int D2)
@@ -2589,7 +2624,7 @@ void Dof_DefineAuxiliaryDof(int D1, int D2, int Constraint,
   // (an initial value leaves it unknown)
   if(Constraint == INIT || Constraint == INITFROMRESOLUTION) Constraint = NONE;
   struct DefinedAuxiliaryDof a = {
-    NeighborOfAuxiliaryDofs, D1, D2, Constraint, 0, 1., 0.};
+    NeighborOfAuxiliaryDofs, D1, D2, Constraint, 0, 1., 0., EndOfAuxiliaryDofs};
   if(Constraint == CST_LINK || Constraint == CST_LINKCPLX) {
     a.EntityRef = D2_Link;
     a.Coef = Value[0];
@@ -2623,6 +2658,21 @@ void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
 {
   std::vector<struct DefinedAuxiliaryDof> &all =
     DofData_P->DefinedAuxiliaryDofs;
+  // the definitions of the ends: none for a Dof that another element defines,
+  // for whatever neighbor, and no neighbor (-2) for the other ones if the
+  // unknowns are by neighbor
+  std::set<std::pair<int, int> > notOfEnds;
+  for(const struct DefinedAuxiliaryDof &a : all)
+    if(!a.End) notOfEnds.insert({a.NumType, a.Entity});
+  std::vector<struct DefinedAuxiliaryDof> kept;
+  for(struct DefinedAuxiliaryDof a : all) {
+    if(a.End) {
+      if(notOfEnds.count({a.NumType, a.Entity})) continue;
+      if(a.Neighbor >= 0) a.Neighbor = -2;
+    }
+    kept.push_back(a);
+  }
+  all.swap(kept);
   Dof_SortDefinedAuxiliaryDofs(all);
   // the references of the links that no element has defined are unknowns (last,
   // so that the definition of an element is kept)
@@ -2630,7 +2680,8 @@ void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
     const struct DefinedAuxiliaryDof a = all[i];
     if((a.Constraint == CST_LINK || a.Constraint == CST_LINKCPLX) &&
        !Dof_IsInSubdomain(DofData_P, a.NumType, a.EntityRef))
-      all.push_back({a.Neighbor, a.NumType, a.EntityRef, NONE, 0, 1., 0.});
+      all.push_back(
+        {a.Neighbor, a.NumType, a.EntityRef, NONE, 0, 1., 0., a.End});
   }
   Dof_SortDefinedAuxiliaryDofs(all);
 

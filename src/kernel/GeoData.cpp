@@ -2303,6 +2303,209 @@ static bool Geo_HasNodes(const struct Geo_Element *ge, const int *nodes, int n)
   return true;
 }
 
+// Adds to ends a point (one node) or a line (its two vertices, then its other
+// nodes in their order from the first one) of the boundary of the subdomain of
+// this rank, numbered after num
+static void Geo_AddEnd(const std::vector<int> &nodes, int region, int partition,
+                       int &num, std::vector<struct Geo_Element> &ends)
+{
+  struct Geo_Element e;
+  e.Num = ++num;
+  switch(nodes.size()) {
+  case 1: e.Type = POINT_ELEMENT; break;
+  case 2: e.Type = LINE; break;
+  case 3: e.Type = LINE_2; break;
+  case 4: e.Type = LINE_3; break;
+  default: e.Type = LINE_4; break;
+  }
+  e.Region = region;
+  e.ElementaryRegion = 0;
+  e.Partition = partition;
+  e.NbrNodes = (int)nodes.size();
+  e.NumNodes = (int *)Malloc(nodes.size() * sizeof(int));
+  std::copy(nodes.begin(), nodes.end(), e.NumNodes);
+  e.NbrEdges = e.NbrFacets = 0;
+  e.NumEdges = e.NumFacets = NULL;
+  if(nodes.size() > 1 && Current.GeoData->NumCurrentEdge)
+    Geo_CreateEdgesOfElement(&e);
+  ends.push_back(e);
+}
+
+// The part of the boundary of the subdomain that its element b is on: 1, 2 or
+// 4 if its normal is closest to the x, y or z axis, i.e. if x, y or z is the
+// coordinate that is constant along it when the boundary is made of planes
+// that are normal to the axes (a box). inside is an element of the subdomain
+// that has b as a facet (the normal of a line is taken in its plane).
+static int Geo_GetPartOfSubdomainBoundary(const struct Geo_Element *b,
+                                          const struct Geo_Element *inside)
+{
+  const struct Geo_Node *p = Geo_GetGeoNodeOfNum(abs(b->NumNodes[0]));
+  double t[2][3] = {{0., 0., 0.}, {0., 0., 0.}}, n[3] = {0., 0., 0.};
+  const int dim = Geo_GetDimOfElement(b->Type);
+  for(int i = 0; i < dim && i < 2; i++) {
+    const struct Geo_Node *q = Geo_GetGeoNodeOfNum(abs(b->NumNodes[i + 1]));
+    t[i][0] = q->x - p->x;
+    t[i][1] = q->y - p->y;
+    t[i][2] = q->z - p->z;
+  }
+  if(dim == 2) {
+    n[0] = t[0][1] * t[1][2] - t[0][2] * t[1][1];
+    n[1] = t[0][2] * t[1][0] - t[0][0] * t[1][2];
+    n[2] = t[0][0] * t[1][1] - t[0][1] * t[1][0];
+  }
+  else {
+    // towards the vertex of the element of the subdomain that is the farthest
+    // from the line (or from the point)
+    const double tt = t[0][0] * t[0][0] + t[0][1] * t[0][1] + t[0][2] * t[0][2];
+    double farthest = -1.;
+    for(int k = 0; k < inside->NbrNodes; k++) {
+      const struct Geo_Node *q = Geo_GetGeoNodeOfNum(abs(inside->NumNodes[k]));
+      double d[3] = {q->x - p->x, q->y - p->y, q->z - p->z};
+      const double dt = d[0] * t[0][0] + d[1] * t[0][1] + d[2] * t[0][2];
+      if(tt > 0.)
+        for(int c = 0; c < 3; c++) d[c] -= dt / tt * t[0][c];
+      const double dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      if(dd > farthest) {
+        farthest = dd;
+        for(int c = 0; c < 3; c++) n[c] = d[c];
+      }
+    }
+  }
+  int axis = 0;
+  for(int c = 1; c < 3; c++)
+    if(std::abs(n[c]) > std::abs(n[axis])) axis = c;
+  return 1 << axis;
+}
+
+// The first element of the list (positions in mine) that is on the part of the
+// boundary and in the partition, -1 if none is
+static int Geo_GetElementOfPart(const std::vector<struct Geo_Element *> &mine,
+                                const std::vector<int> &elements,
+                                const std::vector<int> &parts, int part,
+                                int partition)
+{
+  for(int e : elements)
+    if(parts[e] == part && mine[e]->Partition == partition) return e;
+  return -1;
+}
+
+// The partitions of the elements of the list (positions in mine)
+static std::set<int>
+Geo_GetPartitions(const std::vector<struct Geo_Element *> &mine,
+                  const std::vector<int> &elements)
+{
+  std::set<int> partitions;
+  for(int e : elements) partitions.insert(mine[e]->Partition);
+  return partitions;
+}
+
+// The ends of the parts of the boundary of the subdomain of this rank (see
+// Geo_GetPartOfSubdomainBoundary) on its other parts, i.e. the corners of the
+// boundary: the points (dim = 2) or the lines (dim = 3) that an element of the
+// boundary on a part shares with one on another part and, in 3D, the ends of
+// these lines on a third part (points). They are where the auxiliary functions
+// of a transmission condition that are defined on a part need a condition,
+// which is the transmission condition of the other part: an end is thus
+// created for each part, in ends, with the region and the partition of the
+// element of this part, and with the neighbor of the element of the other
+// part, which the substructured solver exchanges the data of this condition
+// with. Its parts are the part, 8 times the other one and, for the end of a
+// line, 64 times the third one (whose element gives the neighbor). The two
+// elements are those of the same partition, so that the subdomain of a rank
+// with several partitions has the corners of each of them, and none where two
+// partitions meet. Only the first nbr elements of mine, those of the boundary,
+// are looked at.
+static void Geo_AddEndsOfParts(int dim,
+                               const std::vector<struct Geo_Element *> &mine,
+                               int nbr, std::vector<int> &neighbors,
+                               std::vector<int> &parts, int &num,
+                               std::vector<struct Geo_Element> &ends)
+{
+  if(dim < 2) return;
+  // the elements of the boundary (their position in mine) around each vertex
+  // and, in 3D, around each edge (its two vertices)
+  std::map<int, std::vector<int> > aroundVertex;
+  std::map<std::pair<int, int>, std::vector<int> > aroundEdge;
+  for(int i = 0; i < nbr; i++) {
+    int nbrVertices = 2;
+    if(dim == 3) Geo_GetIM_Den(mine[i]->Type, &nbrVertices);
+    for(int k = 0; k < nbrVertices; k++)
+      aroundVertex[abs(mine[i]->NumNodes[k])].push_back(i);
+    if(dim < 3) continue;
+    for(int k = 0; k < nbrVertices; k++) {
+      const int *edge = Geo_GetNodesOfEdgeInElement(mine[i], k);
+      const int v0 = abs(mine[i]->NumNodes[abs(edge[0]) - 1]);
+      const int v1 = abs(mine[i]->NumNodes[abs(edge[1]) - 1]);
+      aroundEdge[{std::min(v0, v1), std::max(v0, v1)}].push_back(i);
+    }
+  }
+  std::vector<int> nodes;
+  if(dim == 3) {
+    for(auto &a : aroundEdge) {
+      // the vertices of the line, then the other nodes that its elements share
+      // for a curved line, from the first vertex to the second one
+      nodes = {a.first.first, a.first.second};
+      std::vector<int> inner;
+      const struct Geo_Element *any = mine[a.second[0]];
+      for(int k = 0; k < any->NbrNodes; k++) {
+        const int v = abs(any->NumNodes[k]);
+        if(v == nodes[0] || v == nodes[1]) continue;
+        bool shared = true;
+        for(int e : a.second) shared = shared && Geo_HasNodes(mine[e], &v, 1);
+        if(shared) inner.push_back(v);
+      }
+      const struct Geo_Node *p = Geo_GetGeoNodeOfNum(nodes[0]);
+      std::sort(inner.begin(), inner.end(), [&](int a, int b) {
+        const struct Geo_Node *na = Geo_GetGeoNodeOfNum(a);
+        const struct Geo_Node *nb = Geo_GetGeoNodeOfNum(b);
+        return std::hypot(std::hypot(na->x - p->x, na->y - p->y),
+                          na->z - p->z) <
+               std::hypot(std::hypot(nb->x - p->x, nb->y - p->y), nb->z - p->z);
+      });
+      nodes.insert(nodes.end(), inner.begin(), inner.end());
+      for(int partition : Geo_GetPartitions(mine, a.second))
+        for(int part = 1; part <= 4; part *= 2)
+          for(int other = 1; other <= 4; other *= 2) {
+            const int e =
+              Geo_GetElementOfPart(mine, a.second, parts, part, partition);
+            const int o =
+              Geo_GetElementOfPart(mine, a.second, parts, other, partition);
+            if(part == other || e < 0 || o < 0) continue;
+            Geo_AddEnd(nodes, mine[e]->Region, partition, num, ends);
+            neighbors.push_back(neighbors[o]);
+            parts.push_back(part + 8 * other);
+          }
+    }
+  }
+  for(auto &a : aroundVertex) {
+    nodes = {a.first};
+    for(int partition : Geo_GetPartitions(mine, a.second))
+      for(int part = 1; part <= 4; part *= 2)
+        for(int other = 1; other <= 4; other *= 2) {
+          const int e =
+            Geo_GetElementOfPart(mine, a.second, parts, part, partition);
+          const int o =
+            Geo_GetElementOfPart(mine, a.second, parts, other, partition);
+          if(part == other || e < 0 || o < 0) continue;
+          if(dim == 2) {
+            Geo_AddEnd(nodes, mine[e]->Region, partition, num, ends);
+            neighbors.push_back(neighbors[o]);
+            parts.push_back(part + 8 * other);
+            continue;
+          }
+          // (in 3D, the end of the line between the two parts on the third
+          // one)
+          const int third = 7 - part - other;
+          const int t =
+            Geo_GetElementOfPart(mine, a.second, parts, third, partition);
+          if(t < 0) continue;
+          Geo_AddEnd(nodes, mine[e]->Region, partition, num, ends);
+          neighbors.push_back(neighbors[t]);
+          parts.push_back(part + 8 * other + 64 * third);
+        }
+  }
+}
+
 // The ends, on the boundary of the subdomain of this rank (its elements mine),
 // of the surfaces of the mesh in the subdomain (whose dimension is dim, around
 // being its elements around each node): the points (dim = 2) or the lines (dim
@@ -2310,27 +2513,20 @@ static bool Geo_HasNodes(const struct Geo_Element *ge, const int *nodes, int n)
 // element of the boundary. They are where the boundary of the subdomain cuts a
 // surface, e.g. one with an absorbing condition, on which the auxiliary
 // functions of a transmission condition have a condition of their own. They are
-// created here, with the region of the surface, in ends, and added to mine,
-// with the neighbor of the element of the boundary that they are in (neighbors
-// has the neighbor of each element of mine).
+// created here, with the region of the surface, in ends, with the neighbor and
+// the part of the element of the boundary that they are in (neighbors and parts
+// have those of each element of mine), and numbered after num.
 static void
 Geo_AddEndsOfSurfaces(int dim,
                       const std::unordered_map<int, std::vector<int> > &around,
-                      std::vector<struct Geo_Element *> &mine,
-                      std::vector<int> &neighbors,
-                      std::vector<struct Geo_Element> &ends)
+                      const std::vector<struct Geo_Element *> &mine,
+                      std::vector<int> &neighbors, std::vector<int> &parts,
+                      int &num, std::vector<struct Geo_Element> &ends)
 {
-  for(struct Geo_Element &e : ends) {
-    Free(e.NumNodes);
-    if(e.NbrEdges) Free(e.NumEdges);
-  }
-  ends.clear();
   if(dim < 2) return;
   // the elements of the boundary (their position in mine) around each node
   std::unordered_map<int, std::vector<int> > boundary;
-  int num = 0;
   for(int i = 0; i < (int)mine.size(); i++) {
-    num = std::max(num, mine[i]->Num);
     for(int k = 0; k < mine[i]->NbrNodes; k++)
       boundary[abs(mine[i]->NumNodes[k])].push_back(i);
   }
@@ -2347,7 +2543,6 @@ Geo_AddEndsOfSurfaces(int dim,
   std::set<std::vector<int> > surfaces; // (each one once)
   for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
     struct Geo_Element *s = Geo_GetGeoElement(i);
-    num = std::max(num, s->Num);
     if(Geo_GetDimOfElement(s->Type) != dim - 1) continue;
     bool touches = false;
     for(int k = 0; k < s->NbrNodes && !touches; k++)
@@ -2423,29 +2618,11 @@ Geo_AddEndsOfSurfaces(int dim,
       });
       nodes.insert(nodes.end(), inner.begin(), inner.end());
     }
-    struct Geo_Element e;
-    e.Num = ++num;
-    switch(nodes.size()) {
-    case 1: e.Type = POINT_ELEMENT; break;
-    case 2: e.Type = LINE; break;
-    case 3: e.Type = LINE_2; break;
-    case 4: e.Type = LINE_3; break;
-    default: e.Type = LINE_4; break;
-    }
-    e.Region = end.surface->Region;
-    e.ElementaryRegion = 0;
-    e.Partition = mine[end.boundary]->Partition;
-    e.NbrNodes = (int)nodes.size();
-    e.NumNodes = (int *)Malloc(nodes.size() * sizeof(int));
-    std::copy(nodes.begin(), nodes.end(), e.NumNodes);
-    e.NbrEdges = e.NbrFacets = 0;
-    e.NumEdges = e.NumFacets = NULL;
-    if(dim == 3 && Current.GeoData->NumCurrentEdge)
-      Geo_CreateEdgesOfElement(&e);
-    ends.push_back(e);
+    Geo_AddEnd(nodes, end.surface->Region, mine[end.boundary]->Partition, num,
+               ends);
     neighbors.push_back(neighbors[end.boundary]);
+    parts.push_back(parts[end.boundary]);
   }
-  for(struct Geo_Element &e : ends) mine.push_back(&e);
 }
 
 // The elements of SubdomainBoundary of the partitions of this rank that bound
@@ -2469,9 +2646,18 @@ Geo_AddEndsOfSurfaces(int dim,
 // element of the subdomain on its side if it is in the overlap, that of the
 // element on the other side otherwise.
 //
+// Each one is on a part of the boundary (see
+// Geo_GetPartsOfSubdomainBoundaryOfThisRank): the one whose normal is closest
+// to the x (1), y (2) or z (4) axis. The last elements are the ends of each
+// part on the other ones: points in 2D, lines and their end points in 3D, with
+// the region of the element of the part and the neighbor of the element of the
+// other part, which is added to their part, times 8 (see Geo_AddEndsOfParts),
+// if a SubdomainBoundary group of the problem is on such ends.
+//
 // Computed when the mesh or its part changes.
 static std::vector<struct Geo_Element *> SubdomainBoundaryOfThisRank;
 static std::vector<int> NeighborsOfSubdomainBoundaryOfThisRank;
+static std::vector<int> PartsOfSubdomainBoundaryOfThisRank;
 
 const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
 {
@@ -2480,6 +2666,7 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
   static std::vector<struct Geo_Element> ends;
   std::vector<struct Geo_Element *> &mine = SubdomainBoundaryOfThisRank;
   std::vector<int> &neighbors = NeighborsOfSubdomainBoundaryOfThisRank;
+  std::vector<int> &parts = PartsOfSubdomainBoundaryOfThisRank;
   struct GeoData *GeoData_P = Current.GeoData;
   const int n = List_Nbr(GeoData_P->Elements);
   if(geo == GeoData_P && nbr == n) return mine;
@@ -2487,6 +2674,12 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
   nbr = n;
   mine.clear();
   neighbors.clear();
+  parts.clear();
+  for(struct Geo_Element &e : ends) {
+    Free(e.NumNodes);
+    if(e.NbrEdges) Free(e.NumEdges);
+  }
+  ends.clear();
   const int nb = List_Nbr(GeoData_P->SubdomainBoundary);
   if(!nb) return mine;
   const int me = Message::GetCommRank();
@@ -2550,8 +2743,27 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
     if(GeoData_P->NumCurrentFacet && !b->NbrFacets) Geo_CreateFacetsOfElement(b);
     mine.push_back(b);
     neighbors.push_back(neighbor);
+    parts.push_back(
+      Geo_GetPartOfSubdomainBoundary(b, Geo_GetGeoElement(first)));
   }
-  Geo_AddEndsOfSurfaces(dim, around, mine, neighbors, ends);
+  // the ends and the corners, numbered after the elements
+  int num = 0;
+  for(int e = 0; e < n; e++) num = std::max(num, Geo_GetGeoElement(e)->Num);
+  for(struct Geo_Element *b : mine) num = std::max(num, b->Num);
+  const int nbrBoundary = (int)mine.size();
+  Geo_AddEndsOfSurfaces(dim, around, mine, neighbors, parts, num, ends);
+  // (the ends of the parts only if a group is on some of them)
+  bool endsOfParts = false;
+  for(int i = 0; i < List_Nbr(Problem_S.Group); i++) {
+    const struct Group *Group_P =
+      (struct Group *)List_Pointer(Problem_S.Group, i);
+    if(Group_P->FunctionType == SUBDOMAINBOUNDARY &&
+       Group_P->BoundaryParts >= 8)
+      endsOfParts = true;
+  }
+  if(endsOfParts)
+    Geo_AddEndsOfParts(dim, mine, nbrBoundary, neighbors, parts, num, ends);
+  for(struct Geo_Element &e : ends) mine.push_back(&e);
   return mine;
 }
 
@@ -2559,6 +2771,12 @@ const std::vector<int> &Geo_GetNeighborsOfSubdomainBoundaryOfThisRank()
 {
   Geo_GetSubdomainBoundaryOfThisRank();
   return NeighborsOfSubdomainBoundaryOfThisRank;
+}
+
+const std::vector<int> &Geo_GetPartsOfSubdomainBoundaryOfThisRank()
+{
+  Geo_GetSubdomainBoundaryOfThisRank();
+  return PartsOfSubdomainBoundaryOfThisRank;
 }
 
 int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }

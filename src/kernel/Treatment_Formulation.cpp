@@ -862,9 +862,13 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
 }
 
 // The local terms on Overlap or SubdomainBoundary groups (FunctionType) that
-// have the region in their support
+// have the region in their support. For an element of the boundary of the
+// subdomain, Parts is the part of the boundary that it is on, with the other
+// part for an end of a part (see Geo_GetPartsOfSubdomainBoundaryOfThisRank):
+// the group is on the same ones, or on the whole boundary, which does not have
+// the ends of its parts.
 static void Get_SubdomainTermsOfRegion(struct Formulation *Formulation_P,
-                                       int FunctionType, int Region,
+                                       int FunctionType, int Region, int Parts,
                                        std::vector<int> &terms)
 {
   terms.clear();
@@ -874,9 +878,16 @@ static void Get_SubdomainTermsOfRegion(struct Formulation *Formulation_P,
     if(EquationTerm_P->Type != GALERKIN) continue;
     struct Group *GroupIn_P = (struct Group *)List_Pointer(
       Problem_S.Group, EquationTerm_P->Case.LocalTerm.InIndex);
-    if(GroupIn_P->FunctionType == FunctionType &&
-       List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
-      terms.push_back(i);
+    if(GroupIn_P->FunctionType != FunctionType ||
+       !List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
+      continue;
+    if(FunctionType == SUBDOMAINBOUNDARY) {
+      const bool endOfPart = (Parts >= 8);
+      if(GroupIn_P->BoundaryParts ? (GroupIn_P->BoundaryParts != Parts) :
+                                    endOfPart)
+        continue;
+    }
+    terms.push_back(i);
   }
 }
 
@@ -930,7 +941,7 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     const int neighbor =
       Opt.Substructured ? Geo_RankOfPartition(ge->Partition) : -1;
     Set_Element(&Element, ge);
-    Dof_SearchAuxiliaryDofs(true, neighbor);
+    Dof_SearchAuxiliaryDofs(true, neighbor, false);
     LinAlg_StartElementCache();
 
     // the terms of the system (whose Dofs are those of the subdomain, except
@@ -951,7 +962,8 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     }
 
     LinAlg_SubdomainTransmissionTerms(true, neighbor);
-    Get_SubdomainTermsOfRegion(Formulation_P, OVERLAP, Element.Region, terms);
+    Get_SubdomainTermsOfRegion(Formulation_P, OVERLAP, Element.Region, 0,
+                               terms);
     for(int i : terms)
       Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
                           DefineQuantity_P0, Formulation_P);
@@ -964,15 +976,20 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     Geo_GetSubdomainBoundaryOfThisRank();
   const std::vector<int> &neighbors =
     Geo_GetNeighborsOfSubdomainBoundaryOfThisRank();
+  const std::vector<int> &parts = Geo_GetPartsOfSubdomainBoundaryOfThisRank();
   for(std::size_t b = 0; b < boundary.size(); b++) {
     const int neighbor =
       Opt.Substructured ? Geo_RankOfPartition(neighbors[b]) : -1;
     Set_Element(&Element, boundary[b]);
-    Dof_SearchAuxiliaryDofs(true, neighbor);
+    // (the ends follow the elements of the boundary, which have one more
+    // dimension)
+    const bool end = Geo_GetDimOfElement(boundary[b]->Type) <
+                     Geo_GetDimOfElement(boundary[0]->Type);
+    Dof_SearchAuxiliaryDofs(true, neighbor, end);
     LinAlg_SubdomainTransmissionTerms(true, neighbor);
     LinAlg_StartElementCache();
     Get_SubdomainTermsOfRegion(Formulation_P, SUBDOMAINBOUNDARY, Element.Region,
-                               terms);
+                               parts[b], terms);
     for(int i : terms)
       Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
                           DefineQuantity_P0, Formulation_P);
@@ -981,7 +998,7 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     if(Message::GetErrorCount()) break;
   }
 
-  Dof_SearchAuxiliaryDofs(false, -1);
+  Dof_SearchAuxiliaryDofs(false, -1, false);
   LinAlg_SubdomainTransmissionTerms(false, -1);
   LinAlg_SubdomainMatrixOnly(false);
   Run.AddAllRows = false;

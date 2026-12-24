@@ -1,4 +1,4 @@
-// Two materials side by side in a box, for maxwell_oras.pro: the wave number
+// Two materials side by side in a box, for maxwell_ddm.pro: the wave number
 // is twice as large on the right
 
 DefineConstant[ lc = 0.07 ];

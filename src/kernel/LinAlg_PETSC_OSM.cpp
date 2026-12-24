@@ -38,6 +38,25 @@
 // which can be different: i sends B_ji u_i and E_ji u_i, and j subtracts
 // C_ji D_ji^-1 (E_ji u_i), with the factorization of D_ji.
 //
+// A transmission condition can also need data at the ends of an interface: on
+// subdomains that are boxes, the auxiliary functions of the condition of a side
+// have a condition at a corner, which is the transmission condition of the
+// other side (the terms on the end of a part of SubdomainBoundary on another
+// part, whose neighbor is that of the other part), and its data comes from the
+// neighbor across that other side, for which the function goes on along the
+// same line (cross-point treatment of Modave, Royer, Antoine and Geuzaine,
+// 2020). Such an auxiliary equation, which has terms of the interface with j
+// but whose unknown is that of another interface (see DofData.AuxiliaryDofs),
+// is an equation of the interface with j like those of u_i, with its g_ij. The
+// operators T_ij then depend on the data of the other interfaces, and T_ji u_i
+// cannot be computed: the conditions must be the same on the two sides of an
+// interface, and
+//
+//   g_ji = - g_ij + 2 T_ij u_i
+//
+// T_ij u_i being the terms of the interface with j for the solution of i and
+// its auxiliary unknowns, whose values are now those of the subdomain.
+//
 // The g_ij are the integrals of the transmission data multiplied by the test
 // functions (not their coefficients in a basis of the interface), so that no
 // system is solved on the interfaces. Nothing is assembled during the
@@ -91,6 +110,9 @@ struct _Substructured {
   // the solver for the matrices D_ij
   PetscInt nu = 0;
   _SubdomainSolver auxiliary;
+  // whether data is exchanged for auxiliary equations (on any rank): the
+  // conditions are then the same on both sides, and D_ij is not used
+  bool ends = false;
   std::vector<PetscScalar> work;
 };
 static std::map<int, _Substructured> _substructured;
@@ -171,15 +193,55 @@ static void _addProduct(const _Rows &M, PetscScalar factor,
     }
 }
 
+// The auxiliary equations of the subdomain (from position nu on in its
+// equations rows) that have terms of the interface with a rank, and whose
+// unknown is that of another interface: their position, by key (owners and keys
+// being the neighbor and the key of each auxiliary equation, see
+// Dof_GetAuxiliaryEquations)
+static void _getEndEquations(const std::vector<PetscInt> &rows, PetscInt nu,
+                             PetscInt nbrDof, int rank, _Storage &T,
+                             const std::vector<int> &owners,
+                             const std::vector<int> &keys,
+                             std::map<std::vector<PetscInt>, PetscInt> &ends)
+{
+  ends.clear();
+  for(PetscInt i = nu; i < (PetscInt)rows.size(); i++) {
+    if(T.row(i).cols().empty()) continue;
+    const PetscInt a = rows[i] - nbrDof;
+    if(owners[a] < 0 || owners[a] == rank) continue;
+    ends[{keys[3 * a], keys[3 * a + 1], keys[3 * a + 2]}] = i;
+  }
+}
+
 // The interfaces of the subdomain, whose transmission terms are given by
 // position in its equations rows (the auxiliary ones are from nbrDof on)
 static void _setupInterfaces(_Substructured &s,
                              const std::vector<PetscInt> &rows, PetscInt nbrDof,
-                             std::map<int, _Storage> &terms)
+                             std::map<int, _Storage> &terms,
+                             struct DofData *DofData_P)
 {
   const int np = Message::GetCommSize();
   const PetscInt nu = s.nu =
     std::lower_bound(rows.begin(), rows.end(), nbrDof) - rows.begin();
+
+  // each side sends the keys of the auxiliary equations that it has data for,
+  // at the ends of the interface
+  std::vector<int> owners, keys;
+  Dof_GetAuxiliaryEquations(DofData_P, owners, keys);
+  std::vector<std::map<std::vector<PetscInt>, PetscInt> > ends(np);
+  std::vector<std::vector<PetscInt> > endKeys(np), endKeys2;
+  int withEnds = 0;
+  for(auto &t : terms) {
+    _getEndEquations(rows, nu, nbrDof, t.first, t.second, owners, keys,
+                     ends[t.first]);
+    for(auto &e : ends[t.first])
+      endKeys[t.first].insert(endKeys[t.first].end(), e.first.begin(),
+                              e.first.end());
+    if(!ends[t.first].empty()) withEnds = 1;
+  }
+  Message::Exchange(endKeys, endKeys2);
+  MPI_Allreduce(MPI_IN_PLACE, &withEnds, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+  s.ends = withEnds;
 
   // each side sends the equations of the interface in its terms (their global
   // numbers), which gives the shared ones
@@ -231,7 +293,21 @@ static void _setupInterfaces(_Substructured &s,
                        "the subdomain", (long)q, I.rank);
       I.pos.push_back(std::max(p, (PetscInt)0));
     }
+    // then the auxiliary equations that both sides have data for, in the order
+    // of their keys
+    for(std::size_t k = 0; k + 2 < endKeys2[r].size(); k += 3) {
+      auto it =
+        ends[r].find({endKeys2[r][k], endKeys2[r][k + 1], endKeys2[r][k + 2]});
+      if(it != ends[r].end()) I.pos.push_back(it->second);
+    }
     ij[r].push_back(0);
+    if(s.ends) {
+      // (the neighbor only needs the number of equations)
+      ij[r][0] = (PetscInt)I.pos.size();
+      s.m += (PetscInt)I.pos.size();
+      s.interfaces.push_back(I);
+      continue;
+    }
     for(PetscInt i = 0; i < (PetscInt)rows.size(); i++) {
       const std::vector<PetscInt> &cols = T.row(i).cols();
       const std::vector<PetscScalar> &vals = T.row(i).vals();
@@ -265,8 +341,10 @@ static void _setupInterfaces(_Substructured &s,
       const std::vector<PetscInt> &cols = T.row(I.pos[i]).cols();
       const std::vector<PetscScalar> &vals = T.row(I.pos[i]).vals();
       for(std::size_t k = 0; k < cols.size(); k++) {
-        S.add(i, cols[k], vals[k]);
-        if(cols[k] >= nu) C.add(i, cols[k] - nu, vals[k]);
+        // (2 T_ij with data at the ends, the same conditions being on the
+        // other side)
+        S.add(i, cols[k], s.ends ? 2. * vals[k] : vals[k]);
+        if(cols[k] >= nu && !s.ends) C.add(i, cols[k] - nu, vals[k]);
       }
     }
     for(std::size_t k = 0; k < v_ji.size(); k++)
@@ -438,10 +516,10 @@ KSP _solveSubstructured(gMatrix *A, const std::vector<Vec> &B,
     _drop(s);
     s.generation = generation;
     s.n = (PetscInt)rows->size();
-    _setupInterfaces(s, *rows, A->D->NbrDof, *terms);
+    _setupInterfaces(s, *rows, A->D->NbrDof, *terms, A->D);
     // (options with the prefix sub_, as for PCASM)
     s.local.ksp = _createSubdomainSolver(M, "sub_");
-    if(s.nu < s.n) {
+    if(s.nu < s.n && !s.ends) {
       IS is;
       Mat D;
       _try(ISCreateStride(PETSC_COMM_SELF, s.n - s.nu, s.nu, 1, &is));
@@ -477,6 +555,9 @@ KSP _solveSubstructured(gMatrix *A, const std::vector<Vec> &B,
   _try(KSPGetType(s.ksp, &type));
   Message::Info("N: %ld - substructured, %ld unknowns on the interfaces - %s",
                 (long)A->D->NbrDof, (long)size, type);
+  if(s.ends)
+    Message::Info("Data is exchanged at the ends of the interfaces: the "
+                  "transmission conditions must be the same on both sides");
   if(p > 1) Message::Info("%d right-hand sides", (int)p);
   m = std::max(s.m, (PetscInt)1);
 
@@ -535,7 +616,9 @@ KSP _solveSubstructured(gMatrix *A, const std::vector<Vec> &B,
   if(res > 1000. * rtol && !Message::GetCommRank())
     Message::Warning("The solution on the interfaces does not solve the system "
                      "(relative residual %g): the subdomains may be coupled by "
-                     "something else than their interfaces", res);
+                     "something else than their interfaces%s", res,
+                     s.ends ? ", or the transmission conditions differ on the "
+                              "two sides of an interface" : "");
   return s.ksp;
 }
 

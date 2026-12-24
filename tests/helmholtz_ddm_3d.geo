@@ -1,5 +1,5 @@
-// Two materials side by side in a cube, with the regions of helmholtz_oras.geo,
-// for helmholtz_oras.pro in 3D
+// Two materials side by side in a cube, with the regions of helmholtz_ddm.geo,
+// for helmholtz_ddm.pro in 3D
 
 DefineConstant[ lc = 0.05 ];
 

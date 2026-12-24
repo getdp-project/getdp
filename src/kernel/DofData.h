@@ -137,10 +137,12 @@ struct CorrectionSolutions {
 };
 
 // An auxiliary unknown of a subdomain, as an element defines it (see
-// DofData.AuxiliaryDofs): its neighbor, its key, and its constraint
+// DofData.AuxiliaryDofs): its neighbor, its key, its constraint, and whether
+// the element is an end on the boundary of the subdomain
 struct DefinedAuxiliaryDof {
   int Neighbor, NumType, Entity, Constraint, EntityRef;
   double Coef, Coef2;
+  bool End;
 };
 
 struct DofData {
@@ -296,7 +298,16 @@ struct DofData {
   // 0 if a constraint fixes them. They are sorted by neighbor and by key,
   // AuxiliaryNeighbors giving the first one of each neighbor: the substructured
   // solver has unknowns for the interface with each neighbor (its rank), and
-  // there is one set (-1) otherwise. They are defined by the first generation
+  // there is one set (-1) otherwise. The elements of the boundary of the
+  // subdomain define those of their neighbor. An end on this boundary (of a
+  // surface, or of a part of the boundary on another part) only defines the
+  // Dofs that no such element defines, and it then looks for a Dof in all the
+  // sets: the end of a part on another part, whose neighbor is that of the
+  // other part, has terms with the unknowns of the part, i.e. of another
+  // interface (the substructured solver then exchanges data for their
+  // equations too, see LinAlg_PETSC_OSM.cpp); the Dofs that only ends define,
+  // e.g. the unknowns of a corner, are in a set of their own (-2) for the
+  // substructured solver. They are defined by the first generation
   // that needs them (AuxiliaryDofsDefined): DefinedAuxiliaryDofs are the
   // definitions that the elements give meanwhile, with repetitions (see
   // Dof_StartAuxiliaryDofs).
@@ -417,12 +428,18 @@ void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
 // one fixing it), and Dof_NumberAuxiliaryDofs numbers those that were defined.
 // Dof_SearchAuxiliaryDofs(true, neighbor) gives the neighbor of the terms that
 // are treated next (-1 without interfaces): Dof_DefineAuxiliaryDof defines the
-// Dofs of this neighbor, and Dof_GetDofStruct looks for a Dof among them first.
+// Dofs of this neighbor, and Dof_GetDofStruct looks for a Dof among them first,
+// then for an end (end) among those of the other neighbors.
+// Dof_GetAuxiliaryEquations gives the neighbor and the key (NumType, Entity,
+// Harmonic) of each auxiliary equation, in the order of their numbers.
 void Dof_StartAuxiliaryDofs(struct DofData *DofData_P);
 void Dof_DefineAuxiliaryDof(int D1, int D2, int Constraint,
                             const double Value[], int D2_Link);
 void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P);
-void Dof_SearchAuxiliaryDofs(bool search, int neighbor);
+void Dof_SearchAuxiliaryDofs(bool search, int neighbor, bool end);
+void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
+                               std::vector<int> &neighbors,
+                               std::vector<int> &keys);
 void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
                               double *Val2);
 void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);

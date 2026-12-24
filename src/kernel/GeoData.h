@@ -195,11 +195,17 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
 bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
 // the elements of the boundary of the subdomain of this rank (SubdomainBoundary
 // group function), with the region of the element of the subdomain on their
-// side, and the ends on it of the surfaces of the subdomain, with their region
+// side, the ends on it of the surfaces of the subdomain, with their region, and
+// the ends of its parts on the other parts
 const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank();
 // the partition of the neighbor of each of these elements, i.e. on the other
 // side of the interface that the substructured solver puts it on
 const std::vector<int> &Geo_GetNeighborsOfSubdomainBoundaryOfThisRank();
+// the part of the boundary that each of these elements is on: 1, 2 or 4 for
+// the part whose normal is closest to the x, y or z axis; for the ends of a
+// part on another one, which are the last elements, 8 times the other part is
+// added (and 64 times a third part for the ends of these ends)
+const std::vector<int> &Geo_GetPartsOfSubdomainBoundaryOfThisRank();
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension
 // that contains all its corner nodes, those of the highest dimension first,

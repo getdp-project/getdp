@@ -53,7 +53,7 @@ set(RUN_TEST ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_test.py
 # test <name> or if it writes binary files.
 function(getdp_test)
   cmake_parse_arguments(T "BINARY;MPI_ONLY;NO_MPI"
-                        "NAME;DIR;MPI_TOLERANCE;REFERENCE_TOLERANCE"
+                        "NAME;DIR;MPI_TOLERANCE;REFERENCE_TOLERANCE;RANKS"
                         "GMSH;GETDP;IGNORE;EXTRA_FILES;REQUIRES;EXPECT" ${ARGN})
   if(NOT T_DIR)
     set(T_DIR tests)
@@ -100,11 +100,16 @@ function(getdp_test)
     if(NOT T_MPI_ONLY AND NOT T_BINARY)
       set(reference "")
     endif()
+    # (the numbers of ranks of the test, if it only makes sense on these)
+    set(ranks "${TEST_MPI_RANKS}")
+    if(T_RANKS)
+      set(ranks "${T_RANKS}")
+    endif()
     add_test(NAME ${T_NAME}_mpi
              COMMAND ${RUN_TEST} --name ${T_NAME}_mpi ${args} ${reference}
-                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${TEST_MPI_RANKS}")
+                     --mpiexec ${MPIEXEC_EXECUTABLE} --ranks "${ranks}")
     # (the largest number of ranks)
-    string(REPLACE "," ";" ranks_list "${TEST_MPI_RANKS}")
+    string(REPLACE "," ";" ranks_list "${ranks}")
     set(n 1)
     foreach(r ${ranks_list})
       if(r GREATER n)
@@ -1164,7 +1169,7 @@ getdp_test(NAME generate_list_of_rhs GMSH "generate_list_of_rhs.geo -1"
 # SolveListOfRHS: all the right-hand sides at once, compared with the solution
 # for each of them (see solve_list_of_rhs.pro)
 getdp_test(NAME solve_list_of_rhs
-           GMSH "helmholtz_oras.geo -2 -o solve_list_of_rhs.msh"
+           GMSH "helmholtz_ddm.geo -2 -o solve_list_of_rhs.msh"
            GETDP "solve_list_of_rhs.pro -msh solve_list_of_rhs.msh -solve R")
 
 # IterativeTimeReduction that reaches NbrMaxIteration (see
@@ -2049,14 +2054,14 @@ getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
 set(overlap "-part 6 -overlap 1 -save_all")
 set(square_msh "parallel.geo -2 ${overlap} -o parallel_overlap.msh")
 set(cube_msh "scaling.geo -3 -setnumber N 6 ${overlap} -o scaling_overlap.msh")
-set(helmholtz_msh "helmholtz_oras.geo -2 ${overlap} -o helmholtz_oras.msh")
-set(maxwell_msh "maxwell_oras.geo -3 -setnumber lc 0.1 ${overlap} \
-                 -o maxwell_oras.msh")
+set(helmholtz_msh "helmholtz_ddm.geo -2 ${overlap} -o helmholtz_ddm.msh")
+set(maxwell_msh "maxwell_ddm.geo -3 -setnumber lc 0.1 ${overlap} \
+                 -o maxwell_ddm.msh")
 set(laplace "parallel.pro -msh parallel_overlap.msh")
 set(edges "scaling.pro -msh scaling_overlap.msh -setnumber Space 1")
-set(helmholtz "helmholtz_oras.pro -msh helmholtz_oras.msh -solve Helmholtz \
+set(helmholtz "helmholtz_ddm.pro -msh helmholtz_ddm.msh -solve Helmholtz \
                -pos Helmholtz")
-set(maxwell "maxwell_oras.pro -msh maxwell_oras.msh -solve Maxwell \
+set(maxwell "maxwell_ddm.pro -msh maxwell_ddm.msh -solve Maxwell \
              -pos Maxwell")
 
 # the solvers: restricted additive Schwarz (PCASM) and PCHPDDM, which adds a
@@ -2101,20 +2106,31 @@ getdp_test(NAME helmholtz_oras_order2 MPI_ONLY GMSH "${helmholtz_msh}"
                   ${max_it} 60")
 # with a Pade condition, whose auxiliary unknowns are only in the local matrices
 # (29-31 iterations), and with a PML in 3 layers of overlap (29 iterations)
-set(layers_msh "helmholtz_oras.geo -2 -part 6 -overlap 3 -save_all \
+set(layers_msh "helmholtz_ddm.geo -2 -part 6 -overlap 3 -save_all \
                 -o helmholtz_layers.msh")
-set(layers "helmholtz_oras.pro -msh helmholtz_layers.msh -solve Helmholtz \
+set(layers "helmholtz_ddm.pro -msh helmholtz_layers.msh -solve Helmholtz \
             -pos Helmholtz -setnumber Pml 1")
 getdp_test(NAME helmholtz_oras_pade MPI_ONLY GMSH "${helmholtz_msh}"
            GETDP "${helmholtz} -setnumber NbrPade 4 ${asm} ${max_it} 40")
 getdp_test(NAME helmholtz_oras_pml MPI_ONLY GMSH "${layers_msh}"
            GETDP "${layers} -setnumber PmlStart 0.02 ${asm} ${max_it} 40")
+# with the auxiliary unknowns of the Pade condition on each straight part of
+# the boundaries of the subdomains (SubdomainBoundary[..., WithConstant X]), on
+# a structured mesh partitioned in 2 x 2 boxes, and the equations at the
+# corners between the parts, which the subdomains have on 3 ranks (11 and 15
+# iterations)
+getdp_test(NAME helmholtz_oras_corners MPI_ONLY
+           GMSH "helmholtz_ddm.geo -setnumber Boxes 2 -overlap 1 -save \
+                 -save_all -o helmholtz_boxes.msh"
+           GETDP "helmholtz_ddm.pro -msh helmholtz_boxes.msh \
+                  -solve Helmholtz -pos Helmholtz -setnumber NbrPade 4 \
+                  -setnumber Corners 1 ${asm} ${max_it} 30")
 # with a periodic Link constraint, which the auxiliary unknowns of the Pade
 # condition follow (72-80 iterations, without restart of GMRES)
 getdp_test(NAME helmholtz_oras_periodic MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -setnumber PeriodicY 1 ${overlap} \
+           GMSH "helmholtz_ddm.geo -2 -setnumber PeriodicY 1 ${overlap} \
                  -o helmholtz_periodic.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_periodic.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_periodic.msh \
                   -solve Helmholtz -pos Helmholtz -setnumber PeriodicY 1 \
                   -setnumber NbrPade 4 ${asm} -ksp_gmres_restart 200 \
                   ${max_it} 120")
@@ -2122,7 +2138,7 @@ getdp_test(NAME helmholtz_oras_periodic MPI_ONLY
 # (27 iterations; -ksp_type hpddm needs PETSc with HPDDM, as PCHPDDM)
 if(TEST_HPDDM)
   getdp_test(NAME helmholtz_oras_list_of_rhs MPI_ONLY GMSH "${helmholtz_msh}"
-             GETDP "solve_list_of_rhs.pro -msh helmholtz_oras.msh -solve R \
+             GETDP "solve_list_of_rhs.pro -msh helmholtz_ddm.msh -solve R \
                     ${asm} ${max_it} 60 -ksp_type hpddm -ksp_hpddm_type gmres \
                     -setnumber Tol 1e-5")
 endif()
@@ -2131,29 +2147,52 @@ endif()
 # condition of first order)
 set(substructured "-getdp_substructured -ksp_type gmres -ksp_rtol 1e-12")
 getdp_test(NAME helmholtz_substructured MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+           GMSH "helmholtz_ddm.geo -2 -part 6 -save_all \
                  -o helmholtz_substructured.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_substructured.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_substructured.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber TransmissionOrder 2 ${max_it} 80")
 # with a Pade condition (39-43 iterations), and with a PML in the layers of the
 # overlap (-getdp_mesh_overlap), which are then those of the transmission
 # operator (29-33 iterations)
 getdp_test(NAME helmholtz_substructured_pade MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+           GMSH "helmholtz_ddm.geo -2 -part 6 -save_all \
                  -o helmholtz_substructured.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_substructured.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_substructured.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber NbrPade 4 ${max_it} 60")
 getdp_test(NAME helmholtz_substructured_pml MPI_ONLY GMSH "${layers_msh}"
            GETDP "${layers} ${substructured} -getdp_mesh_overlap ${max_it} 45")
+# the model HelmholtzDDMwithCrosspoints (Modave, Royer, Antoine and Geuzaine),
+# with a smaller wave number: the fields of the transmission condition on each
+# edge of 2 x 2 rectangles, one per rank, with the cross-point treatment (their
+# condition at the end of an edge on another edge takes its data from the
+# neighbor across that edge; 20 iterations); with the fields of the absorbing
+# condition on the sides of the square too, as unknowns of the system, whose
+# condition where an edge ends takes its data from the neighbor (18
+# iterations); and the latter on 3 slabs, without cross-point (15 iterations)
+set(crosspoints "-setnumber WAVENUMBER 6.283185307179586")
+set(crosspoints_msh "helmholtz_crosspoints.geo ${crosspoints} -save -save_all \
+                     -o helmholtz_crosspoints.msh")
+set(crosspoints_pro "helmholtz_crosspoints.pro ${crosspoints} \
+                     -msh helmholtz_crosspoints.msh -solve Helmholtz \
+                     -pos Helmholtz ${substructured}")
+getdp_test(NAME helmholtz_crosspoints MPI_ONLY RANKS 4
+           GMSH "${crosspoints_msh} -setnumber Nx_DOM 2 -setnumber Ny_DOM 2"
+           GETDP "${crosspoints_pro} ${max_it} 40")
+getdp_test(NAME helmholtz_crosspoints_abc MPI_ONLY RANKS 4
+           GMSH "${crosspoints_msh} -setnumber Nx_DOM 2 -setnumber Ny_DOM 2"
+           GETDP "${crosspoints_pro} -setnumber nPadeABC 2 ${max_it} 40")
+getdp_test(NAME helmholtz_crosspoints_slabs MPI_ONLY
+           GMSH "${crosspoints_msh} -setnumber Nx_DOM 3 -setnumber Ny_DOM 1"
+           GETDP "${crosspoints_pro} -setnumber nPadeABC 2 ${max_it} 40")
 # with several sources, solved together, then one by one after GenerateRHS,
 # which keeps the matrices of the subdomains (50-54 iterations each). The LU
 # factorization of PETSc is for the run on one rank: the problem on the
 # interfaces does not use -pc_type, and the solver that would take the place of
 # the substructured one on several ranks fails with it.
 getdp_test(NAME helmholtz_substructured_list_of_rhs MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
+           GMSH "helmholtz_ddm.geo -2 -part 6 -save_all \
                  -o helmholtz_substructured.msh"
            GETDP "solve_list_of_rhs.pro -msh helmholtz_substructured.msh \
                   -solve R -setnumber NbrPade 2 ${substructured} \
@@ -2161,34 +2200,34 @@ getdp_test(NAME helmholtz_substructured_list_of_rhs MPI_ONLY
 # in 3D, where the ends of the interfaces on the boundary of the domain are
 # lines (42-48 iterations)
 getdp_test(NAME helmholtz_substructured_3d MPI_ONLY
-           GMSH "helmholtz_oras_3d.geo -3 -part 6 -save_all \
+           GMSH "helmholtz_ddm_3d.geo -3 -part 6 -save_all \
                  -o helmholtz_3d.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_3d.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_3d.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber k0 10 -setnumber NbrPade 4 ${max_it} 70")
 # with a surface term of the system on an interface, which must count once
 getdp_test(NAME helmholtz_substructured_sheet MPI_ONLY
-           GMSH "helmholtz_oras.geo -setnumber Sheet 1 -save -save_all \
+           GMSH "helmholtz_ddm.geo -setnumber Sheet 1 -save -save_all \
                  -o helmholtz_sheet.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_sheet.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_sheet.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber Sheet 1 -setnumber NbrPade 4 ${max_it} 150")
 # the two methods with a number of partitions that is not a multiple of the
 # number of ranks: they are merged, unevenly
 getdp_test(NAME helmholtz_oras_uneven MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -part 5 -overlap 1 -save_all \
+           GMSH "helmholtz_ddm.geo -2 -part 5 -overlap 1 -save_all \
                  -o helmholtz_oras_uneven.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_oras_uneven.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_oras_uneven.msh \
                   -solve Helmholtz -pos Helmholtz ${asm} ${max_it} 60")
 getdp_test(NAME helmholtz_substructured_uneven MPI_ONLY
-           GMSH "helmholtz_oras.geo -2 -part 5 -save_all \
+           GMSH "helmholtz_ddm.geo -2 -part 5 -save_all \
                  -o helmholtz_substructured_uneven.msh"
-           GETDP "helmholtz_oras.pro -msh helmholtz_substructured_uneven.msh \
+           GETDP "helmholtz_ddm.pro -msh helmholtz_substructured_uneven.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber TransmissionOrder 2 ${max_it} 80")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
 # transmission condition being on the tangential trace of the electric field,
-# on a coarser mesh than the default of maxwell_oras.geo (26-37 iterations on 2
+# on a coarser mesh than the default of maxwell_ddm.geo (26-37 iterations on 2
 # and 3 ranks instead of 99-333)
 getdp_test(NAME maxwell_oras MPI_ONLY GMSH "${maxwell_msh}"
            GETDP "${maxwell} ${asm} ${max_it} 50")
@@ -2199,9 +2238,9 @@ set(lee "-setnumber Lee 1 -setnumber lc 0.1")
 getdp_test(NAME maxwell_oras_lee MPI_ONLY GMSH "${maxwell_msh}"
            GETDP "${maxwell} ${lee} ${asm} ${max_it} 50")
 getdp_test(NAME maxwell_substructured_lee MPI_ONLY
-           GMSH "maxwell_oras.geo -3 -setnumber lc 0.1 -part 6 -save_all \
+           GMSH "maxwell_ddm.geo -3 -setnumber lc 0.1 -part 6 -save_all \
                  -o maxwell_substructured.msh"
-           GETDP "maxwell_oras.pro -msh maxwell_substructured.msh \
+           GETDP "maxwell_ddm.pro -msh maxwell_substructured.msh \
                   -solve Maxwell -pos Maxwell ${lee} ${substructured} \
                   -ksp_gmres_restart 300 ${max_it} 300")
 

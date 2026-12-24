@@ -74,8 +74,8 @@ static List_T *Current_System_L = 0;
 static int Num_BasisFunction = 1;
 static int FlagError = 0;
 static int Type_TermOperator = 0, Type_Function = 0, Type_SuppList = 0;
-static int nb_SuppList, Type_SuppLists[2];
-static List_T *ListsOfRegion[2];
+static int nb_SuppList, Type_SuppLists[3];
+static List_T *ListsOfRegion[3];
 static int Quantity_TypeOperator = 0, Quantity_Index = 0;
 static int Current_DofIndexInWholeQuantity = 0, Last_DofIndexInWholeQuantity = 0;
 static int Current_NoDofIndexInWholeQuantity = 0;
@@ -574,6 +574,24 @@ ReducedGroupRHS :
     }
     SuppListOfRegion ']'
     {
+      // The part of the boundary of the subdomains of a SubdomainBoundary
+      // group (WithConstant X, Y or Z), followed by the part that it ends on,
+      // and by a third one for the ends of these ends: they are not
+      // supplementary lists
+      Group_S.BoundaryParts = 0;
+      if(Group_S.FunctionType == SUBDOMAINBOUNDARY) {
+        for(int i = 0; i < nb_SuppList; i++) {
+          if(Type_SuppLists[i] > -1 || Type_SuppLists[i] < -3)
+            vyyerror(0, "SubdomainBoundary groups only take WithConstant X, Y "
+                     "or Z after their regions");
+          else
+            Group_S.BoundaryParts +=
+              (1 << (-Type_SuppLists[i] - 1)) << (3 * i);
+        }
+        nb_SuppList = 0;
+      }
+      if(nb_SuppList > 2)
+        vyyerror(0, "More than 2 supplementary lists not allowed");
       // The regions of a Region or Global group are those of its list: a
       // supplementary list would be ignored (not WithConstant, whose type is
       // negative: see below).
@@ -723,8 +741,10 @@ SuppListOfRegion :
       // constraints are constructed in the parser when analysing the
       // Constraint field. Since we cannot "just create a group", we use the
       // SuppList type to encode the parameter. (AlignedWith, the older name,
-      // takes Rx, Ry and Rz for the angles.)
-      if (nb_SuppList+1 <= 2) {
+      // takes Rx, Ry and Rz for the angles.) A SubdomainBoundary group takes
+      // up to three of them, for a part of the boundary of the subdomains and
+      // its ends on the other parts.
+      if (nb_SuppList+1 <= 3) {
         static const struct { const char *name; int type; } values[] = {
           {"X", -1}, {"Y", -2}, {"Z", -3}, {"AngleX", -4}, {"AngleY", -5},
           {"AngleZ", -6}, {"Rx", -4}, {"Ry", -5}, {"Rz", -6}};

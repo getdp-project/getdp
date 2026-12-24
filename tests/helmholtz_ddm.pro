@@ -2,8 +2,8 @@
    absorbing condition on the boundary, for the optimized restricted additive
    Schwarz method (ORAS) on a mesh partitioned with an overlap, e.g.
 
-     gmsh helmholtz_oras.geo -2 -part 4 -overlap 1 -save_all -o oras.msh
-     mpiexec -n 4 getdp helmholtz_oras.pro -msh oras.msh -solve Helmholtz
+     gmsh helmholtz_ddm.geo -2 -part 4 -overlap 1 -save_all -o oras.msh
+     mpiexec -n 4 getdp helmholtz_ddm.pro -msh oras.msh -solve Helmholtz
        -ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap
 
    The transmission condition on the boundary of each subdomain is the
@@ -28,15 +28,29 @@
    e.g. -overlap 3; with ORAS the solution of the subdomains is also used next to
    the partitions, hence the distance PmlStart without damping).
 
+   With Corners = 1, on a structured mesh partitioned in boxes (Boxes in
+   helmholtz_ddm.geo), each straight part of the boundary of a subdomain has
+   auxiliary unknowns of its own (SubdomainBoundary[Domain, WithConstant X] and
+   WithConstant Y), with equations at the corners between the parts
+   (SubdomainBoundary[Domain, WithConstant X, WithConstant Y] for the ends of
+   the first part on the second one, and the reverse). Unknowns that
+   are continuous through a corner make a poor absorbing condition there: on
+   the four sides of a square (k = 30, 4 terms), the relative error with a
+   radiating field is 11% with them, 6% with the first-order condition, and
+   that of the mesh (0.4% for lc = 0.004) with the corner equations. ORAS only
+   needs one iteration less, or as many, on 2 x 2 and 4 x 2 boxes. (For the
+   substructured solver, which then exchanges data at the cross-points, see
+   helmholtz_crosspoints.pro.)
+
    The same terms are used by the substructured solver (-getdp_substructured), on
    the interfaces of the partitions, or with their overlap as part of the
    transmission operator (with -getdp_mesh_overlap in addition; see the tests in
    CMakeLists.txt).
 
-   Sheet = 1 adds a surface term between the materials (see helmholtz_oras.geo).
+   Sheet = 1 adds a surface term between the materials (see helmholtz_ddm.geo).
    PeriodicY = 1 links the top of the domain to its bottom, also for the
    auxiliary unknowns of the Pade condition. The same problem is solved in 3D on
-   the mesh of helmholtz_oras_3d.geo, where the ends of the boundaries of the
+   the mesh of helmholtz_ddm_3d.geo, where the ends of the boundaries of the
    subdomains (EndsOfSigma) are lines.
 
    With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
@@ -53,7 +67,7 @@
 
 DefineConstant[ Transmission = 1, TransmissionOrder = 1, k0 = 30,
                 ReBeta = 0.25, ImBeta = 0.25, GenEO = 0, NbrPade = 0,
-                Pml = 0, PmlStart = 0, Sheet = 0, PeriodicY = 0 ];
+                Pml = 0, PmlStart = 0, Sheet = 0, PeriodicY = 0, Corners = 0 ];
 
 // The block (MatrixIndex) of the operator of the GenEO eigenproblems, which
 // SetSolverMatrix keeps apart from the system: 4 is the first number that is not
@@ -73,6 +87,24 @@ Group {
   Sigma = SubdomainBoundary[Domain];
   // and their ends on the boundary, in the regions of Boundary
   EndsOfSigma = SubdomainBoundary[Boundary];
+  // the parts of these boundaries that have auxiliary unknowns of their own:
+  // the whole boundary of a subdomain, or (Corners = 1) the part along which x
+  // is constant and the one along which y is constant, with the corners
+  // between them
+  If(!Corners)
+    NbrParts = 1;
+    Sigma~{1} = SubdomainBoundary[Domain];
+    EndsOfSigma~{1} = SubdomainBoundary[Boundary];
+  Else
+    NbrParts = 2;
+    Sigma~{1} = SubdomainBoundary[Domain, WithConstant X];
+    Sigma~{2} = SubdomainBoundary[Domain, WithConstant Y];
+    EndsOfSigma~{1} = SubdomainBoundary[Boundary, WithConstant X];
+    EndsOfSigma~{2} = SubdomainBoundary[Boundary, WithConstant Y];
+    // the ends of each part on the other one
+    Corners~{1} = SubdomainBoundary[Domain, WithConstant X, WithConstant Y];
+    Corners~{2} = SubdomainBoundary[Domain, WithConstant Y, WithConstant X];
+  EndIf
   // the overlap of the subdomains, in the regions of Domain
   Layers = Overlap[Domain];
 }
@@ -89,6 +121,10 @@ Function {
   n[] = Unit[v[]];
   s[] = (Norm[v[]] > PmlStart) ?
     1 + i[] / (k[] * Norm[VectorToSubdomainBoundary[]]) : 1;
+  // A_l / B_l for the Pade condition at the corners
+  For l In {1:NbrPade}
+    ratio~{l}[] = OSRC_Aj[]{l, NbrPade, Pi/4} / OSRC_Bj[]{l, NbrPade, Pi/4};
+  EndFor
   // a source on a small disk on the left
   f[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0]] < 0.05^2) ? 1 : 0;
 }
@@ -129,18 +165,33 @@ FunctionSpace {
       { NameOfCoef un; EntityType NodesOf; NameOfConstraint Periodicity; }
     }
   }
-  // the auxiliary unknowns of the Pade condition
+  // the auxiliary unknowns of the Pade condition, on each part of the
+  // boundaries of the subdomains
   For h In {1:NbrPade}
-    { Name H~{h}; Type Form0;
-      BasisFunction {
-        { Name sn; NameOfCoef un; Function BF_Node;
-          Support Region[{Domain, Boundary, Bottom, Top}];
-          Entity NodesOf[Sigma]; }
+    For p In {1:NbrParts}
+      { Name H~{h}~{p}; Type Form0;
+        BasisFunction {
+          { Name sn; NameOfCoef un; Function BF_Node;
+            Support Region[{Domain, Boundary, Bottom, Top}];
+            Entity NodesOf[Sigma]; }
+        }
+        Constraint {
+          { NameOfCoef un; EntityType NodesOf; NameOfConstraint Periodicity; }
+        }
       }
-      Constraint {
-        { NameOfCoef un; EntityType NodesOf; NameOfConstraint Periodicity; }
-      }
-    }
+    EndFor
+    // and those of the corners between the two parts (Corners = 1), for the
+    // function h of the first part and the function l of the second one
+    If(Corners)
+      For l In {1:NbrPade}
+        { Name C~{h}~{l}; Type Form0;
+          BasisFunction {
+            { Name sn; NameOfCoef un; Function BF_Node; Support Domain;
+              Entity NodesOf[All]; }
+          }
+        }
+      EndFor
+    EndIf
   EndFor
 }
 
@@ -149,7 +200,14 @@ Formulation {
     Quantity {
       { Name u; Type Local; NameOfSpace H; }
       For h In {1:NbrPade}
-        { Name phi~{h}; Type Local; NameOfSpace H~{h}; }
+        For p In {1:NbrParts}
+          { Name phi~{h}~{p}; Type Local; NameOfSpace H~{h}~{p}; }
+        EndFor
+        If(Corners)
+          For l In {1:NbrPade}
+            { Name psi~{h}~{l}; Type Local; NameOfSpace C~{h}~{l}; }
+          EndFor
+        EndIf
       EndFor
     }
     Equation {
@@ -176,27 +234,82 @@ Formulation {
       EndIf
       // the Pade condition, a rational approximation of the square root of
       // 1 + (tangential Laplacian) / k^2 with auxiliary unknowns phi, which are
-      // only in the local matrices
+      // only in the local matrices: d_n u = i k (C0 u + sum_h A_h / B_h
+      // (u - phi_h)), with phi_h + B_h / k^2 (tangential Laplacian) phi_h = u
+      // on each part of the boundary
       If(Transmission && NbrPade)
         Integral { [ -i[] * k[] * OSRC_C0[]{NbrPade, Pi/4} * Dof{u}, {u} ];
           In Sigma; Jacobian Sur; Integration I; }
         For h In {1:NbrPade}
-          Integral { [ i[] * OSRC_Aj[]{h, NbrPade, Pi/4} / k[] *
-              Dof{d phi~{h}}, {d u} ]; In Sigma; Jacobian Sur; Integration I; }
-          Integral { [ -Dof{u}, {phi~{h}} ]; In Sigma; Jacobian Sur;
-            Integration I; }
-          Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} / k[]^2 *
-              Dof{d phi~{h}}, {d phi~{h}} ]; In Sigma; Jacobian Sur;
-            Integration I; }
-          Integral { [ Dof{phi~{h}}, {phi~{h}} ]; In Sigma; Jacobian Sur;
-            Integration I; }
-          // absorbing condition of phi at the ends of the boundaries
-          Integral { [ OSRC_Aj[]{h, NbrPade, Pi/4} * Dof{phi~{h}}, {u} ];
-            In EndsOfSigma; Jacobian Lin; Integration I; }
-          Integral { [ OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
-              Dof{phi~{h}}, {phi~{h}} ]; In EndsOfSigma; Jacobian Lin;
-            Integration I; }
+          For p In {1:NbrParts}
+            If(!Corners)
+              Integral { [ i[] * OSRC_Aj[]{h, NbrPade, Pi/4} / k[] *
+                  Dof{d phi~{h}~{p}}, {d u} ]; In Sigma~{p}; Jacobian Sur;
+                Integration I; }
+              Integral { [ OSRC_Aj[]{h, NbrPade, Pi/4} * Dof{phi~{h}~{p}},
+                  {u} ]; In EndsOfSigma~{p}; Jacobian Lin; Integration I; }
+            Else
+              Integral { [ -i[] * k[] * ratio~{h}[] * Dof{u}, {u} ];
+                In Sigma~{p}; Jacobian Sur; Integration I; }
+              Integral { [ i[] * k[] * ratio~{h}[] * Dof{phi~{h}~{p}}, {u} ];
+                In Sigma~{p}; Jacobian Sur; Integration I; }
+            EndIf
+            Integral { [ -Dof{u}, {phi~{h}~{p}} ]; In Sigma~{p}; Jacobian Sur;
+              Integration I; }
+            Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} / k[]^2 *
+                Dof{d phi~{h}~{p}}, {d phi~{h}~{p}} ]; In Sigma~{p};
+              Jacobian Sur; Integration I; }
+            Integral { [ Dof{phi~{h}~{p}}, {phi~{h}~{p}} ]; In Sigma~{p};
+              Jacobian Sur; Integration I; }
+            // absorbing condition of phi at the ends of the boundaries
+            Integral { [ OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+                Dof{phi~{h}~{p}}, {phi~{h}~{p}} ]; In EndsOfSigma~{p};
+              Jacobian Lin; Integration I; }
+          EndFor
         EndFor
+        // at the end of a part on the other part (a corner), the condition of
+        // phi is the Pade condition of the other part, which is normal to it,
+        // with auxiliary unknowns psi that only exist at the corner: psi_hl is
+        // the function l of the second part for phi_h of the first one, and
+        // the function h of the first part for phi_l of the second one. The
+        // Helmholtz equation gives it in terms of both:
+        //   (B_h + B_l - B_h B_l) psi_hl = B_h phi_h + B_l phi_l
+        // (For the substructured solver, the data of the condition comes from
+        // the neighbor across the other part.)
+        If(Corners)
+          For h In {1:NbrPade}
+            For p In {1:2}
+              Integral { [ OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+                  OSRC_C0[]{NbrPade, Pi/4} * Dof{phi~{h}~{p}},
+                  {phi~{h}~{p}} ]; In Corners~{p}; Jacobian Lin;
+                Integration I; }
+              For l In {1:NbrPade}
+                Integral { [ OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+                    ratio~{l}[] * Dof{phi~{h}~{p}}, {phi~{h}~{p}} ];
+                  In Corners~{p}; Jacobian Lin; Integration I; }
+              EndFor
+            EndFor
+            For l In {1:NbrPade}
+              Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+                  ratio~{l}[] * Dof{psi~{h}~{l}}, {phi~{h}~{1}} ];
+                In Corners~{1}; Jacobian Lin; Integration I; }
+              Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} * i[] / k[] *
+                  ratio~{l}[] * Dof{psi~{l}~{h}}, {phi~{h}~{2}} ];
+                In Corners~{2}; Jacobian Lin; Integration I; }
+              Integral { [ (OSRC_Bj[]{h, NbrPade, Pi/4} +
+                    OSRC_Bj[]{l, NbrPade, Pi/4} -
+                    OSRC_Bj[]{h, NbrPade, Pi/4} * OSRC_Bj[]{l, NbrPade, Pi/4}) *
+                  Dof{psi~{h}~{l}}, {psi~{h}~{l}} ]; In Corners~{1};
+                Jacobian Lin; Integration I; }
+              Integral { [ -OSRC_Bj[]{h, NbrPade, Pi/4} * Dof{phi~{h}~{1}},
+                  {psi~{h}~{l}} ]; In Corners~{1}; Jacobian Lin;
+                Integration I; }
+              Integral { [ -OSRC_Bj[]{l, NbrPade, Pi/4} * Dof{phi~{l}~{2}},
+                  {psi~{h}~{l}} ]; In Corners~{1}; Jacobian Lin;
+                Integration I; }
+            EndFor
+          EndFor
+        EndIf
       EndIf
       // the PML: the difference with the terms of the system on the overlap
       If(Pml)

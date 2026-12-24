@@ -2177,6 +2177,21 @@ a @code{Lin} Jacobian). An @code{Integral} term on such a group (a transmission
 condition) is only assembled in the local matrices of the subdomains, never in
 the system.
 
+With @code{WithConstant X}, @code{Y} or @code{Z} after the regions, e.g.
+@code{SubdomainBoundary[@var{R1}, WithConstant X]}, the group is only the part
+of this boundary (or of these ends) whose normal is closest to that axis, i.e.
+the part along which the coordinate is constant when the subdomains are boxes
+with sides normal to the axes. With two of them, e.g.
+@code{SubdomainBoundary[@var{R1}, WithConstant X, WithConstant Y]}, it is the
+ends of the first part on the second one, i.e. the corners between these two
+parts: the points (in 2D) or the lines (in 3D) that they share, with the region
+of the element of the subdomain along the first part (@code{WithConstant Y,
+WithConstant X} gives the same corners as ends of the second part); with a
+third one, the ends of these lines on the third part (points, in 3D). For the
+substructured solver, the terms on the ends of a part on another one are terms
+of the interface with the neighbor across that other part. These ends are not in
+the group of the whole boundary.
+
 @item Overlap
 Elements of the regions of @var{R1} in the overlap of the subdomain of each
 process, i.e. in the partitions of the other processes, on a mesh partitioned
@@ -8555,8 +8570,8 @@ equations (an edge quantity being its tangential trace on these elements).
 PCASM then uses the local matrices with these conditions (assembled with the
 system): this is the optimized restricted additive Schwarz method (ORAS),
 e.g. with @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
--getdp_mesh_overlap} (see @file{tests/helmholtz_oras.pro} and
-@file{tests/maxwell_oras.pro}). Conditions of higher order are written the
+-getdp_mesh_overlap} (see @file{tests/helmholtz_ddm.pro} and
+@file{tests/maxwell_ddm.pro}). Conditions of higher order are written the
 same way, @code{@{d u@}} being the tangential gradient of a nodal quantity on
 the elements of @code{SubdomainBoundary} and @code{@{d e@}} the surface curl of
 an edge quantity (with coefficients that depend on the problem, the mesh and
@@ -8576,7 +8591,19 @@ subdomains, with the constraints of their function space (e.g. the @code{Link}
 constraint of a periodic problem). They are not unknowns of the system: they are
 not in the @file{.pre} and @file{.res} files, and cannot be post-processed. On
 an interface that ends on a surface with an absorbing condition, their own
-condition is a term on @code{SubdomainBoundary} of this surface. The
+condition is a term on @code{SubdomainBoundary} of this surface. Auxiliary
+functions defined on the whole boundary of a subdomain are continuous through
+its corners, where such a condition is not accurate. When the subdomains are
+boxes with sides normal to the axes (a structured mesh partitioned along its
+lines), each part of the boundary can have its own auxiliary functions instead,
+on @code{SubdomainBoundary[Domain, WithConstant X]} and
+@code{SubdomainBoundary[Domain, WithConstant Y]}, with their conditions at the
+corners between the parts, on @code{SubdomainBoundary[Domain, WithConstant X,
+WithConstant Y]} for the functions of the first part and on
+@code{SubdomainBoundary[Domain, WithConstant Y, WithConstant X]} for those of
+the second one: the condition of the functions of one part is there the
+transmission condition of the other part, whose auxiliary unknowns only exist at
+the corner (see @code{Corners} in @file{tests/helmholtz_ddm.pro}). The
 transmission condition can also be a perfectly matched layer (PML) in the
 overlap, with terms on an @code{Overlap} group, which are added to those of the
 system there: they are thus the difference between the terms of the PML and
@@ -8598,8 +8625,8 @@ Integral @{ [ -k[]^2 * (s[] - 1) * Dof@{u@}, @{u@} ]; In Layers; ... @}
 
 @noindent The overlap must be thick enough for the PML (@code{-overlap 3} or
 more), without covering the whole domain. All these conditions are in
-@file{tests/helmholtz_oras.pro}, and a condition with auxiliary unknowns for the
-Maxwell equations in @file{tests/maxwell_oras.pro}.
+@file{tests/helmholtz_ddm.pro}, and a condition with auxiliary unknowns for the
+Maxwell equations in @file{tests/maxwell_ddm.pro}.
 
 With @code{-getdp_substructured}, the same formulation is solved by the
 substructured optimized Schwarz method. The subdomains are the mesh partitions,
@@ -8624,6 +8651,22 @@ constraints or global quantities between unknowns of several subdomains are not
 handled (with a warning). A system without transmission terms, or solved on a
 single rank, is solved as without @code{-getdp_substructured} (with a message).
 
+With terms on the ends of a part of @code{SubdomainBoundary} on another part
+(the conditions of the auxiliary functions at the corners of boxes, see above),
+the solver also exchanges data for the equations of these functions at the
+corners, with the neighbor across the other part, where the function goes on
+along the same line. This is the treatment of the points where four subdomains
+meet (cross-points) of Modave, Royer, Antoine and Geuzaine (2020):
+@file{tests/helmholtz_crosspoints.pro} has the equations of their model, also
+with the auxiliary functions of a high-order absorbing condition on the boundary
+of the domain as unknowns of the system, and gives its numbers of iterations
+(e.g. 18 instead of 27 without the treatment on 3 x 3 subdomains). The data that
+a subdomain sends is then computed from its own terms only: the transmission
+conditions must be the same on the two sides of each interface (the same wave
+number, in particular), the boxes must be aligned, four around each cross-point,
+and two boxes of a rank must not touch. The residual of the system, with a
+warning, tells when this is not the case.
+
 PCHPDDM uses the local matrices with these conditions on its first level, and
 the Neumann matrices for its coarse space (GenEO, whose local eigenproblems
 are not Hermitian for a complex wave problem: see
@@ -8636,7 +8679,7 @@ experimental, @pxref{Resolution}), e.g. the positive operator @code{[ Dof@{d u@}
 with the eigenvalues of smallest real part:
 @code{-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real}),
 or the Laplacian on both sides (Delta-GenEO); see
-@file{tests/helmholtz_oras.pro} and @file{tests/maxwell_oras.pro} (with 40
+@file{tests/helmholtz_ddm.pro} and @file{tests/maxwell_ddm.pro} (with 40
 eigenvectors per subdomain, H-GenEO saves a few iterations for Maxwell, none
 for Helmholtz).
 

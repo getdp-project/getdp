@@ -119,6 +119,12 @@ class GeoElementRTree;
 struct Group {
   char *Name;
   int Num, Type, FunctionType, SuppListType, SuppListType2;
+  // for a SubdomainBoundary group, the part of the boundary of the subdomains
+  // that its elements are on (WithConstant X: 1, Y: 2, Z: 4), 0 for the whole
+  // boundary; for the ends of a part on another one, 8 times the other part is
+  // added, and 64 times a third one for the ends of these ends (see
+  // Geo_GetPartsOfSubdomainBoundaryOfThisRank)
+  int BoundaryParts = 0;
   List_T *InitialList, *InitialSuppList, *InitialSuppList2;
   List_T *ExtendedList, *ExtendedSuppList, *ExtendedSuppList2;
   int InitialListGroupIndex, InitialSuppListGroupIndex,

@@ -84,6 +84,7 @@ The options of `getdp_test` are:
 | `BINARY` | the run without MPI writes binary files (`-bin`) |
 | `MPI_ONLY` | only the parallel test (for what only makes sense on several ranks) |
 | `NO_MPI` | no parallel test (for what does not work on several ranks, e.g. Arpack) |
+| `RANKS <list>` | the numbers of ranks of the parallel test, instead of `TEST_MPI_RANKS` (for what needs a given number of ranks, e.g. `RANKS 4`) |
 | `IGNORE <file> ...` | result files that are not compared (a result that is not unique) |
 | `MPI_TOLERANCE <value>` | the largest relative difference between a parallel run and the run without MPI (default: 1e-5) |
 | `REFERENCE_TOLERANCE <value>` | the largest relative difference with the reference (default: 1e-6) |

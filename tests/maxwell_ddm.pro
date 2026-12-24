@@ -3,14 +3,14 @@
    boundary, for the optimized restricted additive Schwarz method (ORAS) on a
    mesh partitioned with an overlap, e.g.
 
-     gmsh maxwell_oras.geo -3 -part 4 -overlap 1 -save_all -o oras.msh
-     mpiexec -n 4 getdp maxwell_oras.pro -msh oras.msh -solve Maxwell
+     gmsh maxwell_ddm.geo -3 -part 4 -overlap 1 -save_all -o oras.msh
+     mpiexec -n 4 getdp maxwell_ddm.pro -msh oras.msh -solve Maxwell
        -ksp_type gmres -pc_type asm -sub_pc_type lu -getdp_mesh_overlap
 
    The transmission condition on the boundary of each subdomain is the
    impedance condition of the boundary (on the tangential trace of e, which is
    what an edge quantity is on a surface), with the wave number of the material
-   of the subdomain along it (see helmholtz_oras.pro); Transmission = 0 leaves
+   of the subdomain along it (see helmholtz_ddm.pro); Transmission = 0 leaves
    it out, for the plain restricted additive Schwarz method (RAS). With
    TransmissionOrder = 2 the condition has a second-order term in the surface
    curl of e (the term [ Beta / k * Dof{d e}, {d e} ], {d e} being the surface
@@ -24,7 +24,7 @@
 
    With PCHPDDM (-pc_type hpddm), GenEO = 1 gives the right-hand side of the
    GenEO eigenproblems of its coarse space, the positive operator curl curl +
-   k^2 on each subdomain (H-GenEO, see helmholtz_oras.pro): with ORAS and 40
+   k^2 on each subdomain (H-GenEO, see helmholtz_ddm.pro): with ORAS and 40
    eigenvectors per subdomain, 18 iterations instead of 21 on 4 ranks, 25
    instead of 28 on 8, with the eigenvalues of smallest real part
    (-pc_hpddm_levels_1_eps_target -1 -pc_hpddm_levels_1_eps_target_real). */

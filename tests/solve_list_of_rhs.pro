@@ -1,7 +1,7 @@
 /* SolveListOfRHS: the Helmholtz equation with an absorbing condition for
-   several sources, solved together, on the mesh of helmholtz_oras.geo:
+   several sources, solved together, on the mesh of helmholtz_ddm.geo:
 
-     getdp solve_list_of_rhs.pro -msh helmholtz_oras.msh -solve R
+     getdp solve_list_of_rhs.pro -msh helmholtz_ddm.msh -solve R
 
    Source s is on a small disk centered on the line y = 0.4. GenerateListOfRHS
    generates the right-hand side of each source, SolveListOfRHS solves the
@@ -11,7 +11,7 @@
    With an iterative solver, -ksp_type hpddm solves them by blocks.
 
    On several ranks, the term on Sigma is the transmission condition of the
-   subdomains (see helmholtz_oras.pro), a Pade condition with NbrPade auxiliary
+   subdomains (see helmholtz_ddm.pro), a Pade condition with NbrPade auxiliary
    unknowns if NbrPade > 0. */
 
 DefineConstant[ NbrSources = 5, k0 = 30, Tol = 1e-6, NbrPade = 0 ];

@@ -1,7 +1,7 @@
-// Two materials side by side, for helmholtz_oras.pro: the wave number is twice
+// Two materials side by side, for helmholtz_ddm.pro: the wave number is twice
 // as large on the right
 
-DefineConstant[ lc = 0.02, Sheet = 0, PeriodicY = 0 ];
+DefineConstant[ lc = 0.02, Sheet = 0, PeriodicY = 0, Boxes = 0, BoxesY = 0 ];
 
 SetFactory("OpenCASCADE");
 Rectangle(1) = {0, 0, 0, 0.5, 1};
@@ -16,7 +16,7 @@ lo() -= r();
 r() -= l();
 
 // PeriodicY = 1 links the top of the domain to its bottom (see the Link
-// constraint in helmholtz_oras.pro), which are then not in its boundary
+// constraint in helmholtz_ddm.pro), which are then not in its boundary
 If(PeriodicY)
   e = 1e-6;
   bl() = Curve In BoundingBox{-e, -e, -e, 0.5 + e, e, e};
@@ -45,6 +45,27 @@ If(Sheet)
   Mesh 2;
   Plugin(SimplePartition).NumSlicesX = 6;
   Plugin(SimplePartition).NumSlicesY = 1;
+  Plugin(SimplePartition).NumSlicesZ = 1;
+  Plugin(SimplePartition).Run;
+EndIf
+
+// Boxes > 0 partitions a structured mesh in Boxes slices along x times BoxesY
+// slices along y (Boxes if not given), whose sides are lines of the mesh (the
+// numbers of slices must divide those of its cells, 0.5 / lc and 1 / lc): the
+// boundaries of the subdomains are then made of straight parts along which x or
+// y is constant, also with an overlap (-overlap on the command line), with
+// corners between them (Corners = 1 in helmholtz_ddm.pro)
+If(Boxes)
+  c() = Curve{:};
+  For j In {0:#c() - 1}
+    bb() = BoundingBox Curve{c(j)};
+    Transfinite Curve{c(j)} =
+      Round(Hypot(bb(3) - bb(0), bb(4) - bb(1)) / lc) + 1;
+  EndFor
+  Transfinite Surface{1, 2};
+  Mesh 2;
+  Plugin(SimplePartition).NumSlicesX = Boxes;
+  Plugin(SimplePartition).NumSlicesY = BoxesY ? BoxesY : Boxes;
   Plugin(SimplePartition).NumSlicesZ = 1;
   Plugin(SimplePartition).Run;
 EndIf
