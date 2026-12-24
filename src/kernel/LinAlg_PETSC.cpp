@@ -141,11 +141,13 @@ void LinAlg_InitializeSolver(int *argc, char ***argv)
   PetscBool overlap = PETSC_FALSE;
   PetscOptionsGetBool(NULL, NULL, "-getdp_mesh_overlap", &overlap, NULL);
   Opt.MeshOverlap = overlap;
-  // or, for the substructured solver, the partitions without overlap
+  // The substructured solver has the same subdomains: the partitions, or with
+  // -getdp_mesh_overlap the partitions and their overlap, which is then part of
+  // the transmission operator.
   PetscBool substructured = PETSC_FALSE;
   PetscOptionsGetBool(NULL, NULL, "-getdp_substructured", &substructured, NULL);
   Opt.Substructured = substructured;
-  if(substructured) Opt.MeshOverlap = true;
+  Opt.MeshSubdomains = overlap || substructured;
 }
 
 static void _clearGhosts();

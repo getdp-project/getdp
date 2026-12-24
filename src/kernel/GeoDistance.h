@@ -10,6 +10,6 @@
 // closest point of its partition, and the vector to the closest point of the
 // boundary of the subdomain (zero without overlap)
 void Geo_VectorFromPartition(double x, double y, double z, double v[3]);
-void Geo_VectorToOverlapBoundary(double x, double y, double z, double v[3]);
+void Geo_VectorToSubdomainBoundary(double x, double y, double z, double v[3]);
 
 #endif

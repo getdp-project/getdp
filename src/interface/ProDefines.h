@@ -47,7 +47,7 @@ const struct StringXDefine FunctionForGroup_Type[] = {
   {"FacetsOfTreeIn", FACETSOFTREEIN},
   {"MovingBand2D", MOVINGBAND2D},
   {"Overlap", OVERLAP},
-  {"OverlapBoundary", OVERLAPBOUNDARY},
+  {"SubdomainBoundary", SUBDOMAINBOUNDARY},
   {NULL, 0}};
 
 const struct StringXDefine FunctionForGroup_SuppList[] = {
@@ -1153,7 +1153,7 @@ const struct StringXFunction2Nbr F_Function[] = {
   {"GetNumNodes", (CAST)F_GetNumNodes, 0, 0},
   {"CellSize", (CAST)F_CellSize, -1, 0},
   {"VectorFromPartition", (CAST)F_VectorFromPartition, 0, 0},
-  {"VectorToOverlapBoundary", (CAST)F_VectorToOverlapBoundary, 0, 0},
+  {"VectorToSubdomainBoundary", (CAST)F_VectorToSubdomainBoundary, 0, 0},
   {"ProjectPointOnEllipse", (CAST)F_ProjectPointOnEllipse, 2, 1},
   {"SquNormEdgeValues", (CAST)F_SquNormEdgeValues, 2, 0},
 

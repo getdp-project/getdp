@@ -14,7 +14,7 @@
    it out, for the plain restricted additive Schwarz method (RAS). With
    TransmissionOrder = 2 the condition has a second-order term in the surface
    curl of e (the term [ Beta / k * Dof{d e}, {d e} ], {d e} being the surface
-   curl on the elements of OverlapBoundary), whose coefficient depends on the
+   curl on the elements of SubdomainBoundary), whose coefficient depends on the
    problem, the mesh and the overlap: here, with one layer of overlap, none of
    a few values helps (25 iterations or more on 8 ranks).
 
@@ -43,7 +43,7 @@ Group {
   Boundary = Region[{BoundaryLeft, BoundaryRight}];
   Domain = Region[{Left, Right}];
   // the boundaries of the subdomains, in the regions of Domain
-  Sigma = OverlapBoundary[Domain];
+  Sigma = SubdomainBoundary[Domain];
 }
 
 Function {

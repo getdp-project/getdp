@@ -21,7 +21,7 @@ Group {
   BoundaryLeft = Region[3]; BoundaryRight = Region[4];
   Boundary = Region[{BoundaryLeft, BoundaryRight}];
   Domain = Region[{Left, Right}];
-  Sigma = OverlapBoundary[Domain];
+  Sigma = SubdomainBoundary[Domain];
 }
 
 Function {

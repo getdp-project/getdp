@@ -13,7 +13,7 @@
 //   [ B_ij  C_ij ]   on the unknowns u_i of the interface (of the partition i)
 //   [ E_ij  D_ij ]   and on auxiliary unknowns v_ij
 //
-// They are the terms of the formulation on OverlapBoundary groups, on the
+// They are the terms of the formulation on SubdomainBoundary groups, on the
 // interface or, if the partitions have an overlap, on the boundary of the
 // overlap of i, those on Overlap groups and those of the system in this overlap
 // (its elements of partition j). The auxiliary unknowns are those of the
@@ -126,7 +126,7 @@ bool _useSubstructured(gMatrix *A)
   if(!ok)
     Message::Info("The substructured solver is not used for this system: it "
                   "needs several ranks, and transmission terms (on Overlap or "
-                  "OverlapBoundary groups)");
+                  "SubdomainBoundary groups)");
   return ok;
 }
 

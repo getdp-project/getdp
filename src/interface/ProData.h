@@ -169,7 +169,7 @@ struct MovingBand2D {
 // the overlap of the subdomains of the overlapping domain decomposition, and
 // their boundary
 #define OVERLAP 49
-#define OVERLAPBOUNDARY 50
+#define SUBDOMAINBOUNDARY 50
 
 // Group.SuppListType
 #define SUPPLIST_NONE 0
@@ -1780,13 +1780,18 @@ struct Options {
   bool NoIntegralCache = false;
   // whether the network computations are cached to disk (-cache)
   bool NetworkCache = false;
+  // whether the subdomains of the ranks are those of the mesh partitions, with
+  // their boundaries (SubdomainBoundary groups) and their own matrices: with
+  // any of the two options below
+  bool MeshSubdomains = false;
   // whether the overlap of the mesh partitions (gmsh -part n -overlap k) is
   // read, to extend the partitions of the ranks to it (PETSc option
-  // -getdp_mesh_overlap, see LinAlg_InitializeSolver)
+  // -getdp_mesh_overlap, see LinAlg_InitializeSolver); the subdomains are the
+  // partitions otherwise, whatever the mesh file has
   bool MeshOverlap = false;
-  // whether the unknowns of the subdomains of the ranks are those of their
-  // partitions, without overlap, for the substructured solver (PETSc option
-  // -getdp_substructured, which also sets MeshOverlap, see LinAlg_PETSC_OSM.cpp)
+  // whether the system is solved by the substructured solver, on unknowns on
+  // the interfaces of the partitions (PETSc option -getdp_substructured, see
+  // LinAlg_PETSC_OSM.cpp)
   bool Substructured = false;
 
   // --- Output

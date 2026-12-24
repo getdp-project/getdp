@@ -242,8 +242,8 @@ static void Geo_SetPartitions(struct GeoData *GeoData_P)
       Message::Warning("The overlap of the mesh partitions is not used (they "
                        "are not those of the ranks)");
       GeoData_P->Overlap->clear();
-      Geo_FreeElements(GeoData_P->OverlapBoundary);
-      GeoData_P->OverlapBoundary =
+      Geo_FreeElements(GeoData_P->SubdomainBoundary);
+      GeoData_P->SubdomainBoundary =
         List_Create(1, 1, sizeof(struct Geo_Element));
     }
     // the barycenters of the elements
@@ -433,17 +433,17 @@ void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
                            }),
             o.end());
   }
-  if(GeoData_P->OverlapBoundary) {
+  if(GeoData_P->SubdomainBoundary) {
     List_T *mine = List_Create(1000, 1000, sizeof(struct Geo_Element));
     List_T *others = List_Create(1000, 1000, sizeof(struct Geo_Element));
-    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+    for(int i = 0; i < List_Nbr(GeoData_P->SubdomainBoundary); i++) {
       struct Geo_Element *ge =
-        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+        (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, i);
       List_Add(Geo_RankOfPartition(ge->Partition) ? others : mine, ge);
     }
-    List_Delete(GeoData_P->OverlapBoundary);
+    List_Delete(GeoData_P->SubdomainBoundary);
     Geo_FreeElements(others);
-    GeoData_P->OverlapBoundary = mine;
+    GeoData_P->SubdomainBoundary = mine;
   }
   delete GeoData_P->FirstRankPart;
   GeoData_P->FirstRankPart = NULL;
@@ -625,9 +625,9 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
           overlap.insert(overlap.end(), {o.first, o.second});
     // and the elements of the boundaries of its subdomains (as the elements)
     std::vector<int> boundary;
-    for(int i = 0; i < List_Nbr(GeoData_P->OverlapBoundary); i++) {
+    for(int i = 0; i < List_Nbr(GeoData_P->SubdomainBoundary); i++) {
       struct Geo_Element *ge =
-        (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, i);
+        (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, i);
       if(Geo_RankOfPartition(ge->Partition) != rank) continue;
       int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
                      ge->Partition, ge->NbrNodes};
@@ -686,7 +686,7 @@ static void Geo_ReceivePart(struct GeoData *GeoData_P)
     std::vector<int> b(sizes[6]);
     MPI_Recv(&b[0], (int)sizes[6], MPI_INT, 0, 0, MPI_COMM_WORLD,
              MPI_STATUS_IGNORE);
-    GeoData_P->OverlapBoundary =
+    GeoData_P->SubdomainBoundary =
       List_Create(1000, 1000, sizeof(struct Geo_Element));
     for(long long i = 0; i < sizes[6];) {
       struct Geo_Element ge;
@@ -700,7 +700,7 @@ static void Geo_ReceivePart(struct GeoData *GeoData_P)
       memcpy(ge.NumNodes, &b[i + 6], ge.NbrNodes * sizeof(int));
       ge.NbrEdges = ge.NbrFacets = 0;
       ge.NumEdges = ge.NumFacets = NULL;
-      List_Add(GeoData_P->OverlapBoundary, &ge);
+      List_Add(GeoData_P->SubdomainBoundary, &ge);
       i += 6 + ge.NbrNodes;
     }
   }
@@ -791,8 +791,8 @@ static bool Geo_CanReadPart()
     need = "a tree, built on the whole mesh";
   else if(!linkRegions.empty())
     need = "a Link constraint";
-  else if(Opt.MeshOverlap)
-    need = "the overlap of the partitions";
+  else if(Opt.MeshSubdomains)
+    need = "the boundaries of the subdomains";
   if(need)
     Message::Info("The mesh files of the partitions are not used (the problem "
                   "has %s)", need);
@@ -1064,7 +1064,7 @@ void Geo_InitGeoData(struct GeoData *GeoData_P, int Num, const char *Name)
   GeoData_P->HasParts = GeoData_P->IsPart = false;
   GeoData_P->FirstRankPart = NULL;
   GeoData_P->Overlap = NULL;
-  GeoData_P->OverlapBoundary = NULL;
+  GeoData_P->SubdomainBoundary = NULL;
   GeoData_P->EntitiesLevel = 0;
 }
 
@@ -1094,7 +1094,7 @@ void Geo_FreeGeoData(struct GeoData *GeoData_P)
   delete GeoData_P->Overlap;
   delete GeoData_P->PeriodicNodes;
   delete GeoData_P->TreeLinks;
-  Geo_FreeElements(GeoData_P->OverlapBoundary);
+  Geo_FreeElements(GeoData_P->SubdomainBoundary);
   if(GeoData_P->NodesXElements) {
     Tree_Action(GeoData_P->NodesXElements, free_E2XE1);
     Tree_Delete(GeoData_P->NodesXElements);
@@ -1353,11 +1353,11 @@ static void Geo_SnapNodes(struct GeoData *GeoData_P)
 // conditions), with new elements of the dimension of the mesh minus one, in
 // entities of the partition of the subdomain: those inside an entity of the
 // model (getOverlapBoundary) and those on an interface between two of them
-// (getOverlapInterfaceBoundary). They are kept in GeoData.OverlapBoundary,
+// (getOverlapInterfaceBoundary). They are kept in GeoData.SubdomainBoundary,
 // apart from the mesh. (The overlaps of the entities of lower dimension, also
-// new elements, are not used.) Without overlap, for the substructured solver,
-// the boundaries of the subdomains are the interfaces between two partitions,
-// once for each of them.
+// new elements, are not used.) Without overlap in the mesh, or when it is not
+// asked for (Opt.MeshOverlap), the subdomains are the partitions and their
+// boundaries the interfaces between two partitions, once for each of them.
 #if defined(HAVE_GMSH)
 static void Geo_ReadOverlap(struct GeoData *GeoData_P,
                             const gmsh::vectorpair &dimTags, std::size_t maxTag)
@@ -1369,11 +1369,13 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
   std::vector<std::pair<int, int> > boundaries; // (entity, partition)
-  // (Gmsh gives an error for the boundaries of a mesh without overlap)
+  // The overlap is that of the mesh, if it has one and is asked for
+  // (-getdp_mesh_overlap); the subdomains are the partitions otherwise. (Gmsh
+  // gives an error for the boundaries of a mesh without overlap.)
   bool hasOverlap = false;
   for(const auto &dt : dimTags) {
     std::vector<int> partitions, entities, overlaps;
-    if(dt.first != dim || hasOverlap) continue;
+    if(!Opt.MeshOverlap || dt.first != dim || hasOverlap) continue;
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
     for(int p = 1; p <= GeoData_P->NbrPartitions && partitions.empty(); p++) {
       gmsh::model::mesh::getPartitionEntities(dt.first, dt.second, p, entities,
@@ -1417,8 +1419,9 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
-  const bool interfaces = Opt.Substructured && !hasOverlap;
-  if(interfaces) {
+  // without overlap, the boundary of a subdomain is the interface of its
+  // partition with the others
+  if(!hasOverlap) {
     for(const auto &dt : dimTags) {
       std::vector<int> p;
       if(dt.first == dim - 1)
@@ -1427,8 +1430,8 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
         for(int partition : p) boundaries.push_back({dt.second, partition});
     }
   }
-  if(!GeoData_P->OverlapBoundary)
-    GeoData_P->OverlapBoundary =
+  if(!GeoData_P->SubdomainBoundary)
+    GeoData_P->SubdomainBoundary =
       List_Create(1000, 1000, sizeof(struct Geo_Element));
   struct Geo_Element e;
   e.NbrEdges = e.NbrFacets = 0;
@@ -1441,29 +1444,30 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       e.NbrNodes = elementNodeTags[i].size() / elementTags[i].size();
       for(std::size_t j = 0; j < elementTags[i].size(); j++) {
         e.Num = (int)elementTags[i][j];
-        // (the region is set by Geo_GetOverlapBoundaryOfThisRank)
+        // (the region is set by Geo_GetSubdomainBoundaryOfThisRank)
         e.Region = 0;
         e.ElementaryRegion = 0;
         e.Partition = b.second;
         e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
         for(int k = 0; k < e.NbrNodes; k++)
           e.NumNodes[k] = (int)elementNodeTags[i][e.NbrNodes * j + k];
-        List_Add(GeoData_P->OverlapBoundary, &e);
+        List_Add(GeoData_P->SubdomainBoundary, &e);
       }
     }
   }
-  if(interfaces)
+  if(!hasOverlap) {
+    if(Opt.MeshOverlap)
+      Message::Warning("The mesh partitions have no overlap (gmsh -part n "
+                       "-overlap k): the subdomains are the partitions");
     Message::Info("%d elements on the interfaces of the %d mesh partitions",
-                  List_Nbr(GeoData_P->OverlapBoundary) / 2,
+                  List_Nbr(GeoData_P->SubdomainBoundary) / 2,
                   GeoData_P->NbrPartitions);
-  else if(GeoData_P->Overlap->empty())
-    Message::Warning("The mesh partitions have no overlap (gmsh -part n "
-                     "-overlap k)");
+  }
   else
     Message::Info("%zu elements in the overlaps of the %d mesh partitions, "
                   "%d on their boundaries", GeoData_P->Overlap->size(),
                   GeoData_P->NbrPartitions,
-                  List_Nbr(GeoData_P->OverlapBoundary));
+                  List_Nbr(GeoData_P->SubdomainBoundary));
 }
 #endif
 
@@ -1647,7 +1651,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
 
   }
 
-  if(Opt.MeshOverlap) Geo_ReadOverlap(GeoData_P, dimTags, maxTag);
+  if(Opt.MeshSubdomains) Geo_ReadOverlap(GeoData_P, dimTags, maxTag);
 
   List_Sort(GeoData_P->Elements, fcmp_Elm);
 
@@ -2444,7 +2448,7 @@ Geo_AddEndsOfSurfaces(int dim,
   for(struct Geo_Element &e : ends) mine.push_back(&e);
 }
 
-// The elements of OverlapBoundary of the partitions of this rank that bound
+// The elements of SubdomainBoundary of the partitions of this rank that bound
 // its subdomain (its partitions and their overlap), each one with the region
 // of the element of the subdomain on its side: a function of the regions (e.g.
 // the wave number of the transmission condition of the subdomain) is then
@@ -2460,22 +2464,22 @@ Geo_AddEndsOfSurfaces(int dim,
 // in 2D) that its boundary cuts, i.e. their boundary on it: points in 2D, lines
 // in 3D, with the region of the surface (see Geo_AddEndsOfSurfaces).
 //
-// Each one has a neighbor (see Geo_GetNeighborsOfOverlapBoundaryOfThisRank),
+// Each one has a neighbor (see Geo_GetNeighborsOfSubdomainBoundaryOfThisRank),
 // the partition that the substructured solver couples it with: that of the
 // element of the subdomain on its side if it is in the overlap, that of the
 // element on the other side otherwise.
 //
 // Computed when the mesh or its part changes.
-static std::vector<struct Geo_Element *> OverlapBoundaryOfThisRank;
-static std::vector<int> NeighborsOfOverlapBoundaryOfThisRank;
+static std::vector<struct Geo_Element *> SubdomainBoundaryOfThisRank;
+static std::vector<int> NeighborsOfSubdomainBoundaryOfThisRank;
 
-const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
+const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
 {
   static const struct GeoData *geo = NULL;
   static int nbr = -1;
   static std::vector<struct Geo_Element> ends;
-  std::vector<struct Geo_Element *> &mine = OverlapBoundaryOfThisRank;
-  std::vector<int> &neighbors = NeighborsOfOverlapBoundaryOfThisRank;
+  std::vector<struct Geo_Element *> &mine = SubdomainBoundaryOfThisRank;
+  std::vector<int> &neighbors = NeighborsOfSubdomainBoundaryOfThisRank;
   struct GeoData *GeoData_P = Current.GeoData;
   const int n = List_Nbr(GeoData_P->Elements);
   if(geo == GeoData_P && nbr == n) return mine;
@@ -2483,11 +2487,11 @@ const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
   nbr = n;
   mine.clear();
   neighbors.clear();
-  const int nb = List_Nbr(GeoData_P->OverlapBoundary);
+  const int nb = List_Nbr(GeoData_P->SubdomainBoundary);
   if(!nb) return mine;
   const int me = Message::GetCommRank();
   struct Geo_Element *b0 =
-    (struct Geo_Element *)List_Pointer(GeoData_P->OverlapBoundary, 0);
+    (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, 0);
   int dim = -1;
   for(int i = 0; i < nb; i++)
     if(Geo_RankOfPartition(b0[i].Partition) == me)
@@ -2551,10 +2555,10 @@ const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank()
   return mine;
 }
 
-const std::vector<int> &Geo_GetNeighborsOfOverlapBoundaryOfThisRank()
+const std::vector<int> &Geo_GetNeighborsOfSubdomainBoundaryOfThisRank()
 {
-  Geo_GetOverlapBoundaryOfThisRank();
-  return NeighborsOfOverlapBoundaryOfThisRank;
+  Geo_GetSubdomainBoundaryOfThisRank();
+  return NeighborsOfSubdomainBoundaryOfThisRank;
 }
 
 int Geo_GetNbrGeoNodes(void) { return (List_Nbr(Current.GeoData->Nodes)); }

@@ -479,12 +479,12 @@ void F_VectorFromPartition(F_ARG)
 #endif
 }
 
-void F_VectorToOverlapBoundary(F_ARG)
+void F_VectorToSubdomainBoundary(F_ARG)
 {
 #if !defined(HAVE_KERNEL)
-  Message::Error("F_VectorToOverlapBoundary requires Kernel");
+  Message::Error("F_VectorToSubdomainBoundary requires Kernel");
 #else
-  Geo_VectorToOverlapBoundary(Current.x, Current.y, Current.z, V->Val);
+  Geo_VectorToSubdomainBoundary(Current.x, Current.y, Current.z, V->Val);
   V->Type = VECTOR;
   Cal_SetHarmonicValue(V);
 #endif

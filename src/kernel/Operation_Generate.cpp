@@ -669,7 +669,7 @@ static void Add_PastSteps(struct DofData *DofData_P, bool past)
 }
 
 // Whether the formulations of the system have terms on the overlap of the
-// subdomains or on its boundary (Overlap and OverlapBoundary groups): the
+// subdomains or on its boundary (Overlap and SubdomainBoundary groups): the
 // transmission conditions of an optimized Schwarz method (see
 // LinAlg_StartSubdomainMatrix)
 static bool Has_TransmissionTerms(struct DefineSystem *DefineSystem_P)
@@ -687,7 +687,7 @@ static bool Has_TransmissionTerms(struct DefineSystem *DefineSystem_P)
         ((struct Group *)List_Pointer(Problem_S.Group,
                                       EquationTerm_P->Case.LocalTerm.InIndex))
           ->FunctionType;
-      if(type == OVERLAP || type == OVERLAPBOUNDARY) return true;
+      if(type == OVERLAP || type == SUBDOMAINBOUNDARY) return true;
     }
   }
   return false;
@@ -702,9 +702,9 @@ static void Start_SubdomainMatrix(struct DefineSystem *DefineSystem_P,
                                   bool whole)
 {
   const bool transmission = Has_TransmissionTerms(DefineSystem_P);
-  if(whole && transmission && Opt.MeshOverlap && Message::GetCommSize() > 1 &&
-     Message::GetIsCommWorld() && DofData_P->HasSubdomain &&
-     !DofData_P->AuxiliaryDofsDefined) {
+  if(whole && transmission && Opt.MeshSubdomains &&
+     Message::GetCommSize() > 1 && Message::GetIsCommWorld() &&
+     DofData_P->HasSubdomain && !DofData_P->AuxiliaryDofsDefined) {
     Dof_StartAuxiliaryDofs(DofData_P);
     const int Save_Status = Run.Status;
     Run.Status = STATUS_PRE;

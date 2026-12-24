@@ -2089,7 +2089,7 @@ getdp_test(NAME parallel_overlap_separate MPI_ONLY GMSH "${cube_msh}"
 
 # the optimized restricted additive Schwarz method (ORAS) for the Helmholtz
 # equation in two materials: the transmission conditions are terms of the
-# formulation on the boundaries of the subdomains (OverlapBoundary), with the
+# formulation on the boundaries of the subdomains (SubdomainBoundary), with the
 # wave number of the material of the subdomain along them; 30-32 iterations on
 # 2 and 3 ranks instead of more than 400 without them
 getdp_test(NAME helmholtz_oras MPI_ONLY GMSH "${helmholtz_msh}"
@@ -2137,7 +2137,8 @@ getdp_test(NAME helmholtz_substructured MPI_ONLY
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber TransmissionOrder 2 ${max_it} 80")
 # with a Pade condition (39-43 iterations), and with a PML in the layers of the
-# overlap, which are then those of the transmission operator (29-33 iterations)
+# overlap (-getdp_mesh_overlap), which are then those of the transmission
+# operator (29-33 iterations)
 getdp_test(NAME helmholtz_substructured_pade MPI_ONLY
            GMSH "helmholtz_oras.geo -2 -part 6 -save_all \
                  -o helmholtz_substructured.msh"
@@ -2145,7 +2146,7 @@ getdp_test(NAME helmholtz_substructured_pade MPI_ONLY
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber NbrPade 4 ${max_it} 60")
 getdp_test(NAME helmholtz_substructured_pml MPI_ONLY GMSH "${layers_msh}"
-           GETDP "${layers} ${substructured} ${max_it} 45")
+           GETDP "${layers} ${substructured} -getdp_mesh_overlap ${max_it} 45")
 # with several sources, solved together, then one by one after GenerateRHS,
 # which keeps the matrices of the subdomains (50-54 iterations each). The LU
 # factorization of PETSc is for the run on one rank: the problem on the

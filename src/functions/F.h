@@ -94,7 +94,7 @@ void F_GetVolume(F_ARG);
 void F_GetNumElements(F_ARG);
 void F_GetNumNodes(F_ARG);
 void F_VectorFromPartition(F_ARG);
-void F_VectorToOverlapBoundary(F_ARG);
+void F_VectorToSubdomainBoundary(F_ARG);
 void F_CellSize(F_ARG);
 void F_SquNormEdgeValues(F_ARG);
 

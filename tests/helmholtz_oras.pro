@@ -8,12 +8,12 @@
 
    The transmission condition on the boundary of each subdomain is the
    absorbing condition of the boundary, with the wave number of the material of
-   the subdomain along it (OverlapBoundary[Domain]: k[] takes the region of the
-   element of the subdomain); Transmission = 0 leaves it out, for the plain
+   the subdomain along it (SubdomainBoundary[Domain]: k[] takes the region of
+   the element of the subdomain); Transmission = 0 leaves it out, for the plain
    restricted additive Schwarz method (RAS). With TransmissionOrder = 2 the
    condition has a second-order term in the tangential derivatives of u (the
    term [ Beta / k * Dof{d u}, {d u} ], {d u} being the tangential gradient on
-   the elements of OverlapBoundary), whose coefficient depends on the problem,
+   the elements of SubdomainBoundary), whose coefficient depends on the problem,
    the mesh and the overlap. With one layer of overlap, the second-order Taylor
    coefficient (Beta = i/2) does not help here; on 8 ranks, 0.25 (1 + i), the
    best of a few values, takes 31 iterations instead of 33 on a mesh twice
@@ -29,7 +29,9 @@
    the partitions, hence the distance PmlStart without damping).
 
    The same terms are used by the substructured solver (-getdp_substructured), on
-   partitions with or without overlap (see the tests in CMakeLists.txt).
+   the interfaces of the partitions, or with their overlap as part of the
+   transmission operator (with -getdp_mesh_overlap in addition; see the tests in
+   CMakeLists.txt).
 
    Sheet = 1 adds a surface term between the materials (see helmholtz_oras.geo).
    PeriodicY = 1 links the top of the domain to its bottom, also for the
@@ -68,9 +70,9 @@ Group {
   // the sides that are linked (PeriodicY = 1)
   Bottom = Region[6]; Top = Region[7];
   // the boundaries of the subdomains, in the regions of Domain
-  Sigma = OverlapBoundary[Domain];
+  Sigma = SubdomainBoundary[Domain];
   // and their ends on the boundary, in the regions of Boundary
-  EndsOfSigma = OverlapBoundary[Boundary];
+  EndsOfSigma = SubdomainBoundary[Boundary];
   // the overlap of the subdomains, in the regions of Domain
   Layers = Overlap[Domain];
 }
@@ -86,7 +88,7 @@ Function {
   v[] = VectorFromPartition[];
   n[] = Unit[v[]];
   s[] = (Norm[v[]] > PmlStart) ?
-    1 + i[] / (k[] * Norm[VectorToOverlapBoundary[]]) : 1;
+    1 + i[] / (k[] * Norm[VectorToSubdomainBoundary[]]) : 1;
   // a source on a small disk on the left
   f[] = (SquNorm[XYZ[] - Vector[0.25, 0.4, 0]] < 0.05^2) ? 1 : 0;
 }

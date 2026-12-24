@@ -123,8 +123,8 @@ void _clearSubdomainMatrices()
 // rows that the rank owns, as for the system.
 //
 // With transmission conditions (the terms of the formulation on Overlap and
-// OverlapBoundary groups, in the overlap of the subdomain and on its boundary,
-// which are only assembled in the local matrices, see
+// SubdomainBoundary groups, in the overlap of the subdomain and on its
+// boundary, which are only assembled in the local matrices, see
 // Treatment_SubdomainTerms), the Neumann matrix with these terms is the local
 // matrix of the optimized restricted additive Schwarz method (ORAS): PCASM uses
 // it instead of the restriction of the system matrix to the subdomain, and so
@@ -149,7 +149,7 @@ bool LinAlg_StartSubdomainMatrix(struct DofData *D, gMatrix *A, gMatrix *Jac,
                                  bool transmission)
 {
   _sub.A = nullptr;
-  if(!Opt.MeshOverlap || _isSequential() || !D) return false;
+  if(!Opt.MeshSubdomains || _isSequential() || !D) return false;
   _dropSubdomainMatrix(D->Id);
   if(!A) return false;
   _SubdomainMatrix &m = _subdomainMatrices[D->Id];
@@ -554,7 +554,7 @@ static void _setORAS(struct DofData *D, PC pc, Mat ORAS)
 void _setMeshOverlapSubdomains(gMatrix *A, PC pc, int *generation)
 {
   struct DofData *D = A->D;
-  if(!Opt.MeshOverlap || _isSequential() || !D) return;
+  if(!Opt.MeshSubdomains || _isSequential() || !D) return;
   PetscBool asm_ = PETSC_FALSE, hpddm = PETSC_FALSE;
   _try(PetscObjectTypeCompare((PetscObject)pc, PCASM, &asm_));
   _try(PetscObjectTypeCompare((PetscObject)pc, PCHPDDM, &hpddm));

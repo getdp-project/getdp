@@ -277,16 +277,17 @@ struct DofData {
   // InitSolution makes plain unknowns of them, see Dof_FixInitialDofs
   std::vector<int> InitialDofs;
 
-  // in parallel with the overlap of the mesh partitions (Opt.MeshOverlap), the
-  // Dofs (basis function, entity) of the elements of the partition of this
-  // rank and of its overlap, its subdomain (see Dof_GetSubdomainEquations)
+  // in parallel with the subdomains of the mesh partitions
+  // (Opt.MeshSubdomains), the Dofs (basis function, entity) of the elements of
+  // the partition of this rank and of its overlap, its subdomain (see
+  // Dof_GetSubdomainEquations)
   std::vector<std::pair<int, int> > SubdomainDofs;
   // whether they were recorded (a subdomain can have no Dofs of the system,
   // e.g. a mesh partition outside of the regions of its formulation)
   bool HasSubdomain;
 
   // The auxiliary unknowns of the subdomain of this rank: the Dofs of the terms
-  // on Overlap and OverlapBoundary groups that are not in SubdomainDofs, e.g.
+  // on Overlap and SubdomainBoundary groups that are not in SubdomainDofs, e.g.
   // the auxiliary functions of a transmission condition. They are only in the
   // local matrix of the subdomain, not in the system (which can have a Dof with
   // the same key: an unknown of the elements around the subdomain). Their Type

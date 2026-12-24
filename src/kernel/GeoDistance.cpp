@@ -192,14 +192,14 @@ static void Geo_GetSurfacesOfOverlap(Surface **interface, Surface **boundary)
   version = GeoData_P->GeometryVersion;
   surfaces[0] = Surface();
   surfaces[1] = Surface();
-  if(!GeoData_P->Overlap || !GeoData_P->OverlapBoundary) return;
+  if(!GeoData_P->Overlap || !GeoData_P->SubdomainBoundary) return;
 
   const int n = Geo_GetNbrGeoElements();
   int dim = 0;
   for(int e = 0; e < n; e++)
     dim = std::max(dim, Geo_GetDimOfElement(Geo_GetGeoElement(e)->Type));
   if(!dim) return;
-  for(struct Geo_Element *b : Geo_GetOverlapBoundaryOfThisRank()) {
+  for(struct Geo_Element *b : Geo_GetSubdomainBoundaryOfThisRank()) {
     if(Geo_GetDimOfElement(b->Type) != dim - 1) continue; // (an end)
     // (its vertices are its first nodes)
     int nbrVertices = 1;
@@ -252,7 +252,7 @@ void Geo_VectorFromPartition(double x, double y, double z, double v[3])
   for(int k = 0; k < 3; k++) v[k] = found ? p[k] - c[k] : 0.;
 }
 
-void Geo_VectorToOverlapBoundary(double x, double y, double z, double v[3])
+void Geo_VectorToSubdomainBoundary(double x, double y, double z, double v[3])
 {
   Surface *interface, *boundary;
   const double p[3] = {x, y, z};

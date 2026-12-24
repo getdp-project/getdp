@@ -852,7 +852,7 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
       // (the terms on the overlap of the subdomains and on its boundary are
       // not on all the elements of their regions, see Treatment_SubdomainTerms)
       if(GroupIn_P->Type != ELEMENTLIST && GroupIn_P->FunctionType != OVERLAP &&
-         GroupIn_P->FunctionType != OVERLAPBOUNDARY &&
+         GroupIn_P->FunctionType != SUBDOMAINBOUNDARY &&
          List_Nbr(GroupIn_P->InitialList) &&
          List_Search(GroupIn_P->InitialList, &Region, fcmp_int))
         it->second.push_back(i_EquTerm);
@@ -861,7 +861,7 @@ Get_TermsOfRegion(struct Formulation *Formulation_P, int Region)
   return it->second;
 }
 
-// The local terms on Overlap or OverlapBoundary groups (FunctionType) that
+// The local terms on Overlap or SubdomainBoundary groups (FunctionType) that
 // have the region in their support
 static void Get_SubdomainTermsOfRegion(struct Formulation *Formulation_P,
                                        int FunctionType, int Region,
@@ -895,8 +895,9 @@ static void Set_Element(struct Element *Element, struct Geo_Element *GeoElement)
 //    assemble, i.e. of the overlap of its partition;
 //  - the terms on the Overlap groups, on the same elements: they change the
 //    operator in the overlap (e.g. into that of a perfectly matched layer);
-//  - the terms on the OverlapBoundary groups, on the boundary of the subdomain
-//    (see Geo_GetOverlapBoundaryOfThisRank): its transmission conditions.
+//  - the terms on the SubdomainBoundary groups, on the boundary of the
+//    subdomain (see Geo_GetSubdomainBoundaryOfThisRank): its transmission
+//    conditions.
 //
 // The terms on the groups are kept apart (LinAlg_SubdomainTransmissionTerms):
 // without them the matrix is the Neumann matrix of the subdomain. For the
@@ -960,9 +961,9 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
   }
 
   const std::vector<struct Geo_Element *> &boundary =
-    Geo_GetOverlapBoundaryOfThisRank();
+    Geo_GetSubdomainBoundaryOfThisRank();
   const std::vector<int> &neighbors =
-    Geo_GetNeighborsOfOverlapBoundaryOfThisRank();
+    Geo_GetNeighborsOfSubdomainBoundaryOfThisRank();
   for(std::size_t b = 0; b < boundary.size(); b++) {
     const int neighbor =
       Opt.Substructured ? Geo_RankOfPartition(neighbors[b]) : -1;
@@ -970,7 +971,7 @@ static void Treatment_SubdomainTerms(struct Formulation *Formulation_P,
     Dof_SearchAuxiliaryDofs(true, neighbor);
     LinAlg_SubdomainTransmissionTerms(true, neighbor);
     LinAlg_StartElementCache();
-    Get_SubdomainTermsOfRegion(Formulation_P, OVERLAPBOUNDARY, Element.Region,
+    Get_SubdomainTermsOfRegion(Formulation_P, SUBDOMAINBOUNDARY, Element.Region,
                                terms);
     for(int i : terms)
       Treatment_LocalTerm(&Element, EquationTerm_P0 + i, QuantityStorage_P0,
@@ -1006,7 +1007,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
   if(parallelAssembly && Run.TypeAssembly == ASSEMBLY_SEPARATE)
     Init_SeparateMatricesOfAllRanks(Formulation_P);
 
-  const bool subdomains = Run.Status == STATUS_PRE && Opt.MeshOverlap &&
+  const bool subdomains = Run.Status == STATUS_PRE && Opt.MeshSubdomains &&
                           Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
   if(subdomains) Current.DofData->HasSubdomain = true;

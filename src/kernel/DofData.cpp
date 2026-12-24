@@ -696,7 +696,7 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
 
   // (as pairs, gathered on the first rank if it writes them all)
   std::vector<int> subdomain, sizes;
-  const bool subdomains = Opt.MeshOverlap && Message::GetCommSize() > 1 &&
+  const bool subdomains = Opt.MeshSubdomains && Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
   if(subdomains) {
     Dof_SortSubdomainDofs(DofData_P);
@@ -2499,11 +2499,12 @@ void Dof_ShareNonLocalFixedDofs()
 #endif
 }
 
-// In parallel, with the overlap of the mesh partitions (Opt.MeshOverlap), the
-// subdomain of a rank is its partition extended by its overlap: the elements of
-// other partitions around it (see GeoData.Overlap). The rank defines the Dofs
-// of its overlap elements in the pre-processing, as those of its partition
-// (see IsElementOfThisRank in Treatment_Formulation.cpp): they get their
+// In parallel, with the subdomains of the mesh partitions (Opt.MeshSubdomains),
+// the subdomain of a rank is its partition, extended by its overlap if it is
+// read (Opt.MeshOverlap): the elements of other partitions around it (see
+// GeoData.Overlap). The rank defines the Dofs of its overlap elements in the
+// pre-processing, as those of its partition (see IsElementOfThisRank in
+// Treatment_Formulation.cpp): they get their
 // numbers from the ranks that own them, and are ghosts of the vectors of the
 // rank. The Dofs of the elements of the subdomain are recorded as they are
 // defined, as a rank also has Dofs that are not in its subdomain (those of the

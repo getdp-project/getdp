@@ -2160,24 +2160,29 @@ Facets of a tree of facets of @var{R1}
 
 < @code{StartingOn}: a complete tree is first built on @var{R2} >.
 
-@item OverlapBoundary
-Boundary of the subdomain of each process in the regions of @var{R1}, with a
-mesh partitioned with an overlap and @code{-getdp_mesh_overlap} or
-@code{-getdp_substructured} (@pxref{Domain decomposition}): the elements that
-Gmsh creates on the boundaries of the overlaps, each one with the region of the
-element of the subdomain on its side (a function defined by region, e.g. a wave
-number, is evaluated in the material of the subdomain along its boundary). For
-the regions of @var{R1} that are surfaces (curves in 2D), it is the end of these
-surfaces on the boundary of the subdomain: lines in 3D, points in 2D (with a
-@code{Lin} Jacobian). An @code{Integral} term on such a group (a transmission
+@item SubdomainBoundary
+Boundary of the subdomain of each process in the regions of @var{R1}, without
+the boundary of the domain itself, on a partitioned mesh with
+@code{-getdp_mesh_overlap} or @code{-getdp_substructured} (@pxref{Domain
+decomposition}). The subdomain of a process is its mesh partition, and its
+boundary the interface of the partition with the others; with
+@code{-getdp_mesh_overlap} and a mesh partitioned with an overlap, the subdomain
+is the partition extended by its overlap, and its boundary the elements that
+Gmsh creates on the boundaries of the overlaps. Each element has the region of
+the element of the subdomain on its side (a function defined by region, e.g. a
+wave number, is evaluated in the material of the subdomain along its boundary).
+For the regions of @var{R1} that are surfaces (curves in 2D), it is the end of
+these surfaces on the boundary of the subdomain: lines in 3D, points in 2D (with
+a @code{Lin} Jacobian). An @code{Integral} term on such a group (a transmission
 condition) is only assembled in the local matrices of the subdomains, never in
 the system.
 
 @item Overlap
 Elements of the regions of @var{R1} in the overlap of the subdomain of each
-process, i.e. in the partitions of the other processes, with the same options as
-@code{OverlapBoundary}. An @code{Integral} term on such a group is added to those
-of the system on these elements, in the local matrices of the subdomains only,
+process, i.e. in the partitions of the other processes, on a mesh partitioned
+with an overlap and with @code{-getdp_mesh_overlap} (the group is empty
+otherwise). An @code{Integral} term on such a group is added to those of the
+system on these elements, in the local matrices of the subdomains only,
 e.g. to turn the overlap into a perfectly matched layer.
 
 @item MovingBand2D
@@ -3200,7 +3205,7 @@ Returns the vector from the closest point of the mesh partition of the process
 to the current point, in the overlap of its subdomain (in the terms on an
 @code{Overlap} group, @pxref{Group}).
 
-@item VectorToOverlapBoundary
+@item VectorToSubdomainBoundary
 @code{[]}
 
 Returns the vector from the current point to the closest point of the boundary
@@ -8541,10 +8546,10 @@ their own subdomains).
 @end itemize
 
 Transmission conditions on the boundaries of the subdomains are @code{Integral}
-terms of the formulation on an @code{OverlapBoundary} group (@pxref{Group}),
+terms of the formulation on a @code{SubdomainBoundary} group (@pxref{Group}),
 e.g. the absorbing condition @code{Integral @{ [ -Complex[0, 1] * k[] *
 Dof@{u@}, @{u@} ]; In Sigma; ... @}} with @code{Sigma =
-OverlapBoundary[Domain];} for the Helmholtz equation, or the same impedance
+SubdomainBoundary[Domain];} for the Helmholtz equation, or the same impedance
 condition on the electric field @code{e} of the time-harmonic Maxwell
 equations (an edge quantity being its tangential trace on these elements).
 PCASM then uses the local matrices with these conditions (assembled with the
@@ -8553,36 +8558,37 @@ e.g. with @code{-ksp_type gmres -pc_type asm -sub_pc_type lu
 -getdp_mesh_overlap} (see @file{tests/helmholtz_oras.pro} and
 @file{tests/maxwell_oras.pro}). Conditions of higher order are written the
 same way, @code{@{d u@}} being the tangential gradient of a nodal quantity on
-the elements of @code{OverlapBoundary} and @code{@{d e@}} the surface curl of
+the elements of @code{SubdomainBoundary} and @code{@{d e@}} the surface curl of
 an edge quantity (with coefficients that depend on the problem, the mesh and
 the overlap).
 
 A transmission condition can have auxiliary unknowns, e.g. those of a Pade
 approximation of a square-root operator. They are not declared: the unknowns of
-the terms on @code{Overlap} and @code{OverlapBoundary} groups that no other term
-of the formulation has in the subdomain are auxiliary, i.e. those of a quantity
-that is only in terms on these groups. The function space of the quantity does
-not decide it: its basis functions are written on the entities of the group,
-e.g. @code{Entity NodesOf[Sigma]}, which are those of the regions of the group
-(all the nodes of @code{Domain} for @code{Sigma = OverlapBoundary[Domain]}), and
-only those in the elements of the terms become unknowns. The auxiliary unknowns
-are only in the local matrices of the subdomains, with the constraints of their
-function space (e.g. the @code{Link} constraint of a periodic problem). They are
-not unknowns of the system: they are not in the @file{.pre} and @file{.res}
-files, and cannot be post-processed. On an interface that ends on a surface with
-an absorbing condition, their own condition is a term on @code{OverlapBoundary}
-of this surface. The transmission condition can also be a perfectly matched
-layer (PML) in the overlap, with terms on an @code{Overlap} group, which are
-added to those of the system there: they are thus the difference between the
-terms of the PML and those of the system. @code{VectorFromPartition[]} and
-@code{VectorToOverlapBoundary[]} give the direction and the profile of the PML,
-for partitions of any shape, e.g. for the Helmholtz equation, with
+the terms on @code{Overlap} and @code{SubdomainBoundary} groups that no other
+term of the formulation has in the subdomain are auxiliary, i.e. those of a
+quantity that is only in terms on these groups. The function space of the
+quantity does not decide it: its basis functions are written on the entities of
+the group, e.g. @code{Entity NodesOf[Sigma]}, which are those of the regions of
+the group (all the nodes of @code{Domain} for @code{Sigma =
+SubdomainBoundary[Domain]}), and only those in the elements of the terms become
+unknowns. The auxiliary unknowns are only in the local matrices of the
+subdomains, with the constraints of their function space (e.g. the @code{Link}
+constraint of a periodic problem). They are not unknowns of the system: they are
+not in the @file{.pre} and @file{.res} files, and cannot be post-processed. On
+an interface that ends on a surface with an absorbing condition, their own
+condition is a term on @code{SubdomainBoundary} of this surface. The
+transmission condition can also be a perfectly matched layer (PML) in the
+overlap, with terms on an @code{Overlap} group, which are added to those of the
+system there: they are thus the difference between the terms of the PML and
+those of the system. @code{VectorFromPartition[]} and
+@code{VectorToSubdomainBoundary[]} give the direction and the profile of the
+PML, for partitions of any shape, e.g. for the Helmholtz equation, with
 @code{Layers = Overlap[Domain]}, the coordinate along @code{n} stretched by
 @code{s}:
 
 @example
 n[] = Unit[ VectorFromPartition[] ];
-s[] = 1 + Complex[0, 1] / (k[] * Norm[ VectorToOverlapBoundary[] ]);
+s[] = 1 + Complex[0, 1] / (k[] * Norm[ VectorToSubdomainBoundary[] ]);
 ...
 Integral @{ [ ((1 / s[] - s[]) * SquDyadicProduct[n[]]) * Dof@{d u@}, @{d u@} ];
   In Layers; ... @}
@@ -8595,14 +8601,17 @@ more), without covering the whole domain. All these conditions are in
 @file{tests/helmholtz_oras.pro}, and a condition with auxiliary unknowns for the
 Maxwell equations in @file{tests/maxwell_oras.pro}.
 
-With @code{-getdp_substructured} instead of @code{-getdp_mesh_overlap}, the same
-formulation is solved by the substructured optimized Schwarz method. On a mesh
-partitioned without overlap, @code{OverlapBoundary} is the interface of each
-partition with the others. With an overlap, the unknowns are still on the
+With @code{-getdp_substructured}, the same formulation is solved by the
+substructured optimized Schwarz method. The subdomains are the mesh partitions,
+and @code{SubdomainBoundary} is the interface of each partition with the others
+(an overlap in the mesh file is not used). With @code{-getdp_mesh_overlap} in
+addition, on a mesh partitioned with an overlap, the unknowns are still on the
 interfaces of the partitions, and the overlap is part of the transmission
 condition: its operator is that of the layers of elements of the neighbor, with
-the conditions on their outer boundary. One layer can already save many
-iterations, and the PML needs a few. The Krylov method (@code{-ksp_type},
+the conditions on their outer boundary (@code{SubdomainBoundary}). One layer can
+already save many iterations, but each one costs more: the systems of the
+subdomains have the unknowns of the overlap, and a second system is solved on
+these. The PML needs a few layers. The Krylov method (@code{-ksp_type},
 @code{-ksp_rtol}, etc.) solves a system on the interfaces only, whose unknowns
 are the integrals of the transmitted data multiplied by the test functions,
 twice per interface. Each iteration solves a system in each subdomain (with the

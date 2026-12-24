@@ -144,8 +144,8 @@ struct GeoData {
   // dimension of the mesh minus one (new ones, created by Gmsh), of the
   // partition of the subdomain they bound, kept apart from the mesh. Their
   // region is that of the element of the subdomain they bound (see
-  // Geo_GetOverlapBoundaryOfThisRank). NULL if not read.
-  List_T *OverlapBoundary;
+  // Geo_GetSubdomainBoundaryOfThisRank). NULL if not read.
+  List_T *SubdomainBoundary;
 };
 
 // whether the mesh is split over the ranks (see HasParts and IsPart)
@@ -193,13 +193,13 @@ struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
 // whether the element of the current mesh at this position is in the overlap
 // of the partition of this rank (and not in the partition: see Overlap)
 bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
-// the elements of the boundary of the subdomain of this rank (OverlapBoundary
+// the elements of the boundary of the subdomain of this rank (SubdomainBoundary
 // group function), with the region of the element of the subdomain on their
 // side, and the ends on it of the surfaces of the subdomain, with their region
-const std::vector<struct Geo_Element *> &Geo_GetOverlapBoundaryOfThisRank();
+const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank();
 // the partition of the neighbor of each of these elements, i.e. on the other
 // side of the interface that the substructured solver puts it on
-const std::vector<int> &Geo_GetNeighborsOfOverlapBoundaryOfThisRank();
+const std::vector<int> &Geo_GetNeighborsOfSubdomainBoundaryOfThisRank();
 int Geo_GetDimOfElement(int Type);
 // Calls f(lower, top) for each element and each element of higher dimension
 // that contains all its corner nodes, those of the highest dimension first,
