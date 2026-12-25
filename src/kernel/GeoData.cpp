@@ -543,19 +543,28 @@ Geo_ElementsOfRanks(struct GeoData *GeoData_P)
 
   // the elements of each rank: those that share a node with an element whose
   // Dofs it defines
+  // (the ranks of an element are a few: no loop on all the ranks for each
+  // element, which takes minutes for millions of elements on thousands of
+  // ranks)
   std::vector<std::vector<int> > elementsOfRank(np);
-  std::vector<char> has(np);
+  std::vector<int> ranks;
   for(int e = 0; e < nElements; e++) {
     struct Geo_Element *ge = element(e);
     bool all = false;
-    std::fill(has.begin(), has.end(), 0);
+    ranks.clear();
     for(int k = 0; k < ge->NbrNodes && !all; k++) {
       int i = nodeIndex(ge->NumNodes[k]);
       if(allRanksOfNode[i]) all = true;
-      for(int rank : ranksOfNode[i]) has[rank] = 1;
+      for(int rank : ranksOfNode[i])
+        if(std::find(ranks.begin(), ranks.end(), rank) == ranks.end())
+          ranks.push_back(rank);
     }
-    for(int rank = 0; rank < np; rank++)
-      if(all || has[rank]) elementsOfRank[rank].push_back(e);
+    if(all) {
+      for(int rank = 0; rank < np; rank++) elementsOfRank[rank].push_back(e);
+    }
+    else {
+      for(int rank : ranks) elementsOfRank[rank].push_back(e);
+    }
   }
   return elementsOfRank;
 }
@@ -587,6 +596,24 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
   std::vector<std::vector<int> > elementsOfRank =
     Geo_ElementsOfRanks(GeoData_P);
 
+  // the overlap of the partitions of each rank, (partition, element number)
+  // pairs, and the positions of the elements of the boundaries of its
+  // subdomains (sorted by rank once, instead of a loop on all of them for each
+  // rank)
+  std::vector<std::vector<int> > overlapOfRank(np), boundaryOfRank(np);
+  if(GeoData_P->Overlap) {
+    for(auto &o : *GeoData_P->Overlap) {
+      std::vector<int> &overlap = overlapOfRank[Geo_RankOfPartition(o.first)];
+      overlap.push_back(o.first);
+      overlap.push_back(o.second);
+    }
+  }
+  for(int i = 0; i < List_Nbr(GeoData_P->SubdomainBoundary); i++) {
+    struct Geo_Element *ge =
+      (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, i);
+    boundaryOfRank[Geo_RankOfPartition(ge->Partition)].push_back(i);
+  }
+
   std::vector<int> stamp(nNodes, 0);
   for(int rank = 1; rank < np; rank++) {
     std::vector<int> ints, nodes;
@@ -617,18 +644,13 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
                      GeoData_P->Ymax, GeoData_P->Zmin, GeoData_P->Zmax,
                      GeoData_P->CharacteristicLength};
     std::copy(box, box + 7, reals.end() - 7);
-    // the overlap of its partition, (partition, element number) pairs
-    std::vector<int> overlap;
-    if(GeoData_P->Overlap)
-      for(auto &o : *GeoData_P->Overlap)
-        if(Geo_RankOfPartition(o.first) == rank)
-          overlap.insert(overlap.end(), {o.first, o.second});
+    // the overlap of its partitions
+    const std::vector<int> &overlap = overlapOfRank[rank];
     // and the elements of the boundaries of its subdomains (as the elements)
     std::vector<int> boundary;
-    for(int i = 0; i < List_Nbr(GeoData_P->SubdomainBoundary); i++) {
+    for(int i : boundaryOfRank[rank]) {
       struct Geo_Element *ge =
         (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, i);
-      if(Geo_RankOfPartition(ge->Partition) != rank) continue;
       int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
                      ge->Partition, ge->NbrNodes};
       boundary.insert(boundary.end(), head, head + 6);
