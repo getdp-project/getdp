@@ -1249,6 +1249,10 @@ static void _cleanRHSWith(Mat G, Vec b)
   _try(PCHYPRESetType(lpc, "boomeramg"));
   _try(KSPSetTolerances(ksp, 1e-12, PETSC_DEFAULT, PETSC_DEFAULT, 1000));
   _try(KSPSetOptionsPrefix(ksp, "getdp_ams_clean_"));
+  // (with the default coarsening of BoomerAMG its setup took 30 s and 300 MB
+  // per rank for 34 million nodes on 1024 ranks, and more and more of both
+  // with the number of ranks, instead of 1 s)
+  _setBoomerAMGOptions("-getdp_ams_clean_");
   _try(KSPSetFromOptions(ksp));
   _try(KSPSolve(ksp, r, phi));
   PetscInt its;

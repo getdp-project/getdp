@@ -93,6 +93,7 @@ struct DofField {
 };
 std::vector<DofField> _fieldsOfTypes(const std::vector<int> &types);
 void _setDefaultOption(const std::string &name, const std::string &value);
+void _setBoomerAMGOptions(const std::string &prefix);
 // the kind of the unknowns of a type of Dofs for -getdp_solver auto
 enum DofKind { DOF_KIND_OTHER, DOF_KIND_NODE, DOF_KIND_EDGE, DOF_KIND_HIGH };
 DofKind _kindOfDofType(int numType);

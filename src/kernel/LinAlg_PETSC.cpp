@@ -2202,11 +2202,11 @@ static bool _report(KSP ksp)
   return !failed;
 }
 
-#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
-// The options of BoomerAMG with the given prefix for -getdp_solver auto: HMIS
+// The options of BoomerAMG with the given prefix for -getdp_solver auto and
+// for the solver that cleans the right-hand side for AMS (_cleanRHSWith): HMIS
 // coarsening with extended+i interpolation and aggressive coarsening, whose
 // setup is much cheaper than that of the default (Falgout) coarsening in 3D
-static void _setBoomerAMGOptions(const std::string &prefix)
+void _setBoomerAMGOptions(const std::string &prefix)
 {
   _setDefaultOption(prefix + "pc_hypre_boomeramg_coarsen_type", "HMIS");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_interp_type", "ext+i");
@@ -2214,6 +2214,8 @@ static void _setBoomerAMGOptions(const std::string &prefix)
   _setDefaultOption(prefix + "pc_hypre_boomeramg_agg_nl", "1");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_strong_threshold", "0.5");
 }
+
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
 
 // The options of the direct solver of the field "rest" of -getdp_solver auto
 // with the given prefix, n being the number of its unknowns on this rank (see

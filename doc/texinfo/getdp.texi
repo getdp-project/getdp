@@ -8351,7 +8351,8 @@ right-hand side is cleaned as for a matrix without mass term (or not at all);
 round-off for a matrix without mass term). The part of the right-hand side on
 the gradients, @code{G (G^T G)^-1 G^T b}, is computed with GMRES and BoomerAMG
 on @code{G^T G}, whose options have the prefix @code{-getdp_ams_clean_} (e.g.
-@code{-getdp_ams_clean_ksp_rtol}, @code{1e-12} by default). The solution of a
+@code{-getdp_ams_clean_ksp_rtol}, @code{1e-12} by default; BoomerAMG has the
+options given above for nodal unknowns in 3D). The solution of a
 problem without gauge is defined up to a gradient: with
 @code{-getdp_ams_tree_group @var{group}}, where @var{group} is a @code{Group}
 defined with @code{EdgesOfTreeIn} (e.g. @code{Tree = EdgesOfTreeIn[Omega,
