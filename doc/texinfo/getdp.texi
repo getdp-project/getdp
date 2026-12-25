@@ -669,7 +669,11 @@ nothing that the first process does on the whole mesh, including the trees
 that are not built by all the processes. Files with an overlap instead of
 ghost cells (@code{-overlap 1}) are not used: they lack the elements of the
 other partitions that are not of the dimension of the mesh, on a boundary or an
-electrode that touches the partition.
+electrode that touches the partition. Files with both (@code{-part_split
+-part_ghosts -overlap 1}), written by Gmsh 5.0.1 or later, are used by the
+domain decomposition solvers (@pxref{Domain decomposition}): the ghost cells are
+then those of the partition and its overlap, and each process reads its
+subdomain, with its overlap and its boundary, in its file.
 
 Some features need all the degrees of freedom on all the processes: GetDP
 then defines them all, as with the @code{-all-dofs} option, and says so in an

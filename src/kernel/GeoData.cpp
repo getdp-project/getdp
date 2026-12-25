@@ -813,8 +813,6 @@ static bool Geo_CanReadPart()
     need = "a tree, built on the whole mesh";
   else if(!linkRegions.empty())
     need = "a Link constraint";
-  else if(Opt.MeshSubdomains)
-    need = "the boundaries of the subdomains";
   if(need)
     Message::Info("The mesh files of the partitions are not used (the problem "
                   "has %s)", need);
@@ -878,10 +876,14 @@ static void Geo_EndReadPart(struct GeoData *GeoData_P, const char *Name,
 }
 
 // Reads the file of the partition of the rank, if the files of all the ranks
-// have their ghost cells. Files with an overlap instead (gmsh -part n
-// -part_split -overlap 1) only have the elements of the other partitions that
-// are of the dimension of the mesh: not those on a boundary or on an electrode
-// that share a node with the partition, which the rank needs.
+// have their ghost cells. With the overlap of the mesh partitions as well, if
+// it is used (gmsh -part n -part_split -part_ghosts -overlap 1), the ghost
+// cells are those of the partition and its overlap, i.e. all the elements that
+// share a node with an element of the subdomain of the rank, which it needs
+// (see Geo_ElementsOfRanks). Files with an overlap instead of the ghost cells
+// only have the elements of the other partitions that are of the dimension of
+// the mesh: not those on a boundary or on an electrode that share a node with
+// the partition.
 static bool Geo_ReadPartFile(struct GeoData *GeoData_P, const char *Name)
 {
   const int np = Message::GetCommSize(), part = Message::GetCommRank() + 1;
@@ -1380,12 +1382,21 @@ static void Geo_SnapNodes(struct GeoData *GeoData_P)
 // new elements, are not used.) Without overlap in the mesh, or when it is not
 // asked for (Opt.MeshOverlap), the subdomains are the partitions and their
 // boundaries the interfaces between two partitions, once for each of them.
+//
+// A rank that reads the file of its partition (part) only reads the overlap
+// and the boundary of its own subdomain, which is all that this file has of
+// them.
 #if defined(HAVE_GMSH)
 static void Geo_ReadOverlap(struct GeoData *GeoData_P,
-                            const gmsh::vectorpair &dimTags, std::size_t maxTag)
+                            const gmsh::vectorpair &dimTags, std::size_t maxTag,
+                            bool part)
 {
   if(GeoData_P->NbrPartitions < 2 || Message::GetCommSize() < 2) return;
   const int dim = gmsh::model::getDimension();
+  // the partitions whose overlap and boundary are read
+  const int firstPartition = part ? Message::GetCommRank() + 1 : 1;
+  const int lastPartition =
+    part ? Message::GetCommRank() + 1 : GeoData_P->NbrPartitions;
   if(!GeoData_P->Overlap)
     GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
   std::vector<int> elementTypes;
@@ -1399,7 +1410,8 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
     std::vector<int> partitions, entities, overlaps;
     if(!Opt.MeshOverlap || dt.first != dim || hasOverlap) continue;
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
-    for(int p = 1; p <= GeoData_P->NbrPartitions && partitions.empty(); p++) {
+    for(int p = firstPartition; p <= lastPartition && partitions.empty();
+        p++) {
       gmsh::model::mesh::getPartitionEntities(dt.first, dt.second, p, entities,
                                               overlaps);
       if(!overlaps.empty()) hasOverlap = true;
@@ -1412,7 +1424,7 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
     gmsh::model::getPartitions(dt.first, dt.second, partitions);
     if(!partitions.empty()) continue;
     if(dt.first == dim - 1) {
-      for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
+      for(int p = firstPartition; p <= lastPartition; p++) {
         std::vector<int> tags;
         gmsh::model::mesh::getOverlapInterfaceBoundary(dt.first, dt.second, p,
                                                        tags);
@@ -1423,7 +1435,7 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
     // (with physical groups: the overlap entities have none)
     gmsh::model::getPhysicalGroupsForEntity(dt.first, dt.second, physicals);
     if(physicals.empty()) continue;
-    for(int p = 1; p <= GeoData_P->NbrPartitions; p++) {
+    for(int p = firstPartition; p <= lastPartition; p++) {
       std::vector<int> entities, overlaps, tags;
       gmsh::model::mesh::getOverlapBoundary(dt.first, dt.second, p, tags);
       for(int t : tags) boundaries.push_back({t, p});
@@ -1449,7 +1461,9 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       if(dt.first == dim - 1)
         gmsh::model::getPartitions(dt.first, dt.second, p);
       if(p.size() == 2)
-        for(int partition : p) boundaries.push_back({dt.second, partition});
+        for(int partition : p)
+          if(partition >= firstPartition && partition <= lastPartition)
+            boundaries.push_back({dt.second, partition});
     }
   }
   if(!GeoData_P->SubdomainBoundary)
@@ -1477,19 +1491,24 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       }
     }
   }
-  if(!hasOverlap) {
+  // (the numbers of all the ranks, if each one has read its own)
+  long long nbr[3] = {hasOverlap, (long long)GeoData_P->Overlap->size(),
+                      List_Nbr(GeoData_P->SubdomainBoundary)};
+#if defined(HAVE_MPI)
+  if(part)
+    MPI_Allreduce(MPI_IN_PLACE, nbr, 3, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if(!nbr[0]) {
     if(Opt.MeshOverlap)
       Message::Warning("The mesh partitions have no overlap (gmsh -part n "
                        "-overlap k): the subdomains are the partitions");
-    Message::Info("%d elements on the interfaces of the %d mesh partitions",
-                  List_Nbr(GeoData_P->SubdomainBoundary) / 2,
-                  GeoData_P->NbrPartitions);
+    Message::Info("%lld elements on the interfaces of the %d mesh partitions",
+                  nbr[2] / 2, GeoData_P->NbrPartitions);
   }
   else
-    Message::Info("%zu elements in the overlaps of the %d mesh partitions, "
-                  "%d on their boundaries", GeoData_P->Overlap->size(),
-                  GeoData_P->NbrPartitions,
-                  List_Nbr(GeoData_P->SubdomainBoundary));
+    Message::Info("%lld elements in the overlaps of the %d mesh partitions, "
+                  "%lld on their boundaries", nbr[1], GeoData_P->NbrPartitions,
+                  nbr[2]);
 }
 #endif
 
@@ -1673,7 +1692,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
 
   }
 
-  if(Opt.MeshSubdomains) Geo_ReadOverlap(GeoData_P, dimTags, maxTag);
+  if(Opt.MeshSubdomains) Geo_ReadOverlap(GeoData_P, dimTags, maxTag, part);
 
   List_Sort(GeoData_P->Elements, fcmp_Elm);
 

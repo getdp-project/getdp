@@ -2225,6 +2225,23 @@ getdp_test(NAME helmholtz_substructured_uneven MPI_ONLY
            GETDP "helmholtz_ddm.pro -msh helmholtz_substructured_uneven.msh \
                   -solve Helmholtz -pos Helmholtz ${substructured} \
                   -setnumber TransmissionOrder 2 ${max_it} 80")
+# the two methods when each rank reads the mesh file of its partition (gmsh
+# -part_split -part_ghosts), with the overlap and the boundary of its
+# subdomain: it gets the elements around its overlap from the ranks of the
+# neighboring partitions (the same mesh in one file is for the run without MPI)
+set(part_files_whole "helmholtz_ddm.geo -2 -part 3 -overlap 1 -part_ghosts \
+                      -save_all -o helmholtz_part_files.msh")
+set(part_files_msh "helmholtz_ddm.geo -2 -part 3 -overlap 1 -part_split \
+                    -part_ghosts -save_all -o helmholtz_part_files.msh")
+set(part_files "helmholtz_ddm.pro -msh helmholtz_part_files.msh \
+                -solve Helmholtz -pos Helmholtz")
+getdp_test(NAME helmholtz_oras_part_files MPI_ONLY RANKS 3
+           GMSH "${part_files_whole}" "${part_files_msh}"
+           GETDP "${part_files} ${asm} ${max_it} 60")
+getdp_test(NAME helmholtz_substructured_part_files MPI_ONLY RANKS 3
+           GMSH "${part_files_whole}" "${part_files_msh}"
+           GETDP "${part_files} ${substructured} \
+                  -setnumber TransmissionOrder 2 ${max_it} 80")
 # the same for the time-harmonic Maxwell equations with edge elements in 3D, the
 # transmission condition being on the tangential trace of the electric field,
 # on a coarser mesh than the default of maxwell_ddm.geo (26-37 iterations on 2
