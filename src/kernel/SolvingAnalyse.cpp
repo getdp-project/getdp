@@ -1037,6 +1037,7 @@ static void Run_PreResolutions(struct Analysis &A)
 
 static void Write_PreFile(struct Analysis &A)
 {
+  Message::Info("Writing Pre-Processing data '%s.pre'", Opt.Name.c_str());
   Dof_OpenFile(DOF_PRE, Opt.Name.c_str(), "wb+");
   Dof_WriteFilePRE0(A.Num_Resolution, A.Resolution_P->Name, A.Nbr_DefineSystem);
   for(int i = 0; i < A.Nbr_DefineSystem; i++)

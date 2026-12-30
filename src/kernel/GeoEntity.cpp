@@ -504,17 +504,67 @@ void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
 }
 
 #if defined(HAVE_MPI)
+// Asks the numbers of the entities of the list which, each one to the rank
+// askTo of the same position, which has it with its number (in number, at the
+// position of the entity in the table); the numbers received are stored in
+// number. An entity is sent as the list of its L nodes or edges (followed by
+// zeros if it has fewer).
+static void Geo_AskNumbersOfEntities(GeoEntityTable *table, const int L,
+                                     const std::vector<int> &which,
+                                     const std::vector<int> &askTo,
+                                     std::vector<int> &number)
+{
+  const int np = Message::GetCommSize(), me = Message::GetCommRank();
+  std::vector<std::vector<int> > send(np), recv, asked(np);
+  for(std::size_t k = 0; k < which.size(); k++) {
+    // (the table can grow below: no reference to its entities is kept)
+    const struct Entity2XEntity1 &entity = table->entities()[which[k]];
+    std::vector<int> list(L, 0);
+    std::copy(entity.NumEntities, entity.NumEntities + entity.NbrEntities,
+              list.begin());
+    send[askTo[k]].insert(send[askTo[k]].end(), list.begin(), list.end());
+    asked[askTo[k]].push_back(which[k]);
+  }
+  Message::Exchange(send, recv);
+  for(int r = 0; r < np; r++) {
+    send[r].clear();
+    for(std::size_t j = 0; j < recv[r].size(); j += L) {
+      int nbr = 0;
+      while(nbr < L && recv[r][j + nbr]) nbr++;
+      bool created;
+      struct Entity2XEntity1 &entity = table->get(nbr, &recv[r][j], created);
+      const std::size_t i = &entity - &table->entities()[0];
+      if(created || i >= number.size() || number[i] == 0) {
+        Message::Error("Edge or facet of rank %d unknown on rank %d", r, me);
+        send[r].push_back(0);
+      }
+      else
+        send[r].push_back(number[i]);
+    }
+  }
+  Message::Exchange(send, recv);
+  for(int r = 0; r < np; r++)
+    for(std::size_t j = 0; j < recv[r].size(); j++) number[asked[r][j]] = recv[r][j];
+}
+
 // Gives the same numbers on all the ranks to the edges (or to the facets) that
 // each rank has created, with numbers of its own, for the elements of its part
 // of the mesh.
 //
 // An entity is identified by its list of nodes (or of edges), and is owned by
 // the lowest of the ranks of the partitions of the elements that contain it.
-// As a rank does not have all these elements, it does not know the owner: the
-// ranks agree on it through a third rank, chosen from the list alone (a hash
-// of it), to which each rank sends its entities with the lowest rank it sees.
-// The owners then number their entities, one rank after the other, and the
-// other ranks ask them for these numbers.
+// A rank has all the elements that share a node with those of its partitions
+// (see Geo_SendParts): it has all the elements that contain an entity of one
+// of its own elements, and thus knows the owner of this entity. The owners
+// number their entities, one rank after the other, and the other ranks ask
+// them for these numbers.
+//
+// A rank also has entities that are only in elements of the other partitions
+// (its ghost cells), of which it does not have all the elements: it then asks
+// their numbers to the rank of one of these elements, which has them by now.
+//
+// A rank thus only talks to the ranks of the partitions that it has elements
+// of, and not to all the ranks.
 static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
                                         int *NumCurrentEntity)
 {
@@ -524,9 +574,11 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
   const int n = (int)entities.size();
   const int L = 4; // largest number of nodes of an edge, or of edges of a facet
 
-  // the position of each entity from its own number, and the lowest rank of
-  // the partitions of the elements of this rank that contain it
+  // the position of each entity from its own number, the lowest rank of the
+  // partitions of the elements of this rank that contain it, and whether one
+  // of these elements is in a partition of this rank
   std::vector<int> position(*NumCurrentEntity + 1, -1), lowest(n, np);
+  std::vector<char> inOwnElement(n, 0);
   for(int i = 0; i < n; i++) {
     if(entities[i].NbrEntities > L) {
       Message::Error("Edge or facet with %d nodes or edges",
@@ -543,57 +595,22 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
     for(int k = 0; k < nbr; k++) {
       int i = position[abs(num[k])];
       lowest[i] = std::min(lowest[i], rank);
+      if(rank == me) inOwnElement[i] = 1;
     }
   }
-
-  // ask the owner of each entity to the rank given by its list
-  auto key = [&](int i, int *list) {
-    std::fill(list, list + L, 0);
-    std::copy(entities[i].NumEntities,
-              entities[i].NumEntities + entities[i].NbrEntities, list);
-  };
-  std::vector<std::vector<int> > send(np), recv, asked(np);
-  for(int i = 0; i < n; i++) {
-    int list[L];
-    key(i, list);
-    int rank = (int)(GeoEntityTable::hash(list, L) % (std::size_t)np);
-    send[rank].insert(send[rank].end(), list, list + L);
-    send[rank].push_back(lowest[i]);
-    asked[rank].push_back(i);
-  }
-  Message::Exchange(send, recv);
-  {
-    std::map<std::vector<int>, int> owners;
-    for(int r = 0; r < np; r++)
-      for(std::size_t j = 0; j < recv[r].size(); j += L + 1) {
-        std::vector<int> list(recv[r].begin() + j, recv[r].begin() + j + L);
-        auto it = owners.find(list);
-        if(it == owners.end())
-          owners[list] = recv[r][j + L];
-        else
-          it->second = std::min(it->second, recv[r][j + L]);
-      }
-    for(int r = 0; r < np; r++) {
-      send[r].clear();
-      for(std::size_t j = 0; j < recv[r].size(); j += L + 1)
-        send[r].push_back(owners[std::vector<int>(recv[r].begin() + j,
-                                                  recv[r].begin() + j + L)]);
-    }
-  }
-  Message::Exchange(send, recv);
-  std::vector<int> owner(n);
-  for(int r = 0; r < np; r++)
-    for(std::size_t j = 0; j < recv[r].size(); j++) owner[asked[r][j]] = recv[r][j];
 
   // number the entities owned by this rank, sorted by list, after those of
   // the previous ranks
   std::vector<int> owned;
   for(int i = 0; i < n; i++)
-    if(owner[i] == me) owned.push_back(i);
+    if(lowest[i] == me) owned.push_back(i);
   std::sort(owned.begin(), owned.end(), [&](int a, int b) {
-    int la[L], lb[L];
-    key(a, la);
-    key(b, lb);
+    // (the lists followed by zeros, as they are sent)
+    int la[L] = {0, 0, 0, 0}, lb[L] = {0, 0, 0, 0};
+    std::copy(entities[a].NumEntities,
+              entities[a].NumEntities + entities[a].NbrEntities, la);
+    std::copy(entities[b].NumEntities,
+              entities[b].NumEntities + entities[b].NbrEntities, lb);
     return std::lexicographical_compare(la, la + L, lb, lb + L);
   });
   int count = (int)owned.size(), before = 0, total = 0;
@@ -603,35 +620,23 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
   std::vector<int> number(n, 0);
   for(int j = 0; j < count; j++) number[owned[j]] = before + j + 1;
 
-  // ask the numbers of the other entities to their owners
-  for(int r = 0; r < np; r++) {
-    send[r].clear();
-    asked[r].clear();
-  }
+  // ask the numbers of the other entities of the elements of this rank to
+  // their owners, then those of the entities of the other elements to the rank
+  // of one of these elements
+  std::vector<int> ofOwnElements, ofOtherElements, owners, others;
   for(int i = 0; i < n; i++) {
-    if(owner[i] == me) continue;
-    int list[L];
-    key(i, list);
-    send[owner[i]].insert(send[owner[i]].end(), list, list + L);
-    asked[owner[i]].push_back(i);
-  }
-  Message::Exchange(send, recv);
-  for(int r = 0; r < np; r++) {
-    send[r].clear();
-    for(std::size_t j = 0; j < recv[r].size(); j += L) {
-      int nbr = 0;
-      while(nbr < L && recv[r][j + nbr]) nbr++;
-      bool created;
-      struct Entity2XEntity1 &entity = table->get(nbr, &recv[r][j], created);
-      int i = (int)(&entity - &entities[0]);
-      if(created || number[i] == 0)
-        Message::Error("Edge or facet of rank %d unknown on rank %d", r, me);
-      send[r].push_back(created ? 0 : number[i]);
+    if(lowest[i] == me || lowest[i] == np) continue;
+    if(inOwnElement[i]) {
+      ofOwnElements.push_back(i);
+      owners.push_back(lowest[i]);
+    }
+    else {
+      ofOtherElements.push_back(i);
+      others.push_back(lowest[i]);
     }
   }
-  Message::Exchange(send, recv);
-  for(int r = 0; r < np; r++)
-    for(std::size_t j = 0; j < recv[r].size(); j++) number[asked[r][j]] = recv[r][j];
+  Geo_AskNumbersOfEntities(table, L, ofOwnElements, owners, number);
+  Geo_AskNumbersOfEntities(table, L, ofOtherElements, others, number);
 
   // replace the numbers
   for(int e = 0; e < List_Nbr(geo->Elements); e++) {
@@ -641,7 +646,7 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
     for(int k = 0; k < nbr; k++)
       num[k] = (num[k] > 0) ? number[position[num[k]]] : -number[position[-num[k]]];
   }
-  for(int i = 0; i < n; i++) entities[i].Num = number[i];
+  for(int i = 0; i < n; i++) table->entities()[i].Num = number[i];
   *NumCurrentEntity = total;
 }
 #endif
@@ -666,16 +671,20 @@ void Geo_CreateEdgesAndFacets(bool facets)
     for(int e = 0; e < n; e++)
       if(e0[e].NbrEdges == 0) Geo_CreateEdgesOfElement(&e0[e]);
 #if defined(HAVE_MPI)
-    if(Geo_IsDistributed(geo))
+    if(Geo_IsDistributed(geo)) {
+      Message::Info("Numbering the edges of the mesh over the ranks");
       Geo_NumberEntitiesOverRanks(geo->EdgesXNodes, false, &geo->NumCurrentEdge);
+    }
 #endif
   }
   if(facets) {
     for(int e = 0; e < n; e++)
       if(e0[e].NbrFacets == 0) Geo_CreateFacetsOfElement(&e0[e]);
 #if defined(HAVE_MPI)
-    if(Geo_IsDistributed(geo))
+    if(Geo_IsDistributed(geo)) {
+      Message::Info("Numbering the facets of the mesh over the ranks");
       Geo_NumberEntitiesOverRanks(geo->FacetsXEdges, true, &geo->NumCurrentFacet);
+    }
 #endif
   }
   geo->EntitiesLevel = level;

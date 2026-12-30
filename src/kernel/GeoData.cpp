@@ -460,6 +460,50 @@ int Geo_RankOfPartition(int partition)
   return (partition > 0) ? (partition - 1) % np : np - 1;
 }
 
+// The number of nodes of the whole mesh, when the ranks only have a part of
+// it. A node between partitions is on several ranks: it is counted by the
+// lowest of the ranks of the partitions of the elements that contain it. A
+// rank that has one of these elements in its partitions has them all (it has
+// the elements that share a node with its own, see Geo_SendParts), and thus
+// knows whether it is this lowest rank, without asking the others. The nodes
+// that are in no element of the rank that has them (in no element of the
+// mesh, on a rank that has it all) are counted together on the first rank.
+double Geo_CountNodesOverRanks(struct GeoData *GeoData_P)
+{
+  const int np = Message::GetCommSize(), me = Message::GetCommRank();
+  const int nNodes = List_Nbr(GeoData_P->Nodes);
+  struct Geo_Node *node0 =
+    nNodes ? (struct Geo_Node *)List_Pointer(GeoData_P->Nodes, 0) : NULL;
+  std::vector<int> lowest(nNodes, np);
+  for(int e = 0; e < List_Nbr(GeoData_P->Elements); e++) {
+    struct Geo_Element *ge =
+      (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
+    const int rank = Geo_RankOfPartition(ge->Partition);
+    for(int k = 0; k < ge->NbrNodes; k++) {
+      int i = (int)(Geo_FindNode(GeoData_P, abs(ge->NumNodes[k])) - node0);
+      lowest[i] = std::min(lowest[i], rank);
+    }
+  }
+  std::vector<double> count(1, 0.);
+  std::vector<int> inNoElement;
+  for(int i = 0; i < nNodes; i++) {
+    if(lowest[i] == me)
+      count[0] += 1.;
+    else if(lowest[i] == np)
+      inNoElement.push_back(node0[i].Num);
+  }
+  Message::Gather(inNoElement, false);
+  if(!me) {
+    std::sort(inNoElement.begin(), inNoElement.end());
+    count[0] += std::unique(inNoElement.begin(), inNoElement.end()) -
+                inNoElement.begin();
+  }
+  Message::Gather(count, true);
+  double total = 0.;
+  for(double c : count) total += c;
+  return total;
+}
+
 #if defined(HAVE_MPI)
 // The positions of the elements of the part of the mesh of each rank, in the
 // whole mesh

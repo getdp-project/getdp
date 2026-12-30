@@ -1467,29 +1467,80 @@ void Message::WriteParallelSections(FILE *stream, const char *fileName,
 // r sends to this one, and these items, one rank after the other, in the space
 // for their total number that space(total) returns (the items are sent as
 // bytes); see Exchange.
+//
+// Only the ranks that have items for each other exchange a message: an
+// exchange between all the pairs of ranks (MPI_Alltoallv) opens a connection
+// between each of them, which takes a time that grows with the number of ranks
+// whatever the size of what is exchanged. As a rank does not know which ranks
+// send to it, it receives what comes until all the ranks have had their
+// messages received (the nonblocking consensus of Hoefler, Siefert and
+// Lumsdaine, "Scalable communication protocols for dynamic sparse data
+// exchange", 2010).
 void Message::_exchange(const void *mine, const std::vector<int> &scounts,
                         int size, std::vector<int> &rcounts,
                         const std::function<void *(int)> &space)
 {
 #if defined(HAVE_MPI)
-  int np = GetCommSize(), stotal = 0, rtotal = 0;
-  std::vector<int> sdispls(np), rdispls(np);
-  rcounts.resize(np);
-  MPI_Alltoall(scounts.data(), 1, MPI_INT, rcounts.data(), 1, MPI_INT,
-               MPI_COMM_WORLD);
-  for(int r = 0; r < np; r++) {
-    sdispls[r] = stotal;
-    stotal += scounts[r];
-    rdispls[r] = rtotal;
-    rtotal += rcounts[r];
-  }
-  void *all = space(rtotal);
+  const int np = GetCommSize();
+  // a tag of its own for each exchange (all the ranks make the same ones): a
+  // rank that is done before the others can already send the messages of the
+  // next exchange, which must not be received in this one
+  static int exchanges = 0;
+  const int tag = 20000 + (exchanges++) % 10000;
   MPI_Datatype type;
   MPI_Type_contiguous(size, MPI_BYTE, &type);
   MPI_Type_commit(&type);
-  MPI_Alltoallv(mine, scounts.data(), sdispls.data(), type, all,
-                rcounts.data(), rdispls.data(), type, MPI_COMM_WORLD);
+
+  // synchronous sends: a send is complete once its message has been received
+  std::vector<MPI_Request> sends;
+  const char *items = (const char *)mine;
+  for(int r = 0; r < np; r++) {
+    if(scounts[r]) {
+      sends.push_back(MPI_REQUEST_NULL);
+      MPI_Issend(items, scounts[r], type, r, tag, MPI_COMM_WORLD, &sends.back());
+    }
+    items += (std::size_t)scounts[r] * size;
+  }
+
+  // receive the messages as they come; once those of this rank have all been
+  // received, tell it to the others (barrier), and stop when all the ranks
+  // have told it
+  std::vector<std::vector<char> > received(np);
+  rcounts.assign(np, 0);
+  MPI_Request barrier = MPI_REQUEST_NULL;
+  bool allSent = false;
+  int done = 0;
+  while(!done) {
+    int flag = 0;
+    MPI_Status status;
+    MPI_Iprobe(MPI_ANY_SOURCE, tag, MPI_COMM_WORLD, &flag, &status);
+    if(flag) {
+      const int r = status.MPI_SOURCE;
+      MPI_Get_count(&status, type, &rcounts[r]);
+      received[r].resize((std::size_t)rcounts[r] * size);
+      MPI_Recv(received[r].data(), rcounts[r], type, r, tag, MPI_COMM_WORLD,
+               MPI_STATUS_IGNORE);
+    }
+    if(allSent)
+      MPI_Test(&barrier, &done, MPI_STATUS_IGNORE);
+    else {
+      int all = 0;
+      MPI_Testall((int)sends.size(), sends.data(), &all, MPI_STATUSES_IGNORE);
+      if(all) {
+        MPI_Ibarrier(MPI_COMM_WORLD, &barrier);
+        allSent = true;
+      }
+    }
+  }
   MPI_Type_free(&type);
+
+  int rtotal = 0;
+  for(int r = 0; r < np; r++) rtotal += rcounts[r];
+  char *all = (char *)space(rtotal);
+  for(int r = 0; r < np; r++) {
+    if(rcounts[r]) memcpy(all, received[r].data(), received[r].size());
+    all += received[r].size();
+  }
 #else
   rcounts = scounts;
   void *all = space(scounts[0]);

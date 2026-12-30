@@ -306,17 +306,8 @@ void F_ComputeRegionMeasures()
   }
 
   // the number of nodes of the whole mesh (a node between partitions is on
-  // several ranks): counted by the first rank and sent to all
-  std::vector<int> nodes(Geo_GetNbrGeoNodes());
-  for(std::size_t i = 0; i < nodes.size(); i++)
-    nodes[i] = Geo_GetGeoNode(i)->Num;
-  Message::Gather(nodes, false);
-  std::sort(nodes.begin(), nodes.end());
-  std::vector<double> num;
-  if(!Message::GetCommRank())
-    num.push_back(std::unique(nodes.begin(), nodes.end()) - nodes.begin());
-  Message::Gather(num, true);
-  NumNodesOfAllRanks = num.empty() ? 0. : num[0];
+  // several ranks)
+  NumNodesOfAllRanks = Geo_CountNodesOverRanks(Current.GeoData);
 #endif
 }
 

@@ -171,6 +171,7 @@ void Geo_GetLinkRegions(std::unordered_set<int> &regions);
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P);
 void Geo_GeometryChanged(struct GeoData *GeoData_P);
 int Geo_RankOfPartition(int partition);
+double Geo_CountNodesOverRanks(struct GeoData *GeoData_P);
 int Geo_AddGeoData(List_T *GeoData_L, const char *Name_MshFile,
                    const char *Name_DefaultMshFile, const char *Name_AdaptFile,
                    const char *Name_DefaultAdaptFile);
