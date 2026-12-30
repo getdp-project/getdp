@@ -50,6 +50,8 @@ static void Info(int level, char *arg0)
       "  -restart                  resume processing from where it stopped\n"
       "  -solve 'Resolution'       same as -pre 'Resolution' -cal\n"
       "  -split                    save processing results in separate files\n"
+      "  -no-pre-res               do not write the .pre and .res files (for a "
+      "run that also does the post-processing)\n"
       "  -res file(s)              load processing results from file(s)\n"
       "  -name string              use string as generic file name\n"
       "  -adapt file               read adaptation constraints from file\n"
@@ -165,6 +167,10 @@ static void Get_Options(int argc, char *argv[], int *sargc, char **sargv,
       }
       else if(!strcmp(argv[i] + 1, "all-dofs")) {
         Opt.LocalDofs = false;
+        i++;
+      }
+      else if(!strcmp(argv[i] + 1, "no-pre-res")) {
+        Opt.NoPreRes = true;
         i++;
       }
       else if(!strcmp(argv[i] + 1, "bin")) {

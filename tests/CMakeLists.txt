@@ -1775,6 +1775,10 @@ getdp_test(NAME time_loop_controls GMSH "time_schemes.geo -1"
                  "${cmd} -solve Adaptive -setnumber Check 5 -setnumber TEnd 1.02 \
                   -restart -name stage1 -res stage1.res"
                  "${cmd} -solve BreakLoop")
+# -no-pre-res: the processing and the post-processing in one run, with
+# SaveSolutions, without the .pre and .res files
+getdp_test(NAME no_pre_res GMSH "time_schemes.geo -1"
+           GETDP "${cmd} -solve RungeKutta -pos Saved -no-pre-res")
 # TimeLoopAdaptive when time steps give NaNs: the next try starts from the last
 # accepted time step, with a criterion on a system or on a PostOperation, and
 # with vectors that had NaNs (see time_loop_rejected.pro)

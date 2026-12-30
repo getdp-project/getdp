@@ -578,6 +578,8 @@ void Operation_SaveSolution(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolution", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
+  // (the solution stays in memory, for the post-processing of the same run)
+  if(Opt.NoPreRes) return;
   strcpy(ResName, Opt.Name.c_str());
   if(!Opt.Split) {
     strcat(ResName, ".res");
@@ -641,6 +643,8 @@ void Operation_SaveSolutions(struct Resolution *Resolution_P,
   Init_OperationOnSystem("SaveSolutions", Resolution_P, Operation_P,
                          DofData_P0, GeoData_P0, &DefineSystem_P,
                          &DofData_P, Resolution2_P);
+  // (the solutions stay in memory, for the post-processing of the same run)
+  if(Opt.NoPreRes) return;
   strcpy(ResName, Opt.Name.c_str());
   strcat(ResName, ".res");
   // (with -split, SaveSolution writes other files, with their own headers)

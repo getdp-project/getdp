@@ -1806,6 +1806,10 @@ struct Options {
   bool Binary = false;
   // whether each solution is saved in a separate .res file (-split)
   bool Split = false;
+  // whether the .pre file and the .res file are not written (-no-pre-res): for
+  // a run that does the pre-processing, the processing and the post-processing
+  // at once, which reads neither of them
+  bool NoPreRes = false;
   // whether the Gmsh output files are list-based instead of mesh-based
   // (-list-based)
   bool GmshListBased = false;

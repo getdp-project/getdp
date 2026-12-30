@@ -1109,7 +1109,8 @@ static bool PreProcessing(struct Analysis &A)
       for(int i = 0; i < A.Nbr_DefineSystem; i++)
         Dof_TransferDofTreeToList(A.DofData_P0 + i);
 
-    Write_PreFile(A);
+    // (not with -no-pre-res: the run goes on with what it has in memory)
+    if(!Opt.NoPreRes) Write_PreFile(A);
 
     if(Opt.Cal || Opt.Pos)
       for(int i = 0; i < A.Nbr_DefineSystem; i++)
