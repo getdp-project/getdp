@@ -40,6 +40,12 @@ for the iterative solvers, the more so as the time step is small: heat only
 diffuses over a short distance during a step, and ASM needs few iterations
 even without coarse space.
 
+These solvers are those of elliptic and parabolic problems. Time-harmonic
+waves need other ones: algebraic multigrid and these coarse spaces do not work
+for them, and the subdomains of a domain decomposition method must exchange
+waves through their boundaries, with transmission conditions written in the
+formulation (see tutorial 18).
+
 The [bonus](bonus/) applies the iterative solvers to low-frequency problems
 with edge unknowns on the same model: magnetostatics, with AMS without gauge,
 and eddy currents in the frequency domain, with PRESB.

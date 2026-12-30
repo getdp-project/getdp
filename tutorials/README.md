@@ -56,12 +56,16 @@ approach, see "Photonics tutorials" below):
    results as spectra, per frequency or in time; initial solution from fewer
    harmonics.
 
+18. **Optimized Schwarz methods**: domain decomposition solvers for
+   time-harmonic waves (optimized restricted additive Schwarz and
+   substructured optimized Schwarz), with transmission conditions of first and
+   second order, Pade and perfectly matched layers, on the Helmholtz equation
+   in a layered ground in 2D and 3D; the same for the Maxwell equations with
+   edge elements.
+
 <!-- Planned (not shown in the list):
 
-     - a bonus of tutorial 17: multi-harmonic analysis with movement;
-     - tutorial 18 (18-Wave_solvers): linear solvers for time-harmonic waves,
-       nodal Helmholtz in the base and edge Maxwell in its bonus (ORAS, GenEO),
-       once ORAS and GenEO work as expected.
+     - a bonus of tutorial 17: multi-harmonic analysis with movement.
 
      Proposed, not decided:
 

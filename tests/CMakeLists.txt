@@ -417,6 +417,69 @@ getdp_test(NAME tutorial_17d DIR tutorials/17-Multiharmonic BINARY
                   -setnumber Ramp 0 -restart -res inductor.res"
            REQUIRES "Multi-Harmonic")
 
+# Tutorial 18 solves its Helmholtz problem with the direct solver, at a lower
+# frequency than the tutorial's, in 2D and in 3D
+tutorial_test(18a 18-Optimized_Schwarz ground "-setnumber Freq 5")
+tutorial_test(18b 18-Optimized_Schwarz ground
+              "-setnumber Dim 3 -setnumber Freq 1.2")
+# and with its optimized Schwarz methods, on 6 partitions of the mesh with
+# <layers> layers of overlap, with a tolerance that lets the results be
+# compared with those of the direct solver. The numbers of iterations are those
+# on 3 ranks in complex arithmetic; in real arithmetic the system has twice
+# the size and GMRES needs more of them, up to twice as many for the conditions
+# that converge slowly (the largest number is that of real arithmetic)
+function(schwarz_test name dir layers solver transmission max_it opts)
+  getdp_test(NAME tutorial_${name} DIR tutorials/${dir} MPI_ONLY
+             GMSH "ground.geo -3 ${opts} -part 6 -overlap ${layers} -save_all \
+                   -o ground_overlap.msh"
+             GETDP "ground.pro -msh ground_overlap.msh ${opts} ${solver} \
+                    -solve Analysis -pos Results \
+                    -setnumber Transmission ${transmission} \
+                    -setnumber Tolerance 1e-12 -setnumber MaxIt ${max_it} \
+                    -ksp_error_if_not_converged")
+endfunction()
+set(oras "-setnumber LinearSolver 1 -getdp_mesh_overlap")
+set(osm "-setnumber LinearSolver 2 -getdp_substructured")
+set(osm_pml "${osm} -getdp_mesh_overlap")
+set(dir 18-Optimized_Schwarz)
+set(freq "-setnumber Freq 5")
+# ASM (64 iterations), then ORAS with the conditions of first and second order,
+# Pade and the PML in 3 layers (45, 42, 43 and 38)
+schwarz_test(18c ${dir} 1 "${oras}" 0 150 "${freq}")
+schwarz_test(18d ${dir} 1 "${oras}" 1 70 "${freq}")
+schwarz_test(18e ${dir} 1 "${oras}" 2 65 "${freq}")
+schwarz_test(18f ${dir} 1 "${oras}" 3 65 "${freq}")
+schwarz_test(18g ${dir} 3 "${oras}" 4 60 "${freq}")
+# the substructured solver with the condition of second order, Pade and the
+# PML (54, 56 and 41 iterations; not with the condition of first order: 188
+# iterations in complex arithmetic and more than 500 in real arithmetic)
+schwarz_test(18h ${dir} 1 "${osm}" 2 80 "${freq}")
+schwarz_test(18i ${dir} 1 "${osm}" 3 90 "${freq}")
+schwarz_test(18j ${dir} 3 "${osm_pml}" 4 60 "${freq}")
+# in 3D, where the ends of the boundaries of the subdomains are lines: ORAS
+# with Pade and the PML (20 and 16 iterations), and the substructured solver
+# with the condition of second order and Pade (58 and 64)
+set(freq "-setnumber Dim 3 -setnumber Freq 1.2")
+schwarz_test(18k ${dir} 1 "${oras}" 3 35 "${freq}")
+schwarz_test(18l ${dir} 3 "${oras}" 4 30 "${freq}")
+schwarz_test(18m ${dir} 1 "${osm}" 2 100 "${freq}")
+schwarz_test(18n ${dir} 1 "${osm}" 3 150 "${freq}")
+# and its bonus, the Maxwell equations with edge elements of second order:
+# with the direct solver, then ORAS with the four conditions (16, 16, 17 and
+# 11 iterations) and the substructured solver with Pade and the PML (74 and
+# 32; not with the conditions of first and second order, which need up to 450
+# iterations in real arithmetic), the PML in 2 layers (3 layers of overlap
+# cover the whole domain on this coarse mesh, which a PML does not allow)
+set(dir 18-Optimized_Schwarz/bonus)
+set(freq "-setnumber Freq 40")
+tutorial_test(18o ${dir} ground "${freq}")
+schwarz_test(18p ${dir} 1 "${oras}" 1 25 "${freq}")
+schwarz_test(18q ${dir} 1 "${oras}" 2 25 "${freq}")
+schwarz_test(18r ${dir} 1 "${oras}" 3 25 "${freq}")
+schwarz_test(18s ${dir} 2 "${oras}" 4 20 "${freq}")
+schwarz_test(18t ${dir} 1 "${osm}" 3 135 "${freq}")
+schwarz_test(18u ${dir} 2 "${osm_pml}" 4 50 "${freq}")
+
 # The photonics tutorials (tutorials/photonics), which need complex arithmetic,
 # the Legendre basis functions and, for the eigenvalue problems, SLEPc: the
 # resolution and post-operation of their README, on coarser meshes or with
