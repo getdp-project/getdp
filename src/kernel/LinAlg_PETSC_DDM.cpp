@@ -489,14 +489,94 @@ static void _setAuxiliarySolver(PC pc, Mat M)
   _try(PCShellSetName(spc, "Subdomain with auxiliary unknowns"));
 }
 
+// Replaces the entries of the matrix S that PCASM extracted from the system
+// matrix by those of the local matrix N, in place (S itself cannot be replaced:
+// PETSc keeps data of its own with it). The nonzeros of N are mostly among
+// those of S (the system matrix couples the unknowns of each element of the
+// subdomain, and of each facet of its boundary), but not all: e.g. in real
+// arithmetic the imaginary part of a transmission condition couples the real
+// and imaginary parts of unknowns that the system only couples on the boundary
+// of the domain, and for a PML these are all the unknowns of the overlap.
+// Adding them one by one reallocates S again and again (27 s for 35,000
+// unknowns): S is thus allocated anew for its own nonzeros, which PCASM fills
+// when it extracts the matrix again, and for those of N.
+static PetscErrorCode _replaceEntries(Mat S, Mat N)
+{
+  PetscFunctionBeginUser;
+  PetscErrorCode ierr;
+  PetscBool aij = PETSC_FALSE;
+  ierr = PetscObjectTypeCompare((PetscObject)S, MATSEQAIJ, &aij);
+  CHKERRQ(ierr);
+  if(!aij) {
+    // (another type of matrix, asked for with -pc_asm_sub_mat_type)
+    ierr = MatZeroEntries(S);
+    CHKERRQ(ierr);
+    ierr = MatSetOption(S, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE);
+    CHKERRQ(ierr);
+    ierr = MatAXPY(S, 1., N, SUBSET_NONZERO_PATTERN);
+    CHKERRQ(ierr);
+    PetscFunctionReturn(0);
+  }
+  // the nonzeros of S (the new allocation frees them)
+  PetscInt n = 0, nIJ = 0;
+  ierr = MatGetSize(S, &n, NULL);
+  CHKERRQ(ierr);
+  const PetscInt *ia = NULL, *ja = NULL;
+  PetscBool done = PETSC_FALSE;
+  ierr = MatGetRowIJ(S, 0, PETSC_FALSE, PETSC_FALSE, &nIJ, &ia, &ja, &done);
+  CHKERRQ(ierr);
+  if(!done || nIJ != n)
+    SETERRQ(PETSC_COMM_SELF, PETSC_ERR_SUP, "No rows of the matrix");
+  std::vector<PetscInt> rows(ia, ia + n + 1), cols(ja, ja + ia[n]);
+  ierr = MatRestoreRowIJ(S, 0, PETSC_FALSE, PETSC_FALSE, &nIJ, &ia, &ja, &done);
+  CHKERRQ(ierr);
+  // room for the nonzeros of both matrices in each row
+  std::vector<PetscInt> nnz(n);
+  PetscInt most = 0;
+  for(PetscInt i = 0; i < n; i++) {
+    PetscInt nN = 0;
+    ierr = MatGetRow(N, i, &nN, NULL, NULL);
+    CHKERRQ(ierr);
+    nnz[i] = std::min(n, rows[i + 1] - rows[i] + nN);
+    most = std::max(most, rows[i + 1] - rows[i]);
+    ierr = MatRestoreRow(N, i, &nN, NULL, NULL);
+    CHKERRQ(ierr);
+  }
+  ierr = MatSeqAIJSetPreallocation(S, 0, nnz.data());
+  CHKERRQ(ierr);
+  // zeros in the nonzeros of S, then the entries of N
+  std::vector<PetscScalar> zeros(most, 0.);
+  for(PetscInt i = 0; i < n; i++) {
+    ierr = MatSetValues(S, 1, &i, rows[i + 1] - rows[i], &cols[rows[i]],
+                        zeros.data(), INSERT_VALUES);
+    CHKERRQ(ierr);
+  }
+  ierr = MatAssemblyBegin(S, MAT_FLUSH_ASSEMBLY);
+  CHKERRQ(ierr);
+  ierr = MatAssemblyEnd(S, MAT_FLUSH_ASSEMBLY);
+  CHKERRQ(ierr);
+  for(PetscInt i = 0; i < n; i++) {
+    PetscInt nN = 0;
+    const PetscInt *c = NULL;
+    const PetscScalar *v = NULL;
+    ierr = MatGetRow(N, i, &nN, &c, &v);
+    CHKERRQ(ierr);
+    ierr = MatSetValues(S, 1, &i, nN, c, v, ADD_VALUES);
+    CHKERRQ(ierr);
+    ierr = MatRestoreRow(N, i, &nN, &c, &v);
+    CHKERRQ(ierr);
+  }
+  ierr = MatAssemblyBegin(S, MAT_FINAL_ASSEMBLY);
+  CHKERRQ(ierr);
+  ierr = MatAssemblyEnd(S, MAT_FINAL_ASSEMBLY);
+  CHKERRQ(ierr);
+  ierr = MatSetOption(S, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE);
+  CHKERRQ(ierr);
+  PetscFunctionReturn(0);
+}
+
 // The ORAS local matrix replaces the one that PCASM extracts from the system
-// matrix (on the same rows: the subdomain is that of the local matrix), which
-// is changed in place: it cannot be replaced, PETSc keeps data of its own with
-// it. Its nonzeros are mostly among those of the extracted matrix (the system
-// matrix couples the unknowns of each element of the subdomain, and of each
-// facet of its boundary), but not all: e.g. in real arithmetic the imaginary
-// part of a transmission condition couples the real and imaginary parts of
-// unknowns that the system only couples on the boundary of the domain.
+// matrix (on the same rows: the subdomain is that of the local matrix)
 static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
                                      const IS *col, Mat *sub, void *ctx)
 {
@@ -515,11 +595,7 @@ static PetscErrorCode _setORASMatrix(PC pc, PetscInt n, const IS *row,
     _setAuxiliarySolver(pc, N);
   }
   else if(all) {
-    PetscErrorCode ierr = MatZeroEntries(sub[0]);
-    CHKERRQ(ierr);
-    ierr = MatSetOption(sub[0], MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE);
-    CHKERRQ(ierr);
-    ierr = MatAXPY(sub[0], 1., N, SUBSET_NONZERO_PATTERN);
+    PetscErrorCode ierr = _replaceEntries(sub[0], N);
     CHKERRQ(ierr);
   }
   PetscFunctionReturn(0);
