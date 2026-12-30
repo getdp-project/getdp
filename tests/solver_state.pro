@@ -10,7 +10,7 @@
    system solved before and after the loop needs the same number of
    iterations. Systems: with -getdp_solver auto, the options that GetDP gives
    the fields of a system are not those of the next system, whose unknowns have
-   the same names but another kind (BoomerAMG on the nodal unknowns u of the
+   the same names but another kind (multigrid on the nodal unknowns u of the
    first one, AMS on the edge unknowns u of the second one). Both stop getdp
    with an error otherwise. */
 

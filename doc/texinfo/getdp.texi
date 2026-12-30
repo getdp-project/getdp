@@ -8319,27 +8319,37 @@ Accelerate).
 @section Multigrid preconditioners
 
 @cindex Multigrid
+@cindex GAMG
 @cindex BoomerAMG
 @cindex AMS
 @cindex Fieldsplit
 
 An iterative solver with a multigrid preconditioner can be used when the
-problem allows it, e.g. with hypre (if PETSc was built with it):
+problem allows it:
 
 @itemize @bullet
 @item
 for a symmetric positive definite problem with nodal unknowns (a scalar
-potential): @code{-ksp_type cg -pc_type hypre -pc_hypre_type boomeramg}. In 3D
-the options @code{-pc_hypre_boomeramg_coarsen_type HMIS
+potential): @code{-ksp_type cg -pc_type gamg}, the algebraic multigrid of
+PETSc, or BoomerAMG of hypre (if PETSc was built with it): @code{-ksp_type cg
+-pc_type hypre -pc_hypre_type boomeramg}. In 3D the options
+@code{-pc_hypre_boomeramg_coarsen_type HMIS
 -pc_hypre_boomeramg_interp_type ext+i -pc_hypre_boomeramg_P_max 4
 -pc_hypre_boomeramg_agg_nl 1 -pc_hypre_boomeramg_strong_threshold 0.5} make
-each iteration much cheaper than with the default options, for a few more
-iterations, which pays off more and more as the number of processes grows;
+each iteration of BoomerAMG much cheaper than with its default options, for a
+few more iterations, which pays off more and more as the number of processes
+grows. Both need about the same number of iterations; BoomerAMG needs fewer on
+small problems with large jumps of the coefficients, and its setup is faster
+on a few processes when all the unknowns are nodal. On thousands of processes
+the setup of GAMG, which moves its coarse levels to fewer and fewer processes,
+is the faster one (for a Poisson problem at order 3 with 941 million unknowns
+on 4096 processes: 2 s instead of 7 s, for iterations that take 14 s);
 @item
 for a symmetric positive (semi-)definite problem whose unknowns are the
 circulations of a vector field on the edges of the mesh (lowest order edge
 elements, a single basis function, and a single harmonic: for a complex
-system in real arithmetic, see PRESB below): @code{-ksp_type cg -pc_type hypre
+system in real arithmetic, see PRESB below): the auxiliary space Maxwell
+solver (AMS) of hypre, @code{-ksp_type cg -pc_type hypre
 -pc_hypre_type ams}. GetDP gives the preconditioner the discrete gradient and
 the coordinates of the nodes that it needs. A matrix without mass term (e.g.
 magnetostatics without gauge), whose kernel contains the discrete gradients,
@@ -8406,32 +8416,34 @@ can be singular).
 
 @cindex Automatic solver
 
-With @code{-getdp_solver auto} (e.g. in @code{SetSolverOptions}, and if
-PETSc has hypre in real arithmetic) GetDP chooses an iterative solver from the
-basis functions of the unknowns:
+With @code{-getdp_solver auto} (e.g. in @code{SetSolverOptions}) GetDP
+chooses an iterative solver from the basis functions of the unknowns:
 
 @itemize @bullet
 @item
-BoomerAMG with the options above if they are all nodal (@code{BF_Node}, or
-@code{BF_GradNode} as for the scalar potential of an h-phi formulation);
+GAMG if they are all nodal (@code{BF_Node}, or @code{BF_GradNode} as for the
+scalar potential of an h-phi formulation). BoomerAMG, with the options above,
+is used instead if it is asked for with @code{-pc_type hypre} (with the prefix
+of the field in a fieldsplit, e.g.@: @code{-fieldsplit_phi_pc_type hypre}, or
+of PRESB, e.g.@: @code{-presb_fieldsplit_phi_pc_type hypre});
 @item
 AMS if they are all lowest order edge unknowns (@code{BF_Edge});
 @item
 for the high order spaces (@code{BF_H1Legendre}, @code{BF_HcurlLegendre},
-@code{BF_HcurlLegendreNoGrad}, @dots{}), BoomerAMG or AMS on their functions
+@code{BF_HcurlLegendreNoGrad}, @dots{}), GAMG or AMS on their functions
 of lowest order (the nodal functions, the Whitney functions), and SOR on the
 others, which make the field @code{high} (two levels in the order, as in
 p-multigrid). The iterations do not depend on the mesh, and grow moderately
-with the order: e.g.@: on the unit ball with @code{BF_H1Legendre}, 32, 47 and
-67 for the orders 2, 3 and 4 (330,537 unknowns at order 3, 4 processes: 2 s
-instead of 13 s with MUMPS), and on the unit cube with
+with the order: e.g.@: on the unit ball with @code{BF_H1Legendre}, 31, 47 and
+70 for the orders 2, 3 and 4 (330,537 unknowns at order 3, 4 processes: 3 s
+instead of 18 s with MUMPS), and on the unit cube with
 @code{BF_HcurlLegendreNoGrad} (curl-curl and a small mass term), 33 and 47
 for the orders 2 and 3. In H(curl), the space without the gradients of high
 order (@code{BF_HcurlLegendreNoGrad}) has fewer unknowns and needs fewer
 iterations when the right-hand side has a gradient part;
 @item
 otherwise the multiplicative block preconditioner @code{-pc_type fieldsplit}
-with BoomerAMG and AMS on the nodal and edge fields and a direct solver on the
+with GAMG and AMS on the nodal and edge fields and a direct solver on the
 other unknowns (global quantities, other basis functions), which make the
 field @code{rest}: as its block alone can be singular (e.g. with the global
 quantities of an electrode and of a circuit), the pseudo-inverse of the block
@@ -8445,14 +8457,14 @@ real arithmetic, i.e.@: the real system @code{[Ar, -Ai; Ai, Ar]} of
 Ai]}, for Ar and Ai symmetric positive semi-definite, e.g.@: eddy currents
 in the frequency domain (the curl-curl matrix and the conductivity mass
 matrix times the angular frequency). It is applied with two solves with the
-real matrix @code{Ar + Ai}, by AMS, BoomerAMG, or both in a fieldsplit, as
+real matrix @code{Ar + Ai}, by AMS, GAMG, or both in a fieldsplit, as
 above (with the prefix @code{-presb_}, e.g.@:
 @code{-presb_pc_hypre_ams_cycle_type}), the other unknowns making the field
-@code{rest} of a fieldsplit whose field @code{presb} has PRESB. On an
-induction heating problem (a helical coil around a tube, with an a-v
-formulation without gauge: 875,604 unknowns, 4 processes), it solves in 100
-iterations and 10 s, instead of 94 s with MUMPS (with a conductivity of
-0.01 S/m in the air, which can also be zero, see AMS above).
+@code{rest} of a fieldsplit whose field @code{presb} has PRESB. On the eddy
+current problem of the bonus of tutorial 13 (a coil above a plate, with the
+magnetic vector potential without gauge: 442,900 real unknowns, 8 processes),
+it solves in 38 iterations and 2.2 s, instead of 19.3 s with MUMPS (with a
+conductivity of 0.01 S/m in the air, which can also be zero, see AMS above).
 @end itemize
 
 @noindent The Krylov solver is GMRES with right preconditioning, whose
@@ -8464,6 +8476,12 @@ the same process), for which AMS, which only has the discrete gradient of one
 harmonic, cannot be used.
 These are defaults, which the PETSc options given explicitly replace (e.g.
 @code{-ksp_rtol 1e-10} or @code{-fieldsplit_h_pc_type lu}).
+
+AMS and PRESB need PETSc with hypre in real arithmetic. With another PETSc
+(e.g.@: in complex arithmetic), @code{-getdp_solver auto} still gives GAMG to
+the real systems with nodal unknowns, with SOR on their functions of higher
+order, and keeps the direct solver, with a warning, for the systems with edge
+unknowns and for those with several harmonics.
 
 Three options help with iterative solvers in nonlinear and time-dependent
 problems:
@@ -8564,7 +8582,7 @@ subdomain matrices differ from those of the eigenproblems. E.g.@: on a cube
 with 9 channels of a conductivity 10^6 times larger, crossing all the
 subdomains, with an electrode whose current is imposed (82,770 unknowns), it
 takes 7 to 13 iterations on 2 to 8 processes whatever the contrast, PCASM 15
-to 41, and BoomerAMG (@code{-getdp_solver auto}) 16 to 21, in less time at
+to 41, and BoomerAMG 16 to 21, in less time at
 this size. With @code{-getdp_coarse_constant}, the coarse space is instead
 one constant per subdomain (the Nicolaides coarse space, for a scalar
 problem), given to PCHPDDM as the deflation vector of the subdomain, which

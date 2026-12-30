@@ -19,9 +19,9 @@
 //    more and more iterations as the mesh is refined, or does not converge;
 //
 //  - 2: "-getdp_solver auto", which chooses a preconditioner from the unknowns
-//    of the system, here algebraic multigrid (hypre's BoomerAMG), whose number
-//    of iterations hardly depends on the size of the mesh (see the bonus for
-//    edge unknowns);
+//    of the system, here algebraic multigrid (PETSc's GAMG), whose number of
+//    iterations hardly depends on the size of the mesh (see the bonus for edge
+//    unknowns);
 //
 //  - 3, 4 and 5: domain decomposition preconditioners, in parallel, whose
 //    subdomains are the partitions of the mesh extended by an overlap of one

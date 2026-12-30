@@ -16,12 +16,12 @@ of the system with `SetSolverOptions`:
 | --- | --- |
 | 0 | Direct (MUMPS) |
 | 1 | GMRES with incomplete LU (ILU), the default of PETSc |
-| 2 | `-getdp_solver auto`: here algebraic multigrid (hypre's BoomerAMG) |
+| 2 | `-getdp_solver auto`: here algebraic multigrid (PETSc's GAMG) |
 | 3 | Restricted additive Schwarz (ASM) on the mesh partitions with their overlap |
 | 4 | ASM with a coarse space of one constant per subdomain |
 | 5 | ASM with the GenEO coarse space |
 
-The number of iterations of BoomerAMG hardly depends on the mesh, while GMRES
+The number of iterations of multigrid hardly depends on the mesh, while GMRES
 with ILU does not converge in 1000 iterations, even on the default mesh. ASM
 needs more and more iterations as the number of subdomains grows, as each
 iteration only exchanges information between neighboring subdomains: the
@@ -46,35 +46,49 @@ and eddy currents in the frequency domain, with PRESB.
 
 ## Results
 
-Iterations to decrease the residual by a factor 1e8, with 27,894 unknowns
+The numbers below were obtained on a laptop; the numbers of unknowns and of
+iterations change a little with the version of Gmsh, which makes the mesh and
+its partitions.
+
+Wall time and memory of the whole run in the steady state, on 8 processes,
+with the mesh refined by `-setnumber s 0.6`, `0.3` and `0.2`:
+
+| Unknowns | 28,033 | 197,696 | 648,918 |
+| --- | --- | --- | --- |
+| MUMPS | 0.5 s, 0.9 GB | 6.7 s, 5.7 GB | 36.0 s, 24.2 GB |
+| Multigrid | 0.3 s, 0.6 GB | 1.9 s, 1.9 GB | 6.1 s, 5.3 GB |
+| Multigrid, iterations | 20 | 23 | 23 |
+
+Iterations to decrease the residual by a factor 1e8, with 28,033 unknowns
 (`-setnumber s 0.6`), in the steady state and per time step with a time step
-of 10 s:
+of 10 s, with one process per subdomain:
 
 | Subdomains | 4 | 8 | 16 | 32 |
 | --- | --- | --- | --- | --- |
-| ASM, steady state | 27 | 52 | 65 | 119 |
-| ASM + one constant per subdomain | 20 | 25 | 27 | 26 |
-| ASM + GenEO | 7 | 8 | 11 | 12 |
-| BoomerAMG | 20 | 19 | 20 | 21 |
-| ASM, time step of 10 s | | 15 | | 20 |
-| ASM + one constant per subdomain | | 13 | | 14 |
-| ASM + GenEO | | 8 | | 7 |
-| BoomerAMG | | 14 | | 15 |
+| ASM, steady state | 27 | 52 | 84 | 98 |
+| ASM + one constant per subdomain | 21 | 26 | 27 | 28 |
+| ASM + GenEO | 8 | 12 | 11 | 15 |
+| Multigrid | 21 | 20 | 21 | 21 |
+| ASM, time step of 10 s | | 16 | | 19 |
+| ASM + one constant per subdomain | | 15 | | 15 |
+| ASM + GenEO | | 8 | | 8 |
+| Multigrid | | 14 | | 14 |
 
 With 36 time steps growing by a factor 1.25, from 10 s to 2e4 s, on 8
 processes (total iterations, setups of the preconditioner and wall time):
 
 | | Setup at each step | Reused preconditioner |
 | --- | --- | --- |
-| BoomerAMG | 610, 36, 2.9 s | 708, 2, 2.7 s |
-| ASM | 1012, 36, 5.2 s | 1162, 2, 4.6 s |
-| ASM + GenEO | 288, 36, 12.1 s | 396, 3, 6.5 s |
+| Multigrid | 611, 36, 4.5 s | 709, 2, 3.2 s |
+| ASM | 1065, 36, 6.4 s | 1201, 2, 5.4 s |
+| ASM + GenEO | 288, 36, 15.9 s | 400, 3, 7.1 s |
 
-The number of iterations of ASM grows with the time step, from 15 to 50 per
-step, while that of GenEO stays between 8 and 15. Reusing the preconditioner
-pays off most for GenEO, whose setup solves the local eigenproblems. All the
-solvers give the same temperatures, e.g. a mean temperature rise of the plate
-of 129.61 K in the steady state on the default mesh.
+The number of iterations of ASM grows with the time step, from 16 to 50 per
+step, while that of GenEO stays at 8 (between 8 and 17 with the reused
+preconditioner). Reusing the preconditioner pays off most for GenEO, whose
+setup solves the local eigenproblems. All the solvers give the same
+temperatures, e.g. a mean temperature rise of the plate of 129.64 K in the
+steady state on the default mesh.
 
 ## Features
 
@@ -105,8 +119,18 @@ partitions (or a divisor of their number):
 > gmsh plate.geo -3 -setnumber s 0.6 -part 8 -overlap 1 -save_all -o plate_8.msh
 > mpirun -np 8 getdp plate.pro -msh plate_8.msh -getdp_mesh_overlap -setnumber LinearSolver 5 -solve Analysis -pos Results
 ```
-BoomerAMG needs PETSc built with real numbers and hypre (otherwise GetDP warns
-and uses MUMPS), and PCHPDDM PETSc 3.25 or newer with SLEPc.
+With fewer processes than partitions, each process takes several partitions
+as its subdomain. For large meshes, Gmsh can write one file per partition, with
+the elements of its overlap and those around it (`-part_split -part_ghosts`,
+with Gmsh 5.0.1 or newer). GetDP is run in the same way, on as many
+processes as partitions, and each one only reads the file of its partition
+(`plate_8_1.msh` to `plate_8_8.msh` here):
+```
+> gmsh plate.geo -3 -setnumber s 0.6 -part 8 -overlap 1 -part_split -part_ghosts -save_all -o plate_8.msh
+```
+The automatic solver works here with any PETSc (GAMG is part of it; hypre's
+BoomerAMG is used instead with `-pc_type hypre`, if PETSc has hypre in real
+arithmetic), and PCHPDDM needs PETSc 3.25 or newer with SLEPc.
 
 Interactively with Gmsh: open `plate.pro` with "File->Open", choose the
 analysis and the linear solver, then press "Run".

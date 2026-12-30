@@ -33,12 +33,12 @@ whole run on 8 processes of a laptop (`-setnumber s 0.6`):
 
 | Problem (unknowns) | MUMPS | Automatic |
 | --- | --- | --- |
-| Magnetostatics (220,592) | 3.7 s (tree gauge) | AMS, 25, 1.1 s |
-| Eddy currents (441,184 real) | 20.4 s | PRESB, 38, 2.2 s |
+| Magnetostatics (221,450) | 3.6 s (tree gauge) | AMS, 26, 1.0 s |
+| Eddy currents (442,900 real) | 19.3 s | PRESB, 38, 2.2 s |
 
 GMRES with ILU does not converge in 1000 iterations. On the default mesh, the
-Joule losses in the plate are 39.24 W with both solvers. The magnetic energy is
-0.04379 J with AMS without gauge, and 0.04381 J with MUMPS and the tree gauge,
+Joule losses in the plate are 39.38 W with both solvers. The magnetic energy is
+0.04382 J with AMS without gauge, and 0.04384 J with MUMPS and the tree gauge,
 which keeps the part of the right-hand side that is not orthogonal to the
 gradients (both converge to the same value as the mesh is refined).
 

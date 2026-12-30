@@ -220,15 +220,13 @@ if(HAVE_GMSH_HIERARCHICAL)
                 "-setnumber shape 1 -setnumber GaugeType 1 -setnumber p 3"
                 MESH "-setnumber res 0.5")
   # -getdp_solver auto on the high order functions of 11d (BF_H1Legendre of
-  # order 2): BoomerAMG on the nodal functions and SOR on the others (16-19
+  # order 2): GAMG on the nodal functions and SOR on the others (17-20
   # iterations), with the results of the direct solver (the reference of 11d)
-  if(TEST_HYPRE)
-    getdp_test(NAME tutorial_11i DIR tutorials/11-High_order/bonus BINARY
-               GMSH "ball.geo -3 -setnumber order 2 -bin"
-               GETDP "ball.pro -solve \#1 -pos \#1 -setnumber order 2 \
-                      -getdp_solver auto -ksp_rtol 1e-12 -ksp_max_it 200 \
-                      -ksp_error_if_not_converged")
-  endif()
+  getdp_test(NAME tutorial_11i DIR tutorials/11-High_order/bonus BINARY
+             GMSH "ball.geo -3 -setnumber order 2 -bin"
+             GETDP "ball.pro -solve \#1 -pos \#1 -setnumber order 2 \
+                    -getdp_solver auto -ksp_rtol 1e-12 -ksp_max_it 200 \
+                    -ksp_error_if_not_converged")
 endif()
 
 tutorial_test(12a 12-Cohomology induction "" MESH "-setnumber s 2")
@@ -249,8 +247,8 @@ tutorial_test(12g 12-Cohomology induction
               MESH "-setnumber s 2")
 # PRESB (-getdp_solver auto for a complex system in real arithmetic, with
 # hypre): the h-phi formulation of 12a, whose edge and nodal unknowns get AMS
-# and BoomerAMG in the solves of B, and its cuts a direct solver; the results
-# must be those of the direct solver (the reference of 12a: 83-87 iterations on
+# and GAMG in the solves of B, and its cuts a direct solver; the results
+# must be those of the direct solver (the reference of 12a: 89-92 iterations on
 # 1, 2 and 3 ranks)
 if(TEST_HYPRE)
   getdp_test(NAME tutorial_12h DIR tutorials/12-Cohomology BINARY
@@ -311,9 +309,9 @@ forces_test(15c "-setnumber Angle 2")
 # Tutorial 13 solves its heat conduction problem with the direct solver, on a
 # coarser mesh than the tutorial's: in the steady state, with a constant time
 # step (the matrix is generated once, then GenerateRHS and SolveAgain), and with
-# growing time steps; then with -getdp_solver auto (hypre's BoomerAMG: 15-16
-# iterations on 1 to 3 ranks in the steady state), also with the reuse of the
-# preconditioner from one time step to the next
+# growing time steps; then with -getdp_solver auto (GAMG, in any build: 23-27
+# iterations on 1 to 3 ranks in the steady state on this coarse mesh), also
+# with the reuse of the preconditioner from one time step to the next
 function(solvers_test name opts)
   getdp_test(NAME tutorial_${name} DIR tutorials/13-Linear_solvers BINARY
              GMSH "plate.geo -3 -setnumber s 2 -bin"
@@ -324,11 +322,9 @@ set(growing_dt "-setnumber Analysis 2 -setnumber tMax 1000")
 solvers_test(13a "")
 solvers_test(13b "${constant_dt}")
 solvers_test(13c "${growing_dt}")
-if(TEST_HYPRE)
-  solvers_test(13d "-setnumber LinearSolver 2 -setnumber MaxIt 25 \
-                    -ksp_error_if_not_converged")
-  solvers_test(13e "-setnumber LinearSolver 2 ${growing_dt}")
-endif()
+solvers_test(13d "-setnumber LinearSolver 2 -setnumber MaxIt 35 \
+                  -ksp_error_if_not_converged")
+solvers_test(13e "-setnumber LinearSolver 2 ${growing_dt}")
 # and its domain decomposition solvers, on the 6 partitions of the mesh with
 # their overlap: PCASM (17-19 iterations on 2 and 3 ranks in the steady state),
 # and PCHPDDM with a constant per subdomain (13-14) and with GenEO (5); then
@@ -1706,7 +1702,10 @@ if(TEST_HYPRE)
                       -ksp_rtol 1e-10 -ksp_max_it 40 \
                       -ksp_error_if_not_converged")
   endfunction()
-  ams_air_test(1 "-setnumber Source 0 -solve Harmonic -pos Map")
+  # (1: the smallest components of b, 1e-4 times the largest, only agree to
+  # 1.4e-6 with the reference, made with BoomerAMG on the nodal unknowns)
+  ams_air_test(1 "-setnumber Source 0 -solve Harmonic -pos Map"
+               REFERENCE_TOLERANCE 1e-5)
   ams_air_test(2 "-setnumber Source 1 -solve Transient -pos Map")
   ams_air_test(7 "-setnumber Source 1 -solve StaticTransient -pos Map \
                   -getdp_reuse_preconditioner 2")

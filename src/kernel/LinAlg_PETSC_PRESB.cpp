@@ -26,7 +26,7 @@
 // omega times the conductivity mass matrix), and which is applied with two
 // solves with B = Ar + Ai: h = B^-1 (f + g), y = B^-1 (Ar h - f), x = h - y.
 // B is a real matrix of the type of Ar, solved by AMS (edge unknowns),
-// BoomerAMG (nodal unknowns) or a fieldsplit of both (by type of Dofs), with
+// GAMG (nodal unknowns) or a fieldsplit of both (by type of Dofs), with
 // the prefix presb_ (e.g. -presb_pc_hypre_ams_cycle_type). With Ai negative
 // semi-definite (the opposite convention of the time dependence), the
 // imaginary parts are taken with the opposite sign, which gives Ai >= 0.
@@ -169,7 +169,7 @@ static PetscErrorCode _destroyPRESB(PC pc)
   PetscFunctionReturn(PETSC_SUCCESS);
 }
 
-// The solver of B: AMS or BoomerAMG if the pairs are of a single type of Dofs,
+// The solver of B: AMS or GAMG if the pairs are of a single type of Dofs,
 // a multiplicative fieldsplit with one field per type otherwise, AMS being
 // given the discrete gradient of the real rows of its type (see _setupAMS)
 static void _setupPRESBSolver(_PRESB *p)
@@ -205,9 +205,11 @@ static void _setupPRESBSolver(_PRESB *p)
   DofKind k0 = _kindOfDofType(types[0]);
   if(types.size() == 1 && (k0 == DOF_KIND_NODE || k0 == DOF_KIND_EDGE)) {
     DofKind k = k0;
-    _try(PCSetType(pc, PCHYPRE));
-    _try(PCHYPRESetType(pc, k == DOF_KIND_NODE ? "boomeramg" : "ams"));
-    if(k == DOF_KIND_NODE)
+    if(k == DOF_KIND_EDGE) {
+      _try(PCSetType(pc, PCHYPRE));
+      _try(PCHYPRESetType(pc, "ams"));
+    }
+    else // (GAMG, or BoomerAMG on request: see _setAutoFieldOptions)
       _setAutoFieldOptions("-presb_", {"", {types[0]}}, 0, comm);
   }
   else {

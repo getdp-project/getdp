@@ -2018,30 +2018,20 @@ std::vector<int> _typesOfUnknowns(struct DofData *D, Mat A,
 
 // Whether -getdp_solver auto is set (e.g. by SetSolverOptions): an
 // iterative solver chosen from the basis functions of the unknowns (see
-// _autoSolver). It needs hypre, which PETSc only has in real arithmetic.
+// _autoSolver)
 static bool _autoSolverOn()
 {
   char s[64];
   PetscBool set = PETSC_FALSE;
   _try(PetscOptionsGetString(NULL, NULL, "-getdp_solver", s, sizeof(s), &set));
-  if(!set || strcmp(s, "auto")) return false;
-#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
-  return true;
-#else
-  static bool warned = false;
-  if(!warned)
-    Message::Warning("-getdp_solver auto needs PETSc with hypre in real "
-                     "arithmetic: using the default solver");
-  warned = true;
-  return false;
-#endif
+  return set && !strcmp(s, "auto");
 }
 
 // The kind of the unknowns of a type of Dofs for -getdp_solver auto: those of
 // nodal basis functions (BF_Node, or BF_GradNode, e.g. the scalar potential of
-// h-phi formulations) get BoomerAMG, those of lowest order edge basis functions
-// (BF_Edge) get AMS, and the others (global quantities, other basis functions)
-// a direct solver
+// h-phi formulations) get algebraic multigrid, those of lowest order edge basis
+// functions (BF_Edge) get AMS, and the others (global quantities, other basis
+// functions) a direct solver
 DofKind _kindOfDofType(int numType)
 {
   for(int i = 0; i < List_Nbr(Problem_S.FunctionSpace); i++) {
@@ -2202,8 +2192,9 @@ static bool _report(KSP ksp)
   return !failed;
 }
 
-// The options of BoomerAMG with the given prefix for -getdp_solver auto and
-// for the solver that cleans the right-hand side for AMS (_cleanRHSWith): HMIS
+// The options of BoomerAMG with the given prefix for -getdp_solver auto (when
+// it is asked for instead of GAMG, see _setAutoFieldOptions) and for the
+// solver that cleans the right-hand side for AMS (_cleanRHSWith): HMIS
 // coarsening with extended+i interpolation and aggressive coarsening, whose
 // setup is much cheaper than that of the default (Falgout) coarsening in 3D
 void _setBoomerAMGOptions(const std::string &prefix)
@@ -2214,8 +2205,6 @@ void _setBoomerAMGOptions(const std::string &prefix)
   _setDefaultOption(prefix + "pc_hypre_boomeramg_agg_nl", "1");
   _setDefaultOption(prefix + "pc_hypre_boomeramg_strong_threshold", "0.5");
 }
-
-#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
 
 // The options of the direct solver of the field "rest" of -getdp_solver auto
 // with the given prefix, n being the number of its unknowns on this rank (see
@@ -2236,11 +2225,29 @@ void _setRestOptions(const std::string &prefix, PetscInt n, MPI_Comm comm)
 #endif
 }
 
+// Whether the user asks for BoomerAMG instead of GAMG for nodal unknowns, with
+// the option -<prefix>pc_type hypre (see _setAutoFieldOptions)
+static bool _userAsksHypre(const std::string &prefix)
+{
+  char type[256];
+  PetscBool set = PETSC_FALSE;
+  _try(PetscOptionsGetString(NULL, NULL, (prefix + "pc_type").c_str(), type,
+                             sizeof(type), &set));
+  return set && !strcmp(type, "hypre");
+}
+
 // The options of a field of the fieldsplit of -getdp_solver auto, with the
-// given prefix, n being the number of its unknowns on this rank: BoomerAMG for
-// the nodal unknowns of lowest order, AMS for the edge ones, a smoother for
-// the unknowns of higher order (the field "high"), and a direct solver for
-// the others (the field "rest", see _setRestOptions)
+// given prefix, n being the number of its unknowns on this rank: algebraic
+// multigrid for the nodal unknowns of lowest order, AMS for the edge ones, a
+// smoother for the unknowns of higher order (the field "high"), and a direct
+// solver for the others (the field "rest", see _setRestOptions). The multigrid
+// is GAMG of PETSc, which moves its coarse levels to fewer and fewer ranks.
+// BoomerAMG keeps them on all the ranks, where each rank ends up with one
+// unknown or none, coupled to unknowns of a hundred other ranks: on 4096 ranks
+// its setup took 7 s instead of 3 s for a billion unknowns and 8 s instead of
+// 2 s for 251 million (Poisson at order 2), whose solve then no longer scaled
+// beyond 1024 ranks. BoomerAMG is used if the user asks for it
+// (-<prefix>pc_type hypre).
 void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
                           PetscInt n, MPI_Comm comm)
 {
@@ -2251,9 +2258,12 @@ void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
   if(field.types.size() > 1 && k != DOF_KIND_HIGH) k = DOF_KIND_OTHER;
   switch(k) {
   case DOF_KIND_NODE:
-    _setDefaultOption(prefix + "pc_type", "hypre");
-    _setDefaultOption(prefix + "pc_hypre_type", "boomeramg");
-    _setBoomerAMGOptions(prefix);
+    if(_userAsksHypre(prefix)) {
+      _setDefaultOption(prefix + "pc_hypre_type", "boomeramg");
+      _setBoomerAMGOptions(prefix);
+    }
+    else
+      _setDefaultOption(prefix + "pc_type", "gamg");
     break;
   case DOF_KIND_EDGE:
     _setDefaultOption(prefix + "pc_type", "hypre");
@@ -2265,9 +2275,10 @@ void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
 }
 
 // With -getdp_solver auto, sets up the new solver ksp of the matrix A from the
-// kinds of its unknowns (see _kindOfDofType): BoomerAMG if they are all nodal,
+// kinds of its unknowns (see _kindOfDofType): algebraic multigrid if they are
+// all nodal (GAMG, or BoomerAMG with -pc_type hypre: see _setAutoFieldOptions),
 // AMS if they are all edge unknowns, and otherwise a multiplicative fieldsplit
-// with BoomerAMG and AMS on the nodal and edge fields and a direct solver on
+// with multigrid and AMS on the nodal and edge fields and a direct solver on
 // the rest (see _fieldsOfTypes): the pseudo-inverse (SVD) of its block if it
 // has at most 1000 unknowns, MUMPS with null pivot detection otherwise, as this
 // block alone can be singular (e.g. the global quantities of an electrode and
@@ -2282,10 +2293,22 @@ void _setAutoFieldOptions(const std::string &prefix, const DofField &field,
 // unknowns and several harmonics for which PRESB cannot be used. These are
 // defaults: the options of the database (e.g. -ksp_rtol,
 // -fieldsplit_he_pc_type) are applied after. A complex system (in real
-// arithmetic) gets PRESB instead (see _autoSolverPRESB).
+// arithmetic) gets PRESB instead (see _autoSolverPRESB). AMS and PRESB need
+// PETSc with hypre in real arithmetic: without it only the real systems
+// without edge unknowns get an iterative solver (GAMG is part of PETSc, in
+// real and in complex arithmetic), and the others keep the direct solver.
 static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
 {
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
   if(D->NbrHar == 2 && _autoSolverPRESB(D, ksp, A)) return;
+#else
+  if(D->NbrHar > 1) {
+    Message::Warning("-getdp_solver auto keeps the direct solver for a system "
+                     "with several harmonics (PRESB needs PETSc with hypre in "
+                     "real arithmetic)");
+    return;
+  }
+#endif
   std::map<int, std::vector<PetscInt> > rows;
   std::vector<int> types = _typesOfUnknowns(D, A, rows);
   int nnode = 0, nedge = 0;
@@ -2295,6 +2318,14 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
     if(k == DOF_KIND_EDGE) nedge++;
   }
   if(!nnode && !nedge) return;
+#if !defined(PETSC_HAVE_HYPRE) || defined(PETSC_USE_COMPLEX)
+  if(nedge) {
+    Message::Warning("-getdp_solver auto keeps the direct solver for edge "
+                     "unknowns (AMS needs PETSc with hypre in real "
+                     "arithmetic)");
+    return;
+  }
+#endif
   // AMS only has the discrete gradient of one harmonic (PRESB gives it the
   // rows of the real parts, see _setupAMS)
   if(nedge && D->NbrHar > 1) {
@@ -2309,9 +2340,20 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
   _try(KSPSetPCSide(ksp, PC_RIGHT));
   _try(KSPSetTolerances(ksp, 1e-8, PETSC_DEFAULT, PETSC_DEFAULT, 1000));
   if(types.size() == 1) {
-    _try(PCSetType(pc, PCHYPRE));
-    _try(PCHYPRESetType(pc, nnode ? "boomeramg" : "ams"));
-    if(nnode) _setBoomerAMGOptions("-");
+#if defined(PETSC_HAVE_HYPRE) && !defined(PETSC_USE_COMPLEX)
+    if(nedge) {
+      _try(PCSetType(pc, PCHYPRE));
+      _try(PCHYPRESetType(pc, "ams"));
+      return;
+    }
+    if(_userAsksHypre("-")) {
+      _try(PCSetType(pc, PCHYPRE));
+      _try(PCHYPRESetType(pc, "boomeramg"));
+      _setBoomerAMGOptions("-");
+      return;
+    }
+#endif
+    _try(PCSetType(pc, PCGAMG));
     return;
   }
   _try(PCSetType(pc, PCFIELDSPLIT));
@@ -2324,9 +2366,6 @@ static void _autoSolver(struct DofData *D, KSP ksp, Mat A)
                          PetscObjectComm((PetscObject)A));
   }
 }
-#else
-static void _autoSolver(struct DofData *D, KSP ksp, Mat A) {}
-#endif
 
 // Inexact Newton: in an IterativeLoopAdvanced with LinearSolverTolerance, the
 // relative tolerance of the linear solves is fixed, or adaptive between a
