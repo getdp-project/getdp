@@ -582,14 +582,29 @@ def mpi_environment():
     return env
 
 
+def read_getdp_info_cache(cache, key):
+    """The output of "getdp -info" kept in the file "cache", or None if the
+    file is not there or is that of another executable."""
+    try:
+        with open(cache) as f:
+            if f.readline().rstrip('\n') == key:
+                return f.read()
+    except OSError:
+        pass
+    return None
+
+
 def getdp_info(getdp):
     """The output of "getdp -info", or None if it does not complete.
 
     The output goes to a file rather than a pipe, and is cached next to
     the executable (for as long as the executable is unchanged), so that
     the tests of a run call "getdp -info" only once: on Windows, under
-    Cygwin, it was seen to hang once in a while, for several tests in a
-    row, which then took the whole test timeout.
+    Cygwin, it was seen to hang once in a while, also three times in a row
+    from one test while the same call from the next test returned at once.
+    A call that hangs is thus given 20 s (it takes a fraction of a second),
+    and before trying again the cache is read once more, since another
+    test may have written it meanwhile.
     """
     exe = getdp if os.path.isfile(getdp) else shutil.which(getdp)
     cache, key = None, None
@@ -598,46 +613,55 @@ def getdp_info(getdp):
         key = '{} {}'.format(st.st_size, st.st_mtime_ns)
         cache = os.path.join(os.path.dirname(os.path.abspath(exe)),
                              '.getdp-info.txt')
+        info = read_getdp_info_cache(cache, key)
+        if info is not None:
+            return info
+    info = None
+    for attempt in range(3):
+        # (a new file for each attempt: a call that hangs may keep its own)
+        fd, path = tempfile.mkstemp(
+            prefix='getdp-info-', suffix='.txt',
+            dir=os.path.dirname(cache) if cache else None)
+        os.close(fd)
         try:
-            with open(cache) as f:
-                if f.readline().rstrip('\n') == key:
-                    return f.read()
-        except OSError:
-            pass
-    fd, path = tempfile.mkstemp(prefix='getdp-info-', suffix='.txt',
-                                dir=os.path.dirname(cache) if cache else None)
-    os.close(fd)
-    try:
-        info = None
-        for attempt in range(3):
+            timed_out = False
             with open(path, 'w') as f:
                 try:
                     subprocess.run([getdp, '-info'], check=False,
                                    stdin=subprocess.DEVNULL, stdout=f,
-                                   stderr=subprocess.STDOUT, timeout=60)
+                                   stderr=subprocess.STDOUT, timeout=20)
                 except subprocess.TimeoutExpired:
                     print('[requires] getdp -info timed out (attempt {})'
                           .format(attempt + 1), flush=True)
-                    continue
+                    timed_out = True
                 except OSError as exc:
                     print('[requires] ERROR running getdp -info: {}'.format(
                         exc), flush=True)
                     break
+            if timed_out:
+                if cache:
+                    info = read_getdp_info_cache(cache, key)
+                    if info is not None:
+                        break
+                continue
             with open(path) as f:
                 info = f.read()
+            if cache:
+                # (written whole and renamed, since tests run concurrently)
+                with open(path, 'w') as f:
+                    f.write(key + '\n' + info)
+                try:
+                    os.replace(path, cache)
+                except OSError:
+                    pass  # (e.g. the cache open in another test, on Windows)
             break
-        if info is not None and cache:
-            # (written whole and renamed, since tests run concurrently)
-            with open(path, 'w') as f:
-                f.write(key + '\n' + info)
+        finally:
             try:
-                os.replace(path, cache)
+                if os.path.exists(path):
+                    os.remove(path)
             except OSError:
-                pass  # (e.g. the cache open in another test, on Windows)
-        return info
-    finally:
-        if os.path.exists(path):
-            os.remove(path)
+                pass  # (still open in a call that hangs, on Windows)
+    return info
 
 
 def run_step(label, executable, args, workdir, env=None, output=None):
