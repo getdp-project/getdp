@@ -22,7 +22,7 @@
 // the surface gradient, divergence and curl. "Transmission" chooses its
 // approximation:
 //
-//  - 0: none, i.e. ASM (only for the first method);
+//  - 0: none, i.e. ASM (with "-getdp_mesh_overlap" only);
 //
 //  - 1: first order, Lambda = 1: the absorbing condition of the domain;
 //
@@ -39,16 +39,16 @@
 //    "-getdp_mesh_overlap" for both methods.
 //
 // As in the tutorial, the auxiliary fields are only unknowns of the matrices
-// of the subdomains, and none of these terms changes the solution. For
-// instance, on 8 subdomains:
-//
-//   gmsh ground.geo -3 -part 8 -overlap 1 -save_all -o ground_8.msh
-//   mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_mesh_overlap
-//     -setnumber LinearSolver 1 -solve Analysis -pos Results
-//   mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_substructured
-//     -setnumber LinearSolver 2 -solve Analysis -pos Results
-//
-// See the README.md file for the results.
+// of the subdomains, and none of these terms changes the solution. What to
+// expect: with an overlap the condition of first order is again enough, and
+// only the PML saves iterations, at the price of much larger subdomains.
+// Without overlap the conditions matter: the one of second order saves a
+// quarter to a third of the iterations of the first order one, and the Pade
+// condition more than half (with two terms: more do not help on these
+// partitions, and each one adds a tangential and a scalar field). With a
+// PETSc built with real numbers the iterations are the same with an overlap,
+// and more numerous without (several times more at first order).
+// See the README.md file for the command lines.
 
 Include "ground_common.pro";
 

@@ -24,13 +24,33 @@
 //    at each run. The meshes of two positions have nothing in common.
 //
 // All three compute the same physical problem (magnetostatics, as in tutorial
-// 3, with the magnets as source), and their results can be compared (see
-// README.md): with the moving band and the sliding surface, the meshes of the
-// iron and of the magnets are the same at each position, while full remeshing
-// changes them, and its small cogging torque is noisier.
+// 3, with the magnets as source), and their results can be compared. The
+// cogging torque has 12 periods per turn (the least common multiple of 4
+// poles and 6 slots), and the three methods agree within a few percent on
+// its peak, and much better on the flux linkages. With the moving band and
+// the sliding surface, the meshes of the iron and of the magnets are the same
+// at each position, and the difference between the two is smooth: the two
+// meshes of the air gap differ, and so do their discretization errors. Full
+// remeshing changes all the mesh: its small cogging torque is noisier (it is
+// not exactly zero at the positions where it should be by symmetry), a noise
+// that does not decrease with the angle step, and it is much slower, with
+// one mesh and one run per position.
 //
 // The torque is computed with the eggshell method of tutorial 15, on the layer
-// of air elements touching the rotor.
+// of air elements touching the rotor. It is written in "T.txt" and the flux
+// linkages in "Flux_0.txt", "Flux_1.txt" and "Flux_2.txt", as functions of
+// the angle; their derivatives with respect to the angle give the
+// electromotive forces at a given speed ("e = omega dPhi/dtheta"). The field
+// is written in "b.pos" and "az.pos", by default at each position, each one
+// replacing the previous one in the Gmsh window, so that the rotor is seen
+// turning, or only at the last position with "-setnumber ShowField 0", which
+// makes the run about 3 times faster.
+//
+// With full remeshing, each angle is a run of Gmsh and of GetDP, with
+// "-setnumber Method 2 -setnumber Angle <angle>" given to both, e.g. in a
+// loop of the shell. In the Gmsh window, the angle is a parameter of the
+// geometry with a "Loop" attribute: "Run" goes through its values, meshing
+// the geometry again before each run of GetDP.
 
 Include "machine_common.pro";
 

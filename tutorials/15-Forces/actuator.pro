@@ -75,7 +75,16 @@
 // displacement is the derivative of the magnetic coenergy with respect to it,
 // at constant current. The coenergy is printed, and can be computed for two
 // close values of the air gap (or of the shift, or of the rotation of the
-// armature) to compare its finite difference with the force (see README.md).
+// armature) to compare its finite difference with the force. On a fine mesh
+// ("-setnumber s 0.5") the two agree within a few percent for the small
+// sideways force, and much better for the vertical force and the torque. The
+// eggshell needs a single solution, where the virtual work needs several
+// meshes, whose differences blur the differences of coenergy.
+//
+// The force is printed in "F.txt", the torque in "T.txt" and the coenergy in
+// "Coenergy.txt". The nodal forces "f.pos" are vectors at the nodes of the
+// armature, and the displacement "u.pos" is shown as the deformed armature,
+// magnified 2000 times.
 
 Include "actuator_common.pro";
 

@@ -6,105 +6,97 @@
 //
 //   -div(grad u) - k^2 u = source,  with k = 2 Pi Freq / c,
 //
-// with d_n u = 0 on the surface of the ground, a free surface that reflects
-// the waves, and the absorbing condition d_n u = i k u on its sides and its
-// bottom, which lets them leave the domain. The condition on the surface is
-// the natural one of the formulation: nothing is written for it. The mesh
-// follows the frequency, with a given number of elements per wavelength: the
-// number of unknowns grows as Freq^2 in 2D and as Freq^3 in 3D. The elements
-// are of second order (see tutorial 11): at first order the phase of the
-// discrete waves drifts over the many wavelengths of the domain, unless the
-// mesh is much finer.
+// with d_n u = 0 on the surface of the ground (a free surface, which reflects
+// the waves: the natural condition of the formulation) and the absorbing
+// condition d_n u = i k u on its sides and its bottom. The mesh has a given
+// number of elements per wavelength, of second order (see tutorial 11): at
+// first order the phase of the waves drifts over the many wavelengths of the
+// domain, unless the mesh is much finer.
 //
-// The matrix is complex, symmetric and indefinite. The iterative solvers of
-// tutorial 13 do not work for it: algebraic multigrid and the coarse spaces of
-// the Schwarz methods are built for the smooth functions that elliptic problems
-// are slow to converge on, and the Schwarz method itself (ASM), which solves
-// the problem in each subdomain with u given on its boundary, a wall that
-// reflects the waves, needs more and more iterations as the frequency grows.
-// The subdomains must instead let the waves through their boundaries: they
-// are given a transmission condition there, of the same kind as the
-// absorbing condition of the domain. Such "optimized" Schwarz methods come in
-// two flavors in GetDP, both on the partitions of the mesh made by Gmsh, with
-// one MPI process per partition:
+// The matrix is complex, symmetric and indefinite, and the iterative solvers
+// of tutorial 13 do not work for it. Multigrid and coarse spaces are built for
+// the smooth functions that elliptic problems are slow to converge on. The
+// Schwarz method (ASM) solves each subdomain with u given on its boundary,
+// which reflects the waves like a wall, and needs more and more iterations as
+// the frequency grows. Optimized Schwarz methods replace this condition by a
+// transmission condition, which lets the waves leave the subdomain.
 //
-//  - the optimized restricted additive Schwarz method (ORAS) is ASM, the
-//    preconditioner of tutorial 13 on the partitions with their overlap
-//    ("-getdp_mesh_overlap" on the command line), with the transmission
-//    condition in the matrices of the subdomains;
+// The mesh is partitioned by Gmsh, and each MPI process gets one partition:
 //
-//  - the substructured optimized Schwarz method ("-getdp_substructured" on the
-//    command line) works on the partitions without overlap: the unknowns of
-//    the Krylov method are then the data that the subdomains exchange through
-//    their interfaces, far fewer than those of the system.
+//  - a partition is the set of elements of a process: the partitions do not
+//    overlap;
+//  - the interface between two partitions is what they share (a line in 2D, a
+//    surface in 3D), with the unknowns on it. Each of these unknowns belongs
+//    to one of the processes that share it;
+//  - the overlap of a partition is made of the layers of elements of the
+//    other partitions around it ("-overlap" in Gmsh);
+//  - the subdomain of a process is what it solves: its partition, or with
+//    "-getdp_mesh_overlap" its partition and its overlap. The transmission
+//    condition is written on its boundary: the interfaces of the partition
+//    without overlap, the outer boundary of the overlap with one.
 //
-// Three sets of the mesh must be told apart. A partition is the set of
-// elements that Gmsh gives to a process. The interface between two partitions
-// is what they share (a line in 2D, a surface in 3D), with the unknowns on it:
-// the boundary of a partition is made of its interfaces with its neighbors.
-// The subdomain of a process is what it solves: its partition, or with
-// "-getdp_mesh_overlap" its partition and its overlap, the layers of elements
-// of its neighbors around it. The boundary of the subdomain is then the outer
-// boundary of the overlap, inside the neighbors; without overlap it is made
-// of the interfaces.
+// GetDP has two optimized Schwarz methods:
 //
-// ORAS has no interface: at each iteration of GMRES, on the whole system, a
-// process gets the residual in its overlap from its neighbors, solves its
-// subdomain and keeps the result in its partition only. The substructured
-// solver exchanges data on the interfaces, and this data is the unknown of
-// GMRES: for each side of each interface, one number per unknown of the
-// interface, the right-hand side that the subdomain on this side gets from its
-// neighbor (with the condition d_n u = T u, the value of d_n u - T u of the
-// neighbor). At each iteration a process solves its subdomain with the data
-// it has got, makes the data of the other side of its interfaces from its own
-// solution there, and sends it. The interfaces do not move when this solver is
-// given an overlap (for the PML): the layers of overlap are then the
-// transmission operator T, and their unknowns never leave the subdomain.
+//  - The optimized restricted additive Schwarz method (ORAS,
+//    "-getdp_mesh_overlap") is a preconditioner of the system: the ASM of
+//    tutorial 13 on the subdomains with overlap, with the transmission
+//    condition in their matrices. GMRES works on all the unknowns. At each
+//    iteration a process gets the residual on the unknowns of its overlap
+//    from the processes that they belong to, solves its subdomain, and only
+//    keeps the solution on its own unknowns ("restricted"): nothing is sent
+//    back, and no data is attached to the interfaces.
+//
+//  - The substructured method ("-getdp_substructured") works on the
+//    subdomains without overlap, and GMRES only works on the data that they
+//    exchange on the interfaces: far fewer unknowns than those of the system,
+//    and no preconditioner. With the condition d_n u = T u, this data is the
+//    value of d_n u - T u of the neighbor, i.e. the right-hand side of the
+//    condition: one number per unknown of the interface, for each of its two
+//    sides. At each iteration a process solves its subdomain with the data
+//    that it got, makes the data for its neighbors from its solution on the
+//    interfaces (without computing a normal derivative), and sends it. At
+//    convergence the solutions of two neighbors agree on their interface.
+//    The tolerance is that of this system on the interfaces: GetDP also
+//    prints the residual of the system itself at the end.
 //
 // In both cases the transmission condition is written in the formulation, as
-// terms on the "SubdomainBoundary" group: the boundary of the subdomain of
-// each process, which GetDP builds from the partitions (and their overlap).
-// These terms only go in the matrices of the subdomains, not in the system.
-// The best condition would be the operator that maps u to d_n u for the waves
-// that leave the subdomain: in a homogeneous medium with a straight boundary,
+// terms on a "SubdomainBoundary" group, the boundary of the subdomain of each
+// process. These terms only go in the matrices of the subdomains, not in the
+// system: they change the number of iterations, not the solution. The best
+// condition would be the operator that maps u to d_n u for the waves that
+// leave the subdomain: in a homogeneous medium with a straight boundary,
 // d_n u = i k Sqrt(1 + (tangential Laplacian) / k^2) u. It is not local, and
-// the conditions approximate it. "Transmission" chooses one:
+// "Transmission" chooses an approximation:
 //
-//  - 0: none, i.e. ASM (only for the first method);
-//
+//  - 0: none, i.e. ASM (with "-getdp_mesh_overlap" only);
 //  - 1: first order, d_n u = i k u (the square root replaced by 1): the
 //    absorbing condition of the domain, exact for the waves that hit the
 //    boundary head-on;
-//
 //  - 2: second order, d_n u = S u + dS (tangential Laplacian) u, from the
 //    expansion of the square root, which also lets through most of the waves
 //    that hit the boundary at an angle;
-//
 //  - 3: a Pade (rational) approximation of the square root with "NbrPade"
 //    terms, accurate up to grazing incidence, at the price of one auxiliary
 //    unknown field per term on the boundary of the subdomain;
+//  - 4: a perfectly matched layer (PML) in the overlap, which damps the waves
+//    that leave the partition, on a mesh with a few layers of overlap
+//    ("-overlap 3"). The substructured method then needs the overlap as well
+//    ("-getdp_substructured -getdp_mesh_overlap"): the data is still
+//    exchanged on the interfaces, where the PML starts, and the layers of
+//    overlap play the role of T. Their unknowns never leave the subdomain.
 //
-//  - 4: a perfectly matched layer (PML) in the overlap of the subdomain, which
-//    damps the waves that leave it: the mesh must then have a few layers of
-//    overlap ("-overlap 3" or more), which the substructured solver uses as
-//    well, as part of its transmission operator ("-getdp_substructured" with
-//    "-getdp_mesh_overlap").
-//
-// For instance, on 8 subdomains:
-//
-//   gmsh ground.geo -2 -part 8 -overlap 1 -save_all -o ground_8.msh
-//   mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_mesh_overlap
-//     -setnumber LinearSolver 1 -solve Analysis -pos Results
-//   mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_substructured
-//     -setnumber LinearSolver 2 -solve Analysis -pos Results
-//
-// (Without "-getdp_mesh_overlap" the substructured solver does not use the
-// overlap of the mesh file.) In 3D, add "-setnumber Dim 3" to both, and mesh
-// with "-3". GetDP prints the number of iterations of each solve; for the
-// substructured solver, whose tolerance is that of the system on the
-// interfaces, it also prints the residual of the system itself. See the
-// README.md file for the results at several frequencies and numbers of
-// subdomains.
+// GetDP prints the number of iterations of GMRES. What to expect: the
+// iterations of ASM grow fast with the frequency, those of the optimized
+// methods hardly do. With an overlap the condition of first order already
+// works well, and the better ones save a few iterations; without overlap the
+// condition of second order is needed. The Pade condition and the PML cost
+// more per iteration (auxiliary fields, layers of overlap), which only pays
+// off on straight boundaries in a homogeneous medium, unlike the partitions
+// made here. In all cases the iterations grow with the number of partitions,
+// as there is no coarse space. With a PETSc built with real numbers the
+// system is solved as a real one of twice the size, and GMRES needs somewhat
+// more iterations (about twice as many for the methods that converge slowly).
+// See the README.md file for the command lines.
 
 Include "ground_common.pro";
 

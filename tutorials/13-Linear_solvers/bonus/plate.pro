@@ -29,6 +29,16 @@
 // badly conditioned with a tree gauge, and nearly singular in the air for
 // eddy currents), and the coarse spaces of the tutorial do not apply to edge
 // unknowns.
+//
+// In magnetostatics without gauge GetDP finds that the gradients are in the
+// kernel of the matrix, tells AMS so, and removes from the right-hand side the
+// part that is not orthogonal to them, which comes from the discretization of
+// the current density of the coil. The direct solver keeps this part with its
+// tree gauge: the magnetic energies of the two solvers differ a little on a
+// coarse mesh, and converge to the same value as the mesh is refined. AMS and
+// PRESB need a PETSc built with real numbers and hypre: otherwise GetDP warns
+// and uses the direct solver without the tree gauge, whose results are wrong
+// in magnetostatics.
 
 Include "plate_common.pro";
 

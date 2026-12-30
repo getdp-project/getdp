@@ -18,8 +18,12 @@
 //    previous ones ("SetExtrapolationOrder").
 //
 // All of them lead to the same solution: what changes is the number of
-// iterations, printed at the end of the computation (see "README.md" for the
-// numbers).
+// iterations, printed at the end of the computation. What to expect: the
+// plain Newton-Raphson iteration needs tens of iterations at 300 A and fails
+// at 500 A; a fixed relaxation factor makes it converge, slowly; the adaptive
+// relaxation and the line search bring it down to about ten iterations for
+// both currents, also with inexact linear solves. The Jacobian-free solver
+// and the continuation need more iterations, and also converge for both.
 
 Include "electromagnet_common.pro";
 

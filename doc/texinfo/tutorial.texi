@@ -802,7 +802,8 @@ On the command line (2D, H1, basis functions of order 2 on a mesh of order 2, th
 The relative error is written in @code{error.txt}. The order of the basis functions is selected with @code{-setnumber p <order>} and the formulation with @code{-setnumber form <0|1|2>}. For example, the mixed formulation in 3D:
 @example
 > gmsh ball.geo -3 -setnumber dim 3 -setnumber order 2
-> getdp ball.pro -solve Sol -pos Map -setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3
+> getdp ball.pro -solve Sol -pos Map -setnumber dim 3 -setnumber order 2 \
+    -setnumber form 1 -setnumber p 3
 @end example
 
 Interactively with Gmsh: open @code{ball.pro} with "File->Open", then press "Run".
@@ -887,18 +888,7 @@ Interactively with Gmsh: open @code{gauge.pro} with "File->Open", then press "Ru
 @node Tutorial Cohomology, Tutorial Linear solvers, Tutorial High order, GetDP tutorial
 @section Tutorial 12: Cuts and cohomology
 
-We consider an induction heating device: a coil fed by an alternating current or voltage, around a conducting tube in which it induces currents. The eddy current problem is solved in the frequency domain with two formulations, h-phi and a-v. Both use a scalar potential that cannot be single-valued: the magnetic scalar potential "phi" in the air around the conductors, where it must jump by the current of each conductor, and the electric scalar potential "v" in the conductors that close on themselves, where it must jump by their voltage. These jumps take place on cuts, which bring one global basis function per conductor, and the currents and voltages as global quantities.
-
-The cuts are first drawn by hand, as surfaces, for a coil in the shape of a ring. They are then computed by Gmsh, as sets of edges of the mesh, for the same ring and for a helix whose terminals are on the boundary of the domain, for which drawing them would be tedious. Both kinds of cuts give the same results, and the two formulations give impedances of the coil that converge from both sides when the mesh is refined.
-
-The global function of a cut drawn by hand is written in two equivalent ways: as a group of edges, like for a computed cut, and as the gradient of a group of nodes on one side of the surface (with its trace on the skin of the conductors for the h-phi formulation), which is the form of the papers that introduced these functions:
-
-@itemize @bullet
-@item
-P. Dular, C. Geuzaine and W. Legros, @emph{A natural method for coupling magnetodynamic h-formulations and circuit equations}, IEEE Transactions on Magnetics 35(3), pp. 1626-1629, 1999.
-@item
-P. Dular, F. Henrotte and W. Legros, @emph{A general and natural method to define circuit relations associated with magnetic vector potential formulations}, IEEE Transactions on Magnetics 35(3), pp. 1630-1633, 1999.
-@end itemize
+We consider an induction heating device: a coil fed by an alternating current or voltage, around a conducting tube in which it induces currents. The eddy current problem is solved in the frequency domain with two formulations, h-phi and a-v, which can be selected at runtime. Both use a scalar potential that cannot be single-valued: it must jump by the current (h-phi) or by the voltage (a-v) of each conductor through a cut, which brings one global basis function per conductor. The cuts are first drawn by hand, as surfaces, for a coil in the shape of a ring. They are then computed by Gmsh, as sets of edges of the mesh, for the same ring and for a helix, for which drawing them would be tedious.
 
 @subheading Features
 
@@ -926,7 +916,8 @@ On the command line:
 > gmsh induction.geo -3
 > getdp induction.pro -solve Mag -pos Map
 @end example
-(add e.g. @code{-setnumber CoilType 1} to both commands for the helix, and @code{-setnumber FormulationType 1} to the second one for the a-v formulation, or @code{-setnumber CutFunction 1} for the second form of the cuts drawn by hand).
+
+The helix is selected with @code{-setnumber CoilType 1} in both commands, the a-v formulation with @code{-setnumber FormulationType 1} and the second form of the cuts drawn by hand with @code{-setnumber CutFunction 1} in the second one.
 
 Interactively with Gmsh: open @code{induction.pro} with "File->Open", then press "Run".
 
@@ -950,65 +941,7 @@ Interactively with Gmsh: open @code{induction.pro} with "File->Open", then press
 @node Tutorial Linear solvers, Tutorial Nonlinear solvers, Tutorial Cohomology, GetDP tutorial
 @section Tutorial 13: Linear solvers
 
-GetDP solves its linear systems with PETSc, by default with the direct solver MUMPS: robust, but its time and memory grow faster than the number of unknowns, especially in 3D. This tutorial compares it with iterative solvers on a heat conduction problem in 3D: a steel plate crossed by copper rods, in a box of air, heated by the Joule losses of a direct current in the rods. The unknowns are nodal, the problem is elliptic in the steady state and parabolic in the transient regime, and the thermal conductivity ranges from 0.026 W/m/K (air) to 400 W/m/K (copper).
-
-The linear solver is chosen with @code{LinearSolver}, which gives the PETSc options of the system with @code{SetSolverOptions}:
-
-@multitable @columnfractions 0.14 0.76
-@headitem @code{LinearSolver} @tab Solver
-@item 0 @tab Direct (MUMPS)
-@item 1 @tab GMRES with incomplete LU (ILU), the default of PETSc
-@item 2 @tab @code{-getdp_solver auto}: here algebraic multigrid (PETSc's GAMG)
-@item 3 @tab Restricted additive Schwarz (ASM) on the mesh partitions with their overlap
-@item 4 @tab ASM with a coarse space of one constant per subdomain
-@item 5 @tab ASM with the GenEO coarse space
-@end multitable
-
-The number of iterations of multigrid hardly depends on the mesh, while GMRES with ILU does not converge in 1000 iterations, even on the default mesh. ASM needs more and more iterations as the number of subdomains grows, as each iteration only exchanges information between neighboring subdomains: the coarse space of one constant per subdomain removes most of this growth, and GenEO, built from local eigenproblems, also handles the jumps of the conductivity.
-
-In the transient regime (implicit Euler), the matrix of each time step is M/dt + K. With a constant time step it does not change: it is generated and factorized (or its preconditioner set up) once, and the next steps only generate the right-hand side (@code{GenerateRightHandSide}) and solve with it again (@code{SolveAgain}). With growing time steps, the preconditioner is kept from one step to the next as long as it converges fast enough (@code{-getdp_reuse_preconditioner}). The mass term M/dt makes the problem easier for the iterative solvers, the more so as the time step is small: heat only diffuses over a short distance during a step, and ASM needs few iterations even without coarse space.
-
-These solvers are those of elliptic and parabolic problems. Time-harmonic waves need other ones: algebraic multigrid and these coarse spaces do not work for them, and the subdomains of a domain decomposition method must exchange waves through their boundaries, with transmission conditions written in the formulation (see tutorial 18).
-
-The bonus (@pxref{Tutorial Linear solvers bonus}) applies the iterative solvers to low-frequency problems with edge unknowns on the same model: magnetostatics, with AMS without gauge, and eddy currents in the frequency domain, with PRESB.
-
-@subheading Results
-
-The numbers below were obtained on a laptop; the numbers of unknowns and of iterations change a little with the version of Gmsh, which makes the mesh and its partitions.
-
-Wall time and memory of the whole run in the steady state, on 8 processes, with the mesh refined by @code{-setnumber s 0.6}, @code{0.3} and @code{0.2}:
-
-@multitable @columnfractions 0.30 0.19 0.19 0.22
-@headitem Unknowns @tab 28,033 @tab 197,696 @tab 648,918
-@item MUMPS @tab 0.5 s, 0.9 GB @tab 6.7 s, 5.7 GB @tab 36.0 s, 24.2 GB
-@item Multigrid @tab 0.3 s, 0.6 GB @tab 1.9 s, 1.9 GB @tab 6.1 s, 5.3 GB
-@item Multigrid, iterations @tab 20 @tab 23 @tab 23
-@end multitable
-
-Iterations to decrease the residual by a factor 1e8, with 28,033 unknowns (@code{-setnumber s 0.6}), in the steady state and per time step with a time step of 10 s, with one process per subdomain:
-
-@multitable @columnfractions 0.72 0.04 0.04 0.04 0.04
-@headitem Subdomains @tab 4 @tab 8 @tab 16 @tab 32
-@item ASM, steady state @tab 27 @tab 52 @tab 84 @tab 98
-@item ASM + one constant per subdomain @tab 21 @tab 26 @tab 27 @tab 28
-@item ASM + GenEO @tab 8 @tab 12 @tab 11 @tab 15
-@item Multigrid @tab 21 @tab 20 @tab 21 @tab 21
-@item ASM, time step of 10 s @tab  @tab 16 @tab  @tab 19
-@item ASM + one constant per subdomain @tab  @tab 15 @tab  @tab 15
-@item ASM + GenEO @tab  @tab 8 @tab  @tab 8
-@item Multigrid @tab  @tab 14 @tab  @tab 14
-@end multitable
-
-With 36 time steps growing by a factor 1.25, from 10 s to 2e4 s, on 8 processes (total iterations, setups of the preconditioner and wall time):
-
-@multitable @columnfractions 0.20 0.32 0.38
-@headitem  @tab Setup at each step @tab Reused preconditioner
-@item Multigrid @tab 611, 36, 4.5 s @tab 709, 2, 3.2 s
-@item ASM @tab 1065, 36, 6.4 s @tab 1201, 2, 5.4 s
-@item ASM + GenEO @tab 288, 36, 15.9 s @tab 400, 3, 7.1 s
-@end multitable
-
-The number of iterations of ASM grows with the time step, from 16 to 50 per step, while that of GenEO stays at 8 (between 8 and 17 with the reused preconditioner). Reusing the preconditioner pays off most for GenEO, whose setup solves the local eigenproblems. All the solvers give the same temperatures, e.g. a mean temperature rise of the plate of 129.64 K in the steady state on the default mesh.
+GetDP solves its linear systems with PETSc, by default with the direct solver MUMPS: robust, but its time and memory grow faster than the number of unknowns, especially in 3D. This tutorial compares it with iterative solvers on a heat conduction problem in 3D, in the steady state and in the transient regime: a steel plate crossed by copper rods, in a box of air, heated by the Joule losses of a direct current in the rods. The solver can be selected at runtime: GMRES with an incomplete factorization, algebraic multigrid, which GetDP chooses automatically for these nodal unknowns, and domain decomposition (additive Schwarz) preconditioners on the partitions of the mesh, with or without a coarse space. In the transient regime the matrix or its preconditioner is reused from one time step to the next.
 
 @subheading Features
 
@@ -1023,27 +956,32 @@ Domain decomposition on the mesh partitions with their overlap (@code{-getdp_mes
 Time stepping with a matrix generated once (@code{GenerateRightHandSide}, @code{SolveAgain}), growing time steps (@code{SetDTime}) and the reuse of the preconditioner (@code{-getdp_reuse_preconditioner})
 @end itemize
 
-See the comments in @code{plate.pro} for details.
+See the comments in @code{plate.pro} and @code{plate.geo} for details.
+
+The coarse spaces (PCHPDDM) require PETSc 3.25 or newer, with SLEPc.
 
 @subheading Running the tutorial
 
-On the command line:
+On the command line (steady state, algebraic multigrid):
 @example
 > gmsh plate.geo -3
-> getdp plate.pro -setnumber LinearSolver 2 -solve Analysis -pos Results
+> getdp plate.pro -solve Analysis -pos Results -setnumber LinearSolver 2
 @end example
-Add @code{-setnumber Analysis 1} for the transient regime with a constant time step, or @code{-setnumber Analysis 2} with growing time steps. The domain decomposition solvers need a mesh partitioned with an overlap, and as many MPI processes as partitions (or a divisor of their number):
+
+The solver is selected with @code{-setnumber LinearSolver <0|1|2|3|4|5>}, and the transient regime with @code{-setnumber Analysis 1} (constant time step) or @code{-setnumber Analysis 2} (growing time steps).
+
+On the command line (domain decomposition with GenEO, on 8 partitions):
 @example
-> gmsh plate.geo -3 -setnumber s 0.6 -part 8 -overlap 1 -save_all -o plate_8.msh
-> mpirun -np 8 getdp plate.pro -msh plate_8.msh -getdp_mesh_overlap -setnumber LinearSolver 5 -solve Analysis -pos Results
+> gmsh plate.geo -3 -part 8 -overlap 1 -save_all -o plate_8.msh
+> mpirun -np 8 getdp plate.pro -msh plate_8.msh -solve Analysis \
+    -pos Results -setnumber LinearSolver 5 -getdp_mesh_overlap
 @end example
-With fewer processes than partitions, each process takes several partitions as its subdomain. For large meshes, Gmsh can write one file per partition, with the elements of its overlap and those around it (@code{-part_split -part_ghosts}, with Gmsh 5.0.1 or newer). GetDP is run in the same way, on as many processes as partitions, and each one only reads the file of its partition (@code{plate_8_1.msh} to @code{plate_8_8.msh} here):
-@example
-> gmsh plate.geo -3 -setnumber s 0.6 -part 8 -overlap 1 -part_split -part_ghosts -save_all -o plate_8.msh
-@end example
-The automatic solver works here with any PETSc (GAMG is part of it; hypre's BoomerAMG is used instead with @code{-pc_type hypre}, if PETSc has hypre in real arithmetic), and PCHPDDM needs PETSc 3.25 or newer with SLEPc.
 
 Interactively with Gmsh: open @code{plate.pro} with "File->Open", choose the analysis and the linear solver, then press "Run".
+
+@subheading Bonus
+
+The bonus (@pxref{Tutorial Linear solvers bonus}) subdirectory applies the iterative solvers to low-frequency problems with edge unknowns on the same model: magnetostatics, with AMS without gauge, and eddy currents in the frequency domain, with PRESB.
 
 @center@image{images/13-Linear_solvers,14cm,,Screenshot of tutorial 13-Linear_solvers}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/13-Linear_solvers,tutorials/13-Linear_solvers}.
@@ -1062,37 +1000,14 @@ Interactively with Gmsh: open @code{plate.pro} with "File->Open", choose the ana
 @verbatiminclude ../../tutorials/13-Linear_solvers/plate_common.pro
 
 @c -------------------------------------------------------------------------
-@c Tutorial 13, bonus: Linear solvers for edge elements
+@c Tutorial 13 bonus: Linear solvers for edge elements
 @c -------------------------------------------------------------------------
 
 @page
 @node Tutorial Linear solvers bonus, , , Tutorial Linear solvers
-@subsection Tutorial 13, bonus: Linear solvers for edge elements
+@subsection Tutorial 13 bonus: Linear solvers for edge elements
 
-This bonus applies the iterative solvers of tutorial 13 to two low-frequency problems with edge unknowns, on the model of the tutorial with a circular coil above the plate:
-
-@itemize @bullet
-@item
-Magnetostatics, with the magnetic vector potential of the coil, whose matrix is singular without a gauge.
-@item
-Eddy currents in the frequency domain, with the currents the coil induces in the plate and the rods: a complex-valued problem.
-@end itemize
-
-With @code{-getdp_solver auto} (@code{LinearSolver} 2), the edge unknowns get the auxiliary space Maxwell solver (hypre's AMS), a multigrid solver built from the discrete gradient of the mesh, which GetDP gives it. In magnetostatics it works without gauge: GetDP finds that the gradients are in the kernel of the matrix, tells AMS so, and removes from the right-hand side the part that is not orthogonal to them, which comes from the discretization of the current density of the coil. The direct solver (@code{LinearSolver} 0), on the contrary, needs a tree gauge, while AMS cannot work with one. The complex system of eddy currents is solved in real arithmetic with the PRESB preconditioner, whose two real solves, with a mass term, get AMS.
-
-The domain decomposition solvers of the tutorial are not offered: ASM hardly converges on these problems (the matrix is singular without gauge, badly conditioned with a tree gauge, and nearly singular in the air for eddy currents), and the coarse spaces of the tutorial do not apply to edge unknowns.
-
-@subsubheading Results
-
-Iterations to decrease the residual by a factor 1e8, and wall time of the whole run on 8 processes of a laptop (@code{-setnumber s 0.6}):
-
-@multitable @columnfractions 0.41 0.26 0.23
-@headitem Problem (unknowns) @tab MUMPS @tab Automatic
-@item Magnetostatics (221,450) @tab 3.6 s (tree gauge) @tab AMS, 26, 1.0 s
-@item Eddy currents (442,900 real) @tab 19.3 s @tab PRESB, 38, 2.2 s
-@end multitable
-
-GMRES with ILU does not converge in 1000 iterations. On the default mesh, the Joule losses in the plate are 39.38 W with both solvers. The magnetic energy is 0.04382 J with AMS without gauge, and 0.04384 J with MUMPS and the tree gauge, which keeps the part of the right-hand side that is not orthogonal to the gradients (both converge to the same value as the mesh is refined).
+The iterative solvers of tutorial 13 are applied to two low-frequency problems with edge unknowns, on the model of the tutorial with a circular coil above the plate: magnetostatics, whose matrix is singular without a gauge, and eddy currents in the frequency domain, a complex-valued problem. The automatic solver gives the edge unknowns the auxiliary space Maxwell solver (AMS), which works without gauge in magnetostatics, where the direct solver needs a tree gauge. The complex system of eddy currents is solved in real arithmetic with the PRESB preconditioner.
 
 @subsubheading Features
 
@@ -1105,16 +1020,21 @@ Tree gauge for a direct solver, and no gauge for AMS
 PRESB for complex systems in real arithmetic
 @end itemize
 
-See the comments in @code{plate.pro} for details.
+See the comments in @code{plate.pro} and @code{plate.geo} for details.
+
+AMS and PRESB require PETSc to be built with real numbers and hypre.
 
 @subsubheading Running the tutorial
 
-On the command line:
+On the command line (magnetostatics, direct solver):
 @example
 > gmsh plate.geo -3
 > getdp plate.pro -solve Analysis -pos Results
 @end example
-Add @code{-setnumber Problem 1} for eddy currents, and @code{-setnumber LinearSolver 2} for the automatic solver (the direct solver is used by default). AMS and PRESB need PETSc built with real numbers and hypre: otherwise GetDP warns and uses the direct solver without the tree gauge, whose results are wrong in magnetostatics.
+
+The automatic solver is selected with @code{-setnumber LinearSolver 2}, and eddy currents with @code{-setnumber Problem 1}.
+
+Interactively with Gmsh: open @code{plate.pro} with "File->Open", choose the problem and the linear solver, then press "Run".
 
 @center@image{images/13-Linear_solvers_bonus,14cm,,Screenshot of tutorial 13-Linear_solvers/bonus}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/13-Linear_solvers/bonus,tutorials/13-Linear_solvers/bonus}.
@@ -1136,22 +1056,7 @@ Add @code{-setnumber Problem 1} for eddy currents, and @code{-setnumber LinearSo
 @node Tutorial Nonlinear solvers, Tutorial Forces, Tutorial Linear solvers, GetDP tutorial
 @section Tutorial 14: Nonlinear solvers
 
-The nonlinear magnetostatic model of tutorial 3 (@pxref{Tutorial Magnetostatics}) is solved with currents that saturate the core of the electromagnet hard. The reluctivity of the core grows exponentially with the square of the flux density, and the Newton-Raphson iteration of the bonus of tutorial 3 (@pxref{Tutorial Magnetostatics bonus}), started from zero, then overestimates the flux density by far: it needs many iterations at 300 A, and does not converge anymore at 500 A.
-
-The tutorial goes through the tools that make such an iteration converge, and converge faster: convergence tests on the solution, on the residual or on a post-processed quantity; relaxation, with a given factor, with the best of several factors or with a line search; iterative linear solves whose accuracy follows that of the nonlinear iteration (inexact Newton method); the nonlinear solvers of PETSc, which can do without the derivative of the material law; and continuation, where the current is raised step by step.
-
-All the solvers give the same solution. Their numbers of nonlinear iterations, on the default mesh:
-
-@multitable @columnfractions 0.73 0.09 0.09
-@headitem Nonlinear solver @tab 300 A @tab 500 A
-@item Newton @tab 42 @tab fails
-@item Newton, relaxation factor 0.5 @tab 39 @tab 57
-@item Newton, adaptive relaxation @tab 10 @tab 10
-@item Newton, line search @tab 9 @tab 10
-@item Newton, line search, inexact linear solves @tab 10 @tab 11
-@item Jacobian-free Newton (PETSc SNES) @tab 18 @tab 17
-@item Newton, current raised in 5 steps @tab 30 @tab 38
-@end multitable
+The nonlinear magnetostatic model of tutorial 3 (@pxref{Tutorial Magnetostatics}) is solved with currents that saturate the core of the electromagnet so hard that the Newton-Raphson iteration becomes slow, and then fails. The tutorial goes through the tools that make such an iteration converge, and converge faster, which can be selected at runtime: convergence tests on the solution, on the residual or on a post-processed quantity, relaxation, inexact linear solves, the nonlinear solvers of PETSc and continuation, where the current is raised step by step.
 
 @subheading Features
 
@@ -1168,7 +1073,7 @@ PETSc nonlinear solvers with @code{SolveNL[]}, here Newton's method without the 
 Continuation with a time loop, and @code{SetExtrapolationOrder[]}
 @end itemize
 
-See the comments in @code{electromagnet.pro} for details.
+See the comments in @code{electromagnet.pro} and @code{electromagnet.geo} for details.
 
 @subheading Running the tutorial
 
@@ -1177,7 +1082,8 @@ On the command line:
 > gmsh electromagnet.geo -2
 > getdp electromagnet.pro -solve Mag -pos Map
 @end example
-(add e.g. @code{-setnumber NonlinearSolver 4} for the line search, with the solvers numbered from 0 to 6 as in @code{electromagnet.pro}, @code{-setnumber Current 500}, or @code{-setnumber NbSteps 20 -setnumber ExtrapolationOrder 1}). The numbers of iterations are printed at the end of the resolution.
+
+The nonlinear solver is selected with @code{-setnumber NonlinearSolver <0|...|6>}, the current with @code{-setnumber Current <A>}, and the continuation is tuned with @code{-setnumber NbSteps <n>} and @code{-setnumber ExtrapolationOrder <0|1|2>}.
 
 Interactively with Gmsh: open @code{electromagnet.pro} with "File->Open", then press "Run".
 
@@ -1209,20 +1115,7 @@ The bonus tutorial (@pxref{Tutorial Nonlinear solvers bonus}) applies the line s
 @node Tutorial Nonlinear solvers bonus, , , Tutorial Nonlinear solvers
 @subsection Tutorial 14 bonus: Magnetization of a superconducting pellet
 
-A pellet of high-temperature superconductor is placed in a magnetic field along its axis, which is raised to 1 T and brought back to zero. The currents that the variation of the field induces in the pellet do not decay: the pellet is left magnetized. The superconductor follows a power law, with an electric field proportional to the power @code{n} (20 to 50) of the current density. This is a much stiffer nonlinearity than the saturation of the electromagnet of tutorial 14 (@pxref{Tutorial Nonlinear solvers}), and it is solved at each step of a time loop, with the magnetic field as unknown (h-phi formulation, see tutorial 12 (@pxref{Tutorial Cohomology})).
-
-The model combines the line search of @code{IterativeLoopAdvanced[]} with the adaptive time steps of @code{TimeLoopAdaptive[]}, which solves a step again with a smaller time step when the nonlinear iteration fails, and starts each nonlinear iteration from the solution of the previous time step. The numbers of time steps and of nonlinear iterations, on the default mesh:
-
-@multitable @columnfractions 0.14 0.54 0.10 0.12
-@headitem Time steps @tab Nonlinear iteration @tab n = 20 @tab n = 50
-@item Fixed @tab Newton @tab 40, 707 @tab fails
-@item Fixed @tab Newton, line search @tab 40, 460 @tab 40, 571
-@item Adaptive @tab Newton @tab 33, 976 @tab 106, 2808
-@item Adaptive @tab Newton, line search, from the predictor @tab 25, 571 @tab 105, 2950
-@item Adaptive @tab Newton, line search @tab 20, 276 @tab 23, 431
-@end multitable
-
-Without line search an iterate with too much current makes the electric field explode, and Newton's method takes many iterations to recover, or overflows. With the adaptive time steps, the starting point matters as much as the line search: the extrapolation of the previous solutions that @code{TimeLoopAdaptive[]} starts from (the predictor) is a worse starting point than the previous solution.
+A pellet of high-temperature superconductor is placed in a magnetic field along its axis, which is raised to 1 T and brought back to zero: the currents that the variation of the field induces in the pellet do not decay, and leave it magnetized. The superconductor follows a power law, a much stiffer nonlinearity than the saturation of the electromagnet of tutorial 14 (@pxref{Tutorial Nonlinear solvers}), which is solved at each step of a time loop, with the magnetic field as unknown (h-phi formulation, see tutorial 12 (@pxref{Tutorial Cohomology})). The line search of the tutorial is combined with adaptive time steps, and with the choice of the starting point of the nonlinear iteration.
 
 @subsubheading Features
 
@@ -1239,7 +1132,7 @@ Starting point of the nonlinear iteration, with @code{CopySolution[]}
 @code{Macro} and @code{Call}, to write the nonlinear iteration once for two time loops
 @end itemize
 
-See the comments in @code{bulk.pro} for details.
+See the comments in @code{bulk.pro} and @code{bulk.geo} for details.
 
 @subsubheading Running the tutorial
 
@@ -1248,7 +1141,8 @@ On the command line:
 > gmsh bulk.geo -2
 > getdp bulk.pro -solve Mag -pos Map
 @end example
-(add @code{-setnumber n 50} for the exponent of the power law, @code{-setnumber NonlinearSolver 0} for Newton's method without line search, or @code{-setnumber TimeStepping 0} for fixed time steps). The numbers of time steps and of nonlinear iterations are printed at the end of the resolution, and the magnetization of the pellet is written in @code{m.txt} as a function of time.
+
+The exponent of the power law is changed with @code{-setnumber n <n>}, Newton's method without line search is selected with @code{-setnumber NonlinearSolver 0}, and fixed time steps with @code{-setnumber TimeStepping 0}.
 
 Interactively with Gmsh: open @code{bulk.pro} with "File->Open", then press "Run".
 
@@ -1272,30 +1166,7 @@ Interactively with Gmsh: open @code{bulk.pro} with "File->Open", then press "Run
 @node Tutorial Forces, Tutorial Movement, Tutorial Nonlinear solvers, GetDP tutorial
 @section Tutorial 15: Magnetic forces
 
-A U-shaped steel yoke with a coil attracts a steel bar, the armature, across an air gap. The armature is shifted sideways: it is pulled up, pulled back to the middle and turned. The tutorial computes these forces from the magnetic field of the 2D "a" formulation of tutorial 3 (@pxref{Tutorial Magnetostatics}), with linear or saturable steel, following F. Henrotte and C. Geuzaine, "Electromagnetic forces and their finite element computation", International Journal of Numerical Modelling: Electronic Networks, Devices and Fields, 37, e3290, 2024.
-
-All the forces come from the magnetic stress tensor of the materials, @code{sigma = b h^T - w' I} (with @code{w'} the magnetic coenergy density), in the mechanical power @code{-Integral of ( sigma : grad v )} of a velocity field @code{v}:
-
-@itemize @bullet
-@item
-the resultant force and torque acting on the armature as a rigid body, by integrating the Maxwell stress tensor of the air over the "eggshell" around it, the layer of air elements touching it, which needs no region of its own in the geometry;
-@item
-the force acting on each node of the armature, with the stress tensor of the steel inside it, whose sum is the resultant force;
-@item
-the deformation of the armature under these forces, by assembling the magnetic stress tensor as a source in a linear elasticity problem.
-@end itemize
-
-The resultant force and torque [N/m and N m/m] agree with the derivatives of the magnetic coenergy with respect to the position of the armature (virtual work, extrapolated from central differences of the coenergy computed on displaced and rotated armatures), here on the mesh of @code{-setnumber s 0.5}:
-
-@multitable @columnfractions 0.61 0.09 0.09 0.11
-@headitem Steel, method @tab Fx @tab Fy @tab Torque
-@item Linear, eggshell @tab -1827 @tab 21948 @tab -190.2
-@item Linear, virtual work @tab -1757 @tab 21963 @tab -190.1
-@item Saturable (20000 A), eggshell @tab -3844 @tab 44085 @tab -368.0
-@item Saturable (20000 A), virtual work @tab -3821 @tab 44118 @tab -367.6
-@end multitable
-
-The eggshell needs a single solution, where the virtual work needs several meshes, whose differences blur the differences of coenergy.
+A U-shaped steel yoke with a coil attracts a steel bar, the armature, across an air gap. The armature is shifted sideways: it is pulled up, pulled back to the middle and turned. The magnetic field is that of the 2D formulation of tutorial 3 (@pxref{Tutorial Magnetostatics}), with linear or saturable steel. All the forces are computed from the magnetic stress tensor of the materials: the resultant force and torque acting on the armature as a rigid body, with an integral over the layer of air elements that touch it (the "eggshell"), the force acting on each node of the armature, and the deformation of the armature under these forces.
 
 @subheading Features
 
@@ -1312,7 +1183,7 @@ Magnetic stress tensor as the source of a linear elasticity problem, in plane st
 Coenergy for the virtual work principle
 @end itemize
 
-See the comments in @code{actuator.pro} for details.
+See the comments in @code{actuator.pro} and @code{actuator.geo} for details.
 
 @subheading Running the tutorial
 
@@ -1321,9 +1192,10 @@ On the command line:
 > gmsh actuator.geo -2
 > getdp actuator.pro -solve Analysis -pos Forces NodalForces Deformation
 @end example
-The force is printed in @code{F.txt}, the torque in @code{T.txt} and the coenergy in @code{Coenergy.txt}. Add e.g. @code{-setnumber NonlinearSteel 1 -setnumber NI 20000} for the saturated steel. The geometry is changed with @code{-setnumber Gap 4}, @code{-setnumber Shift 0} or @code{-setnumber Angle 1}, given to both Gmsh and GetDP: running it with two close values, e.g. of the gap, gives the force as the difference of the coenergies divided by the displacement.
 
-Interactively with Gmsh: open @code{actuator.pro} with "File->Open", then press "Run". The nodal forces @code{f.pos} are vectors at the nodes of the armature, and the displacement @code{u.pos} is shown as the deformed armature, magnified 2000 times.
+The saturable steel is selected with @code{-setnumber NonlinearSteel 1}, and the geometry is changed with @code{-setnumber Gap <mm>}, @code{-setnumber Shift <mm>} or @code{-setnumber Angle <degrees>} in both commands.
+
+Interactively with Gmsh: open @code{actuator.pro} with "File->Open", then press "Run".
 
 @center@image{images/15-Forces,14cm,,Screenshot of tutorial 15-Forces}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/15-Forces,tutorials/15-Forces}.
@@ -1345,31 +1217,7 @@ Interactively with Gmsh: open @code{actuator.pro} with "File->Open", then press 
 @node Tutorial Movement, Tutorial Multiharmonic, Tutorial Forces, GetDP tutorial
 @section Tutorial 16: Movement
 
-The rotor of a small permanent magnet machine (4 surface magnets, 6 slots with a coil around each tooth) is turned from 0 to 90 degrees. At each position the magnetostatic field of the magnets gives the cogging torque, computed with the eggshell method of tutorial 15 (@pxref{Tutorial Forces}), and the flux linkages of the three phases, whose derivatives with respect to the angle give the electromotive forces at a given speed (@code{e = omega dPhi/dtheta}).
-
-The movement of the rotor is handled in three ways, chosen with @code{Method}:
-
-@itemize @bullet
-@item
-@strong{Moving band}: the rotor and the stator are meshed apart, with a band of air between them that Gmsh does not mesh. At each position GetDP rotates the nodes of the rotor (@code{ChangeOfCoordinates}) and meshes the band again (@code{MeshMovingBand2D}). The rotor can turn by any angle.
-@item
-@strong{Sliding surface}: the rotor and the stator meet at a circle of the air gap that is meshed twice, once on each side, with nodes at the same places. GetDP rotates the nodes of the rotor and links the unknowns of the rotor side of the circle to those of the stator side (@code{Link} constraint, updated with @code{UpdateConstraint}). The rotor turns by multiples of the distance between the nodes of the circle (here 1 degree).
-@item
-@strong{Full remeshing}: Gmsh builds the geometry with the rotor turned and meshes it again for each position, and GetDP computes one position per run.
-@end itemize
-
-@subheading Results
-
-Cogging torque and flux linkage of phase 0, for 91 positions on meshes of about 8,000 nodes (with @code{-setnumber ShowField 0}, see below):
-
-@multitable @columnfractions 0.18 0.21 0.21 0.30
-@headitem Method @tab Peak torque [N m] @tab Flux linkage [Wb] @tab Time for 91 positions
-@item Moving band @tab 0.1577 @tab +/-0.1947 @tab 4.5 s (one run)
-@item Sliding surface @tab 0.1584 @tab +/-0.1947 @tab 4.8 s (one run)
-@item Full remeshing @tab 0.1589 @tab +/-0.1947 @tab 46 s (91 meshes and runs)
-@end multitable
-
-The cogging torque has 12 periods per turn (the least common multiple of 4 poles and 6 slots), and the three methods agree within 1.5%. The difference between the moving band and the sliding surface is smooth, with the period of the cogging torque: the two meshes of the air gap differ, and so do their discretization errors. Full remeshing adds a noise of about +/-0.0005 N m on top of it, from one mesh to the next: the torque is not exactly zero at the positions where it should be by symmetry (e.g. -0.0003 N m at 15 and 45 degrees). This noise does not decrease with the angle step, and it makes the small cogging torque harder to compute than the flux linkages, which agree to 1e-5 Wb.
+The rotor of a small permanent magnet machine (4 surface magnets, 6 slots with a coil around each tooth) is turned from 0 to 90 degrees. At each position the magnetostatic field of the magnets gives the cogging torque, computed with the eggshell method of tutorial 15 (@pxref{Tutorial Forces}), and the flux linkages of the three phases. The movement of the rotor is handled in three ways, which can be selected at runtime: a moving band, i.e. a band of air between the rotor and the stator that GetDP meshes again at each position; a sliding surface, where the unknowns of the two sides of a circle of the air gap are linked; and a full remeshing of the geometry by Gmsh for each position.
 
 @subheading Features
 
@@ -1388,21 +1236,19 @@ Permanent magnets with a magnetization that turns with the rotor
 Torque with the eggshell method, flux linkages of the phases
 @end itemize
 
-See the comments in @code{machine.pro} for details.
+See the comments in @code{machine.pro} and @code{machine.geo} for details.
 
 @subheading Running the tutorial
 
-On the command line, with the moving band (or @code{-setnumber Method 1} for the sliding surface, given to both Gmsh and GetDP):
+On the command line (moving band):
 @example
 > gmsh machine.geo -2
 > getdp machine.pro -solve Analysis
 @end example
-The torque is written in @code{T.txt} and the flux linkages in @code{Flux_0.txt}, @code{Flux_1.txt} and @code{Flux_2.txt}, as functions of the angle, and the field in @code{b.pos} and @code{az.pos}: by default at each position, each one replacing the previous one, or only at the last position with @code{-setnumber ShowField 0} (which makes the run about 3 times faster). With full remeshing, each angle is a run of Gmsh and of GetDP, e.g. in a shell:
-@example
-> for a in $(seq 0 90); do gmsh machine.geo -2 -setnumber Method 2 -setnumber Angle $a; getdp machine.pro -setnumber Method 2 -setnumber Angle $a -solve Analysis; done
-@end example
 
-Interactively with Gmsh: open @code{machine.pro} with "File->Open", choose the method, then press "Run": the field is shown at each position as the rotor turns (unless "Show the field at each position" is unchecked), as each new map replaces the previous one in the window. With full remeshing, the angle is a parameter of the geometry with a "Loop" attribute: "Run" goes through its values, meshing the geometry again before each run of GetDP.
+The sliding surface is selected with @code{-setnumber Method 1} in both commands. With full remeshing (@code{-setnumber Method 2}) each position is a run of Gmsh and of GetDP, with @code{-setnumber Angle <degrees>} in both commands.
+
+Interactively with Gmsh: open @code{machine.pro} with "File->Open", choose the method, then press "Run".
 
 @center@image{images/16-Movement,14cm,,Screenshot of tutorial 16-Movement}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/16-Movement,tutorials/16-Movement}.
@@ -1424,20 +1270,7 @@ Interactively with Gmsh: open @code{machine.pro} with "File->Open", choose the m
 @node Tutorial Multiharmonic, Tutorial Optimized Schwarz, Tutorial Movement, GetDP tutorial
 @section Tutorial 17: Multi-harmonic analysis
 
-A three-phase inductor with a nonlinear iron core is fed by three-phase voltages through an electrical circuit, plus a small DC voltage on one phase. Its periodic steady state is computed in two ways: by time stepping, over enough periods for the transient to die out, and by the harmonic balance (multi-harmonic) method, which computes the steady state directly. Each unknown is then a truncated Fourier series, a DC term and the first harmonics of the 50 Hz of the source, and the amplitudes of all the harmonics are the unknowns of a single nonlinear system, solved by Newton's method. The nonlinear material law couples the harmonics: it is evaluated in the time domain, at a number of instants of the period, and transformed back to harmonics.
-
-The model is the two-dimensional inductor of J. Gyselinck, P. Dular, C. Geuzaine and W. Legros, "Harmonic-balance finite-element modeling of electromagnetic devices: a novel approach", IEEE Transactions on Magnetics 38(2), pp. 521-524, 2002, with the a-v formulation and the stranded coils of tutorial 9 (@pxref{Tutorial Template library}), the circuit of tutorial 8 (@pxref{Tutorial Circuit coupling}) and the material law and the line search of tutorial 14 (@pxref{Tutorial Nonlinear solvers}).
-
-The DC voltage makes the problem hard for time stepping: the DC current builds up with the time constant of the inductance of the core and of the resistance of the windings, much longer than the period. With the harmonic balance it is just the DC term of the solution. The harmonic balance converges to the solution of the time stepping (20 periods of 200 time steps) as harmonics are added; with the solution with one harmonic less as initial solution, Newton's method only needs a few iterations:
-
-@multitable @columnfractions 0.07 0.07 0.23 0.22 0.31
-@headitem Harmonics @tab Unknowns @tab Newton iterations, from zero @tab from the previous solution @tab Largest difference with time stepping
-@item 1 @tab 6540 @tab 12 @tab - @tab 51% of the peak current
-@item 3 @tab 13080 @tab 11 @tab 6 @tab 26%
-@item 5 @tab 19620 @tab 11 @tab 5 @tab 12%
-@item 7 @tab 26160 @tab 11 @tab 4 @tab 5.2%
-@item 9 @tab 32700 @tab 11 @tab 4 @tab 3.5%
-@end multitable
+A three-phase inductor with a nonlinear iron core is fed by three-phase voltages through an electrical circuit, plus a small DC voltage on one phase. Its periodic steady state is computed in two ways, which can be selected at runtime: by time stepping, over enough periods for the transient to die out, and by the harmonic balance (multi-harmonic) method, which computes the steady state directly. Each unknown is then a truncated Fourier series, a DC term and the first harmonics of the 50 Hz of the source, and the amplitudes of all the harmonics are the unknowns of a single nonlinear system, solved by Newton's method. The nonlinear material law couples the harmonics: it is evaluated in the time domain, and transformed back to harmonics.
 
 @subheading Features
 
@@ -1454,29 +1287,26 @@ Initial solution from a computation with fewer harmonics, and time stepping from
 Multi-harmonic results as spectra (@code{Format Table}), per frequency (@code{FrequencyLegend}) or in time (@code{HarmonicToTime})
 @end itemize
 
-See the comments in @code{inductor.pro} for details.
+See the comments in @code{inductor.pro} and @code{inductor.geo} for details.
+
+This tutorial requires GetDP to be built with multi-harmonic support (@code{-DENABLE_MULTIHARMONIC=1}) and PETSc in real arithmetic.
 
 @subheading Running the tutorial
 
-Multi-harmonic systems require a version of GetDP built with multi-harmonic support, in real arithmetic, as are the binaries on https://getdp.info (with CMake: @code{-DENABLE_MULTIHARMONIC=1} and PETSc in real arithmetic).
-
-On the command line:
+On the command line (harmonic balance):
 @example
 > gmsh inductor.geo -2
 > getdp inductor.pro -solve Mag -pos Map
 @end example
-(add @code{-setnumber NbHarmonics 5} for 5 harmonics, or @code{-setnumber Analysis 0} for the time stepping, which takes a minute). A computation can start from the solution of one with fewer harmonics, in @code{inductor.res}, e.g.
+
+The number of harmonics is changed with @code{-setnumber NbHarmonics <n>}, and the time stepping is selected with @code{-setnumber Analysis 0}.
+
+On the command line (harmonic balance started from the solution with fewer harmonics):
 @example
 > getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 1
-> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 2 -restart -res inductor.res
-> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 3 -restart -res inductor.res
+> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 2 \
+    -restart -res inductor.res
 @end example
-The time stepping can also start from the steady state given by the harmonic balance (without the ramp of the source), and then remains periodic: with 9 harmonics and 1000 time steps per period, the currents at the end of the first period are within 0.1% of those at its start.
-@example
-> getdp inductor.pro -solve Mag -pos Map -setnumber NbHarmonics 9
-> getdp inductor.pro -solve Mag -pos Map -setnumber Analysis 0 -setnumber NbPeriods 1 -setnumber Ramp 0 -setnumber NbStepsPerPeriod 1000 -restart -res inductor.res
-@end example
-The currents of the three phases are in @code{I.txt} (time stepping), or in @code{I_<n>.txt} in time and @code{I_spectrum_<n>.txt} by frequency (harmonic balance with @code{<n>} harmonics).
 
 Interactively with Gmsh: open @code{inductor.pro} with "File->Open", then press "Run".
 
@@ -1500,144 +1330,49 @@ Interactively with Gmsh: open @code{inductor.pro} with "File->Open", then press 
 @node Tutorial Optimized Schwarz, , Tutorial Multiharmonic, GetDP tutorial
 @section Tutorial 18: Optimized Schwarz methods for time-harmonic waves
 
-The iterative solvers of tutorial 13 are those of elliptic and parabolic problems. This tutorial solves a time-harmonic wave problem, for which they do not work, with domain decomposition methods whose subdomains exchange waves through their boundaries: the waves emitted by a point source in a section of ground, 4 km wide and 2 km deep (and 1 km thick in 3D), made of three layers and a salt body in which the speed of the waves ranges from 1500 to 4500 m/s. The field is the solution of the Helmholtz equation, with a free surface (@code{d_n u = 0}, which reflects the waves) and an absorbing condition on the sides and the bottom. The mesh follows the frequency, with 8 elements of second order per wavelength in each material.
-
-The matrix is complex, symmetric and indefinite. Algebraic multigrid and the coarse spaces of tutorial 13 are built for the smooth functions that elliptic problems are slow to converge on, and do not help here; and the Schwarz method (ASM), whose subdomains are solved with the unknown given on their boundary, a wall that reflects the waves, needs more and more iterations as the frequency grows. In the optimized Schwarz methods the subdomains instead get a transmission condition on their boundary, of the same kind as the absorbing condition of the domain. GetDP has two of them, both on the partitions of the mesh made by Gmsh, with one MPI process per partition:
-
-@multitable @columnfractions 0.09 0.81
-@headitem Command line option @tab Method
-@item @code{-getdp_mesh_overlap} @tab Optimized restricted additive Schwarz (ORAS): the ASM preconditioner of tutorial 13 on the partitions with their overlap, with the transmission condition in the matrices of the subdomains
-@item @code{-getdp_substructured} @tab Substructured optimized Schwarz, on the partitions without overlap: the unknowns of the Krylov method are the data that the subdomains exchange through their interfaces
-@end multitable
-
-@subheading Partitions, subdomains and interfaces
-
-Three sets of the mesh play a role in these methods, and they are not the same:
-
-@itemize @bullet
-@item
-A @emph{partition} is the set of elements that Gmsh gives to a process. The partitions do not overlap, and cover the mesh.
-@item
-The @emph{interface} between two partitions is what they share: the nodes, edges and faces between an element of one and an element of the other (a line in 2D, a surface in 3D), with the unknowns on them. An interface belongs to a pair of partitions and has two sides. The boundary of a partition is made of its interfaces with each of its neighbors (and of a part of the boundary of the domain); an unknown where three partitions or more meet is on several interfaces.
-@item
-The @emph{subdomain} of a process is what it solves: its partition, or with @code{-getdp_mesh_overlap} its partition and its overlap, the layers of elements of the neighboring partitions around it (@code{-overlap} in Gmsh). The @emph{boundary of the subdomain} is where the transmission condition is written. Without overlap it is the boundary of the partition, i.e. its interfaces. With an overlap it is the outer boundary of the overlap: it lies inside the neighbors, one layer of elements or more away from the interfaces.
-@end itemize
-
-The two methods do not exchange the same data:
-
-@itemize @bullet
-@item
-ORAS has no interface. GMRES works on the unknowns of the whole system. At each iteration every process gets the residual on the unknowns of its overlap from the processes that own them, solves the problem of its subdomain with this residual as right-hand side (and the transmission condition on its boundary), and only keeps the result on the unknowns that it owns, those of its partition (an unknown on an interface is owned by one of the processes that share it). Nothing is sent back from the overlap, hence "restricted". What travels is the residual in the overlaps, as for ASM.
-@item
-The substructured solver exchanges data on the interfaces, and this data is the unknown of GMRES: for each interface and each of its two sides, one number per unknown of the interface. It is the right-hand side that the subdomain on this side gets from its neighbor in the equations of these unknowns: in the continuous problem, with the condition @code{d_n u = T u}, the value of @code{d_n u - T u} of the neighbor on the interface. At each iteration every process solves the problem of its subdomain with the data it has got, then makes the data of the other side of each interface from its own solution there (minus what it has got, plus the transmission terms of both sides applied to its solution: no normal derivative is computed), and sends it to the neighbor. When the data no longer changes, the solutions of two neighbors are the same on their interface, and together they are the solution of the system. GMRES thus has 2,106 unknowns instead of 59,293 in 2D at 10 Hz on 8 subdomains, and 37,310 instead of 417,398 in 3D at 5 Hz.
-@end itemize
-
-The interfaces do not move when the substructured solver is given an overlap (@code{-getdp_substructured -getdp_mesh_overlap}, for the PML): the data is still exchanged between the partitions, where the PML starts, not on the boundary of the subdomains, where it ends. The layers of overlap, with the terms of the PML and the condition on their outer boundary, are then the transmission operator @code{T} of the interface. Their unknowns are auxiliary unknowns of the subdomain, like the fields of the Pade condition: they are eliminated when the subdomain is solved and their values never leave it. GMRES has the same number of unknowns with the four conditions.
-
-@subheading Transmission conditions
-
-In both cases the transmission condition is written in the formulation, as @code{Integral} terms on a @code{SubdomainBoundary} group, the boundary of the subdomain of each process (or on an @code{Overlap} group, its overlap). GetDP makes the elements of the boundary, and gives each one the region of the element of the subdomain that it bounds: the wave number of the condition, defined by region, is thus that of the material along the boundary. These terms only go in the matrices of the subdomains: they change the number of iterations, not the solution. The best condition would be the operator that gives the normal derivative of the waves that leave the subdomain, @code{d_n u = i k Sqrt(1 + (tangential Laplacian) / k^2) u} in a homogeneous medium with a straight boundary, which is not local. @code{Transmission} chooses its approximation:
-
-@multitable @columnfractions 0.06 0.84
-@headitem @code{Transmission} @tab Condition
-@item 0 @tab None: ASM (with @code{-getdp_mesh_overlap})
-@item 1 @tab First order, @code{d_n u = i k u}: the absorbing condition of the domain
-@item 2 @tab Second order, with a term in the tangential derivatives of the unknown on the boundary
-@item 3 @tab Pade approximation of the square root, with auxiliary unknown fields on the boundary, which only exist in the matrices of the subdomains
-@item 4 @tab Perfectly matched layer (PML) in the overlap, on a mesh with a few layers of overlap (@code{-overlap 3}); the substructured solver then uses the overlap too (@code{-getdp_substructured -getdp_mesh_overlap})
-@end multitable
-
-The bonus (@pxref{Tutorial Optimized Schwarz bonus}) applies the same methods and conditions to the time-harmonic Maxwell equations, with edge elements.
-
-@subheading Results
-
-Iterations of GMRES to decrease the residual by a factor 1e6 (obtained on a laptop; the numbers change a little with the version of Gmsh, which makes the mesh and its partitions).
-
-In 2D, on 2, 4 and 8 subdomains:
-
-@multitable @columnfractions 0.35 0.17 0.18 0.20
-@headitem Frequency (unknowns) @tab 5 Hz (15,273) @tab 10 Hz (59,293) @tab 20 Hz (233,288)
-@item ASM @tab 24, 54, 84 @tab 41, 90, 162 @tab 53, 156, 240
-@item ORAS, first order @tab 14, 25, 39 @tab 17, 29, 48 @tab 19, 34, 47
-@item ORAS, second order @tab 12, 21, 37 @tab 14, 24, 45 @tab 14, 28, 43
-@item ORAS, Pade @tab 13, 23, 38 @tab 15, 25, 45 @tab 17, 29, 42
-@item ORAS, PML @tab 10, 20, 35 @tab 12, 22, 42 @tab 13, 24, 41
-@item Substructured, first order @tab 64, 89, 115 @tab 83, 108, 130 @tab 90, 120, 129
-@item Substructured, second order @tab 20, 27, 42 @tab 23, 28, 48 @tab 23, 31, 46
-@item Substructured, Pade @tab 19, 29, 45 @tab 25, 34, 52 @tab 27, 41, 51
-@item Substructured, PML @tab 12, 21, 37 @tab 13, 22, 43 @tab 15, 26, 39
-@end multitable
-
-In 3D, at 3 Hz on 2, 4 and 8 subdomains, and at 5 Hz on 8 subdomains with the wall time and the memory of the whole run:
-
-@multitable @columnfractions 0.45 0.19 0.26
-@headitem Frequency (unknowns) @tab 3 Hz (101,505) @tab 5 Hz (417,398)
-@item Direct solver (MUMPS), 8 processes @tab 3.6 s, 4.7 GB @tab 33.5 s, 24.9 GB
-@item ASM @tab 25, 55, 110 @tab 304, 72.6 s, 13.7 GB
-@item ORAS, first order @tab 11, 18, 27 @tab 33, 13.7 s, 14.0 GB
-@item ORAS, second order @tab 9, 15, 24 @tab 29, 13.1 s, 14.1 GB
-@item ORAS, Pade @tab 10, 18, 26 @tab 31, 19.0 s, 18.8 GB
-@item ORAS, PML @tab 8, 16, 20 @tab 26, 25.5 s, 21.7 GB
-@item Substructured, first order @tab 90, 107, 134 @tab 149, 24.9 s, 10.7 GB
-@item Substructured, second order @tab 21, 22, 34 @tab 37, 10.7 s, 10.7 GB
-@item Substructured, Pade @tab 24, 26, 39 @tab 44, 17.7 s, 15.4 GB
-@item Substructured, PML @tab 8, 14, 27 @tab 30, 27.1 s, 21.2 GB
-@end multitable
-
-The iterations of ASM grow fast with the frequency, while those of the optimized methods hardly do. With an overlap the condition of first order already works well, and the better conditions save a few iterations; without overlap the condition of first order is not enough. On these partitions, whose boundaries zigzag through an unstructured mesh and cross the materials, the Pade condition does not do better than the one of second order, at a higher cost (4 auxiliary fields here); it pays off on straight boundaries in a homogeneous medium. The PML needs the fewest iterations, but its three layers of overlap make the subdomains larger, which costs time and memory in 3D. In all cases the number of iterations grows with the number of subdomains, as a wave must cross them one after the other: these methods have no coarse space.
-
-In 2D a direct solver is hard to beat: at 20 Hz on 8 processes the whole run takes 1.9 s with MUMPS, 1.3 s with ORAS and 1.2 s with the substructured solver (second order). In 3D the factorization of the whole matrix grows much faster than those of the subdomains: at 5 Hz the optimized methods of second order take 11 to 13 s and 11 to 14 GB, against 34 s and 25 GB for the direct solver.
-
-All the solvers give the same field, up to the tolerance of the iterative ones. The tolerance of the substructured solver is that of its system on the interfaces; it prints the residual of the system itself at the end (2e-7 to 4e-5 here).
+A point source emits waves in a section of ground made of three layers and a salt body, in 2D or in 3D. The field is the solution of the Helmholtz equation, with a free surface and an absorbing condition on the sides and the bottom. The iterative solvers of tutorial 13 (@pxref{Tutorial Linear solvers}) do not work for this indefinite problem: the subdomains of the Schwarz method reflect the waves on their boundary, and the method needs more and more iterations as the frequency grows. Optimized Schwarz methods give the subdomains a transmission condition instead, which lets the waves through. Two of them can be selected at runtime, on a mesh partitioned by Gmsh, with one MPI process per partition: the optimized restricted additive Schwarz preconditioner (ORAS), on the partitions with their overlap, and the substructured method, whose unknowns are the data that the partitions exchange on their interfaces. The transmission condition is written in the formulation, and can be of first or second order, a Pade approximation or a perfectly matched layer (PML).
 
 @subheading Features
 
 @itemize @bullet
 @item
-Transmission conditions as terms of the formulation on the boundaries of the subdomains (@code{SubdomainBoundary}) and on their overlap (@code{Overlap}), with functions defined by region evaluated on them
-@item
-Optimized restricted additive Schwarz method (@code{-getdp_mesh_overlap}, PCASM)
+Optimized restricted additive Schwarz method (@code{-getdp_mesh_overlap})
 @item
 Substructured optimized Schwarz method (@code{-getdp_substructured})
 @item
-Conditions of first and second order, with the tangential gradient on the boundary of the subdomains
+Transmission conditions as terms of the formulation on the boundary of the subdomains (@code{SubdomainBoundary}) and on their overlap (@code{Overlap})
 @item
-Pade condition, with auxiliary fields that are only unknowns of the subdomains (@code{OSRC_C0}, @code{OSRC_Aj}, @code{OSRC_Bj})
+Conditions of first and second order, Pade condition with auxiliary fields on the boundary, PML in the overlap
 @item
-PML in the overlap (@code{VectorFromPartition}, @code{VectorToSubdomainBoundary})
-@item
-The same formulation in 2D and in 3D; point source; elements of second order
+The same formulation in 2D and in 3D, with a point source and elements of second order
 @end itemize
 
-See the comments in @code{ground.pro} for details.
+See the comments in @code{ground.pro} and @code{ground.geo} for details.
 
 @subheading Running the tutorial
 
-On the command line, with the direct solver:
+On the command line (2D analysis, direct solver):
 @example
 > gmsh ground.geo -2
 > getdp ground.pro -solve Analysis -pos Results
 @end example
-The domain decomposition methods need a partitioned mesh, with an overlap for ORAS (which the substructured solver does not use without @code{-getdp_mesh_overlap}), and as many MPI processes as partitions:
+
+On the command line (ORAS, then the substructured method, on 8 partitions):
 @example
 > gmsh ground.geo -2 -part 8 -overlap 1 -save_all -o ground_8.msh
-> mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_mesh_overlap -setnumber LinearSolver 1 -solve Analysis -pos Results
-> mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_substructured -setnumber LinearSolver 2 -solve Analysis -pos Results
+> mpirun -np 8 getdp ground.pro -msh ground_8.msh -solve Analysis \
+    -pos Results -setnumber LinearSolver 1 -getdp_mesh_overlap
+> mpirun -np 8 getdp ground.pro -msh ground_8.msh -solve Analysis \
+    -pos Results -setnumber LinearSolver 2 -getdp_substructured
 @end example
-Add @code{-setnumber Transmission 1} for the condition of first order (@code{0} for ASM, with @code{-getdp_mesh_overlap}; @code{3} for Pade). The PML needs more layers of overlap, and @code{-getdp_mesh_overlap} with both solvers:
-@example
-> gmsh ground.geo -2 -part 8 -overlap 3 -save_all -o ground_8_3.msh
-> mpirun -np 8 getdp ground.pro -msh ground_8_3.msh -getdp_mesh_overlap -setnumber LinearSolver 1 -setnumber Transmission 4 -solve Analysis -pos Results
-> mpirun -np 8 getdp ground.pro -msh ground_8_3.msh -getdp_substructured -getdp_mesh_overlap -setnumber LinearSolver 2 -setnumber Transmission 4 -solve Analysis -pos Results
-@end example
-In 3D, mesh with @code{-3} and add @code{-setnumber Dim 3} to both Gmsh and GetDP; add @code{-setnumber Freq 20} (@code{5} in 3D) to both for another frequency:
-@example
-> gmsh ground.geo -3 -setnumber Dim 3 -part 8 -overlap 1 -save_all -o ground_8.msh
-> mpirun -np 8 getdp ground.pro -msh ground_8.msh -setnumber Dim 3 -getdp_substructured -setnumber LinearSolver 2 -solve Analysis -pos Results
-@end example
-The results above are those of a PETSc built with complex numbers. With real numbers the system is solved as a real one of twice the size, and GMRES needs more iterations: a few more for the conditions that converge fast (in 2D at 10 Hz on 8 subdomains, 50 instead of 45 for ORAS and 53 instead of 48 for the substructured solver, both with the condition of second order), about twice as many for those that converge slowly (309 instead of 162 for ASM, 281 instead of 130 for the substructured solver with the condition of first order).
 
-Interactively with Gmsh: open @code{ground.pro} with "File->Open", choose the dimension and the frequency, then press "Run" (with the direct solver).
+The transmission condition is selected with @code{-setnumber Transmission <0|1|2|3|4>} (none, first order, second order, Pade, PML). The PML needs a mesh made with @code{-overlap 3}, and @code{-getdp_mesh_overlap} with both methods. For a 3D analysis, mesh with @code{-3} and add @code{-setnumber Dim 3} to both Gmsh and GetDP; the frequency is changed with @code{-setnumber Freq <Hz>} in both.
+
+Interactively with Gmsh: open @code{ground.pro} with "File->Open", then press "Run" (with the direct solver).
+
+@subheading Bonus
+
+The bonus (@pxref{Tutorial Optimized Schwarz bonus}) subdirectory applies the same methods and transmission conditions to the time-harmonic Maxwell equations, with edge elements.
 
 @center@image{images/18-Optimized_Schwarz,14cm,,Screenshot of tutorial 18-Optimized_Schwarz}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/18-Optimized_Schwarz,tutorials/18-Optimized_Schwarz}.
@@ -1656,79 +1391,51 @@ Interactively with Gmsh: open @code{ground.pro} with "File->Open", choose the di
 @verbatiminclude ../../tutorials/18-Optimized_Schwarz/ground_common.pro
 
 @c -------------------------------------------------------------------------
-@c Tutorial 18, bonus: Optimized Schwarz methods for the Maxwell equations
+@c Tutorial 18 bonus: Optimized Schwarz methods for the Maxwell equations
 @c -------------------------------------------------------------------------
 
 @page
 @node Tutorial Optimized Schwarz bonus, , , Tutorial Optimized Schwarz
-@subsection Tutorial 18, bonus: Optimized Schwarz methods for the Maxwell equations
+@subsection Tutorial 18 bonus: Optimized Schwarz methods for the Maxwell equations
 
-This bonus applies the two methods of tutorial 18 to the time-harmonic Maxwell equations: the electric field radiated by a small antenna in a block of ground, 4 m wide, 2 m deep and 1 m thick, made of three layers and a cavity whose relative permittivity ranges from 16 to 1, as seen by a ground-penetrating radar. The field is discretized with edge elements of second order, with 5 elements per wavelength in each material, and an absorbing condition on all the faces of the block.
-
-The transmission conditions are again terms of the formulation on the boundaries of the subdomains (@code{SubdomainBoundary}), where an edge quantity is its tangential trace and its exterior derivative its surface curl. The best condition now involves the surface gradient, divergence and curl, @code{n x curl e = i k (1 + grad div / k^2)^(-1/2) (1 - curl curl / k^2) e}:
-
-@multitable @columnfractions 0.07 0.83
-@headitem @code{Transmission} @tab Condition
-@item 0 @tab None: ASM (with @code{-getdp_mesh_overlap})
-@item 1 @tab First order, @code{n x curl e = i k e}: the absorbing condition of the domain
-@item 2 @tab Second order, with the surface curl-curl term only and the coefficients of the tutorial
-@item 3 @tab Pade approximation of the square root, with auxiliary tangential fields (edges) and scalar fields (nodes) on the boundary, which only exist in the matrices of the subdomains
-@item 4 @tab Perfectly matched layer (PML) in the overlap, on a mesh with a few layers of overlap (@code{-overlap 3}), with @code{-getdp_mesh_overlap} for both methods
-@end multitable
-
-@subsubheading Results
-
-Iterations of GMRES to decrease the residual by a factor 1e6, at 100 MHz (79,908 unknowns) on 2, 4 and 8 subdomains, and at 150 MHz (229,533 unknowns) on 8 subdomains with the wall time and the memory of the whole run (obtained on a laptop):
-
-@multitable @columnfractions 0.46 0.18 0.26
-@headitem  @tab 100 MHz @tab 150 MHz
-@item Direct solver (MUMPS), 8 processes @tab 1.8 s, 3.6 GB @tab 7.9 s, 12.3 GB
-@item ASM @tab 19, 30, 54 @tab 107, 15.0 s, 9.0 GB
-@item ORAS, first order @tab 7, 11, 15 @tab 17, 5.8 s, 10.4 GB
-@item ORAS, second order @tab 7, 12, 16 @tab 19, 5.7 s, 10.4 GB
-@item ORAS, Pade @tab 8, 11, 15 @tab 17, 8.6 s, 13.6 GB
-@item ORAS, PML @tab 6, 9, 10 @tab 13, 16.0 s, 21.4 GB
-@item Substructured, first order @tab 66, 73, 91 @tab 98, 6.5 s, 6.0 GB
-@item Substructured, second order @tab 52, 52, 61 @tab 73, 5.4 s, 6.0 GB
-@item Substructured, Pade @tab 28, 31, 37 @tab 37, 6.6 s, 9.0 GB
-@item Substructured, PML @tab 6, 17, 31 @tab 37, 21.8 s, 18.6 GB
-@end multitable
-
-With an overlap the condition of first order is again enough, and only the PML saves iterations, at a high price with elements of second order: its three layers of overlap take two to three times the memory. Without overlap the conditions matter: the one of second order, which only improves on the part of the field that the surface curl sees, saves a quarter to a third of the iterations, and the Pade condition, which treats both parts, more than half. Two Pade terms are used; more do not help on these partitions (35, 37 and 42 iterations with 1, 2 and 4 terms at 100 MHz on 8 subdomains), and each one adds a tangential and a scalar field on the boundaries. With the conditions of first and second order the substructured solver needs half the memory of the direct solver at 150 MHz, in about the same time (5.4 to 6.5 s against 7.9 s).
-
-The residual of the system that the substructured solver prints at the end is 7e-7 to 6e-5 here.
-
-These results are those of a PETSc built with complex numbers. With real numbers (see the tutorial) the numbers of iterations are the same with an overlap, and higher for the substructured solver: at 100 MHz on 4 subdomains, 266 and 89 instead of 73 and 52 with the conditions of first and second order, 35 and 18 instead of 31 and 17 with Pade and the PML.
+The two methods of tutorial 18 are applied to the time-harmonic Maxwell equations: the electric field radiated by a small antenna in a block of ground made of three layers and a cavity, as seen by a ground-penetrating radar. The field is discretized with edge elements of second order, with an absorbing condition on all the faces of the block. The transmission conditions are again terms of the formulation on the boundary of the subdomains, where an edge quantity is its tangential trace and its exterior derivative its surface curl; the Pade condition now has auxiliary tangential and scalar fields.
 
 @subsubheading Features
 
 @itemize @bullet
 @item
-Transmission conditions for edge elements on the boundaries of the subdomains: tangential trace and surface curl
+Transmission conditions for edge elements on the boundary of the subdomains: tangential trace and surface curl
 @item
-Pade condition with auxiliary tangential and scalar fields, of the order of the elements, that are only unknowns of the subdomains
+Pade condition with auxiliary tangential and scalar fields that only exist in the subdomains
 @item
 PML in the overlap for the Maxwell equations
 @item
 Edge elements of second order (@code{BF_HcurlLegendre})
 @end itemize
 
-See the comments in @code{ground.pro} for details.
+See the comments in @code{ground.pro} and @code{ground.geo} for details.
 
 @subsubheading Running the tutorial
 
-On the command line, with the direct solver:
+On the command line (direct solver):
 @example
 > gmsh ground.geo -3
 > getdp ground.pro -solve Analysis -pos Results
 @end example
-With ORAS and with the substructured solver, on 8 subdomains:
+
+On the command line (ORAS, then the substructured method with the Pade condition, on 8 partitions):
 @example
 > gmsh ground.geo -3 -part 8 -overlap 1 -save_all -o ground_8.msh
-> mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_mesh_overlap -setnumber LinearSolver 1 -solve Analysis -pos Results
-> mpirun -np 8 getdp ground.pro -msh ground_8.msh -getdp_substructured -setnumber LinearSolver 2 -setnumber Transmission 3 -solve Analysis -pos Results
+> mpirun -np 8 getdp ground.pro -msh ground_8.msh -solve Analysis \
+    -pos Results -setnumber LinearSolver 1 -getdp_mesh_overlap
+> mpirun -np 8 getdp ground.pro -msh ground_8.msh -solve Analysis \
+    -pos Results -setnumber LinearSolver 2 -getdp_substructured \
+    -setnumber Transmission 3
 @end example
-Choose the condition with @code{-setnumber Transmission}; the PML needs a mesh made with @code{-overlap 3}, and @code{-getdp_mesh_overlap} with both solvers (see the tutorial). Add @code{-setnumber Freq 150} to both Gmsh and GetDP for another frequency (in MHz).
+
+The PML (@code{-setnumber Transmission 4}) needs a mesh made with @code{-overlap 3}, and @code{-getdp_mesh_overlap} with both methods. The frequency is changed with @code{-setnumber Freq <MHz>} in both Gmsh and GetDP.
+
+Interactively with Gmsh: open @code{ground.pro} with "File->Open", then press "Run" (with the direct solver).
 
 @center@image{images/18-Optimized_Schwarz_bonus,14cm,,Screenshot of tutorial 18-Optimized_Schwarz/bonus}
 @center See @url{https://gitlab.onelab.info/getdp/getdp/-/tree/master/tutorials/18-Optimized_Schwarz/bonus,tutorials/18-Optimized_Schwarz/bonus}.

@@ -24,7 +24,16 @@
 //    again with a smaller step when the nonlinear iteration fails;
 //  - the choice of the starting point of the nonlinear iteration.
 //
-// See "README.md" for the numbers of time steps and of nonlinear iterations.
+// The numbers of time steps and of nonlinear iterations are printed at the
+// end of the computation, and the magnetization of the pellet is written in
+// "m.txt" as a function of time. What to expect: without line search an
+// iterate with too much current makes the electric field explode, and
+// Newton's method takes many iterations to recover, or overflows ("n = 50"
+// with fixed time steps). With the adaptive time steps the starting point
+// matters as much as the line search: the extrapolation of the previous
+// solutions that "TimeLoopAdaptive" starts from (the predictor) is a worse
+// starting point than the previous solution, which needs the fewest time
+// steps and iterations.
 
 Include "bulk_common.pro";
 

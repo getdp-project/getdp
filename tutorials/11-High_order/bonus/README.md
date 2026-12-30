@@ -37,7 +37,8 @@ is selected with `-setnumber p <order>` and the formulation with `-setnumber
 form <0|1|2>`. For example, the mixed formulation in 3D:
 ```
 > gmsh ball.geo -3 -setnumber dim 3 -setnumber order 2
-> getdp ball.pro -solve Sol -pos Map -setnumber dim 3 -setnumber order 2 -setnumber form 1 -setnumber p 3
+> getdp ball.pro -solve Sol -pos Map -setnumber dim 3 -setnumber order 2 \
+    -setnumber form 1 -setnumber p 3
 ```
 
 Interactively with Gmsh: open `ball.pro` with "File->Open", then press "Run".

@@ -39,6 +39,13 @@
 //      mpirun -np 8 getdp plate.pro -msh plate_8.msh -getdp_mesh_overlap
 //        -setnumber LinearSolver 5 -solve Analysis -pos Results
 //
+//    With fewer processes than partitions (a divisor of their number), each
+//    process takes several partitions as its subdomain. For large meshes Gmsh
+//    can write one file per partition, with the elements of its overlap and
+//    those around it ("-part_split -part_ghosts", with Gmsh 5.0.1 or newer):
+//    GetDP is run in the same way, on as many processes as partitions, and
+//    each one only reads the file of its partition.
+//
 // In the transient regime, each time step solves a system with the matrix
 // M/dt + K (implicit Euler, with M the heat capacity and K the conductivity
 // matrices). With a constant time step this matrix does not change: it is
@@ -50,9 +57,13 @@
 // term M/dt also makes the problem easier for the iterative solvers, the more
 // so as the time step is small: heat then only diffuses over a short distance
 // during a step, and ASM needs few iterations even without coarse space.
+// Reusing the preconditioner pays off most for GenEO, whose setup solves the
+// local eigenproblems.
 //
-// GetDP prints the number of iterations of each solve. See the README.md file
-// for the results on several meshes and numbers of processes.
+// GetDP prints the number of iterations of each solve. These solvers are
+// those of elliptic and parabolic problems: time-harmonic waves need other
+// ones, with subdomains that exchange waves through their boundaries (see
+// tutorial 18).
 
 Include "plate_common.pro";
 
