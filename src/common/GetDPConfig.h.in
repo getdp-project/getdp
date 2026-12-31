@@ -19,7 +19,6 @@
 #cmakedefine HAVE_NO_FORTRAN
 #cmakedefine HAVE_NO_SOCKLEN_T
 #cmakedefine HAVE_NO_VSNPRINTF
-#cmakedefine HAVE_NR
 #cmakedefine HAVE_NX
 #cmakedefine HAVE_OCTAVE
 #cmakedefine HAVE_PETSC

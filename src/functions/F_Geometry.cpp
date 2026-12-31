@@ -4,6 +4,7 @@
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 #include <math.h>
+#include <cmath>
 #include <algorithm>
 #include <vector>
 #include <map>
@@ -12,7 +13,6 @@
 #include "ProDefine.h"
 #include "F.h"
 #include "Cal_Value.h"
-#include "NumericUtils.h"
 #include "MallocUtils.h"
 #include "Message.h"
 
@@ -632,43 +632,84 @@ void F_SquNormEdgeValues(F_ARG)
 #endif
 }
 
-static double POINT_TO_PROJECT[3], ELLIPSE_PARAMETERS[2];
-
-static double dist_ellipse(double t)
+// The point of the ellipse x^2 / a^2 + y^2 / b^2 = 1 closest to the point
+// (px, py), with a >= b > 0 and px, py >= 0 (D. Eberly, "Distance from a point
+// to an ellipse, an ellipsoid, or a hyperellipsoid", Geometric Tools, 2013).
+// The closest point (x, y) satisfies x = a^2 px / (t + a^2) and y = b^2 py /
+// (t + b^2) for the root t of (a px / (t + a^2))^2 + (b py / (t + b^2))^2 = 1
+// with t > -b^2, which is unique; with s = t / b^2, the root is found by
+// bisection, down to the resolution of the doubles.
+static void ClosestPointOnEllipse(double a, double b, double px, double py,
+                                  double *x, double *y)
 {
-  double x, y;
-  x = ELLIPSE_PARAMETERS[0] * cos(t);
-  y = ELLIPSE_PARAMETERS[1] * sin(t);
-  return sqrt(SQU(x - POINT_TO_PROJECT[0]) + SQU(y - POINT_TO_PROJECT[1]));
+  if(py > 0.) {
+    if(px > 0.) {
+      const double z0 = px / a, z1 = py / b;
+      const double g = z0 * z0 + z1 * z1 - 1.;
+      if(g == 0.) { // on the ellipse
+        *x = px;
+        *y = py;
+        return;
+      }
+      const double r0 = (a / b) * (a / b), n0 = r0 * z0;
+      // the root s is between z1 - 1 and 0 inside, between 0 and |(n0,
+      // z1)| - 1 outside
+      double s0 = z1 - 1., s1 = (g < 0.) ? 0. : std::hypot(n0, z1) - 1.;
+      double s = 0.;
+      for(int iter = 0; iter < 2000; iter++) {
+        s = 0.5 * (s0 + s1);
+        if(s == s0 || s == s1) break;
+        const double ratio0 = n0 / (s + r0), ratio1 = z1 / (s + 1.);
+        const double gs = ratio0 * ratio0 + ratio1 * ratio1 - 1.;
+        if(gs > 0.)
+          s0 = s;
+        else if(gs < 0.)
+          s1 = s;
+        else
+          break;
+      }
+      *x = r0 * px / (s + r0);
+      *y = py / (s + 1.);
+    }
+    else { // on the minor axis: its end
+      *x = 0.;
+      *y = b;
+    }
+  }
+  else { // on the major axis: its end, or a point of the arc near it
+    const double num = a * px, den = a * a - b * b;
+    if(num < den) {
+      const double xa = num / den;
+      *x = a * xa;
+      *y = b * std::sqrt(1. - xa * xa);
+    }
+    else {
+      *x = a;
+      *y = 0.;
+    }
+  }
 }
 
 void F_ProjectPointOnEllipse(F_ARG)
 {
-  int k;
-  double t1 = 0., t2 = 1.e-6, t3, f1, f2, f3, tol = 1.e-4;
-  double t, x, y;
+  // the semi-axes along x and y, and the point in the z = 0 plane
+  double a = Fct->Para[0], b = Fct->Para[1];
+  double px = A->Val[0], py = A->Val[1];
 
-  POINT_TO_PROJECT[0] = A->Val[0];
-  POINT_TO_PROJECT[1] = A->Val[1];
-  POINT_TO_PROJECT[2] = A->Val[2];
-
-  ELLIPSE_PARAMETERS[0] = Fct->Para[0];
-  ELLIPSE_PARAMETERS[1] = Fct->Para[1];
-
-  mnbrak(&t1, &t2, &t3, &f1, &f2, &f3, dist_ellipse);
-
-  if(t1 > t2) {
-    t = t1;
-    t1 = t3;
-    t3 = t;
+  // the closest point in the first quadrant, with the major axis along x,
+  // then with the signs of the point (and the axes swapped back)
+  const bool swap = (b > a);
+  if(swap) {
+    std::swap(a, b);
+    std::swap(px, py);
   }
+  double x, y;
+  ClosestPointOnEllipse(a, b, std::fabs(px), std::fabs(py), &x, &y);
+  if(px < 0.) x = -x;
+  if(py < 0.) y = -y;
+  if(swap) std::swap(x, y);
 
-  brent(t1, t2, t3, dist_ellipse, tol, &t);
-
-  x = ELLIPSE_PARAMETERS[0] * cos(t);
-  y = ELLIPSE_PARAMETERS[1] * sin(t);
-
-  for(k = 0; k < Current.NbrHar; k++) {
+  for(int k = 0; k < Current.NbrHar; k++) {
     V->Val[MAX_DIM * k] = 0.;
     V->Val[MAX_DIM * k + 1] = 0.;
     V->Val[MAX_DIM * k + 2] = 0.;

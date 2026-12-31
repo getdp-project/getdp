@@ -40,7 +40,6 @@ opt(MINGW_STATIC "Link the MinGW executable and shared library statically" ON)
 opt(MMA "Enable MMA optimizer" ${DEFAULT})
 opt(MPI "Enable MPI parallelization (with PETSc/SLEPc)" OFF)
 opt(MULTIHARMONIC "Enable multi-harmonic support" OFF)
-opt(NR "Enable NR functions (if GSL is unavailable)" ${DEFAULT})
 opt(NX "Enable proprietary NX extension" OFF)
 opt(OCTAVE "Enable Octave functions" OFF)
 opt(PETSC "Enable PETSc linear solver" ${DEFAULT})
@@ -674,14 +673,6 @@ if(ENABLE_GSL)
   endif()
 endif()
 
-if(ENABLE_NR AND NOT HAVE_GSL AND
-   EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/NR/newt.cpp)
-  message(STATUS "Note: Building non-free version of GetDP, with code "
-          "(C) 1986-92 Numerical Recipes Software.")
-  add_subdirectory(contrib/NR)
-  set_config_option(HAVE_NR "NR")
-endif()
-
 if(ENABLE_OCTAVE)
   find_library(OCTAVE_LIB octave)
   find_library(OCTINTERP_LIB octinterp)
@@ -730,13 +721,6 @@ endif()
 
 if(MSVC)
   add_definitions(-DNOMINMAX -D_CRT_SECURE_NO_DEPRECATE -D_SCL_SECURE_NO_DEPRECATE)
-endif()
-
-# disable compile optimization on some known problematic files
-check_cxx_compiler_flag("-O0" NOOPT)
-if(NOOPT OR ENABLE_BUILD_IOS)
-  file(GLOB_RECURSE NON_OPTIMIZED_SRC contrib/NR/*.cpp)
-  set_compile_flags(NON_OPTIMIZED_SRC "-O0")
 endif()
 
 # force full warnings to encourage everybody to write clean(er) code

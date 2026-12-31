@@ -32,8 +32,6 @@ Enable MMA optimizer (default: ON)
 Enable MPI parallelization (with PETSc/SLEPc) (default: OFF)
 @item ENABLE_MULTIHARMONIC
 Enable multi-harmonic support (default: OFF)
-@item ENABLE_NR
-Enable NR functions (if GSL is unavailable) (default: ON)
 @item ENABLE_NX
 Enable proprietary NX extension (default: OFF)
 @item ENABLE_OCTAVE

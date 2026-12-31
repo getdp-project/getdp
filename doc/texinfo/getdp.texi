@@ -3286,6 +3286,14 @@ and the deformed mesh in the view). The distance is signed: its sign tells on
 which side of the closest element of the view (a line in the z = 0 plane, or a
 triangle) the point lies.
 
+@item ProjectPointOnEllipse
+@code{[@var{expression}]@{@var{expression-cst},@var{expression-cst}@}}
+
+Returns the point (as a vector) closest to the point given as a vector argument
+on the ellipse in the z = 0 plane centered at the origin, whose semi-axes along
+x and y are the two parameters. Only the x and y coordinates of the point are
+used.
+
 @end ftable
 
 @c .........................................................................

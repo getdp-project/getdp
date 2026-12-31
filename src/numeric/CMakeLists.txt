@@ -4,7 +4,6 @@
 # issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
 set(SRC
-  NumericUtils.cpp
   Legendre.cpp
   Bessel.cpp
 )
