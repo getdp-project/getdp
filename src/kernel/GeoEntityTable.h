@@ -37,7 +37,8 @@ private:
     {
       const struct Entity2XEntity1 &x = (*e)[i], &y = (*e)[j];
       return x.NbrEntities == y.NbrEntities &&
-             !memcmp(x.NumEntities, y.NumEntities, x.NbrEntities * sizeof(int));
+             !memcmp(x.NumEntities, y.NumEntities,
+                     x.NbrEntities * sizeof(long long));
     }
   };
   std::unordered_set<int, Hash, Equal> _index; // of positions in _entities
@@ -45,10 +46,10 @@ private:
 
 public:
   // a hash of the n numbers of a list, starting from h
-  static std::size_t hash(const int *list, int n, std::size_t h = 0)
+  static std::size_t hash(const long long *list, int n, std::size_t h = 0)
   {
     for(int k = 0; k < n; k++)
-      h = (h ^ (std::size_t)(unsigned int)list[k]) * 0x9E3779B97F4A7C15ULL;
+      h = (h ^ (std::size_t)list[k]) * 0x9E3779B97F4A7C15ULL;
     return h ^ (h >> 29);
   }
   GeoEntityTable() : _index(1024, Hash{&_entities}, Equal{&_entities}) {}
@@ -61,7 +62,7 @@ public:
   std::vector<struct Entity2XEntity1> &entities() { return _entities; }
   // the entity defined by the n numbers in list; if it is new, created is set
   // and its number is left to the caller
-  struct Entity2XEntity1 &get(int n, int *list, bool &created)
+  struct Entity2XEntity1 &get(int n, long long *list, bool &created)
   {
     struct Entity2XEntity1 x;
     x.Num = 0;
@@ -75,8 +76,8 @@ public:
       _entities.pop_back();
       return _entities[*r.first];
     }
-    _entities[i].NumEntities = (int *)Malloc(n * sizeof(int));
-    memcpy(_entities[i].NumEntities, list, n * sizeof(int));
+    _entities[i].NumEntities = (long long *)Malloc(n * sizeof(long long));
+    memcpy(_entities[i].NumEntities, list, n * sizeof(long long));
     return _entities[i];
   }
   // removes the entities whose number is not marked in used
@@ -84,7 +85,7 @@ public:
   {
     std::vector<struct Entity2XEntity1> kept;
     for(auto &x : _entities) {
-      if(x.Num >= 0 && x.Num < (int)used.size() && used[x.Num])
+      if(x.Num >= 0 && x.Num < (long long)used.size() && used[x.Num])
         kept.push_back(x);
       else
         Free(x.NumEntities);

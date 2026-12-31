@@ -452,13 +452,13 @@ void Operation_FourierTransform(struct Resolution *Resolution_P,
   // each rank reads the entries of the time-domain solution that it owns (all
   // of them if the vector is not distributed), the values that it adds to
   // the rows of other ranks being sent to them by the assembly
-  int low, high;
+  long long low, high;
   LinAlg_GetLocalVectorRange(&DofData_P->CurrentSolution->x, &low, &high);
   for(int i = 0; i < List_Nbr(DofData2_P->Solutions); i++) {
     Solution_P = (struct Solution *)List_Pointer(DofData2_P->Solutions, i);
     d = Solution_P->Time * Current.Time;
-    for(int j = low; j < high; j++) {
-      const int k = j * gCOMPLEX_INCREMENT;
+    for(long long j = low; j < high; j++) {
+      const long long k = j * gCOMPLEX_INCREMENT;
       LinAlg_GetDoubleInVector(&d2, &DofData_P->CurrentSolution->x, j);
       LinAlg_AddComplexInVector(d2 * cos(d) * Current.DTime,
                                 -d2 * sin(d) * Current.DTime,

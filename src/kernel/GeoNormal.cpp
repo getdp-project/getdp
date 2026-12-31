@@ -15,8 +15,9 @@
 
 int fcmp_NXE(const void *a, const void *b)
 {
-  return ((struct Entity2XEntity1 *)a)->Num -
-         ((struct Entity2XEntity1 *)b)->Num;
+  const long long x = ((struct Entity2XEntity1 *)a)->Num;
+  const long long y = ((struct Entity2XEntity1 *)b)->Num;
+  return (x < y) ? -1 : (x > y) ? 1 : 0;
 }
 
 // This is a somewhat naive way of building this database, but it allows a
@@ -28,15 +29,15 @@ int fcmp_NXE(const void *a, const void *b)
 
 static int RegionIndexForNXE = -1;
 
-void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
-                              int **NumElements)
+void Geo_CreateNodesXElements(long long NumNode, int InIndex, int *NbrElements,
+                              long long **NumElements)
 {
   struct Entity2XEntity1 NXE, *NXE_P;
   struct Geo_Element *GeoElement;
   struct Group *Group_P;
 
   int i, j;
-  std::vector<int> tmp;
+  std::vector<long long> tmp;
 
   Group_P = (struct Group *)List_Pointer(Problem_S.Group, InIndex);
 
@@ -73,8 +74,8 @@ void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
         }
       }
     }
-    NXE.NumEntities = (int *)Malloc(NXE.NbrEntities * sizeof(int));
-    memcpy(NXE.NumEntities, tmp.data(), NXE.NbrEntities * sizeof(int));
+    NXE.NumEntities = (long long *)Malloc(NXE.NbrEntities * sizeof(long long));
+    memcpy(NXE.NumEntities, tmp.data(), NXE.NbrEntities * sizeof(long long));
     Tree_Add(Current.GeoData->NodesXElements, &NXE);
     *NbrElements = NXE.NbrEntities;
     *NumElements = NXE.NumEntities;

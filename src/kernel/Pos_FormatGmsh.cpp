@@ -354,7 +354,7 @@ static void Gmsh_PrintElementNodeData(struct PostSubOperation *PSO_P,
         int mult =
           (stride - 1) / (numTimeStep - firstStep) / numParts / numComp;
         // (the element is in the mesh of the rank that evaluated it)
-        struct Geo_Element *GE = Geo_GetGeoElementOfNum((int)(*L[i])[0]);
+        struct Geo_Element *GE = Geo_GetGeoElementOfNum((long long)(*L[i])[0]);
         int type[2] = {GetDP2Gmsh(GE->Type), mult};
         // (the elements of the order of the Print, unless the field is
         // given on those of the mesh with an interpolation scheme)
@@ -496,7 +496,7 @@ static int Gmsh_ShapeOfElement(int Type)
 // stores the number of the element instead of the coordinates.
 void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
                        int NbHarmonic, int HarmonicToTime, int Type,
-                       int ElementNum, int NbrNodes, double *x, double *y,
+                       long long ElementNum, int NbrNodes, double *x, double *y,
                        double *z, struct Value *Value,
                        struct PostSubOperation *PSO_P, int Store)
 {
@@ -623,8 +623,8 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   std::map<std::vector<int>, std::vector<Geo_Element *> > elements;
   // (by position in the list of nodes; -1 once the node is written)
   std::vector<int> lowest(Geo_GetNbrGeoNodes(), INT_MAX);
-  auto position = [](int num) {
-    return Geo_GetGeoNodeOfNum(abs(num)) - Geo_GetGeoNode(0);
+  auto position = [](long long num) {
+    return (int)(Geo_GetGeoNodeOfNum(llabs(num)) - Geo_GetGeoNode(0));
   };
   {
     // (the elements of a region and type follow each other)
@@ -680,12 +680,12 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
   }
   // the new nodes shared by the elements: the vertices on which they depend,
   // with their weights, sorted
-  typedef std::array<int, 8> SharedNode;
+  typedef std::array<long long, 8> SharedNode;
   struct HashSharedNode {
     std::size_t operator()(const SharedNode &n) const
     {
       std::size_t h = 0;
-      for(int i : n) h = h * 1000003u + (std::size_t)i + 0x9e3779b9u;
+      for(long long i : n) h = h * 1000003u + (std::size_t)i + 0x9e3779b9u;
       return h;
     }
   };
@@ -722,7 +722,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
       lastRegion = e->Region;
       if(e->Region > 0 && newRegion &&
          physicals.insert({b.first[0], b.first[1], e->Region}).second) {
-        Geo_Node *n = Geo_GetGeoNodeOfNum(abs(e->NumNodes[0]));
+        Geo_Node *n = Geo_GetGeoNodeOfNum(llabs(e->NumNodes[0]));
         double record[6] = {(double)b.first[0],
                             (double)b.first[1],
                             (double)e->Region,
@@ -742,7 +742,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
       }
       tags.resize(L ? L->NbrNodes : e->NbrNodes);
       if(!L)
-        for(int j = 0; j < e->NbrNodes; j++) tags[j] = abs(e->NumNodes[j]);
+        for(int j = 0; j < e->NbrNodes; j++) tags[j] = llabs(e->NumNodes[j]);
       else {
         x.resize(e->NbrNodes);
         y.resize(e->NbrNodes);
@@ -752,7 +752,7 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
         for(int k = 0; k < L->NbrNodes; k++) {
           const std::vector<std::pair<int, int> > &v = L->Vertices[k];
           if(v.size() == 1) {
-            tags[k] = abs(e->NumNodes[v[0].first]);
+            tags[k] = llabs(e->NumNodes[v[0].first]);
             continue;
           }
           // (in parallel, from the number of the element, which no other
@@ -765,9 +765,9 @@ static void Gmsh_GetMesh(struct PostSubOperation *PSO_P, std::string &nodeText,
           if(L->Dimension == 3 && (int)v.size() == L->NbrVertices)
             tags[k] = newTag();
           else {
-            std::pair<int, int> s[4];
+            std::pair<long long, int> s[4];
             for(std::size_t i = 0; i < v.size() && i < 4; i++)
-              s[i] = {abs(e->NumNodes[v[i].first]), v[i].second};
+              s[i] = {llabs(e->NumNodes[v[i].first]), v[i].second};
             std::sort(s, s + std::min<std::size_t>(v.size(), 4));
             SharedNode key = {{0, 0, 0, 0, 0, 0, 0, 0}};
             for(std::size_t i = 0; i < v.size() && i < 4; i++) {

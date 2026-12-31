@@ -47,15 +47,16 @@ int Get_FacetFunctionIndex(struct Element *Element, int NumEntity, int NumIndex)
           std::swap(loc[b], loc[b - 1]);
         }
       for(int a = 0; a < n; a++) {
-        Element->SortedNodesByFacet[i][a].Int1 = loc[a];
-        Element->SortedNodesByFacet[i][a].Int2 = key[a].tag;
+        Element->SortedNodesByFacet[i][a].Num1 = loc[a];
+        Element->SortedNodesByFacet[i][a].Num2 = key[a].tag;
       }
     }
 
     Element->SortedNodesByFacetFor = Element->Num;
   }
 
-  return Element->SortedNodesByFacet[NumEntity - 1][NumIndex - 1].Int1;
+  // (the position of the node in the element)
+  return (int)Element->SortedNodesByFacet[NumEntity - 1][NumIndex - 1].Num1;
 #endif
 }
 

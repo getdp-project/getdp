@@ -13,7 +13,7 @@
 // entities that bear the basis function (NODESOF, EDGESOF, FACETSOF, ...)
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
-                                    int Num_Entity[], int i_Entity,
+                                    long long Num_Entity[], int i_Entity,
                                     int i_BFunction, int EntityType);
 
 void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
@@ -27,7 +27,8 @@ void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
                                     int *Index_TimeFunction);
 void Generate_PeriodicNodes(struct FunctionSpace *FunctionSpace_P);
 void Generate_TreeLinks(struct FunctionSpace *FunctionSpace_P);
-bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
-                           int *CodeEntity_Link, int Orient, double Value[]);
+bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P,
+                           long long Num_Entity, long long *CodeEntity_Link,
+                           int Orient, double Value[]);
 
 #endif

@@ -94,6 +94,12 @@ struct TwoInt {
   int Int1, Int2;
 };
 
+// (two numbers of entities of the mesh, or the number of an entity and an
+// integer: in 64 bits)
+struct TwoNum {
+  long long Num1, Num2;
+};
+
 // Problem
 
 struct Problem {
@@ -130,7 +136,7 @@ struct Group {
   int InitialListGroupIndex, InitialSuppListGroupIndex,
     InitialSuppList2GroupIndex;
   // TODO we might want to move to std::unordered_multimap
-  std::multimap<int, TwoInt> ExtendedListForSearch;
+  std::multimap<long long, TwoNum> ExtendedListForSearch;
   struct MovingBand2D *MovingBand2D;
   GeoElementRTree *ElementRTree;
   // the mesh (struct GeoData) whose entities are in the extended lists
@@ -140,10 +146,12 @@ struct Group {
 struct MovingBand2D {
   List_T *InitialList1, *InitialList2;
   List_T *ExtendedList1, *ExtendedList2;
-  int NbrNodes1, *NumNodes1, NbrNodes2, *NumNodes2;
+  int NbrNodes1, NbrNodes2;
+  long long *NumNodes1, *NumNodes2;
   double *x1, *y1, *z1, *x2, *y2, *z2, Area;
   int Period2, ntr1, ntr2, Closed1, Closed2;
-  int PhysNum, StartNumTr, StartIndexTr;
+  int PhysNum, StartIndexTr;
+  long long StartNumTr;
   int *b1_p1, *b1_p2, *b1_p3, *b2_p1, *b2_p2, *b2_p3;
 };
 
@@ -649,13 +657,14 @@ private:
 struct QuantityStorageBasisFunction {
   struct Dof *Dof;
   int NumEntityInElement;
-  int CodeBasisFunction, CodeEntity;
+  int CodeBasisFunction;
+  long long CodeEntity; // (the number of an entity of the mesh, in 64 bits)
   int CodeAssociateBasisFunction;
   int Constraint;
   double Value[NBR_MAX_HARMONIC];
   double Value2[NBR_MAX_HARMONIC]; // for two-step INIT
   int TimeFunctionIndex;
-  int CodeEntity_Link;
+  long long CodeEntity_Link;
   struct BasisFunction *BasisFunction;
 };
 
@@ -667,9 +676,9 @@ struct QuantityStorage {
   // global quantity, those of a region, and the number of the region), and,
   // in the pre-processing, the Dofs and the equations of the quantity (see
   // Pre_TermOfFemEquation.cpp); 0 if nothing was computed
-  int BasisFunctionsFor;
-  int DofsDefinedFor;
-  int EquationsDefinedFor;
+  long long BasisFunctionsFor;
+  long long DofsDefinedFor;
+  long long EquationsDefinedFor;
 
   struct FunctionSpace *FunctionSpace;
 
@@ -1236,7 +1245,8 @@ struct Operation {
     } Print;
     struct {
       int GroupIndex, ExpressionIndex;
-      int NumNode, ExpressionIndex2;
+      long long NumNode;
+      int ExpressionIndex2;
     } ChangeOfCoordinates;
     struct {
       int CheckAll;
@@ -2053,7 +2063,8 @@ struct CurrentData {
   int IntegrationSupportIndex = 0, SourceIntegrationSupportIndex = 0;
   // the entity (node, edge, facet, region) whose constraint or value is
   // computed, and its index in the element
-  int NumEntity = 0, NumEntityInElement = 0;
+  long long NumEntity = 0; // (the number of an entity of the mesh)
+  int NumEntityInElement = 0;
   // the quantity whose basis functions are the arguments of a function of
   // the Dof (for NumEntity)
   struct QuantityStorage *QuantityStorageDof = NULL;
@@ -2191,7 +2202,8 @@ typedef struct Matrix3x3 MATRIX3x3;
 struct Element {
   struct Geo_Element *GeoElement;
 
-  int Num, Type, Region;
+  long long Num;
+  int Type, Region;
 
   struct Element *ElementSource, *ElementTrace;
 
@@ -2200,16 +2212,16 @@ struct Element {
   // The data below are computed when they are first needed for the element,
   // and the ...For members give the number of the element they were computed
   // for (they are reset to -1 by Get_InitDofOfElement)
-  int NodesCoordinatesFor;
+  long long NodesCoordinatesFor;
   double x[NBR_MAX_NODES_IN_ELEMENT];
   double y[NBR_MAX_NODES_IN_ELEMENT];
   double z[NBR_MAX_NODES_IN_ELEMENT];
 
-  int SolidAngleFor;
+  long long SolidAngleFor;
   double angle[NBR_MAX_NODES_IN_ELEMENT];
 
-  int SortedNodesByFacetFor;
-  struct TwoInt SortedNodesByFacet[6][NBR_MAX_SUBENTITIES_IN_ELEMENT];
+  long long SortedNodesByFacetFor;
+  struct TwoNum SortedNodesByFacet[6][NBR_MAX_SUBENTITIES_IN_ELEMENT];
 
   double n[NBR_MAX_NODES_IN_ELEMENT];
   double dndu[NBR_MAX_NODES_IN_ELEMENT][3];
@@ -2219,9 +2231,10 @@ struct Element {
   double DetJac;
   MATRIX3x3 InvJac;
 
-  int GroupsOfEntitiesFor;
+  long long GroupsOfEntitiesFor;
   int NbrGroupsOfEntities;
-  int NumGroupsOfEntities[NBR_MAX_GROUPS_IN_ELEMENT];
+  // (the numbers of regions, or of nodes for GroupsOfEdgesOnNodesOf)
+  long long NumGroupsOfEntities[NBR_MAX_GROUPS_IN_ELEMENT];
   int NbrEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT];
   int NumEntitiesInGroups[NBR_MAX_GROUPS_IN_ELEMENT]
                          [NBR_MAX_ENTITIES_IN_ELEMENT];
@@ -2275,26 +2288,35 @@ struct Element {
 #define HEXAHEDRON_4 (1 << 30)
 #define PRISM_4 (1 << 31)
 
+// The numbers of the nodes, edges, facets and elements of the mesh are in 64
+// bits: a mesh can have more than 2^31 of them when each rank only reads its
+// part of it. They are signed: the sign of the number of an edge or a facet
+// of an element is its orientation in the element.
 struct Geo_Node {
-  int Num;
+  long long Num;
   double x, y, z;
 };
 
 struct Geo_Element {
-  int Num;
+  long long Num;
   int Type, Region, ElementaryRegion, Partition;
-  int NbrNodes, *NumNodes;
-  int NbrEdges, *NumEdges;
-  int NbrFacets, *NumFacets;
+  int NbrNodes;
+  long long *NumNodes;
+  int NbrEdges;
+  long long *NumEdges;
+  int NbrFacets;
+  long long *NumFacets;
 };
 
 struct Entity2XEntity1 {
-  int Num;
-  int NbrEntities, *NumEntities;
+  long long Num;
+  int NbrEntities;
+  long long *NumEntities;
 };
 
+// (Index is the number of an element)
 struct EntityInTree {
-  int Num, Index;
+  long long Num, Index;
 };
 
 // Interface Functions

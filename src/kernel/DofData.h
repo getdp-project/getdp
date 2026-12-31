@@ -83,7 +83,7 @@ struct Solution {
 
 struct Dof {
   int NumType; // Key 1
-  int Entity; // Key 2
+  long long Entity; // Key 2 (the number of an entity of the mesh, in 64 bits)
   int Harmonic; // Key 3
 
   int Type;
@@ -97,16 +97,16 @@ struct Dof {
 
   union {
     struct {
-      int NumDof; // Equation number - 1st position
+      long long NumDof; // Equation number - 1st position (in 64 bits)
       int PartitionOrNonLocal; // -1 if equation is non-local, > 0 if linked to
                                // a mesh partition, 0 otherwise
     } Unknown;
     struct {
-      int NumDof; // Equation number (Associate) - 1st position
+      long long NumDof; // Equation number (Associate) - 1st position
       int TimeFunctionIndex;
     } FixedAssociate;
     struct {
-      int EntityRef;
+      long long EntityRef;
       double Coef, Coef2;
       struct Dof *Dof;
     } Link;
@@ -140,7 +140,8 @@ struct CorrectionSolutions {
 // DofData.AuxiliaryDofs): its neighbor, its key, its constraint, and whether
 // the element is an end on the boundary of the subdomain
 struct DefinedAuxiliaryDof {
-  int Neighbor, NumType, Entity, Constraint, EntityRef;
+  int Neighbor, NumType, Constraint;
+  long long Entity, EntityRef;
   double Coef, Coef2;
   bool End;
 };
@@ -163,7 +164,10 @@ struct DofData {
   int NbrHar;
   double *Val_Pulsation;
 
-  int NbrAnyDof, NbrDof;
+  // the number of Dofs that the rank holds, and the number of unknowns of
+  // the system (over all the ranks: in 64 bits)
+  int NbrAnyDof;
+  long long NbrDof;
   Tree_T *DofTree;
   List_T *DofList;
   struct DofIndex *DofIndex; // hash index of DofTree or DofList, see Dof_Find
@@ -267,8 +271,8 @@ struct DofData {
   // ReGenerate_System)
   struct Group *MHMovingGroup;
 
-  std::vector<int> NonLocalEquations; // equ nums of non-local equations
-  std::vector<int> PartitionSplit; // equ num starting each partition
+  std::vector<long long> NonLocalEquations; // equ nums of non-local equations
+  std::vector<long long> PartitionSplit; // equ num starting each partition
 
   // with rank-local Dofs, the fixed Dofs (Assign, AssignFromResolution) of
   // the non-local basis functions that this rank has defined (their keys), see
@@ -283,7 +287,7 @@ struct DofData {
   // (Opt.MeshSubdomains), the Dofs (basis function, entity) of the elements of
   // the partition of this rank and of its overlap, its subdomain (see
   // Dof_GetSubdomainEquations)
-  std::vector<std::pair<int, int> > SubdomainDofs;
+  std::vector<std::pair<int, long long> > SubdomainDofs;
   // whether they were recorded (a subdomain can have no Dofs of the system,
   // e.g. a mesh partition outside of the regions of its formulation)
   bool HasSubdomain;
@@ -325,7 +329,7 @@ int fcmp_Dof(const void *a, const void *b);
 // the diagonal and, in real arithmetic, the couplings between its real and
 // imaginary parts (with only the diagonal, an unknown whose diagonal block is
 // imaginary, e.g. from a time derivative, would have an empty row)
-inline bool Dof_IsDummyCoupling(const int *DummyDof, int r, int c)
+inline bool Dof_IsDummyCoupling(const int *DummyDof, long long r, long long c)
 {
   if(!DummyDof[r] && !DummyDof[c]) return false;
   if(r == c) return false;
@@ -384,21 +388,23 @@ void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P);
 struct Solution *Dof_GetSolutionOfTimeStep(struct DofData *DofData_P,
                                            int TimeStep);
 
-void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
+void Dof_DefineAssignFixedDof(int D1, long long D2, int NbrHar, double *Val,
                               int Index_TimeFunction,
                               int PartitionOrNonLocal = 0);
-void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
+void Dof_DefineInitFixedDof(int D1, long long D2, int NbrHar, double *Val,
                             double *Val2, int PartitionOrNonLocal = 0);
-void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
+void Dof_DefineAssignSolveDof(int D1, long long D2, int NbrHar,
                               int Index_TimeFunction,
                               int PartitionOrNonLocal = 0);
-void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
+void Dof_DefineInitSolveDof(int D1, long long D2, int NbrHar,
                             int PartitionOrNonLocal = 0);
-void Dof_DefineLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);
-void Dof_DefineLinkCplxDof(int D1, int D2, int NbrHar, double Value[],
-                           int D2_Link);
-void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal = 0);
-bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n);
+void Dof_DefineLinkDof(int D1, long long D2, int NbrHar, double Value[],
+                       long long D2_Link);
+void Dof_DefineLinkCplxDof(int D1, long long D2, int NbrHar, double Value[],
+                           long long D2_Link);
+void Dof_DefineUnknownDof(int D1, long long D2, int NbrHar,
+                          int PartitionOrNonLocal = 0);
+bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, long long n);
 bool Dof_UseLocalDofs();
 void Dof_SyncPreResolutions(List_T *PreResolutionInfo_L);
 bool Dof_IsPartitionOfThisRank(int partition);
@@ -406,8 +412,8 @@ bool Dof_HasRankPartitions();
 bool Dof_HasOnlyOwnDofs();
 void Dof_TransferSolution(struct DofData *DofData1_P, gVector *x1,
                           struct DofData *DofData2_P, gVector *x2);
-void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
-                            bool Init, double *Val, double *Val2);
+void Dof_DefineAssociateDof(int E1, long long E2, int D1, long long D2,
+                            int NbrHar, bool Init, double *Val, double *Val2);
 void Dof_DefineUnknownDofFromSolveOrInitDof(struct DofData **DofData_P);
 
 void Dof_NumberUnknownDof(void);
@@ -419,8 +425,9 @@ void Dof_ShareNonLocalFixedDofs();
 // Dof_SetSubdomainElement(true) and (false)), and the equations of their
 // unknowns are given by Dof_GetSubdomainEquations
 void Dof_SetSubdomainElement(bool in);
-void Dof_AddSubdomainDof(int D1, int D2);
-void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ);
+void Dof_AddSubdomainDof(int D1, long long D2);
+void Dof_GetSubdomainEquations(struct DofData *DofData_P,
+                               std::vector<long long> &equ);
 
 // The auxiliary unknowns of the subdomain (see DofData.AuxiliaryDofs). After
 // Dof_StartAuxiliaryDofs, Dof_DefineAuxiliaryDof defines a Dof that is not in
@@ -433,16 +440,17 @@ void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
 // Dof_GetAuxiliaryEquations gives the neighbor and the key (NumType, Entity,
 // Harmonic) of each auxiliary equation, in the order of their numbers.
 void Dof_StartAuxiliaryDofs(struct DofData *DofData_P);
-void Dof_DefineAuxiliaryDof(int D1, int D2, int Constraint,
-                            const double Value[], int D2_Link);
+void Dof_DefineAuxiliaryDof(int D1, long long D2, int Constraint,
+                            const double Value[], long long D2_Link);
 void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P);
 void Dof_SearchAuxiliaryDofs(bool search, int neighbor, bool end);
 void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
                                std::vector<int> &neighbors,
-                               std::vector<int> &keys);
-void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
+                               std::vector<long long> &keys);
+void Dof_UpdateAssignFixedDof(int D1, long long D2, int NbrHar, double *Val,
                               double *Val2);
-void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link);
+void Dof_UpdateLinkDof(int D1, long long D2, int NbrHar, double Value[],
+                       long long D2_Link);
 
 // (the elementary matrix is assembled by Dof_FlushElementaryMatrix, which
 // must be called when the element is done)
@@ -463,8 +471,9 @@ void Dof_AssembleInVec(struct Dof *Equ_P, struct Dof *Dof_P, int NbrHar,
 void Dof_TransferSolutionToConstraint(struct DofData *DofData_P);
 void Dof_TransferDof(struct DofData *DofData1_P, struct DofData **DofData2_P);
 
-struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3);
-bool Dof_IsDefined(int D1, int D2);
+struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, long long D2,
+                             int D3);
+bool Dof_IsDefined(int D1, long long D2);
 gScalar Dof_GetDofValue(struct DofData *DofData_P, struct Dof *Dof_P);
 void Dof_GetRealDofValue(struct DofData *DofData_P, struct Dof *Dof_P,
                          double *d);

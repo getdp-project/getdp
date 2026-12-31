@@ -864,12 +864,13 @@ void Fi_InitAkima(F_ARG)
   }
 }
 
+// (the index is the number of an entity of the mesh, in 64 bits)
 struct IntDouble {
-  int Int;
+  long long Int;
   double Double;
 };
 struct IntVector {
-  int Int;
+  long long Int;
   double Double[3];
 };
 
@@ -883,8 +884,8 @@ void F_ValueFromIndex(F_ARG)
   D = Fct->Active;
 
   if(List_Nbr(D->Case.ValueFromIndex.Table)) {
-    IntDouble_P = (struct IntDouble *)List_PQuery(D->Case.ValueFromIndex.Table,
-                                                  &Current.NumEntity, fcmp_int);
+    IntDouble_P = (struct IntDouble *)List_PQuery(
+      D->Case.ValueFromIndex.Table, &Current.NumEntity, fcmp_longlong);
     if(IntDouble_P) {
       V->Val[0] = IntDouble_P->Double;
       V->Type = SCALAR;
@@ -893,7 +894,7 @@ void F_ValueFromIndex(F_ARG)
     }
   }
 
-  Message::Warning("Unknown entity index %d in ValueFromIndex table",
+  Message::Warning("Unknown entity index %lld in ValueFromIndex table",
                    Current.NumEntity);
   V->Val[0] = 0.;
   V->Type = SCALAR;
@@ -910,8 +911,8 @@ void F_VectorFromIndex(F_ARG)
   D = Fct->Active;
 
   if(List_Nbr(D->Case.ValueFromIndex.Table)) {
-    IntVector_P = (struct IntVector *)List_PQuery(D->Case.ValueFromIndex.Table,
-                                                  &Current.NumEntity, fcmp_int);
+    IntVector_P = (struct IntVector *)List_PQuery(
+      D->Case.ValueFromIndex.Table, &Current.NumEntity, fcmp_longlong);
     if(IntVector_P) {
       V->Val[0] = IntVector_P->Double[0];
       V->Val[1] = IntVector_P->Double[1];
@@ -921,7 +922,7 @@ void F_VectorFromIndex(F_ARG)
       return;
     }
   }
-  Message::Warning("Unknown entity index %d in VectorFromIndex table",
+  Message::Warning("Unknown entity index %lld in VectorFromIndex table",
                    Current.NumEntity);
   V->Val[0] = 0.;
   V->Val[1] = 0.;
@@ -943,7 +944,7 @@ void Fi_InitValueFromIndex(F_ARG)
     D->Case.ValueFromIndex.Table =
       List_Create(N + 1, 1, sizeof(struct IntDouble));
     for(i = 0; i < N; i++) {
-      IntDouble_s.Int = (int)(Fct->Para[i * 2 + 1] + 0.1);
+      IntDouble_s.Int = (long long)(Fct->Para[i * 2 + 1] + 0.1);
       IntDouble_s.Double = Fct->Para[i * 2 + 2];
       List_Add(D->Case.ValueFromIndex.Table, &IntDouble_s);
     }
@@ -968,7 +969,7 @@ void Fi_InitVectorFromIndex(F_ARG)
     D->Case.ValueFromIndex.Table =
       List_Create(N, 1, sizeof(struct IntVector));
     for(i = 0; i < N; i++) {
-      IntVector_s.Int = (int)(Fct->Para[i * 4 + 1] + 0.1);
+      IntVector_s.Int = (long long)(Fct->Para[i * 4 + 1] + 0.1);
       IntVector_s.Double[0] = Fct->Para[i * 4 + 2];
       IntVector_s.Double[1] = Fct->Para[i * 4 + 3];
       IntVector_s.Double[2] = Fct->Para[i * 4 + 4];

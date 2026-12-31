@@ -21,20 +21,21 @@
 #include <mpi.h>
 #endif
 
-void Geo_GetNodeKey(int Num_Node, struct Geo_NodeKey &Key)
+void Geo_GetNodeKey(long long Num_Node, struct Geo_NodeKey &Key)
 {
   Key.orig = Key.tag = Num_Node;
   Key.links.clear();
   extern struct CurrentData Current;
   if(!Current.GeoData) return;
-  std::map<int, std::pair<int, int> > *periodic = Current.GeoData->PeriodicNodes;
+  std::map<long long, std::pair<long long, int> > *periodic =
+    Current.GeoData->PeriodicNodes;
   if(!periodic || periodic->empty()) return;
   // follow the chain of periodic copies to its end; a chain cannot be longer
   // than the number of periodic nodes, unless it loops
   auto it = periodic->find(Key.tag);
   while(it != periodic->end() && it->second.first != Key.tag) {
     if(Key.links.size() > periodic->size()) {
-      Message::Error("Loop in the periodic copies of node %d", Num_Node);
+      Message::Error("Loop in the periodic copies of node %lld", Num_Node);
       break;
     }
     Key.tag = it->second.first;
@@ -449,19 +450,20 @@ const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *nbf, int *nbe)
 
 void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
                                  int Geo_Element_NbrEntities1,
-                                 int *Geo_Element_NumEntities1,
+                                 long long *Geo_Element_NumEntities1,
                                  int *Geo_Element_NbrEntities2,
-                                 int **Geo_Element_NumEntities2,
-                                 int *Geo_NumCurrentEntity2,
+                                 long long **Geo_Element_NumEntities2,
+                                 long long *Geo_NumCurrentEntity2,
                                  GeoEntityTable *Geo_Entities2XEntities1)
 {
-  int i, j, Nbr_Entities1, Num_Entities1[NBR_MAX_SUBENTITIES_IN_ELEMENT],
-    Sign_Entity2;
+  int i, j, Nbr_Entities1, Sign_Entity2;
+  long long Num_Entities1[NBR_MAX_SUBENTITIES_IN_ELEMENT];
   const int *Entity_P;
   int Entity;
 
   *Geo_Element_NbrEntities2 = Nbr_Entities2;
-  *Geo_Element_NumEntities2 = (int *)Malloc(Nbr_Entities2 * sizeof(int));
+  *Geo_Element_NumEntities2 =
+    (long long *)Malloc(Nbr_Entities2 * sizeof(long long));
 
   for(i = 0; i < Nbr_Entities2; i++) {
     Entity_P = D_Element + i * NBR_MAX_SUBENTITIES_IN_ELEMENT;
@@ -471,7 +473,7 @@ void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
                                          Geo_Element_NumEntities1[Entity - 1] :
                                          -Geo_Element_NumEntities1[-Entity - 1];
 
-    qsort(Num_Entities1, Nbr_Entities1, sizeof(int), fcmp_absint);
+    qsort(Num_Entities1, Nbr_Entities1, sizeof(long long), fcmp_abslonglong);
 
     if(Num_Entities1[0] < 0) {
       Sign_Entity2 = -1;
@@ -512,14 +514,15 @@ void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
 static void Geo_AskNumbersOfEntities(GeoEntityTable *table, const int L,
                                      const std::vector<int> &which,
                                      const std::vector<int> &askTo,
-                                     std::vector<int> &number)
+                                     std::vector<long long> &number)
 {
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
-  std::vector<std::vector<int> > send(np), recv, asked(np);
+  std::vector<std::vector<long long> > send(np), recv;
+  std::vector<std::vector<int> > asked(np);
   for(std::size_t k = 0; k < which.size(); k++) {
     // (the table can grow below: no reference to its entities is kept)
     const struct Entity2XEntity1 &entity = table->entities()[which[k]];
-    std::vector<int> list(L, 0);
+    std::vector<long long> list(L, 0);
     std::copy(entity.NumEntities, entity.NumEntities + entity.NbrEntities,
               list.begin());
     send[askTo[k]].insert(send[askTo[k]].end(), list.begin(), list.end());
@@ -566,7 +569,7 @@ static void Geo_AskNumbersOfEntities(GeoEntityTable *table, const int L,
 // A rank thus only talks to the ranks of the partitions that it has elements
 // of, and not to all the ranks.
 static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
-                                        int *NumCurrentEntity)
+                                        long long *NumCurrentEntity)
 {
   struct GeoData *geo = Current.GeoData;
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
@@ -591,9 +594,9 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
     struct Geo_Element *ge = (struct Geo_Element *)List_Pointer(geo->Elements, e);
     int rank = Geo_RankOfPartition(ge->Partition);
     int nbr = facets ? ge->NbrFacets : ge->NbrEdges;
-    int *num = facets ? ge->NumFacets : ge->NumEdges;
+    long long *num = facets ? ge->NumFacets : ge->NumEdges;
     for(int k = 0; k < nbr; k++) {
-      int i = position[abs(num[k])];
+      int i = position[llabs(num[k])];
       lowest[i] = std::min(lowest[i], rank);
       if(rank == me) inOwnElement[i] = 1;
     }
@@ -606,19 +609,20 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
     if(lowest[i] == me) owned.push_back(i);
   std::sort(owned.begin(), owned.end(), [&](int a, int b) {
     // (the lists followed by zeros, as they are sent)
-    int la[L] = {0, 0, 0, 0}, lb[L] = {0, 0, 0, 0};
+    long long la[L] = {0, 0, 0, 0}, lb[L] = {0, 0, 0, 0};
     std::copy(entities[a].NumEntities,
               entities[a].NumEntities + entities[a].NbrEntities, la);
     std::copy(entities[b].NumEntities,
               entities[b].NumEntities + entities[b].NbrEntities, lb);
     return std::lexicographical_compare(la, la + L, lb, lb + L);
   });
-  int count = (int)owned.size(), before = 0, total = 0;
-  MPI_Scan(&count, &before, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-  MPI_Allreduce(&count, &total, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  // (the numbers over the ranks are in 64 bits)
+  long long count = (long long)owned.size(), before = 0, total = 0;
+  MPI_Scan(&count, &before, 1, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(&count, &total, 1, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
   before -= count;
-  std::vector<int> number(n, 0);
-  for(int j = 0; j < count; j++) number[owned[j]] = before + j + 1;
+  std::vector<long long> number(n, 0);
+  for(long long j = 0; j < count; j++) number[owned[j]] = before + j + 1;
 
   // ask the numbers of the other entities of the elements of this rank to
   // their owners, then those of the entities of the other elements to the rank
@@ -642,7 +646,7 @@ static void Geo_NumberEntitiesOverRanks(GeoEntityTable *table, bool facets,
   for(int e = 0; e < List_Nbr(geo->Elements); e++) {
     struct Geo_Element *ge = (struct Geo_Element *)List_Pointer(geo->Elements, e);
     int nbr = facets ? ge->NbrFacets : ge->NbrEdges;
-    int *num = facets ? ge->NumFacets : ge->NumEdges;
+    long long *num = facets ? ge->NumFacets : ge->NumEdges;
     for(int k = 0; k < nbr; k++)
       num[k] = (num[k] > 0) ? number[position[num[k]]] : -number[position[-num[k]]];
   }
@@ -733,9 +737,9 @@ static void Geo_PrintElementEntitiesPRE(struct GeoData *GeoData_P, int what,
   Dof_PrintfPRE("%d %d\n", GeoData_P->Num, count);
   for(int i = 0; i < n; i++) {
     if(!nbr(i)) continue;
-    int *num = what ? e0[i].NumFacets : e0[i].NumEdges;
-    Dof_PrintfPRE("%d %d", e0[i].Num, nbr(i));
-    for(int j = 0; j < nbr(i); j++) Dof_PrintfPRE(" %d", num[j]);
+    long long *num = what ? e0[i].NumFacets : e0[i].NumEdges;
+    Dof_PrintfPRE("%lld %d", e0[i].Num, nbr(i));
+    for(int j = 0; j < nbr(i); j++) Dof_PrintfPRE(" %lld", num[j]);
     Dof_PrintfPRE("\n");
   }
   Dof_PrintfPRE(what ? "$EndElementFacets\n" : "$EndElementEdges\n");
@@ -765,8 +769,8 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
       int n = List_Nbr(Group_P->ExtendedList);
       Dof_PrintfPRE("$ExtendedGroup  /* %s */\n%d %d\n", Group_P->Name, index, n);
       for(int j = 0; j < n; j++)
-        Dof_PrintfPRE((j % 10 == 9 || j == n - 1) ? "%d\n" : "%d ",
-                      *(int *)List_Pointer(Group_P->ExtendedList, j));
+        Dof_PrintfPRE((j % 10 == 9 || j == n - 1) ? "%lld\n" : "%lld ",
+                      *(long long *)List_Pointer(Group_P->ExtendedList, j));
       Dof_PrintfPRE("$EndExtendedGroup\n");
     }
     Dof_WriteSectionPRE(byRank);
@@ -774,7 +778,8 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
 
   if(!write) return;
 
-  int i, j, Index_Group, Nbr_Entities, *Num_Entities;
+  int i, j, Index_Group, Nbr_Entities;
+  long long *Num_Entities;
   struct Group *Group_P;
 
   // ExtendedGroup
@@ -788,9 +793,9 @@ void Geo_WriteFilePRE(struct GeoData *GeoData_P, List_T *Group_L)
       fprintf(File_PRE, "%d %d\n", Index_Group,
               Nbr_Entities = List_Nbr(Group_P->ExtendedList));
       if(Nbr_Entities) {
-        Num_Entities = (int *)List_Pointer(Group_P->ExtendedList, 0);
+        Num_Entities = (long long *)List_Pointer(Group_P->ExtendedList, 0);
         for(j = 0; j < Nbr_Entities; j++) {
-          fprintf(File_PRE, (j % 10) ? " %d" : "%d", Num_Entities[j]);
+          fprintf(File_PRE, (j % 10) ? " %lld" : "%lld", Num_Entities[j]);
           if(j % 10 == 9) fprintf(File_PRE, "\n");
         }
         if(j % 10) fprintf(File_PRE, "\n");
@@ -810,17 +815,18 @@ static void Geo_RegisterEntitiesOfElement(struct GeoData *geo,
   int n2;
   const int *D = facets ? Geo_GetIM_Dfe(e->Type, &n2) :
                           Geo_GetIM_Den(e->Type, &n2);
-  const int *num1 = facets ? e->NumEdges : e->NumNodes;
-  const int *num2 = facets ? e->NumFacets : e->NumEdges;
+  const long long *num1 = facets ? e->NumEdges : e->NumNodes;
+  const long long *num2 = facets ? e->NumFacets : e->NumEdges;
   if(!num1 || !num2) return;
   GeoEntityTable *table = facets ? geo->FacetsXEdges : geo->EdgesXNodes;
-  int &current = facets ? geo->NumCurrentFacet : geo->NumCurrentEdge;
+  long long &current = facets ? geo->NumCurrentFacet : geo->NumCurrentEdge;
   for(int i = 0; i < n2; i++) {
     const int *p = D + i * NBR_MAX_SUBENTITIES_IN_ELEMENT;
-    int n1 = 0, list[NBR_MAX_SUBENTITIES_IN_ELEMENT], entity;
+    int n1 = 0, entity;
+    long long list[NBR_MAX_SUBENTITIES_IN_ELEMENT];
     while((entity = *(p++)))
       list[n1++] = (entity > 0) ? num1[entity - 1] : -num1[-entity - 1];
-    qsort(list, n1, sizeof(int), fcmp_absint);
+    qsort(list, n1, sizeof(long long), fcmp_abslonglong);
     if(list[0] < 0)
       for(int j = 0; j < n1; j++) list[j] *= -1;
     bool created;
@@ -838,7 +844,8 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
   struct GeoData *GeoData_P;
   struct Geo_Element *Geo_Element_P;
   struct Group *Group_P;
-  int i, Nbr_Entities, j, Index_Group, Num_Entity;
+  int i, Nbr_Entities, j, Index_Group;
+  long long Num_Entity;
   int GeoDataIndex;
   char String[256];
 
@@ -895,16 +902,16 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       }
       GeoData_P = GeoData_P0 + GeoDataIndex;
       const int count = Nbr_Entities;
-      std::vector<int> num;
+      std::vector<long long> num;
       for(i = 0; i < count; i++) {
         struct Geo_Element key;
-        if(fscanf(File_PRE, "%d %d", &key.Num, &Nbr_Entities) != 2) {
+        if(fscanf(File_PRE, "%lld %d", &key.Num, &Nbr_Entities) != 2) {
           Message::Error("Could not read element and number of edges or facets");
           return;
         }
         num.resize(Nbr_Entities + 1);
         for(j = 0; j < Nbr_Entities; j++) {
-          if(fscanf(File_PRE, "%d", &num[j]) != 1) {
+          if(fscanf(File_PRE, "%lld", &num[j]) != 1) {
             Message::Error("Could not read edge or facet");
             return;
           }
@@ -912,11 +919,12 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
         Geo_Element_P =
           (struct Geo_Element *)List_PQuery(GeoData_P->Elements, &key, fcmp_Elm);
         if(!Geo_Element_P) continue; // not in the part of the mesh of the rank
-        int *&list = facets ? Geo_Element_P->NumFacets : Geo_Element_P->NumEdges;
+        long long *&list =
+          facets ? Geo_Element_P->NumFacets : Geo_Element_P->NumEdges;
         int &nbr = facets ? Geo_Element_P->NbrFacets : Geo_Element_P->NbrEdges;
         if(nbr) continue; // already read
         nbr = Nbr_Entities;
-        list = (int *)Malloc(Nbr_Entities * sizeof(int));
+        list = (long long *)Malloc(Nbr_Entities * sizeof(long long));
         std::copy(num.begin(), num.begin() + Nbr_Entities, list);
         Geo_RegisterEntitiesOfElement(GeoData_P, Geo_Element_P, facets);
       }
@@ -943,21 +951,22 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P0, int NbrGeoData,
       // sections, is their union)
       const bool merge = (Group_P->ExtendedList != NULL);
       if(!merge)
-        Group_P->ExtendedList = List_Create(Nbr_Entities + 1, 1, sizeof(int));
+        Group_P->ExtendedList =
+          List_Create(Nbr_Entities + 1, 1, sizeof(long long));
       for(i = 0; i < Nbr_Entities; i++) {
-        if(fscanf(File_PRE, "%d", &Num_Entity) != 1) {
+        if(fscanf(File_PRE, "%lld", &Num_Entity) != 1) {
           Message::Error("Could not read entity");
           return;
         }
         List_Add(Group_P->ExtendedList, &Num_Entity);
       }
       if(merge) {
-        int *a = (int *)List_Pointer(Group_P->ExtendedList, 0);
-        std::vector<int> all(a, a + List_Nbr(Group_P->ExtendedList));
+        long long *a = (long long *)List_Pointer(Group_P->ExtendedList, 0);
+        std::vector<long long> all(a, a + List_Nbr(Group_P->ExtendedList));
         std::sort(all.begin(), all.end());
         all.erase(std::unique(all.begin(), all.end()), all.end());
         List_Reset(Group_P->ExtendedList);
-        for(int num : all) List_Add(Group_P->ExtendedList, &num);
+        for(long long num : all) List_Add(Group_P->ExtendedList, &num);
       }
     }
 

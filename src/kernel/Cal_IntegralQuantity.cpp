@@ -166,7 +166,7 @@ namespace {
   // the point, its coordinates, the shape functions and their derivatives,
   // the Jacobian matrix, its determinant and its inverse
   struct SourceElementGeometry {
-    int Num = -1; // (the element)
+    long long Num = -1; // (the element)
     int NbrPoints = 0, NbrNodes = 0;
     void (*Get_IntPoint)() = nullptr;
     double (*Get_Jacobian)() = nullptr;

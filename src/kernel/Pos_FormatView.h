@@ -30,7 +30,7 @@ void GmshParsed_PrintElement(double Time, int TimeStep, int NbTimeStep,
                              struct Value *Value);
 void Gmsh_PrintElement(double Time, int TimeStep, int NbTimeStep,
                        int NbHarmonic, int HarmonicToTime, int Type,
-                       int ElementNum, int NbrNodes, double *x, double *y,
+                       long long ElementNum, int NbrNodes, double *x, double *y,
                        double *z, struct Value *Value,
                        struct PostSubOperation *PSO_P, int Store);
 void Gmsh_PostFormat(struct PostSubOperation *PSO_P);
@@ -41,14 +41,16 @@ void Gmsh_PostFooter(struct PostSubOperation *PSO_P, int NbTimeStep,
 // Tables and other formats (Pos_FormatTable.cpp)
 void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
                           int NbrTimeSteps, int NbrHarmonics,
-                          int HarmonicToTime, int ElementType, int NumElement,
-                          int NbrNodes, double *x, double *y, double *z,
-                          double *ExtraColumns, struct Value *Value);
+                          int HarmonicToTime, int ElementType,
+                          long long NumElement, int NbrNodes, double *x,
+                          double *y, double *z, double *ExtraColumns,
+                          struct Value *Value);
 void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                           double Time, int TimeStep, int NbrTimeSteps,
                           int NbrHarmonics, int HarmonicToTime, int ElementType,
-                          int NumElement, int NbrNodes, double *x, double *y,
-                          double *z, double *ExtraColumns, struct Value *Value);
+                          long long NumElement, int NbrNodes, double *x,
+                          double *y, double *z, double *ExtraColumns,
+                          struct Value *Value);
 void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                             struct PostElement *PE);
 void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
@@ -60,11 +62,11 @@ void StorePostOpResult(int NbrHarmonics, struct Value *Value);
 void Unv_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep,
                      double &NXUnv_UnitFactor, int &NXUnv_DatasetLocation);
 void Unv_PrintFooter(FILE *PostStream);
-void Unv_PrintElement(FILE *PostStream, int Num_Element, int NbrNodes,
+void Unv_PrintElement(FILE *PostStream, long long Num_Element, int NbrNodes,
                       struct Value *Value, int NbrHarmonics,
                       int &NXUnv_DatasetLocation, double &NXUnv_UnitFactor);
 void Unv_PrintNodeTable(FILE *PostStream,
-                        std::map<int, std::vector<double> > &NodeTable,
+                        std::map<long long, std::vector<double> > &NodeTable,
                         double &NXUnv_UnitFactor);
 void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
                      int NbrHarmonics, int Size, struct Value *Value,

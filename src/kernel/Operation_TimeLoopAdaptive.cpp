@@ -293,7 +293,8 @@ void Predictor(Resolution *Resolution_P, DofData *DofData_P0,
   gVector *xPredicted_P;
   gVector *x_NminusJ_P; // past solution vector x_N-i
   gVector *PostOpSolPredicted_P;
-  int TimeStep, NbrSolutions, PostOpSolLength;
+  int TimeStep, NbrSolutions;
+  long long PostOpSolLength;
 
   // Loop through all given systems
   for(int i = 0; i < List_Nbr(TLAsystems_L); i++) {
@@ -420,7 +421,8 @@ double CalcMaxLTEratio(Resolution *Resolution_P, DofData *DofData_P0,
   gVector PostOpSolLTE; // Local Truncation Error vector
   double pec, cec; // predictor and corrector error constants
   double ErrorRatio, MaxErrorRatio;
-  int NbrSolutions, PostOpSolLength;
+  int NbrSolutions;
+  long long PostOpSolLength;
 
   MaxErrorRatio = 0.;
 

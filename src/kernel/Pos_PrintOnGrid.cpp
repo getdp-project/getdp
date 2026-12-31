@@ -299,7 +299,8 @@ void Pos_PrintOnGrid(struct PostQuantity *PQ_P,
   // each point evaluated by a rank, its index, the number, the region and the
   // dimension of the element found, whether it is in InGroups, and its values
   // (their type and numbers, for each time step)
-  std::vector<int> points, elements, regions, dims, inGroups, types;
+  std::vector<int> points, regions, dims, inGroups, types;
+  std::vector<long long> elements;
   std::vector<double> vals;
   std::vector<int> evaluated; // where is each point in these vectors (or -1)
 

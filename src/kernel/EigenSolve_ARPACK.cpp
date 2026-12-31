@@ -165,9 +165,11 @@ static void Arpack2GetDPSplit(int N, complex_16 *in, gVector *out1,
 static void GetDP2Arpack(gVector *in, complex_16 *out, int Part)
 {
   int i, N;
+  long long size; // (Arpack numbers the unknowns with int)
   double re, im = 0.;
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
-  LinAlg_GetVectorSize(in, &N);
+  LinAlg_GetVectorSize(in, &size);
+  N = (int)size;
   for(i = 0; i < N; i += incr) {
     if(Current.NbrHar == 2) {
       LinAlg_GetComplexInVector(&re, &im, in, i, i + 1);
@@ -188,8 +190,10 @@ static void GetDP2ArpackMerge(gVector *in1, gVector *in2, complex_16 *out,
                               int Part)
 {
   int N;
+  long long size;
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
-  LinAlg_GetVectorSize(in1, &N);
+  LinAlg_GetVectorSize(in1, &size);
+  N = (int)size;
   GetDP2Arpack(in1, out, Part);
   GetDP2Arpack(in2, out + N / incr, Part);
 }
@@ -267,7 +271,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
 
   // size of the system
   int incr = (Current.NbrHar == 2) ? gCOMPLEX_INCREMENT : 1;
-  n = DofData_P->NbrDof / incr;
+  n = (int)(DofData_P->NbrDof / incr);
 
   if(quad_evp) n *= 2;
 
@@ -774,7 +778,7 @@ void EigenSolve_ARPACK(struct DofData *DofData_P, int NumEigenvalues,
       // eigenvector with an arbitrary complex factor: choose the factor that
       // makes its largest entry real, so that the real part is not small (for
       // a real eigenvalue of a real problem it is then an eigenvector)
-      int nx = DofData_P->NbrDof, jmax = 0;
+      int nx = (int)DofData_P->NbrDof, jmax = 0;
       double amax = 0.;
       for(j = 0; j < nx; j++) {
         double a = SQU(z[k * n + j].re) + SQU(z[k * n + j].im);

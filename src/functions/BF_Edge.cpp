@@ -12,7 +12,8 @@
 
 #define SQU(a) ((a) * (a))
 
-#define NoEdge Message::Error("Missing Edge Entity in Element %d", Element->Num)
+#define NoEdge                                                                 \
+  Message::Error("Missing Edge Entity in Element %lld", Element->Num)
 
 #define WrongNumEdge Message::Error("Wrong Edge number in 'BF_Edge'")
 

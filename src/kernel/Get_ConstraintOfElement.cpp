@@ -30,7 +30,7 @@ static void Set_CenterOfEntityInElement(const int *nodes, bool edge)
   double x = 0., y = 0., z = 0.;
   int n = 0;
   for(; edge ? n < 2 : nodes[n] != 0; n++) {
-    int num = ge->NumNodes[abs(nodes[n]) - 1];
+    long long num = ge->NumNodes[abs(nodes[n]) - 1];
     double xn, yn, zn;
     Geo_GetNodesCoordinates(1, &num, &xn, &yn, &zn);
     x += xn;
@@ -65,10 +65,10 @@ Treatment_LinkWithItself(struct QuantityStorageBasisFunction *BF_P)
 
 void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
                                     struct QuantityStorageBasisFunction *BF_P,
-                                    int Num_Entity[], int i_Entity,
+                                    long long Num_Entity[], int i_Entity,
                                     int i_BFunction, int EntityType)
 {
-  const int Entity = abs(Num_Entity[i_Entity]);
+  const long long Entity = llabs(Num_Entity[i_Entity]);
 
   BF_P->Constraint = NONE;
 
@@ -111,10 +111,11 @@ void Treatment_ConstraintForElement(struct FunctionSpace *FunctionSpace_P,
       struct GlobalQuantity *GlobalQuantity_P =
         (struct GlobalQuantity *)List_Pointer(FunctionSpace_P->GlobalQuantity,
                                               Constraint_P->ReferenceIndex);
+      // (the entity is a region)
+      int Region = (int)Num_Entity[i_Entity];
       Applies = (GlobalQuantity_P->Type == ALIASOF &&
                  GlobalQuantity_P->ReferenceIndex == i_BFunction &&
-                 List_Search(GroupEntity()->InitialList, &Num_Entity[i_Entity],
-                             fcmp_int));
+                 List_Search(GroupEntity()->InitialList, &Region, fcmp_int));
     } break;
     default:
       Message::Error("Unknown type of Quantity in Constraint of type Fixed");
@@ -334,8 +335,9 @@ void Treatment_ConstraintForRegion(struct GlobalQuantity *GlobalQuantity_P,
       continue;
     struct Group *GroupEntity_P =
       (struct Group *)List_Pointer(Problem_S.Group, Constraint_P->EntityIndex);
-    if(!List_Search(GroupEntity_P->InitialList, &BF_P->CodeEntity, fcmp_int))
-      continue;
+    // (the entity of a global quantity is a region)
+    int Region = (int)BF_P->CodeEntity;
+    if(!List_Search(GroupEntity_P->InitialList, &Region, fcmp_int)) continue;
 
     BF_P->Constraint = Type;
 
@@ -387,15 +389,17 @@ void Get_PreResolutionForConstraint(struct ConstraintInFS *Constraint_P,
 
 // Get_LinkForConstraint & Co
 
-struct TwoIntOneDouble {
-  int Int1, Int2;
+// (the numbers of two entities of the mesh, and a coefficient)
+struct TwoNumOneDouble {
+  long long Num1, Num2;
   double Double, Double2;
 };
 
 // Gives the entity to which Num_Entity is linked, and the coefficient of the
 // link; returns false if it has no link (e.g. a node left out by the Filter)
-bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
-                           int *CodeEntity_Link, int Orient, double Value[])
+bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P,
+                           long long Num_Entity, long long *CodeEntity_Link,
+                           int Orient, double Value[])
 {
   // Note: Current.{u,v,w} is not defined, so we cannot interpolate expressions
   // in the reference element. We thus set Current.Element=0 and rely on
@@ -403,7 +407,7 @@ bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
   struct Element *old = Current.Element;
   Current.Element = 0;
 
-  struct TwoIntOneDouble *TwoIntOneDouble_P;
+  struct TwoNumOneDouble *TwoNumOneDouble_P;
   List_T *Couples_L;
 
   void Generate_Link(struct ConstraintInFS * Constraint_P, int Flag_New);
@@ -415,42 +419,42 @@ bool Get_LinkForConstraint(struct ConstraintInFS *Constraint_P, int Num_Entity,
   else if(Constraint_P->Active.Active->SubTimeStep != Run.SubTimeStep)
     Generate_Link(Constraint_P, 0);
 
-  TwoIntOneDouble_P =
-    (struct TwoIntOneDouble
+  TwoNumOneDouble_P =
+    (struct TwoNumOneDouble
        *)((Couples_L = Constraint_P->Active.Active->Case.Link.Couples) ?
-            List_PQuery(Couples_L, &Num_Entity, fcmp_absint) :
+            List_PQuery(Couples_L, &Num_Entity, fcmp_abslonglong) :
             NULL);
 
-  if(TwoIntOneDouble_P) {
-    *CodeEntity_Link = abs(TwoIntOneDouble_P->Int2);
-    Value[0] = TwoIntOneDouble_P->Double;
-    if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[0] *= -1.;
-    Value[1] = TwoIntOneDouble_P->Double2; // LinkCplx
-    if(Orient && TwoIntOneDouble_P->Int1 < 0) Value[1] *= -1.;
+  if(TwoNumOneDouble_P) {
+    *CodeEntity_Link = llabs(TwoNumOneDouble_P->Num2);
+    Value[0] = TwoNumOneDouble_P->Double;
+    if(Orient && TwoNumOneDouble_P->Num1 < 0) Value[0] *= -1.;
+    Value[1] = TwoNumOneDouble_P->Double2; // LinkCplx
+    if(Orient && TwoNumOneDouble_P->Num1 < 0) Value[1] *= -1.;
   }
   else if(Constraint_P->ConstraintPerRegion->Case.Link.FilterIndex < 0) {
-    Message::Warning("Did not find link for entity %d", Num_Entity);
+    Message::Warning("Did not find link for entity %lld", Num_Entity);
   }
   Current.Element = old;
-  return TwoIntOneDouble_P != NULL;
+  return TwoNumOneDouble_P != NULL;
 }
 
 // Utility structs and classes for node, edge and face connections
 
 struct NodeXYZ {
-  int NumNode;
+  long long NumNode;
   double x, y, z;
 };
 
 struct EdgeXYZ {
-  int NumEdge;
-  int Node1, Node2;
+  long long NumEdge;
+  long long Node1, Node2;
   double x, y, z;
 };
 
 struct FacetXYZ {
-  int NumFacet;
-  int Node1, Node2, Node3, Node4;
+  long long NumFacet;
+  long long Node1, Node2, Node3, Node4;
   double x, y, z;
 };
 
@@ -460,13 +464,14 @@ void Generate_ElementaryEntities_EdgeXYZ(List_T *InitialList,
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element;
-  int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
+  int Nbr_Entity = 0, i_Entity;
+  long long *Num_Entities = NULL;
 
   struct EdgeXYZ EdgeXYZ;
   const int *Num_Nodes;
 
   if(InitialList != NULL) {
-    Entity_Tr = Tree_Create(sizeof(struct EdgeXYZ), fcmp_int);
+    Entity_Tr = Tree_Create(sizeof(struct EdgeXYZ), fcmp_longlong);
 
     Nbr_Element = Geo_GetNbrGeoElements();
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
@@ -477,7 +482,7 @@ void Generate_ElementaryEntities_EdgeXYZ(List_T *InitialList,
         Nbr_Entity = GeoElement->NbrEdges;
         Num_Entities = GeoElement->NumEdges;
         for(i_Entity = 0; i_Entity < Nbr_Entity; i_Entity++) {
-          EdgeXYZ.NumEdge = abs(Num_Entities[i_Entity]);
+          EdgeXYZ.NumEdge = llabs(Num_Entities[i_Entity]);
           Num_Nodes = Geo_GetNodesOfEdgeInElement(GeoElement, i_Entity);
           EdgeXYZ.Node1 = GeoElement->NumNodes[abs(Num_Nodes[0]) - 1];
           EdgeXYZ.Node2 = GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
@@ -505,13 +510,14 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element;
-  int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
+  int Nbr_Entity = 0, i_Entity;
+  long long *Num_Entities = NULL;
 
   struct FacetXYZ FacetXYZ;
   const int *Num_Nodes;
 
   if(InitialList != NULL) {
-    Entity_Tr = Tree_Create(sizeof(struct FacetXYZ), fcmp_int);
+    Entity_Tr = Tree_Create(sizeof(struct FacetXYZ), fcmp_longlong);
 
     Nbr_Element = Geo_GetNbrGeoElements();
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
@@ -523,7 +529,7 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
         Nbr_Entity = GeoElement->NbrFacets;
         Num_Entities = GeoElement->NumFacets;
         for(i_Entity = 0; i_Entity < Nbr_Entity; i_Entity++) {
-          FacetXYZ.NumFacet = abs(Num_Entities[i_Entity]);
+          FacetXYZ.NumFacet = llabs(Num_Entities[i_Entity]);
           Num_Nodes = Geo_GetNodesOfFacetInElement(GeoElement, i_Entity);
           FacetXYZ.Node1 = GeoElement->NumNodes[abs(Num_Nodes[0]) - 1];
           FacetXYZ.Node2 = GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
@@ -569,7 +575,7 @@ void Generate_ElementaryEntities_FacetXYZ(List_T *InitialList,
 // its positive orientation and mapped as the facets are for the link
 static void MappedNormal_FacetXYZ(FacetXYZ &f, int Function_Index, double n[3])
 {
-  int nodes[3] = {f.Node1, f.Node2, f.Node3};
+  long long nodes[3] = {f.Node1, f.Node2, f.Node3};
   double p[3][3];
   for(int i = 0; i < 3; i++) {
     Geo_GetNodesCoordinates(1, &nodes[i], &p[i][0], &p[i][1], &p[i][2]);
@@ -668,8 +674,8 @@ public:
       _rtree->Insert(_min, _max, v);
     }
     else {
-      Message::Warning("Node %d (%.16g, %.16g, %.16g) already exists "
-                       "with tolerance %g: node %d (%.16g, %.16g, %.16g)",
+      Message::Warning("Node %lld (%.16g, %.16g, %.16g) already exists "
+                       "with tolerance %g: node %lld (%.16g, %.16g, %.16g)",
                        v->NumNode, v->x, v->y, v->z, _tol, out->NumNode, out->x,
                        out->y, out->z);
     }
@@ -682,7 +688,7 @@ public:
     if(_rtree->Search(_min, _max, rtree_callback, &out)) { return out; }
     else {
       Message::Warning("Could not find node corresponding to reference node "
-                       "%d (%g, %g, %g)",
+                       "%lld (%g, %g, %g)",
                        n->NumNode, n->x, n->y, n->z);
       return 0;
     }
@@ -720,10 +726,11 @@ public:
       _rtree->Insert(_min, _max, v);
     }
     else {
-      Message::Warning("Edge %d (nodes %d %d, barycenter %g %g %g) already "
-                       "exists with tolerance %g: edge %d (nodes %d %d)",
-                       v->NumEdge, v->Node1, v->Node2, v->x, v->y, v->z, _tol,
-                       out->NumEdge, out->Node1, out->Node2);
+      Message::Warning(
+        "Edge %lld (nodes %lld %lld, barycenter %g %g %g) already "
+        "exists with tolerance %g: edge %lld (nodes %lld %lld)",
+        v->NumEdge, v->Node1, v->Node2, v->x, v->y, v->z, _tol, out->NumEdge,
+        out->Node1, out->Node2);
     }
   }
   struct EdgeXYZ *find(struct EdgeXYZ *n)
@@ -734,7 +741,7 @@ public:
     if(_rtree->Search(_min, _max, rtree_callback, &out)) { return out; }
     else {
       Message::Warning("Could not find edge corresponding to reference edge "
-                       "%d (nodes %d %d, barycenter %g %g %g)",
+                       "%lld (nodes %lld %lld, barycenter %g %g %g)",
                        n->NumEdge, n->Node1, n->Node2, n->x, n->y, n->z);
       return 0;
     }
@@ -772,11 +779,11 @@ public:
       _rtree->Insert(_min, _max, v);
     }
     else {
-      Message::Warning("Facet %d (nodes %d %d %d, barycenter %g %g %g) already "
-                       "exists with tolerance %g: facet %d (nodes %d %d %d)",
-                       v->NumFacet, v->Node1, v->Node2, v->Node3, v->x, v->y,
-                       v->z, _tol, out->NumFacet, out->Node1, out->Node2,
-                       out->Node3);
+      Message::Warning(
+        "Facet %lld (nodes %lld %lld %lld, barycenter %g %g %g) already "
+        "exists with tolerance %g: facet %lld (nodes %lld %lld %lld)",
+        v->NumFacet, v->Node1, v->Node2, v->Node3, v->x, v->y, v->z, _tol,
+        out->NumFacet, out->Node1, out->Node2, out->Node3);
     }
   }
   struct FacetXYZ *find(struct FacetXYZ *n)
@@ -787,7 +794,7 @@ public:
     if(_rtree->Search(_min, _max, rtree_callback, &out)) { return out; }
     else {
       Message::Warning("Could not find facet corresponding to reference facet "
-                       "%d (nodes %d %d %d, barycenter %g %g %g)",
+                       "%lld (nodes %lld %lld %lld, barycenter %g %g %g)",
                        n->NumFacet, n->Node1, n->Node2, n->Node3, n->x, n->y,
                        n->z);
       return 0;
@@ -796,7 +803,7 @@ public:
 };
 
 // Sets Current.{x,y,z} to the barycenter of nodes, at their position in the mesh
-static void Set_BarycenterOfNodes(int n, int *nodes)
+static void Set_BarycenterOfNodes(int n, long long *nodes)
 {
   double x[4], y[4], z[4];
   Geo_GetNodesCoordinates(n, nodes, x, y, z);
@@ -818,7 +825,7 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
                         double ToleranceFactor, List_T *Couples_L)
 {
   int Nbr_Entity, i, Nbr_EntityRef, Flag_Filter;
-  struct TwoIntOneDouble TwoIntOneDouble;
+  struct TwoNumOneDouble TwoNumOneDouble;
   struct NodeXYZ NodeXYZ, NodeXYZRef;
   List_T *NodeXYZ_L, *NodeXYZRef_L;
   List_T *ExtendedListRef_L, *ExtendedSuppListRef_L;
@@ -840,7 +847,7 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
   for(i = 0; i < Nbr_Entity; i++) {
     List_Read(ExtendedList_L, i, &NodeXYZ.NumNode);
     if(!(ExtendedSuppList_L &&
-         List_Search(ExtendedSuppList_L, &NodeXYZ.NumNode, fcmp_int))) {
+         List_Search(ExtendedSuppList_L, &NodeXYZ.NumNode, fcmp_longlong))) {
       Geo_GetNodesCoordinates(1, &NodeXYZ.NumNode, &Current.x, &Current.y,
                               &Current.z);
       Get_ValueOfExpressionByIndex(Index_Function, NULL, 0., 0., 0., &Value);
@@ -882,7 +889,8 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
   for(i = 0; i < Nbr_EntityRef; i++) {
     List_Read(ExtendedListRef_L, i, &NodeXYZRef.NumNode);
     if(!(ExtendedSuppListRef_L &&
-         List_Search(ExtendedSuppListRef_L, &NodeXYZRef.NumNode, fcmp_int))) {
+         List_Search(ExtendedSuppListRef_L, &NodeXYZRef.NumNode,
+                     fcmp_longlong))) {
       Geo_GetNodesCoordinates(1, &NodeXYZRef.NumNode, &Current.x, &Current.y,
                               &Current.z);
       if(Index_FunctionRef >= 0) {
@@ -953,15 +961,15 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
        (fabs(NodeXYZ.y - NodeXYZRef.y) > TOL) ||
        (fabs(NodeXYZ.z - NodeXYZRef.z) > TOL)) {
       Message::Error(
-        "Constraint Link: bad correspondance of Nodes (%d, %d)"
+        "Constraint Link: bad correspondance of Nodes (%lld, %lld)"
         " (%e %e %e), TOL=%g",
         NodeXYZ.NumNode, NodeXYZRef.NumNode, fabs(NodeXYZ.x - NodeXYZRef.x),
         fabs(NodeXYZ.y - NodeXYZRef.y), fabs(NodeXYZ.z - NodeXYZRef.z), TOL);
       return;
     }
 
-    TwoIntOneDouble.Int1 = NodeXYZ.NumNode;
-    TwoIntOneDouble.Int2 = NodeXYZRef.NumNode;
+    TwoNumOneDouble.Num1 = NodeXYZ.NumNode;
+    TwoNumOneDouble.Num2 = NodeXYZRef.NumNode;
 
     // Computes the coefficient of the link based on the user-defined "Coef"
     // function which determines whether the preimage of the coordinates of the
@@ -970,16 +978,17 @@ void Generate_LinkNodes(List_T *ExtendedList_L, List_T *ExtendedSuppList_L,
     Geo_GetNodesCoordinates(1, &NodeXYZRef.NumNode, &Current.x, &Current.y,
                             &Current.z);
     Get_ValueOfExpressionByIndex(Index_Coef, NULL, 0., 0., 0., &Value);
-    TwoIntOneDouble.Double = Value.Val[0];
+    TwoNumOneDouble.Double = Value.Val[0];
     if(Current.NbrHar == 1)
-      TwoIntOneDouble.Double2 = 0.;
+      TwoNumOneDouble.Double2 = 0.;
     else
-      TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
+      TwoNumOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
-    List_Add(Couples_L, &TwoIntOneDouble);
+    List_Add(Couples_L, &TwoNumOneDouble);
 
-    Message::Debug("%d %d : coef %e %e", NodeXYZ.NumNode, NodeXYZRef.NumNode,
-                   TwoIntOneDouble.Double, TwoIntOneDouble.Double2);
+    Message::Debug("%lld %lld : coef %e %e", NodeXYZ.NumNode,
+                   NodeXYZRef.NumNode, TwoNumOneDouble.Double,
+                   TwoNumOneDouble.Double2);
   }
 
   List_Delete(NodeXYZ_L);
@@ -1017,7 +1026,7 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
     struct EdgeXYZ EdgeXYZ;
     List_Read(ExtendedList_L, i, &EdgeXYZ);
     if(!(ExtendedSuppList_L &&
-         List_Search(ExtendedSuppList_L, &EdgeXYZ.NumEdge, fcmp_int))) {
+         List_Search(ExtendedSuppList_L, &EdgeXYZ.NumEdge, fcmp_longlong))) {
       Current.x = EdgeXYZ.x;
       Current.y = EdgeXYZ.y;
       Current.z = EdgeXYZ.z;
@@ -1057,7 +1066,8 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
     struct EdgeXYZ EdgeXYZRef;
     List_Read(ExtendedListRef_L, i, &EdgeXYZRef);
     if(!(ExtendedSuppListRef_L &&
-         List_Search(ExtendedSuppListRef_L, &EdgeXYZRef.NumEdge, fcmp_int))) {
+         List_Search(ExtendedSuppListRef_L, &EdgeXYZRef.NumEdge,
+                     fcmp_longlong))) {
       if(Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex >= 0) {
         Current.x = EdgeXYZRef.x;
         Current.y = EdgeXYZRef.y;
@@ -1105,36 +1115,37 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
     List_Read(EdgeXYZ_L, i, &EdgeXYZ);
     List_Read(EdgeXYZRef_L, i, &EdgeXYZRef);
 
-    Message::Debug("Final : %d: edge %d (nodes %d %d) / edge %d (nodes %d %d)",
-                   i, EdgeXYZ.NumEdge, EdgeXYZ.Node1, EdgeXYZ.Node2,
-                   EdgeXYZRef.NumEdge, EdgeXYZRef.Node1, EdgeXYZRef.Node2);
+    Message::Debug(
+      "Final : %d: edge %lld (nodes %lld %lld) / edge %lld (nodes %lld %lld)",
+      i, EdgeXYZ.NumEdge, EdgeXYZ.Node1, EdgeXYZ.Node2, EdgeXYZRef.NumEdge,
+      EdgeXYZRef.Node1, EdgeXYZRef.Node2);
 
-    TwoIntOneDouble TwoIntOneDouble;
-    TwoIntOneDouble.Int1 = EdgeXYZ.NumEdge;
-    TwoIntOneDouble.Int2 = EdgeXYZRef.NumEdge;
+    TwoNumOneDouble TwoNumOneDouble;
+    TwoNumOneDouble.Num1 = EdgeXYZ.NumEdge;
+    TwoNumOneDouble.Num2 = EdgeXYZRef.NumEdge;
 
     // Compute coefficient based on the barycenter of the master (ref) edge, at
     // its position in the mesh (before FunctionRef), as for the nodes
-    int nodes[2] = {EdgeXYZRef.Node1, EdgeXYZRef.Node2};
+    long long nodes[2] = {EdgeXYZRef.Node1, EdgeXYZRef.Node2};
     Set_BarycenterOfNodes(2, nodes);
     struct Value Value;
     Get_ValueOfExpressionByIndex(
       Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex, NULL, 0., 0., 0.,
       &Value);
-    TwoIntOneDouble.Double = Value.Val[0];
+    TwoNumOneDouble.Double = Value.Val[0];
     if(Current.NbrHar == 1)
-      TwoIntOneDouble.Double2 = 0.;
+      TwoNumOneDouble.Double2 = 0.;
     else
-      TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
+      TwoNumOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
     // Set positive orientation for both edges
     if(EdgeXYZ.Node1 > EdgeXYZ.Node2) {
-      int tmp = EdgeXYZ.Node1;
+      long long tmp = EdgeXYZ.Node1;
       EdgeXYZ.Node1 = EdgeXYZ.Node2;
       EdgeXYZ.Node2 = tmp;
     }
     if(EdgeXYZRef.Node1 > EdgeXYZRef.Node2) {
-      int tmp = EdgeXYZRef.Node1;
+      long long tmp = EdgeXYZRef.Node1;
       EdgeXYZRef.Node1 = EdgeXYZRef.Node2;
       EdgeXYZRef.Node2 = tmp;
     }
@@ -1142,9 +1153,9 @@ void Generate_LinkEdges(struct ConstraintInFS *Constraint_P,
          EdgeXYZ, EdgeXYZRef, TOL,
          Constraint_P->ConstraintPerRegion->Case.Link.FunctionIndex,
          Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex))
-      TwoIntOneDouble.Int1 *= -1;
+      TwoNumOneDouble.Num1 *= -1;
 
-    List_Add(Couples_L, &TwoIntOneDouble);
+    List_Add(Couples_L, &TwoNumOneDouble);
   }
 
   List_Delete(EdgeXYZ_L);
@@ -1186,7 +1197,7 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
     struct FacetXYZ FacetXYZ;
     List_Read(ExtendedList_L, i, &FacetXYZ);
     if(!(ExtendedSuppList_L &&
-         List_Search(ExtendedSuppList_L, &FacetXYZ.NumFacet, fcmp_int))) {
+         List_Search(ExtendedSuppList_L, &FacetXYZ.NumFacet, fcmp_longlong))) {
       Current.x = FacetXYZ.x;
       Current.y = FacetXYZ.y;
       Current.z = FacetXYZ.z;
@@ -1227,7 +1238,8 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
     struct FacetXYZ FacetXYZRef;
     List_Read(ExtendedListRef_L, i, &FacetXYZRef);
     if(!(ExtendedSuppListRef_L &&
-         List_Search(ExtendedSuppListRef_L, &FacetXYZRef.NumFacet, fcmp_int))) {
+         List_Search(ExtendedSuppListRef_L, &FacetXYZRef.NumFacet,
+                     fcmp_longlong))) {
       if(Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex >= 0) {
         Current.x = FacetXYZRef.x;
         Current.y = FacetXYZRef.y;
@@ -1276,30 +1288,31 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
     List_Read(FacetXYZ_L, i, &FacetXYZ);
     List_Read(FacetXYZRef_L, i, &FacetXYZRef);
 
-    Message::Debug(
-      "Final : %d: facet %d (nodes %d %d %d %d) / facet %d (nodes %d %d %d %d)",
-      i, FacetXYZ.NumFacet, FacetXYZ.Node1, FacetXYZ.Node2, FacetXYZ.Node3,
-      FacetXYZ.Node4, FacetXYZRef.NumFacet, FacetXYZRef.Node1,
-      FacetXYZRef.Node2, FacetXYZRef.Node3, FacetXYZRef.Node4);
+    Message::Debug("Final : %d: facet %lld (nodes %lld %lld %lld %lld) / facet "
+                   "%lld (nodes %lld %lld %lld %lld)",
+                   i, FacetXYZ.NumFacet, FacetXYZ.Node1, FacetXYZ.Node2,
+                   FacetXYZ.Node3, FacetXYZ.Node4, FacetXYZRef.NumFacet,
+                   FacetXYZRef.Node1, FacetXYZRef.Node2, FacetXYZRef.Node3,
+                   FacetXYZRef.Node4);
 
-    TwoIntOneDouble TwoIntOneDouble;
-    TwoIntOneDouble.Int1 = FacetXYZ.NumFacet;
-    TwoIntOneDouble.Int2 = FacetXYZRef.NumFacet;
+    TwoNumOneDouble TwoNumOneDouble;
+    TwoNumOneDouble.Num1 = FacetXYZ.NumFacet;
+    TwoNumOneDouble.Num2 = FacetXYZRef.NumFacet;
 
     // Compute coefficient based on the barycenter of the master (ref) facet, at
     // its position in the mesh (before FunctionRef), as for the nodes
-    int nodes[4] = {FacetXYZRef.Node1, FacetXYZRef.Node2,
-                    FacetXYZRef.Node3, FacetXYZRef.Node4};
+    long long nodes[4] = {FacetXYZRef.Node1, FacetXYZRef.Node2,
+                          FacetXYZRef.Node3, FacetXYZRef.Node4};
     Set_BarycenterOfNodes(FacetXYZRef.Node4 > 0 ? 4 : 3, nodes);
     struct Value Value;
     Get_ValueOfExpressionByIndex(
       Constraint_P->ConstraintPerRegion->Case.Link.CoefIndex, NULL, 0., 0., 0.,
       &Value);
-    TwoIntOneDouble.Double = Value.Val[0];
+    TwoNumOneDouble.Double = Value.Val[0];
     if(Current.NbrHar == 1)
-      TwoIntOneDouble.Double2 = 0.;
+      TwoNumOneDouble.Double2 = 0.;
     else
-      TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
+      TwoNumOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
     // the fluxes through the two facets have opposite signs if their positive
     // orientations are not the same
@@ -1307,9 +1320,9 @@ void Generate_LinkFacets(struct ConstraintInFS *Constraint_P,
          FacetXYZ, FacetXYZRef,
          Constraint_P->ConstraintPerRegion->Case.Link.FunctionIndex,
          Constraint_P->ConstraintPerRegion->Case.Link.FunctionRefIndex))
-      TwoIntOneDouble.Int1 *= -1;
+      TwoNumOneDouble.Num1 *= -1;
 
-    List_Add(Couples_L, &TwoIntOneDouble);
+    List_Add(Couples_L, &TwoNumOneDouble);
   }
 
   List_Delete(FacetXYZ_L);
@@ -1326,7 +1339,7 @@ void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
                           List_T *RegionRef_L, int Index_Coef,
                           List_T *Couples_L)
 {
-  struct TwoIntOneDouble TwoIntOneDouble;
+  struct TwoNumOneDouble TwoNumOneDouble;
   struct Value Value;
 
   if(List_Nbr(Region_L) > 1 || List_Nbr(RegionRef_L) > 1) {
@@ -1334,17 +1347,21 @@ void Generate_LinkRegions(struct ConstraintInFS *Constraint_P, List_T *Region_L,
     return;
   }
 
-  List_Read(Region_L, 0, &TwoIntOneDouble.Int1);
-  List_Read(RegionRef_L, 0, &TwoIntOneDouble.Int2);
+  // (the lists hold the numbers of the regions)
+  int Region, RegionRef;
+  List_Read(Region_L, 0, &Region);
+  List_Read(RegionRef_L, 0, &RegionRef);
+  TwoNumOneDouble.Num1 = Region;
+  TwoNumOneDouble.Num2 = RegionRef;
 
   Get_ValueOfExpressionByIndex(Index_Coef, NULL, 0., 0., 0., &Value);
-  TwoIntOneDouble.Double = Value.Val[0];
+  TwoNumOneDouble.Double = Value.Val[0];
   if(Current.NbrHar == 1)
-    TwoIntOneDouble.Double2 = 0.;
+    TwoNumOneDouble.Double2 = 0.;
   else
-    TwoIntOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
+    TwoNumOneDouble.Double2 = Value.Val[MAX_DIM]; // LinkCplx
 
-  List_Add(Couples_L, &TwoIntOneDouble);
+  List_Add(Couples_L, &TwoNumOneDouble);
 }
 
 // Generate_Link
@@ -1361,7 +1378,7 @@ static void Keep_PeriodicNodes(struct ConstraintInFS *Constraint_P,
   Generate_ElementaryEntities(Group_P->InitialList, &ExtendedListNodes_L,
                               NODESOF);
   List_T *CouplesOfNodes_L = List_Create(List_Nbr(ExtendedListNodes_L), 1,
-                                         sizeof(struct TwoIntOneDouble));
+                                         sizeof(struct TwoNumOneDouble));
   Generate_LinkNodes(
     ExtendedListNodes_L, NULL, RegionRef_P, NULL,
     Constraint_P->ConstraintPerRegion->Case.Link.FilterIndex,
@@ -1376,13 +1393,14 @@ static void Keep_PeriodicNodes(struct ConstraintInFS *Constraint_P,
   int link = Constraint_P->EntityIndex;
   if(List_Nbr(Group_P->InitialList)) List_Read(Group_P->InitialList, 0, &link);
   if(!Current.GeoData->PeriodicNodes)
-    Current.GeoData->PeriodicNodes = new std::map<int, std::pair<int, int> >;
+    Current.GeoData->PeriodicNodes =
+      new std::map<long long, std::pair<long long, int> >;
   for(int i = 0; i < List_Nbr(CouplesOfNodes_L); i++) {
-    struct TwoIntOneDouble t;
+    struct TwoNumOneDouble t;
     List_Read(CouplesOfNodes_L, i, &t);
-    (*Current.GeoData->PeriodicNodes)[t.Int1] = std::make_pair(t.Int2, link);
-    Message::Debug("Keeping track of periodic node slave %d -> master %d",
-                   t.Int1, t.Int2);
+    (*Current.GeoData->PeriodicNodes)[t.Num1] = std::make_pair(t.Num2, link);
+    Message::Debug("Keeping track of periodic node slave %lld -> master %lld",
+                   t.Num1, t.Num2);
   }
   List_Delete(CouplesOfNodes_L);
   List_Delete(ExtendedListNodes_L);
@@ -1405,12 +1423,12 @@ static void Keep_TreeLinks(struct ConstraintInFS *Constraint_P,
         Problem_S.Group,
         Constraint_P->ConstraintPerRegion->Case.Link.SubRegionRefIndex) :
       NULL;
-  List_T *Couples_L = List_Create(1000, 1000, sizeof(struct TwoIntOneDouble));
+  List_T *Couples_L = List_Create(1000, 1000, sizeof(struct TwoNumOneDouble));
   Generate_LinkEdges(Constraint_P, Group_P, RegionRef_P, SubRegionRef_P,
                      Couples_L);
 
   // the nodes of the slave and master edges, by increasing number
-  std::map<int, std::pair<int, int> > nodes;
+  std::map<long long, std::pair<long long, long long> > nodes;
   List_T *Lists[2] = {Group_P->InitialList, RegionRef_P->InitialList};
   for(int k = 0; k < 2; k++) {
     List_T *EdgeXYZ_L;
@@ -1424,21 +1442,22 @@ static void Keep_TreeLinks(struct ConstraintInFS *Constraint_P,
   }
 
   for(int i = 0; i < List_Nbr(Couples_L); i++) {
-    struct TwoIntOneDouble *t =
-      (struct TwoIntOneDouble *)List_Pointer(Couples_L, i);
-    auto s = nodes.find(abs(t->Int1)), m = nodes.find(t->Int2);
+    struct TwoNumOneDouble *t =
+      (struct TwoNumOneDouble *)List_Pointer(Couples_L, i);
+    auto s = nodes.find(llabs(t->Num1)), m = nodes.find(t->Num2);
     if(s == nodes.end() || m == nodes.end()) continue;
-    links.slaveEdges.insert(abs(t->Int1));
-    std::pair<int, int> b = m->second;
-    if(t->Int1 < 0) std::swap(b.first, b.second);
-    std::pair<int, int> pairs[2] = {{s->second.first, b.first},
-                                    {s->second.second, b.second}};
+    links.slaveEdges.insert(llabs(t->Num1));
+    std::pair<long long, long long> b = m->second;
+    if(t->Num1 < 0) std::swap(b.first, b.second);
+    std::pair<long long, long long> pairs[2] = {{s->second.first, b.first},
+                                                {s->second.second, b.second}};
     for(auto &key : pairs) {
       auto it = links.relations.find(key);
       if(it != links.relations.end() && it->second != t->Double)
-        Message::Warning("Tree with links: node %d linked to node %d with the "
-                         "coefficients %g and %g",
-                         key.first, key.second, it->second, t->Double);
+        Message::Warning(
+          "Tree with links: node %lld linked to node %lld with the "
+          "coefficients %g and %g",
+          key.first, key.second, it->second, t->Double);
       links.relations[key] = t->Double;
     }
   }
@@ -1588,7 +1607,7 @@ void Generate_Link(struct ConstraintInFS *Constraint_P, int Flag_New)
   if(Nbr_Entity) {
     if(Flag_New)
       Active->Case.Link.Couples =
-        List_Create(Nbr_Entity, 1, sizeof(struct TwoIntOneDouble));
+        List_Create(Nbr_Entity, 1, sizeof(struct TwoNumOneDouble));
     else
       List_Reset(Active->Case.Link.Couples);
   }

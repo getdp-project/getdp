@@ -22,7 +22,7 @@
 #include <mpi.h>
 #endif
 
-static int Tree_IndexToChange, Tree_NewIndex;
+static long long Tree_IndexToChange, Tree_NewIndex;
 
 static void Geo_ChangeTreeIndex(void *a, void *b)
 {
@@ -85,7 +85,8 @@ struct Geo_TreeNodes {
     size.assign(n, 1);
     fixed.assign(n, 0);
   }
-  int index(int num) { return Geo_GetGeoNodeOfNum(num) - Geo_GetGeoNode(0); }
+  int index(long long num)
+  { return (int)(Geo_GetGeoNodeOfNum(num) - Geo_GetGeoNode(0)); }
   // the root of the set of the node i, and the sign s of i relative to it
   int root(int i, int &s)
   {
@@ -141,7 +142,7 @@ static void Geo_ForEachEdge(List_T *List, bool isElementList, int dim, F f)
   for(int i = 0; i < n; i++) {
     struct Geo_Element *ge;
     if(isElementList) {
-      int num;
+      long long num;
       List_Read(List, i, &num);
       ge = Geo_GetGeoElementOfNum(num);
     }
@@ -156,8 +157,8 @@ static void Geo_ForEachEdge(List_T *List, bool isElementList, int dim, F f)
     const int *D = Geo_GetIM_Den(ge->Type, &nbr);
     for(int k = 0; k < ge->NbrEdges; k++) {
       const int *ends = D + k * NBR_MAX_SUBENTITIES_IN_ELEMENT;
-      f(ge, ends, abs(ge->NumNodes[abs(ends[0]) - 1]),
-        abs(ge->NumNodes[abs(ends[1]) - 1]), abs(ge->NumEdges[k]));
+      f(ge, ends, llabs(ge->NumNodes[abs(ends[0]) - 1]),
+        llabs(ge->NumNodes[abs(ends[1]) - 1]), llabs(ge->NumEdges[k]));
     }
   }
 }
@@ -196,7 +197,7 @@ void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
                              bool isInitialSuppList2EL, int SuppListType2,
                              List_T **ExtendedList)
 {
-  *ExtendedList = List_Create(2000, 2000, sizeof(int));
+  *ExtendedList = List_Create(2000, 2000, sizeof(long long));
 
   Geo_TreeNodes nodes;
   struct Geo_TreeLinks *links = Current.GeoData ? Current.GeoData->TreeLinks : NULL;
@@ -211,7 +212,7 @@ void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
     }
   }
 
-  auto take = [&](int n1, int n2, int num) {
+  auto take = [&](long long n1, long long n2, long long num) {
     if(links && links->slaveEdges.count(num)) return;
     if(nodes.relate(nodes.index(n1), nodes.index(n2), 1))
       List_Add(*ExtendedList, &num);
@@ -219,33 +220,34 @@ void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
 
   // 1. the aligned edges of the sliding surface (SubRegion2), whose other
   // edges are not taken by the next passes
-  std::unordered_set<int> sliding;
+  std::unordered_set<long long> sliding;
   if(InitialSuppList2) {
     struct Geo_Element *last = NULL;
     double x[NBR_MAX_NODES_IN_ELEMENT], y[NBR_MAX_NODES_IN_ELEMENT],
       z[NBR_MAX_NODES_IN_ELEMENT];
-    Geo_ForEachEdge(
-      InitialSuppList2, isInitialSuppList2EL, -1,
-      [&](struct Geo_Element *ge, const int *ends, int n1, int n2, int num) {
-        if(ge != last) {
-          Geo_GetNodesCoordinates(ge->NbrNodes, ge->NumNodes, x, y, z);
-          last = ge;
-        }
-        sliding.insert(num);
-        if(testEdgeAlignedWith(x, y, z, ends, SuppListType2))
-          take(n1, n2, num);
-      });
+    Geo_ForEachEdge(InitialSuppList2, isInitialSuppList2EL, -1,
+                    [&](struct Geo_Element *ge, const int *ends, long long n1,
+                        long long n2, long long num) {
+                      if(ge != last) {
+                        Geo_GetNodesCoordinates(ge->NbrNodes, ge->NumNodes, x,
+                                                y, z);
+                        last = ge;
+                      }
+                      sliding.insert(num);
+                      if(testEdgeAlignedWith(x, y, z, ends, SuppListType2))
+                        take(n1, n2, num);
+                    });
   }
   // 2. the lines, then the surfaces of SubRegion, and 3. Region
-  auto other = [&](struct Geo_Element *, const int *, int n1, int n2,
-                   int num) {
+  auto other = [&](struct Geo_Element *, const int *, long long n1,
+                   long long n2, long long num) {
     if(!sliding.count(num)) take(n1, n2, num);
   };
   Geo_ForEachEdge(InitialSuppList, isInitialSuppListEL, 1, other);
   Geo_ForEachEdge(InitialSuppList, isInitialSuppListEL, 2, other);
   Geo_ForEachEdge(InitialList, isInitialListEL, -1, other);
 
-  List_Sort(*ExtendedList, fcmp_int);
+  List_Sort(*ExtendedList, fcmp_longlong);
 }
 
 #if defined(HAVE_MPI)
@@ -310,10 +312,10 @@ struct Geo_UnionFind {
 
 // the index of a node from its number, in a union-find structure
 struct Geo_NodesOfForest {
-  std::unordered_map<int, int> index;
-  std::vector<int> num;
+  std::unordered_map<long long, int> index;
+  std::vector<long long> num;
   Geo_UnionFind sets;
-  int get(int n)
+  int get(long long n)
   {
     auto it = index.find(n);
     if(it != index.end()) return it->second;
@@ -326,14 +328,16 @@ struct Geo_NodesOfForest {
 // nodes (their index in Geo_NodesOfForest) and its number
 struct Geo_ForestEdge {
   long long weight;
-  int a, b, num;
+  int a, b; // (the nodes, in Geo_NodesOfForest)
+  long long num;
 };
 
 // The paths of the forest of a rank between shared nodes or forks: the
 // numbers of the nodes at both ends of each path (links), and the heaviest
 // edge of each path (its position in the forest) with its weight
 struct Geo_ForestPaths {
-  std::vector<int> links, heaviest;
+  std::vector<long long> links;
+  std::vector<int> heaviest;
   std::vector<long long> weights;
 };
 } // namespace
@@ -341,18 +345,19 @@ struct Geo_ForestPaths {
 // The lowest rank of the elements of the part of the mesh that contain each
 // edge (its owner if it is this rank, which then has all these elements), and
 // the rank of the elements around each node (-1 if several)
-static void Geo_RanksOfEdgesAndNodes(std::unordered_map<int, int> &lowest,
-                                     std::unordered_map<int, int> &rankOfNode)
+static void
+Geo_RanksOfEdgesAndNodes(std::unordered_map<long long, int> &lowest,
+                         std::unordered_map<long long, int> &rankOfNode)
 {
   for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
     struct Geo_Element *ge = Geo_GetGeoElement(i);
     int rank = Geo_RankOfPartition(ge->Partition);
     for(int k = 0; k < ge->NbrEdges; k++) {
-      auto it = lowest.emplace(abs(ge->NumEdges[k]), rank).first;
+      auto it = lowest.emplace(llabs(ge->NumEdges[k]), rank).first;
       it->second = std::min(it->second, rank);
     }
     for(int k = 0; k < ge->NbrNodes; k++) {
-      auto it = rankOfNode.emplace(abs(ge->NumNodes[k]), rank).first;
+      auto it = rankOfNode.emplace(llabs(ge->NumNodes[k]), rank).first;
       if(it->second != rank) it->second = -1;
     }
   }
@@ -362,7 +367,7 @@ static void Geo_RanksOfEdgesAndNodes(std::unordered_map<int, int> &lowest,
 // an edge its first position (pass, element number, edge in the element), the
 // edges being taken in this order
 static void Geo_ForestOfRank(List_T *InitialList, List_T *InitialSuppList,
-                             std::unordered_map<int, int> &lowest,
+                             std::unordered_map<long long, int> &lowest,
                              std::vector<Geo_ForestEdge> &forest,
                              Geo_NodesOfForest &nodes)
 {
@@ -376,14 +381,15 @@ static void Geo_ForestOfRank(List_T *InitialList, List_T *InitialSuppList,
       if(dim >= 0 && d != dim) continue;
       const int *D = Geo_GetIM_Den(ge->Type, &n);
       for(int k = 0; k < ge->NbrEdges; k++) {
-        int num = abs(ge->NumEdges[k]);
+        long long num = llabs(ge->NumEdges[k]);
         if(lowest[num] != me) continue;
         const int *ends = D + k * NBR_MAX_SUBENTITIES_IN_ELEMENT;
-        int a = nodes.get(abs(ge->NumNodes[abs(ends[0]) - 1]));
-        int b = nodes.get(abs(ge->NumNodes[abs(ends[1]) - 1]));
+        int a = nodes.get(llabs(ge->NumNodes[abs(ends[0]) - 1]));
+        int b = nodes.get(llabs(ge->NumNodes[abs(ends[1]) - 1]));
         if(nodes.sets.merge(a, b))
-          forest.push_back({((long long)p << 50) | ((long long)ge->Num << 4) | k,
-                            a, b, num});
+          // (the number of the element in 46 bits)
+          forest.push_back(
+            {((long long)p << 50) | (ge->Num << 4) | k, a, b, num});
       }
     }
   };
@@ -400,7 +406,7 @@ static void Geo_ForestOfRank(List_T *InitialList, List_T *InitialSuppList,
 static Geo_ForestPaths
 Geo_PathsOfForest(const std::vector<Geo_ForestEdge> &forest,
                   const Geo_NodesOfForest &nodes,
-                  std::unordered_map<int, int> &rankOfNode)
+                  std::unordered_map<long long, int> &rankOfNode)
 {
   const int nNodes = (int)nodes.num.size();
   auto shared = [&](int i) { return rankOfNode[nodes.num[i]] < 0; };
@@ -463,8 +469,8 @@ static std::vector<int> Geo_KeptPaths(const Geo_ForestPaths &paths)
 {
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
   int count = (int)paths.weights.size(), total = 0;
-  std::vector<int> counts(np), displs(np), allLinks;
-  std::vector<long long> allWeights;
+  std::vector<int> counts(np), displs(np);
+  std::vector<long long> allLinks, allWeights;
   MPI_Gather(&count, 1, MPI_INT, &counts[0], 1, MPI_INT, 0, MPI_COMM_WORLD);
   if(!me) {
     for(int r = 1; r < np; r++) displs[r] = displs[r - 1] + counts[r - 1];
@@ -478,8 +484,8 @@ static std::vector<int> Geo_KeptPaths(const Geo_ForestPaths &paths)
     displs[r] *= 2;
   }
   allLinks.resize(2 * total + 1);
-  MPI_Gatherv(paths.links.data(), 2 * count, MPI_INT, &allLinks[0], &counts[0],
-              &displs[0], MPI_INT, 0, MPI_COMM_WORLD);
+  MPI_Gatherv(paths.links.data(), 2 * count, MPI_LONG_LONG, &allLinks[0],
+              &counts[0], &displs[0], MPI_LONG_LONG, 0, MPI_COMM_WORLD);
   std::vector<int> keep(total + 1), kept(count + 1), order(total);
   for(int j = 0; j < total; j++) order[j] = j;
   std::sort(order.begin(), order.end(),
@@ -500,21 +506,20 @@ static std::vector<int> Geo_KeptPaths(const Geo_ForestPaths &paths)
 // Adds to the edges of the tree that this rank owns those of the other edges
 // of its part of the mesh: each edge is asked to the rank chosen from its
 // number, to which its owner sent it if it is in the tree
-static void Geo_AddTreeEdgesOfOtherRanks(std::vector<int> &tree,
-                                         std::unordered_map<int, int> &lowest)
+static void
+Geo_AddTreeEdgesOfOtherRanks(std::vector<long long> &tree,
+                             std::unordered_map<long long, int> &lowest)
 {
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
   const long long nEdges = Current.GeoData->NumCurrentEdge;
   if(!nEdges) return;
-  // (in 64 bits: the number of edges times the number of ranks overflows an
-  // int, e.g. 6M edges on 384 ranks)
-  auto rankOfEdge = [&](int num) {
-    return (int)((long long)(num - 1) * np / nEdges);
+  auto rankOfEdge = [&](long long num) {
+    return (int)((num - 1) * np / nEdges);
   };
-  std::vector<std::vector<int> > send(np), recv;
-  for(int num : tree) send[rankOfEdge(num)].push_back(num);
+  std::vector<std::vector<long long> > send(np), recv;
+  for(long long num : tree) send[rankOfEdge(num)].push_back(num);
   Message::Exchange(send, recv);
-  std::vector<int> known;
+  std::vector<long long> known;
   for(int r = 0; r < np; r++)
     known.insert(known.end(), recv[r].begin(), recv[r].end());
   std::sort(known.begin(), known.end());
@@ -524,7 +529,7 @@ static void Geo_AddTreeEdgesOfOtherRanks(std::vector<int> &tree,
   Message::Exchange(send, recv);
   for(int r = 0; r < np; r++) {
     send[r].clear();
-    for(int num : recv[r])
+    for(long long num : recv[r])
       if(std::binary_search(known.begin(), known.end(), num))
         send[r].push_back(num);
   }
@@ -537,7 +542,7 @@ void Geo_GenerateEdgesOfTreeOverRanks(List_T *InitialList,
                                       List_T *InitialSuppList,
                                       List_T **ExtendedList)
 {
-  std::unordered_map<int, int> lowest, rankOfNode;
+  std::unordered_map<long long, int> lowest, rankOfNode;
   Geo_RanksOfEdgesAndNodes(lowest, rankOfNode);
 
   std::vector<Geo_ForestEdge> forest;
@@ -549,7 +554,7 @@ void Geo_GenerateEdgesOfTreeOverRanks(List_T *InitialList,
   Geo_ForestPaths paths = Geo_PathsOfForest(forest, nodes, rankOfNode);
   std::vector<int> kept = Geo_KeptPaths(paths);
   const int count = (int)paths.weights.size();
-  std::vector<int> tree;
+  std::vector<long long> tree;
   std::vector<char> removed(forest.size(), 0);
   long long stats[3] = {0, count, 0}; // edges, paths, paths cut
   for(int j = 0; j < count; j++) {
@@ -566,8 +571,8 @@ void Geo_GenerateEdgesOfTreeOverRanks(List_T *InitialList,
 
   Geo_AddTreeEdgesOfOtherRanks(tree, lowest);
   std::sort(tree.begin(), tree.end());
-  *ExtendedList = List_Create((int)tree.size() + 1, 1000, sizeof(int));
-  for(int num : tree) List_Add(*ExtendedList, &num);
+  *ExtendedList = List_Create((int)tree.size() + 1, 1000, sizeof(long long));
+  for(long long num : tree) List_Add(*ExtendedList, &num);
 }
 #endif
 
@@ -575,9 +580,10 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
                                         List_T *ExtendedList,
                                         Tree_T *EntitiesInTree_T)
 {
-  int Nbr_Element, i_Element, Nbr_Entities2, i, Num_Entity1;
+  int Nbr_Element, i_Element, Nbr_Entities2, i;
+  long long Num_Entity1, Num_Entity2;
   struct Geo_Element *Geo_Element;
-  int i_Entity2, Num_Entity2, Entity, Flag_Change;
+  int i_Entity2, Entity, Flag_Change;
   const int *D_Element, *Entity_P;
   struct EntityInTree *EntitiesInTree_P[NBR_MAX_ENTITIES_IN_ELEMENT];
   struct EntityInTree EntityInTree_S;
@@ -592,7 +598,7 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
       D_Element = Geo_GetIM_Dfe(Geo_Element->Type, &Nbr_Entities2);
 
       for(i = 0; i < Geo_Element->NbrEdges; i++) {
-        Num_Entity1 = abs(Geo_Element->NumEdges[i]);
+        Num_Entity1 = llabs(Geo_Element->NumEdges[i]);
         EntitiesInTree_P[i] =
           (struct EntityInTree *)Tree_PQuery(EntitiesInTree_T, &Num_Entity1);
       }
@@ -621,7 +627,7 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
               Flag_Change = 1;
           }
           else {
-            EntityInTree_S.Num = abs(Geo_Element->NumEdges[Entity]);
+            EntityInTree_S.Num = llabs(Geo_Element->NumEdges[Entity]);
             EntitiesInTree_P[Entity] = (struct EntityInTree *)Tree_Add(
               EntitiesInTree_T, &EntityInTree_S);
             Flag_Change = 1;
@@ -629,7 +635,7 @@ static void Geo_GenerateFacetsOfSubTree(List_T *InitialList,
         }
 
         if(Flag_Change) {
-          Num_Entity2 = abs(Geo_Element->NumFacets[i_Entity2]);
+          Num_Entity2 = llabs(Geo_Element->NumFacets[i_Entity2]);
           List_Add(ExtendedList, &Num_Entity2);
         }
       } // for i_Entity2 ...
@@ -642,9 +648,9 @@ void Geo_GenerateFacetsOfTree(List_T *InitialList, List_T *InitialSuppList,
 {
   Tree_T *EntitiesInTree_T;
 
-  *ExtendedList = List_Create(2000, 2000, sizeof(int));
+  *ExtendedList = List_Create(2000, 2000, sizeof(long long));
 
-  EntitiesInTree_T = Tree_Create(2 * sizeof(int), fcmp_int);
+  EntitiesInTree_T = Tree_Create(sizeof(struct EntityInTree), fcmp_longlong);
 
   if(InitialSuppList2 != NULL)
     Geo_GenerateFacetsOfSubTree(InitialSuppList2, *ExtendedList,
@@ -657,5 +663,5 @@ void Geo_GenerateFacetsOfTree(List_T *InitialList, List_T *InitialSuppList,
 
   Tree_Delete(EntitiesInTree_T);
 
-  List_Sort(*ExtendedList, fcmp_int);
+  List_Sort(*ExtendedList, fcmp_longlong);
 }

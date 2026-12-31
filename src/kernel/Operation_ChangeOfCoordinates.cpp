@@ -19,7 +19,8 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
                                    struct DofData *DofData_P0,
                                    struct GeoData *GeoData_P0)
 {
-  int i, Nbr_Node, Num_Node, ThisIsTheNode;
+  int i, Nbr_Node, ThisIsTheNode;
+  long long Num_Node;
   double x = 0., y = 0., z = 0.;
   struct Value Value, Value1, Value2;
   struct Group *Group_P;
@@ -50,7 +51,7 @@ void Operation_ChangeOfCoordinates(struct Resolution *Resolution_P,
       List_Read(Group_P->ExtendedList, i, &Num_Node);
 
     if(!Group_P->InitialSuppList ||
-       !List_Search(Group_P->ExtendedSuppList, &Num_Node, fcmp_int)) {
+       !List_Search(Group_P->ExtendedSuppList, &Num_Node, fcmp_longlong)) {
       Geo_GetNodesCoordinates(1, &Num_Node, &Current.x, &Current.y, &Current.z);
 
       if(Operation_P->Case.ChangeOfCoordinates.ExpressionIndex2 >= 0 &&
@@ -98,7 +99,8 @@ void Operation_DeformMesh(struct Resolution *Resolution_P,
                           struct DofData *DofData_P0,
                           struct GeoData *GeoData_P0)
 {
-  int Num_Node, NumBF_X = -1, NumBF_Y = -1, NumBF_Z = -1;
+  long long Num_Node;
+  int NumBF_X = -1, NumBF_Y = -1, NumBF_Z = -1;
   double Value, un_x = 0., un_y = 0., un_z = 0.;
 
   struct Group *Group_P =

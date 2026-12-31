@@ -301,7 +301,7 @@ void Operation_SolveNL(struct Resolution *Resolution_P,
 // TimeLoopAdaptive then rejects the time step).
 struct LineSearchState {
   gVector x, dx; // the previous iterate and its increment
-  int n = -1; // the size of the vectors (-1: not created)
+  long long n = -1; // the size of the vectors (-1: not created)
   double norm = 0.; // the norm of the residual at x
   double factor = 1.; // the factor of dx of the current iterate
   int loop = 0, iteration = 0; // the loop and the iteration of x
@@ -439,7 +439,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
       Message::Warning("No valid solution found (NaN or Inf)!");
     }
     else {
-      Message::Info("%3ld Nonlinear Residual norm %14.12e",
+      Message::Info("%3d Nonlinear Residual norm %14.12e",
                     (int)Current.Iteration, MeanError);
       Operation_ReportProgress("Residual", MeanError);
     }
@@ -487,7 +487,7 @@ void Operation_SolveJac(struct Resolution *Resolution_P,
 static double Residual_Norm(struct DofData *DofData_P)
 {
   double Norm;
-  int N;
+  long long N;
   LinAlg_VectorNorm2(&DofData_P->res, &Norm);
   LinAlg_GetVectorSize(&DofData_P->res, &N);
   return Norm / (double)N;
@@ -625,7 +625,7 @@ void Operation_SolveJacAdaptRelax(struct Resolution *Resolution_P,
   Current.Residual = MeanError;
   Current.RelativeDifference = MeanError;
   Message::Info(
-    "%3ld Nonlinear Residual norm %14.12e (optimal relaxation factor = %f)",
+    "%3d Nonlinear Residual norm %14.12e (optimal relaxation factor = %f)",
     (int)Current.Iteration, MeanError, Frelax_Opt);
   Operation_ReportProgress("Residual", MeanError);
 

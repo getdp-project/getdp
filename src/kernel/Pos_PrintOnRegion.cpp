@@ -170,13 +170,19 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
     if(Nbr_Region > 1) Message::ResetProgressMeter();
 
     for(i = 0; i < Nbr_Region; i++) {
-      if(Region_L)
+      // the number of the region, or of the node (OnRegion NodesOf: the list
+      // is then that of the nodes of the group, in 64 bits)
+      long long Num_Entity = NO_REGION;
+      if(Region_L && Group_FunctionType == NODESOF)
+        List_Read(Region_L, i, &Num_Entity);
+      else if(Region_L) {
         List_Read(Region_L, i, &Num_Region);
-      else
-        Num_Region = NO_REGION;
+        Num_Entity = Num_Region;
+      }
+      Num_Region = (int)Num_Entity;
       Current.SubRegion = Num_Region; // Region being a GlobalQuantity Entity no
 
-      Current.NumEntity = Num_Region; // for OnRegion NodesOf
+      Current.NumEntity = Num_Entity; // for OnRegion NodesOf
 
       Element.GeoElement = NULL;
       Element.Num = NO_ELEMENT;
@@ -192,7 +198,7 @@ void Pos_PrintOnRegion(struct PostQuantity *PQ_P,
       }
       else {
         if(Group_FunctionType == NODESOF)
-          Geo_GetNodesCoordinates(1, &Num_Region, &Current.x, &Current.y,
+          Geo_GetNodesCoordinates(1, &Num_Entity, &Current.x, &Current.y,
                                   &Current.z);
         InWhichElement(Current.GeoData, NULL, &Element, PSO_P->Dimension,
                        Current.x, Current.y, Current.z, &u, &v, &w);

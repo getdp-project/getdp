@@ -18,7 +18,7 @@ void Operation_Debug(struct Operation *Operation_P, struct DofData *DofData_P)
   // print summary of all solutions currently in DofData
   Message::Info(0, "DofData %d", DofData_P->Num);
   Message::Info(0, "   %d harmonics", DofData_P->NbrHar);
-  Message::Info(0, "   %d Dofs (all %d)", DofData_P->NbrDof,
+  Message::Info(0, "   %lld Dofs (all %d)", DofData_P->NbrDof,
                 DofData_P->NbrAnyDof);
   Message::Info(0, "   Init: %d %d %d %d %d %d %d", DofData_P->Flag_Init[0],
                 DofData_P->Flag_Init[1], DofData_P->Flag_Init[2],

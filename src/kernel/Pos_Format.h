@@ -30,7 +30,7 @@ struct VTUData {
   int Size = 0, NbrTimeSteps = 0, NbrHarmonics = 0; // the values of a point
   bool SizeKnown = false; // (not yet if all the values are scalar zeros)
   std::vector<double> xyz, Values;
-  std::map<int, int> PointOfNode;
+  std::map<long long, int> PointOfNode;
   std::vector<int> Connectivity, Offsets;
   std::vector<unsigned char> Types;
   // the points of the last element (the same at each of its time steps)
@@ -85,13 +85,14 @@ struct ViewState {
   std::vector<char> T2C;
   // in parallel, the sections of a mesh-based view formatted by this rank
   std::string GmshBuffer;
-  // the tables (Format Table, NodeTable, ElementTable)
+  // the tables (Format Table, NodeTable, ElementTable); the last two by the
+  // number of the node or of the element
   std::vector<double> Table;
   // (with Format ValueOnly and SendToServer "name" {harmonics}: the values that
   // are sent)
   std::vector<double> TableToSend;
-  std::map<int, std::vector<double> > NodeTable;
-  std::map<int, std::vector<double> > ElementTable;
+  std::map<long long, std::vector<double> > NodeTable;
+  std::map<long long, std::vector<double> > ElementTable;
   // the values of Format Loop (the errors of an iterative loop)
   List_T *PostOpResults = NULL;
   // the VTU file of a Print (NodeVTU, ElementVTU: see VTU_PrintElement)
@@ -144,7 +145,7 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
 void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                       int Format, char *Comma, int Group_FunctionType,
                       int iTime, double Time, int NbrTimeStep, int iRegion,
-                      int numRegion, int NbrRegion, int NbrHarmonics,
+                      long long numRegion, int NbrRegion, int NbrHarmonics,
                       int HarmonicToTime, int FourierTransform,
                       int Flag_NoNewLine, struct Value *Value);
 

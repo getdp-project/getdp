@@ -310,6 +310,15 @@ static void Pos_TermInRegion(struct DefineQuantity *DefineQuantity_P0,
   Cal_AddValue(Value, &TermValue, Value);
 }
 
+// The i-th number of the In list of a term: a region, or the number of an
+// element (in 64 bits) for ElementsOf
+static long long Pos_NumberInRegionList(List_T *InRegion_L, bool inElements,
+                                        int i)
+{
+  if(inElements) return *(long long *)List_Pointer(InRegion_L, i);
+  return *(int *)List_Pointer(InRegion_L, i);
+}
+
 void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
                         struct DefineQuantity *DefineQuantity_P0,
                         struct QuantityStorage *QuantityStorage_P0,
@@ -322,9 +331,16 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
   int Nbr_Element, i_Element;
   struct Element Element;
 
+  // InRegion_L is a list of regions, or of numbers of elements (in 64 bits)
+  // for ElementsOf
+  const bool inElements = (Type_InRegion == ELEMENTSOF);
+  long long Current_Region = Current.Region;
+
   // (a term without In applies everywhere)
   if(PostQuantityTerm_P->EvaluationType == LOCAL &&
-     (!InRegion_L || List_Search(InRegion_L, &Current.Region, fcmp_int))) {
+     (!InRegion_L ||
+      (inElements ? List_Search(InRegion_L, &Current_Region, fcmp_longlong) :
+                    List_Search(InRegion_L, &Current.Region, fcmp_int)))) {
     Pos_TermInRegion(DefineQuantity_P0, QuantityStorage_P0, PostQuantityTerm_P,
                      ElementEmpty, Value);
   } // if LOCAL && ...
@@ -338,35 +354,39 @@ void Pos_GlobalQuantity(struct PostQuantity *PostQuantity_P,
     // of groups: an integral evaluated at each time step over a small
     // part of a large mesh would otherwise test every element of the mesh, on
     // every rank, at every evaluation.
-    std::vector<int> cacheKey;
+    std::vector<long long> cacheKey;
     cacheKey.push_back(Nbr_Element);
     cacheKey.push_back(Type_InRegion);
     cacheKey.push_back(InRegion_L ? List_Nbr(InRegion_L) : -1);
     for(int i = 0; i < List_Nbr(InRegion_L); i++)
-      cacheKey.push_back(*(int *)List_Pointer(InRegion_L, i));
+      cacheKey.push_back(Pos_NumberInRegionList(InRegion_L, inElements, i));
     cacheKey.push_back(Support_L ? List_Nbr(Support_L) : -1);
     for(int i = 0; i < List_Nbr(Support_L); i++)
       cacheKey.push_back(*(int *)List_Pointer(Support_L, i));
     cacheKey.push_back(SupportElement_L ? List_Nbr(SupportElement_L) : -1);
     for(int i = 0; i < List_Nbr(SupportElement_L); i++)
-      cacheKey.push_back(*(int *)List_Pointer(SupportElement_L, i));
-    static std::map<std::pair<void *, std::vector<int> >, std::vector<int> >
+      cacheKey.push_back(*(long long *)List_Pointer(SupportElement_L, i));
+    static std::map<std::pair<void *, std::vector<long long> >,
+                    std::vector<int> >
       elementsInSupport;
     std::vector<int> &elements = elementsInSupport[std::make_pair(
       (void *)Current.GeoData, cacheKey)];
     if(elements.empty()) {
       // (sets, to speed up the search compared to the bsearch of List_Search:
       // 3 times faster to integrate over each of many regions)
-      std::unordered_set<int> InRegion_S, Support_S, SupportElement_S;
+      // (numbers of regions, or of elements for ElementsOf)
+      std::unordered_set<long long> InRegion_S, SupportElement_S;
+      std::unordered_set<int> Support_S;
       for(int i = 0; i < List_Nbr(InRegion_L); i++)
-        InRegion_S.insert(*(int *)List_Pointer(InRegion_L, i));
+        InRegion_S.insert(Pos_NumberInRegionList(InRegion_L, inElements, i));
       for(int i = 0; i < List_Nbr(Support_L); i++)
         Support_S.insert(*(int *)List_Pointer(Support_L, i));
       for(int i = 0; i < List_Nbr(SupportElement_L); i++)
-        SupportElement_S.insert(*(int *)List_Pointer(SupportElement_L, i));
+        SupportElement_S.insert(
+          *(long long *)List_Pointer(SupportElement_L, i));
       for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
         struct Geo_Element *ge = Geo_GetGeoElement(i_Element);
-        int key = (Type_InRegion == ELEMENTSOF) ? ge->Num : ge->Region;
+        long long key = inElements ? ge->Num : ge->Region;
         if((!InRegion_L || InRegion_S.count(key)) &&
            (!Support_L || Support_S.count(ge->Region)) &&
            (!SupportElement_L || SupportElement_S.count(ge->Num)))

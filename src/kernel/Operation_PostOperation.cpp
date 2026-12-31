@@ -96,7 +96,8 @@ void InitLEPostOperation(Resolution *Resolution_P, DofData *DofData_P0,
                          GeoData *GeoData_P0, List_T *LEPostOp_L,
                          List_T *LEPostOpNames_L, List_T *PostOpSolution_L)
 {
-  int NbrPostOps, Index, NbrPostSubOperation, PostOpSolLength;
+  int NbrPostOps, Index, NbrPostSubOperation;
+  long long PostOpSolLength;
   int *Save_Format_P, *Save_LastTimeStepOnly_P;
   char **Save_FileOut_P;
   PostOpSolutions *PostOpSolutions_P, PostOpSolutions_S;

@@ -107,9 +107,10 @@ int Pos_GetPrintMode(struct Formulation *Formulation_P,
   }
 }
 
-void EvaluatedPostElements::addElement(struct PostElement *PE, int num)
+void EvaluatedPostElements::addElement(struct PostElement *PE, long long num)
 {
-  ints.insert(ints.end(), {num, PE->Type, PE->Depth, PE->NbrNodes});
+  ints.insert(ints.end(), {num, (long long)PE->Type, (long long)PE->Depth,
+                           (long long)PE->NbrNodes});
   ints.insert(ints.end(), PE->NumNodes, PE->NumNodes + PE->NbrNodes);
   for(double *c : {PE->u, PE->v, PE->w, PE->x, PE->y, PE->z})
     reals.insert(reals.end(), c, c + PE->NbrNodes);
@@ -130,7 +131,7 @@ void EvaluatedPostElements::gatherAndFormat(
 {
   const int nbVal = Current.NbrHar * MAX_DIM;
   // the sizes of an element in ints and in reals
-  auto sizes = [&](const int *I) {
+  auto sizes = [&](const long long *I) {
     std::size_t n = I[3];
     return std::make_pair(4 + n + NbTimeStep * n,
                           6 * n + NbTimeStep * n * nbVal);
@@ -150,16 +151,17 @@ void EvaluatedPostElements::gatherAndFormat(
                      return ints[a.first] < ints[b.first];
                    });
   // the element (ints I, reals R) made and given to value and element
-  auto format = [&](const int *I, const double *R) {
-    const int n = I[3];
-    struct PostElement *PE = Create_PostElement(NO_ELEMENT, I[1], n, I[2]);
+  auto format = [&](const long long *I, const double *R) {
+    const int n = (int)I[3];
+    struct PostElement *PE =
+      Create_PostElement(NO_ELEMENT, (int)I[1], n, (int)I[2]);
     PE->NumElement = I[0];
     for(int i = 0; i < n; i++) PE->NumNodes[i] = I[4 + i];
     double *c[6] = {PE->u, PE->v, PE->w, PE->x, PE->y, PE->z};
     for(int j = 0; j < 6; j++) memcpy(c[j], R + j * n, n * sizeof(double));
     for(int iTime = 0; iTime < NbTimeStep; iTime++) {
       for(int i = 0; i < n; i++) {
-        PE->Value[i].Type = I[4 + n + iTime * n + i];
+        PE->Value[i].Type = (int)I[4 + n + iTime * n + i];
         memcpy(PE->Value[i].Val, R + 6 * n + (iTime * n + i) * nbVal,
                nbVal * sizeof(double));
       }
@@ -179,18 +181,20 @@ void EvaluatedPostElements::gatherAndFormat(
       int request;
       MPI_Recv(&request, 1, MPI_INT, 0, REQUEST, MPI_COMM_WORLD,
                MPI_STATUS_IGNORE);
-      std::vector<int> bi;
+      std::vector<long long> bi;
       std::vector<double> br;
       while(k < start.size() &&
-            bi.size() * sizeof(int) + br.size() * sizeof(double) < block) {
-        const int *I = &ints[start[k].first];
+            bi.size() * sizeof(long long) + br.size() * sizeof(double) <
+              block) {
+        const long long *I = &ints[start[k].first];
         const double *R = &reals[start[k].second];
         auto s = sizes(I);
         bi.insert(bi.end(), I, I + s.first);
         br.insert(br.end(), R, R + s.second);
         k++;
       }
-      MPI_Send(bi.data(), (int)bi.size(), MPI_INT, 0, INTS, MPI_COMM_WORLD);
+      MPI_Send(bi.data(), (int)bi.size(), MPI_LONG_LONG, 0, INTS,
+               MPI_COMM_WORLD);
       MPI_Send(br.data(), (int)br.size(), MPI_DOUBLE, 0, REALS, MPI_COMM_WORLD);
       if(bi.empty()) return;
     }
@@ -200,7 +204,7 @@ void EvaluatedPostElements::gatherAndFormat(
   // the next element of each rank: its ints and reals, and where it is in
   // the elements of this rank or in the block received from another
   struct Next {
-    std::vector<int> I;
+    std::vector<long long> I;
     std::vector<double> R;
     std::size_t i = 0, r = 0;
   };
@@ -222,9 +226,9 @@ void EvaluatedPostElements::gatherAndFormat(
     MPI_Status status;
     MPI_Send(&request, 1, MPI_INT, q, REQUEST, MPI_COMM_WORLD);
     MPI_Probe(q, INTS, MPI_COMM_WORLD, &status);
-    MPI_Get_count(&status, MPI_INT, &n);
+    MPI_Get_count(&status, MPI_LONG_LONG, &n);
     x.I.resize(n);
-    MPI_Recv(x.I.data(), n, MPI_INT, q, INTS, MPI_COMM_WORLD,
+    MPI_Recv(x.I.data(), n, MPI_LONG_LONG, q, INTS, MPI_COMM_WORLD,
              MPI_STATUS_IGNORE);
     MPI_Probe(q, REALS, MPI_COMM_WORLD, &status);
     MPI_Get_count(&status, MPI_DOUBLE, &n);
@@ -238,7 +242,7 @@ void EvaluatedPostElements::gatherAndFormat(
 #endif
   };
   // merge: the smallest number first, of the first rank if several
-  typedef std::pair<int, int> NumberRank;
+  typedef std::pair<long long, int> NumberRank;
   std::priority_queue<NumberRank, std::vector<NumberRank>,
                       std::greater<NumberRank> >
     queue;

@@ -44,12 +44,13 @@ bool Pos_MustWriteBefore(struct PostSubOperation *PostSubOperation_P,
 
 // The post elements that a rank has evaluated, with their values at each time
 // step: for each one, its number, type, depth, number of nodes and node
-// numbers, then the type of its values at each node and time step (in ints),
+// numbers, then the type of its values at each node and time step (in ints,
+// in 64 bits for the numbers),
 // and its coordinates (u, v, w, x, y, z) and values (in reals)
 struct EvaluatedPostElements {
-  std::vector<int> ints;
+  std::vector<long long> ints;
   std::vector<double> reals;
-  void addElement(struct PostElement *PE, int num);
+  void addElement(struct PostElement *PE, long long num);
   void addValues(struct PostElement *PE);
   // the first rank calls value(PE, iTime) for the elements of all the ranks,
   // in the order of their numbers (each one was evaluated by a single rank, in

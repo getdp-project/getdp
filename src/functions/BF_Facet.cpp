@@ -6,7 +6,8 @@
 #include "ProData.h"
 #include "Message.h"
 
-#define NoFace Message::Error("Missing Face Entity in Element %d", Element->Num)
+#define NoFace                                                                 \
+  Message::Error("Missing Face Entity in Element %lld", Element->Num)
 
 #define WrongNumFacet Message::Error("Wrong Facet number in 'BF_Facet'")
 

@@ -26,7 +26,7 @@ extern struct CurrentData Current;
 class Surface {
 public:
   // (a quadrangle is two triangles)
-  void add(const std::vector<int> &nodes)
+  void add(const std::vector<long long> &nodes)
   {
     if(nodes.size() == 4) {
       add({nodes[0], nodes[1], nodes[2]});
@@ -37,7 +37,7 @@ public:
     double min[3], max[3];
     s.n = (int)nodes.size();
     for(int i = 0; i < s.n; i++) {
-      const struct Geo_Node *n = Geo_GetGeoNodeOfNum(abs(nodes[i]));
+      const struct Geo_Node *n = Geo_GetGeoNodeOfNum(llabs(nodes[i]));
       s.p[i][0] = n->x;
       s.p[i][1] = n->y;
       s.p[i][2] = n->z;
@@ -156,11 +156,11 @@ private:
 // The vertices of the facet i (edge in 2D, point in 1D) of an element of
 // dimension dim, false if there is no such facet
 static bool Geo_GetFacet(struct Geo_Element *ge, int dim, int i,
-                         std::vector<int> &nodes)
+                         std::vector<long long> &nodes)
 {
   nodes.clear();
   if(dim == 1) {
-    if(i < 2) nodes.push_back(abs(ge->NumNodes[i]));
+    if(i < 2) nodes.push_back(llabs(ge->NumNodes[i]));
     return i < 2;
   }
   int nbr;
@@ -172,7 +172,7 @@ static bool Geo_GetFacet(struct Geo_Element *ge, int dim, int i,
   const int *n = (dim == 2) ? Geo_GetNodesOfEdgeInElement(ge, i) :
                               Geo_GetNodesOfFacetInElement(ge, i);
   for(int k = 0; k < NBR_MAX_SUBENTITIES_IN_ELEMENT && n[k]; k++)
-    nodes.push_back(abs(ge->NumNodes[abs(n[k]) - 1]));
+    nodes.push_back(llabs(ge->NumNodes[abs(n[k]) - 1]));
   return true;
 }
 
@@ -205,11 +205,13 @@ static void Geo_GetSurfacesOfOverlap(Surface **interface, Surface **boundary)
     int nbrVertices = 1;
     if(dim == 2) nbrVertices = 2;
     if(dim == 3) Geo_GetIM_Den(b->Type, &nbrVertices);
-    surfaces[1].add(std::vector<int>(b->NumNodes, b->NumNodes + nbrVertices));
+    surfaces[1].add(
+      std::vector<long long>(b->NumNodes, b->NumNodes + nbrVertices));
   }
 
-  std::vector<int> mine, others, nodes, key;
-  std::unordered_set<int> nodesOfOthers;
+  std::vector<int> mine, others;
+  std::vector<long long> nodes, key;
+  std::unordered_set<long long> nodesOfOthers;
   for(int e = 0; e < n; e++) {
     struct Geo_Element *ge = Geo_GetGeoElement(e);
     if(Geo_GetDimOfElement(ge->Type) != dim) continue;
@@ -218,14 +220,15 @@ static void Geo_GetSurfacesOfOverlap(Surface **interface, Surface **boundary)
     else if(Geo_IsElementInOverlapOfThisRank(e)) {
       others.push_back(e);
       for(int k = 0; k < ge->NbrNodes; k++)
-        nodesOfOthers.insert(abs(ge->NumNodes[k]));
+        nodesOfOthers.insert(llabs(ge->NumNodes[k]));
     }
   }
-  std::set<std::vector<int> > facets; // of the partitions, near the overlap
+  // of the partitions, near the overlap
+  std::set<std::vector<long long> > facets;
   for(int e : mine) {
     for(int i = 0; Geo_GetFacet(Geo_GetGeoElement(e), dim, i, nodes); i++) {
       bool near = true;
-      for(int v : nodes) near = near && nodesOfOthers.count(v);
+      for(long long v : nodes) near = near && nodesOfOthers.count(v);
       if(!near) continue;
       std::sort(nodes.begin(), nodes.end());
       facets.insert(nodes);

@@ -652,19 +652,20 @@ static bool IsElementOnLinkRegion(int i_Element)
   if(geo != Current.GeoData || (int)onLink.size() != n) {
     geo = Current.GeoData;
     onLink.assign(n, 0);
-    std::unordered_set<int> regions, nodes;
+    std::unordered_set<int> regions;
+    std::unordered_set<long long> nodes;
     Geo_GetLinkRegions(regions);
     if(!regions.empty()) {
       for(int e = 0; e < n; e++) {
         struct Geo_Element *ge = Geo_GetGeoElement(e);
         if(regions.count(ge->Region))
           for(int k = 0; k < ge->NbrNodes; k++)
-            nodes.insert(abs(ge->NumNodes[k]));
+            nodes.insert(llabs(ge->NumNodes[k]));
       }
       for(int e = 0; e < n; e++) {
         struct Geo_Element *ge = Geo_GetGeoElement(e);
         for(int k = 0; k < ge->NbrNodes && !onLink[e]; k++)
-          if(nodes.count(abs(ge->NumNodes[k]))) onLink[e] = 1;
+          if(nodes.count(llabs(ge->NumNodes[k]))) onLink[e] = 1;
       }
     }
   }
@@ -1035,7 +1036,7 @@ static void Treatment_LocalTerms(struct Formulation *Formulation_P,
 
   auto treatTerm = [&](int i_EquTerm) {
     if(Message::GetVerbosity() == 10)
-      printf("==> Element #%d, EquationTerm #%d/%d\n", Element.Num,
+      printf("==> Element #%lld, EquationTerm #%d/%d\n", Element.Num,
              i_EquTerm + 1, Nbr_EquationTerm);
     Treatment_LocalTerm(&Element, EquationTerm_P0 + i_EquTerm,
                         QuantityStorage_P0, DefineQuantity_P0, Formulation_P);

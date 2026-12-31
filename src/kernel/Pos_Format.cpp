@@ -244,7 +244,8 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
                         int NbrHarmonics, int HarmonicToTime,
                         double *ExtraColumns, struct PostElement *PE)
 {
-  int i, j, k, l, Num_Element;
+  int i, j, k, l;
+  long long Num_Element;
   struct PostElement *PE2;
   struct Value Value;
 
@@ -259,7 +260,8 @@ void Format_PostElement(struct PostSubOperation *PSO_P, int Contour, int Store,
 
   if(Contour) {
     if(PE->Value[0].Type != SCALAR) {
-      Message::Error("Non scalar Element %d in contour creation", Num_Element);
+      Message::Error("Non scalar Element %lld in contour creation",
+                     Num_Element);
       return;
     }
     if(NbTimeStep != 1) {
@@ -421,7 +423,7 @@ static void Pos_PrintFourierSeries(int NbrTimeStep, int NbrRegion,
 void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
                       int Format, char *Comma, int Group_FunctionType,
                       int iTime, double Time, int NbrTimeStep, int iRegion,
-                      int numRegion, int NbrRegion, int NbrHarmonics,
+                      long long numRegion, int NbrRegion, int NbrHarmonics,
                       int HarmonicToTime, int FourierTransform,
                       int Flag_NoNewLine, struct Value *Value)
 {
@@ -506,8 +508,8 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
   }
   else if(Format == FORMAT_NXUNV) {
     if(View.Stream)
-      Unv_PrintRegion(View.Stream, Comma ? 1 : 0, numRegion, NbrHarmonics, Size,
-                      Value, View.UnvUnitFactor);
+      Unv_PrintRegion(View.Stream, Comma ? 1 : 0, (int)numRegion, NbrHarmonics,
+                      Size, Value, View.UnvUnitFactor);
   }
   else if(Format == FORMAT_LOOP_ERROR) {
     StorePostOpResult(NbrHarmonics, Value);
@@ -527,7 +529,7 @@ void Format_PostValue(struct PostQuantity *PQ_P, struct PostSubOperation *PSO_P,
   }
   else if(Format == FORMAT_NODE_TABLE) {
     if(!View.Stream) return;
-    fprintf(View.Stream, "%d", numRegion);
+    fprintf(View.Stream, "%lld", numRegion);
     Geo_GetNodesCoordinates(1, &numRegion, &x, &y, &z);
     fprintf(View.Stream, " %.16g %.16g %.16g", x, y, z);
     for(k = 0; k < NbrHarmonics; k++) {

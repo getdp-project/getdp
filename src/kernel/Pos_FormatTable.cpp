@@ -33,9 +33,10 @@
 
 void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
                           int NbrTimeSteps, int NbrHarmonics,
-                          int HarmonicToTime, int ElementType, int NumElement,
-                          int NbrNodes, double *x, double *y, double *z,
-                          double *ExtraColumns, struct Value *Value)
+                          int HarmonicToTime, int ElementType,
+                          long long NumElement, int NbrNodes, double *x,
+                          double *y, double *z, double *ExtraColumns,
+                          struct Value *Value)
 {
   static int Size, TmpIndex;
   static double *TmpValues;
@@ -70,7 +71,7 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
           i2 = 0;
       }
 
-      fprintf(View.Stream, "%d %d ", GetDP2Gmsh(ElementType), NumElement);
+      fprintf(View.Stream, "%d %lld ", GetDP2Gmsh(ElementType), NumElement);
       fprintf(View.Stream, " %.16g %.16g %.16g ", x[i2], y[i2], z[i2]);
       if(ExtraColumns) {
         if(ExtraColumns[3] < 0) {
@@ -131,8 +132,9 @@ void Gnuplot_PrintElement(int Format, double Time, int TimeStep,
 void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
                           double Time, int TimeStep, int NbrTimeSteps,
                           int NbrHarmonics, int HarmonicToTime, int ElementType,
-                          int NumElement, int NbrNodes, double *x, double *y,
-                          double *z, double *ExtraColumns, struct Value *Value)
+                          long long NumElement, int NbrNodes, double *x,
+                          double *y, double *z, double *ExtraColumns,
+                          struct Value *Value)
 {
   static int Size;
   int i, j, k;
@@ -147,7 +149,7 @@ void Tabular_PrintElement(struct PostSubOperation *PSO_P, int Format,
      Format == FORMAT_VALUE_ONLY) {
     if(TimeStep == 0) {
       if(Format != FORMAT_SIMPLE_SPACE_TABLE && Format != FORMAT_VALUE_ONLY) {
-        fprintf(View.Stream, "%d %d  ", GetDP2Gmsh(ElementType), NumElement);
+        fprintf(View.Stream, "%d %lld  ", GetDP2Gmsh(ElementType), NumElement);
         View.Table.push_back(GetDP2Gmsh(ElementType));
         View.Table.push_back(NumElement);
       }
@@ -253,7 +255,7 @@ void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                             struct PostElement *PE)
 {
   for(int i = 0; i < PE->NbrNodes; i++) {
-    int n = PE->NumNodes[i];
+    long long n = PE->NumNodes[i];
     int Size = 0;
     Size = Size_OfValue(PE->Value[0].Type);
     if(n > 0 && Size) { // we have data on an actual node
@@ -274,7 +276,7 @@ void NodeTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
 void ElementTable_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
                                struct PostElement *PE)
 {
-  int numEle = -1;
+  long long numEle = -1;
   if(PE->NumElement ||
      (PE->Index >= 0 && PE->Index < Geo_GetNbrGeoElements())) {
     numEle =
@@ -345,12 +347,12 @@ static std::string KeptName; // of the table
 
 static void StoreKeptTable(const char *name)
 {
-  std::map<int, std::vector<double> > table;
+  std::map<long long, std::vector<double> > table;
   const std::size_t rows = KeptValues.empty() ? 0 : (std::size_t)KeptValues[0];
   const std::size_t width = rows ? (KeptValues.size() - 1) / rows : 0;
   for(std::size_t r = 0; r < rows; r++) {
     std::vector<double>::const_iterator row = KeptValues.begin() + 1 + r * width;
-    table[(int)*row].assign(row + 1, row + width);
+    table[(long long)*row].assign(row + 1, row + width);
   }
   GetDPNumbers[name] = KeptValues;
   GetDPNumbersMap[name] = table;
@@ -419,12 +421,12 @@ void Unv_PrintHeader(FILE *PostStream, char *name, double Time, int TimeStep,
 { Message::Error("UNV export not available in this version"); }
 void Unv_PrintFooter(FILE *PostStream)
 { Message::Error("UNV export not available in this version"); }
-void Unv_PrintElement(FILE *PostStream, int Num_Element, int NbrNodes,
+void Unv_PrintElement(FILE *PostStream, long long Num_Element, int NbrNodes,
                       struct Value *Value, int NbrHarmonics,
                       int &NXUnv_DatasetLocation, double &NXUnv_UnitFactor)
 { Message::Error("UNV export not available in this version"); }
 void Unv_PrintNodeTable(FILE *PostStream,
-                        std::map<int, std::vector<double> > &NodeTable,
+                        std::map<long long, std::vector<double> > &NodeTable,
                         double &NXUnv_UnitFactor)
 { Message::Error("UNV export not available in this version"); }
 void Unv_PrintRegion(FILE *PostStream, int Flag_Comma, int numRegion,
@@ -553,7 +555,7 @@ void VTU_PrintElement(int TimeStep, int NbTimeStep, int NbrHarmonics,
     }
     D.LastPoints.clear();
     for(int i = 0; i < PE->NbrNodes; i++) {
-      const int num = PE->NumNodes[i];
+      const long long num = PE->NumNodes[i];
       int p = -1;
       if(!byElement && num > 0) {
         auto it = D.PointOfNode.find(num);
@@ -704,17 +706,19 @@ void VTU_PrintFile(FILE *PostStream, bool multiComponent)
 
 // Writes the table of the nodes or of the elements (their number, then the
 // number of each one and its values), and keeps it (see Format_ShareKeptValues)
-static void Table_PrintMap(struct PostSubOperation *PSO_P, FILE *fp,
-                           const std::map<int, std::vector<double> > &table,
-                           bool SendToServer)
+static void
+Table_PrintMap(struct PostSubOperation *PSO_P, FILE *fp,
+               const std::map<long long, std::vector<double> > &table,
+               bool SendToServer)
 {
   KeptValues.assign(1, table.size());
   if(fp) fprintf(fp, "%d\n", (int)table.size());
   for(auto &t : table) {
-    KeptValues.push_back(t.first);
+    // (a number is exact in a double up to 2^53)
+    KeptValues.push_back((double)t.first);
     KeptValues.insert(KeptValues.end(), t.second.begin(), t.second.end());
     if(!fp) continue;
-    fprintf(fp, "%d", t.first);
+    fprintf(fp, "%lld", t.first);
     for(double v : t.second) fprintf(fp, " %.16g", v);
     fprintf(fp, "\n");
   }

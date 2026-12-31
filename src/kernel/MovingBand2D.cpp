@@ -34,12 +34,13 @@ int fcmp_int32(const void *a, const void *b)
 }
 
 void Contour_MovingBand2D(List_T *InitialList, List_T **ExtendedList,
-                          int *NbrNodes, int **NumNodes)
+                          int *NbrNodes, long long **NumNodes)
 {
   Tree_T *Element_Tr;
   struct Geo_Element *GeoElement;
   struct ThreeInt *ThreeInt, ThreeInt1;
-  int *Nodes, LeftNode, RightNode, LeftInt, RightInt, i_El, i;
+  long long *Nodes, LeftNode, RightNode;
+  int LeftInt, RightInt, i_El, i;
 
   Element_Tr = Tree_Create(sizeof(struct ThreeInt), fcmp_int3);
 
@@ -103,7 +104,7 @@ void Contour_MovingBand2D(List_T *InitialList, List_T **ExtendedList,
 
   List_Sort(*ExtendedList, fcmp_int32);
   *NbrNodes = List_Nbr(*ExtendedList) + 1;
-  *NumNodes = (int *)Malloc(*NbrNodes * sizeof(int));
+  *NumNodes = (long long *)Malloc(*NbrNodes * sizeof(long long));
 
   ThreeInt = (struct ThreeInt *)List_Pointer(*ExtendedList, 0);
   if(ThreeInt->Int3 == 1) {
@@ -176,21 +177,21 @@ void Init_MovingBand2D(struct Group *Group_P)
                           MB->y2)) {
     Message::Debug("Contours have a different sense: inverting!");
     for(i = 0; i < MB->NbrNodes2 / 2; i++) {
-      int dummy = MB->NumNodes2[i];
+      long long dummy = MB->NumNodes2[i];
       MB->NumNodes2[i] = MB->NumNodes2[MB->NbrNodes2 - 1 - i];
       MB->NumNodes2[MB->NbrNodes2 - 1 - i] = dummy;
     }
   }
 
   Message::Debug("Moving Band Contour 1 has %d nodes :", MB->NbrNodes1);
-  for(i = 0; i < MB->NbrNodes1; i++) Message::Debug(" %d ", MB->NumNodes1[i]);
+  for(i = 0; i < MB->NbrNodes1; i++) Message::Debug(" %lld ", MB->NumNodes1[i]);
   if(MB->Closed1)
     Message::Debug("  (closed)");
   else
     Message::Debug("  (open)");
 
   Message::Debug("Moving Band Contour 2 has %d nodes :", MB->NbrNodes2);
-  for(i = 0; i < MB->NbrNodes2; i++) Message::Debug(" %d ", MB->NumNodes2[i]);
+  for(i = 0; i < MB->NbrNodes2; i++) Message::Debug(" %lld ", MB->NumNodes2[i]);
   if(MB->Closed2)
     Message::Debug("  (closed, ");
   else
@@ -391,7 +392,7 @@ void Mesh_MB2D(int nth1, int nth2, int ntr1, int ntr2, int closed1, int closed2,
 // The nodes of an element of the band that is meshed again, to be changed: its
 // edges and facets are those of its previous nodes, and are removed (they are
 // created again when they are needed)
-static int *RemeshedElementNodes(struct Geo_Element *Element)
+static long long *RemeshedElementNodes(struct Geo_Element *Element)
 {
   if(Element->NbrEdges) {
     Free(Element->NumEdges);
@@ -411,9 +412,9 @@ void Mesh_MovingBand2D(struct Group *Group_P)
   struct MovingBand2D *MB;
   struct Geo_Element Geo_Element;
   struct GeoData *GeoData;
-  int *n;
+  long long *n;
 
-  int *NumNodes1, *NumNodes2;
+  long long *NumNodes1, *NumNodes2;
   int *b1_p1, *b1_p2, *b1_p3, *b2_p1, *b2_p2, *b2_p3;
 
   MB = Group_P->MovingBand2D;
@@ -426,7 +427,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
       if(MB->StartNumTr < Geo_GetGeoElement(i)->Num)
         MB->StartNumTr = Geo_GetGeoElement(i)->Num;
     (MB->StartNumTr)++;
-    Message::Debug("StartNumTr %d  StartIndexTr %d", MB->StartNumTr,
+    Message::Debug("StartNumTr %lld  StartIndexTr %d", MB->StartNumTr,
                    MB->StartIndexTr);
   }
 
@@ -473,7 +474,7 @@ void Mesh_MovingBand2D(struct Group *Group_P)
     }
     else {
       Geo_Element.Num = MB->StartNumTr + i;
-      Geo_Element.NumNodes = n = (int *)Malloc(3 * sizeof(int));
+      Geo_Element.NumNodes = n = (long long *)Malloc(3 * sizeof(long long));
       n[0] = NumNodes1[b1_p1[i]];
       n[1] = NumNodes1[b1_p2[i]];
       n[2] = NumNodes2[b1_p3[i]];
@@ -493,14 +494,14 @@ void Mesh_MovingBand2D(struct Group *Group_P)
     }
     else {
       Geo_Element.Num = MB->StartNumTr + MB->ntr1 + i;
-      Geo_Element.NumNodes = n = (int *)Malloc(3 * sizeof(int));
+      Geo_Element.NumNodes = n = (long long *)Malloc(3 * sizeof(long long));
       n[0] = NumNodes2[b2_p1[i]];
       n[1] = NumNodes2[b2_p2[i]];
       n[2] = NumNodes1[b2_p3[i]];
       List_Put(GeoData->Elements, index, &Geo_Element);
     }
-    Message::Debug("Tr2 %d : %d %d %d", MB->StartNumTr + MB->ntr1 + i, n[0],
-                   n[1], n[2]);
+    Message::Debug("Tr2 %lld : %lld %lld %lld", MB->StartNumTr + MB->ntr1 + i,
+                   n[0], n[1], n[2]);
   }
 
   Message::Debug("Moving band meshed (area = %e)", MB->Area);
