@@ -1,5 +1,5 @@
 \input texinfo.tex @c -*-texinfo-*-
-@c GetDP - Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege
+@c GetDP - Copyright (C) 1997-2027 P. Dular and C. Geuzaine, University of Liège
 @c
 @c See the LICENSE.txt file for license information. Please report all
 @c issues on https://gitlab.onelab.info/getdp/getdp/issues.
@@ -21,8 +21,9 @@
 @c =========================================================================
 @c %**start of header
 @setfilename getdp.info
+@documentencoding UTF-8
 @include version.texi
-@set COPYRIGHT @copyright{} 1997-2026 P. Dular and C. Geuzaine, University of Liege
+@set COPYRIGHT @copyright{} 1997-2027 P. Dular and C. Geuzaine, University of Liège
 @settitle GetDP @value{GETDP-VERSION}
 @footnotestyle separate
 @setchapternewpage odd
@@ -78,12 +79,12 @@ Copyright @value{COPYRIGHT}.
 @vskip 0pt plus 1filll
 Copyright @value{COPYRIGHT}
 @sp 1
-University of Li@`ege @*
+University of Liège @*
 Department of Electrical Engineering and Computer Science @*
 Institut Montefiore @*
 Sart Tilman Campus, Building B28 @*
-All@'ee de la D@'ecouverte 10 @*
-B-4000 Li@`ege @*
+Allée de la Découverte 10 @*
+B-4000 Liège @*
 BELGIUM
 @sp 1
 Permission is granted to make and distribute verbatim copies of this manual

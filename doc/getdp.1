@@ -1,4 +1,4 @@
-.TH GetDP 1 "20 December 2026" "4.0" "GetDP Manual Pages"
+.TH GetDP 1 "1 January 2027" "4.0" "GetDP Manual Pages"
 .UC 4
 .\" ********************************************************************
 .SH NAME
@@ -22,7 +22,7 @@ front-end.
 This man page does not describe the syntax of the input files: you
 should refer to the info documentation for this (e.g. with \fBinfo
 getdp\fP). Up-to-date versions of the manual in various formats are
-available at \fIhttp://getdp.info\fP.
+available at \fIhttps://getdp.info\fP.
 .\" ********************************************************************
 .SH PROCESSING OPTIONS
 .TP 4
@@ -44,7 +44,8 @@ the geometric database (from the mesh file), identifies the degrees of
 freedom (the unknowns) of the problem and sets up the constraints on
 these degrees of freedom. The pre-processing creates a file with
 a \fI.pre\fP extension. If \fIresolution-id\fP is omitted, the list of
-available choices is displayed.
+available choices is displayed. \fB#\fP\fIn\fP selects the \fIn\fP-th
+resolution of this list (starting at 1).
 .TP 4
 .B \-cal
 performs the processing. This requires that a pre-processing has been
@@ -60,10 +61,12 @@ performs the post-processing operations selected by the
 \fIpost-operation-id\fP(s). This requires that a processing has been
 performed previously, or that a \fB\-cal\fP option is given on the
 same command line. If \fIpost-operation-id\fP is omitted, the list of
-available choices is displayed.
+available choices is displayed. \fB#\fP\fIn\fP selects the \fIn\fP-th
+post-operation of this list (starting at 1; only one can be selected in
+this way).
 .TP 4
 .B \-msh \fIfilename\fP
-reads the mesh from \fIfilename\fP rather than reading it
+reads the mesh (in MSH format) from \fIfilename\fP rather than reading it
 from the default problem file name with the \fI.msh\fP extension
 appended.
 .TP 4
@@ -82,10 +85,18 @@ resumes time loop processing from where it stopped, from the solutions
 read with \fB\-res\fP.
 .TP 4
 .B \-solve \fIresolution-id\fP
-same as \-pre \fIresolution-id\fP \-cal.
+same as \fB\-pre\fP \fIresolution-id\fP \fB\-cal\fP.
 .TP 4
 .B \-split
 saves processing results in separate files (one for each timestep).
+.TP 4
+.B \-no\-pre\-res
+does not write the \fI.pre\fP and \fI.res\fP files: the pre-processing
+data and the solutions only stay in memory. This is for a run that does
+everything at once (\fB\-solve\fP \fIresolution-id\fP \fB\-pos\fP
+\fIpost-operation-id\fP) and only keeps the results of its
+post-processing: it cannot be followed by a \fB\-cal\fP, a \fB\-pos\fP
+or a \fB\-restart\fP run, which read these files.
 .TP 4
 .B \-res \fIfilename\fP(s)
 loads processing results from \fIfilename(s)\fP instead of from the
@@ -95,11 +106,11 @@ default problem file name with the \fI.res\fP extension appended.
 uses \fIstring\fP as the default generic file name for input or output
 of mesh, pre-processing and processing files.
 .TP 4
-.B \-adapt \fIfilename\fP(s)
-reads adaptation constraints from \fIfilename(s)\fP.
+.B \-adapt \fIfilename\fP
+reads adaptation constraints from \fIfilename\fP.
 .TP 4
 .B \-order \fIfloat\fP
-specifies maximum interpolation order.
+specifies the maximum interpolation order.
 .TP 4
 .B \-cache
 caches network computations to disk.
@@ -117,14 +128,22 @@ of the mesh, when the problem allows it).
 .SH LINEAR SOLVER OPTIONS
 .TP 4
 .B \-solver \fIfilename\fP
-specifies solver parameter file.
+specifies a solver option file (with PETSc: one option per line; its
+options replace those of the command line).
 .TP 4
 .B \-arpack
 uses Arpack instead of SLEPc as eigensolver, when GetDP is built with
 both.
 .TP 4
 .B [PETSc options]
-PETSc options (if GetDP was compiled with PETSc support).
+PETSc options (if GetDP was compiled with PETSc support). They must be
+listed after \fBfile\fP. The options of GetDP for the PETSc solvers
+(\fB\-getdp_mesh_overlap\fP, ...) are given in the same way: see the
+reference manual.
+.TP 4
+.B \-petscinfo
+passes the option \fB\-info\fP to PETSc (\fB\-info\fP alone displays the
+version information of GetDP).
 .\" ********************************************************************
 .SH OUTPUT OPTIONS
 .TP 4
@@ -144,25 +163,28 @@ are mesh-based when possible).
 lets you check the problem structure interactively.
 .TP 4
 .B \-v \fIint\fP
-sets the verbosity level. A value of 0 means that no information will
-be displayed during processing. Higher values increase the amount of
-information displayed.
+sets the verbosity level (5 by default; or \fB\-verbose\fP). A value
+of 0 means that no information will be displayed during processing; 1
+shows the errors, 2 also the warnings, 3 also the results printed on
+screen, 4 and 5 also information, and 99 also debug messages.
 .TP 4
 .B \-cpu
 reports CPU times for all operations.
 .TP 4
 .B \-p \fIint\fP
-sets the progress update rate. This controls the refreshment rate of
-the counter indicating the progress of the current computation.
+sets the progress update rate (10 by default; or \fB\-progress\fP). This
+controls the refreshment rate of the counter indicating the progress of
+the current computation (in %).
 .TP 4
-.B \-onelab \fIname\fP \fIaddress\fP
-communicates with OneLab server through socket.
+.B \-onelab \fIname\fP [\fIaddress\fP]
+communicates with ONELAB (file or server address).
 .TP 4
 .B \-setnumber \fIname\fP \fIvalue\fP
 sets constant number name=value (or \fB\-sn\fP).
 .TP 4
 .B \-setstring \fIname\fP \fIvalue\fP
-sets constant string name=value (or \fB\-ss\fP).
+sets constant string name=value (or \fB\-ss\fP); the value cannot
+begin with a dash.
 .TP 4
 .B \-setlist \fIname\fP \fIn\fP \fIvalue1\fP ... \fIvaluen\fP
 sets constant list of numbers name to the n values (or
@@ -176,19 +198,17 @@ displays detailed version information.
 .TP 4
 .B \-help
 displays a message listing basic usage and available options.
-.PP
 .\" ********************************************************************
 .SH AUTHORS
-Patrick Dular (patrick.dular at uliege.be) and Christophe Geuzaine
-(cgeuzaine at uliege.be). See the documentation for a comprehensive
-list of contributors.
+Patrick Dular and Christophe Geuzaine (cgeuzaine at uliege.be). See
+the documentation for a comprehensive list of contributors.
 .\" ********************************************************************
 .SH SEE ALSO
 .BR gmsh (1),
-.BR
-GetDP tutorial (\fI/usr/share/doc/getdp-*/\fR),
-.BR
-GetDP homepage (\fIhttp://getdp.info\fR).
+.br
+GetDP tutorials (\fI/usr/share/doc/getdp/tutorials\fR),
+.br
+GetDP homepage (\fIhttps://getdp.info\fR).
 .PP
 The full documentation for GetDP is maintained as a Texinfo manual.
 If the

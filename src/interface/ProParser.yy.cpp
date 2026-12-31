@@ -2376,7 +2376,7 @@ int yy_flex_debug = 0;
 char *yytext;
 #line 1 "ProParser.l"
 #line 2 "ProParser.l"
-// GetDP - Copyright (C) 1997-2015 P. Dular, C. Geuzaine
+// GetDP - Copyright (C) 1997-2027 P. Dular and C. Geuzaine, University of Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.

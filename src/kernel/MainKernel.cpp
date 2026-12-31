@@ -1,4 +1,4 @@
-// GetDP - Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege
+// GetDP - Copyright (C) 1997-2027 P. Dular and C. Geuzaine, University of Liège
 //
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
@@ -35,7 +35,7 @@ static void Info(int level, char *arg0)
     fprintf(
       stderr,
       "GetDP, a General environment for the treatment of Discrete Problems\n"
-      "Copyright (C) 1997-2026 P. Dular and C. Geuzaine, University of Liege\n"
+      "Copyright (C) 1997-2027 P. Dular and C. Geuzaine, University of Liège\n"
       "Usage: %s [file] [options]\n"
       "Processing options:\n"
       "  -pre 'Resolution'         pre-processing\n"
@@ -66,7 +66,8 @@ static void Info(int level, char *arg0)
       "Linear solver options:\n"
 #if defined(HAVE_PETSC)
       "  -solver file              specify parameter file (default: .petscrc)\n"
-      "  [PETsc options]           PETSc options (must be listed after [file])\n"
+      "  [PETSc options]           PETSc options (must be listed after [file])\n"
+      "  -petscinfo                pass -info to PETSc (log of what PETSc does)\n"
 #endif
 #if defined(HAVE_SLEPC) && defined(HAVE_ARPACK)
       "  -arpack                   use Arpack instead of SLEPc as eigensolver\n"
