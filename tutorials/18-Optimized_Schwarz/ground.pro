@@ -44,7 +44,9 @@
 //    iteration a process gets the residual on the unknowns of its overlap
 //    from the processes that they belong to, solves its subdomain, and only
 //    keeps the solution on its own unknowns ("restricted"): nothing is sent
-//    back, and no data is attached to the interfaces.
+//    back, and no data is attached to the interfaces. See V. Dolean,
+//    P. Jolivet and F. Nataf, "An introduction to domain decomposition
+//    methods: algorithms, theory, and parallel implementation", SIAM, 2015.
 //
 //  - The substructured method ("-getdp_substructured") works on the
 //    subdomains without overlap, and GMRES only works on the data that they
@@ -58,6 +60,11 @@
 //    convergence the solutions of two neighbors agree on their interface.
 //    The tolerance is that of this system on the interfaces: GetDP also
 //    prints the residual of the system itself at the end.
+//    All the details of this formulation are in B. Thierry, A. Vion,
+//    S. Tournier, M. El Bouajaji, D. Colignon, N. Marsic, X. Antoine and
+//    C. Geuzaine, "GetDDM: an open framework for testing optimized Schwarz
+//    methods for time-harmonic wave problems", Computer Physics
+//    Communications 203, pp. 309-330, 2016.
 //
 // In both cases the transmission condition is written in the formulation, as
 // terms on a "SubdomainBoundary" group, the boundary of the subdomain of each
