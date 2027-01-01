@@ -139,7 +139,7 @@ static int i_ElementTrace = -1;
 int Get_InitElementTrace(struct Element *Element, int InIndex)
 {
   struct Group *Group_P;
-  struct TwoInt *Pair_P;
+  struct TwoNum *Pair_P;
 
   for(std::size_t i = 0; i < Element->ElementTraceCandidates.size(); i++) {
     Free(Element->ElementTraceCandidates[i]);
@@ -152,15 +152,18 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
   if(Group_P->Type == ELEMENTLIST &&
      Group_P->SuppListType == SUPPLIST_CONNECTEDTO) {
     if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-    if((Pair_P = (struct TwoInt *)List_PQuery(Group_P->ExtendedList,
-                                              &Element->Num, fcmp_int))) {
+    // (the list has the number of each element and the index of the element
+    // it is connected to)
+    long long Num_Element = Element->Num;
+    if((Pair_P = (struct TwoNum *)List_PQuery(Group_P->ExtendedList,
+                                              &Num_Element, fcmp_longlong))) {
       Element->ElementTraceCandidates.resize(1);
       Element->ElementTraceCandidates[0] =
         (struct Element *)Malloc(sizeof(struct Element));
       // (nothing cached from a previous element in the same memory)
       Get_InitDofOfElement(Element->ElementTraceCandidates[0]);
       Element->ElementTraceCandidates[0]->GeoElement =
-        Geo_GetGeoElement(Pair_P->Int2);
+        Geo_GetGeoElement((int)Pair_P->Num2);
     }
   }
   else {
@@ -175,7 +178,7 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
       double tol = Current.GeoData->CharacteristicLength * 1.e-8;
       Group_P->ElementRTree = new GeoElementRTree(tol);
       for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
-        int num;
+        long long num;
         List_Read(Group_P->ExtendedList, i, &num);
         Group_P->ElementRTree->insert(Geo_GetGeoElementOfNum(num));
       }
@@ -209,7 +212,7 @@ int Get_InitElementTrace(struct Element *Element, int InIndex)
 
   i_ElementTrace = 0;
   Element->ElementTrace = Element->ElementTraceCandidates[i_ElementTrace];
-  Message::Debug("First element trace: %d -> %d", Element->Num,
+  Message::Debug("First element trace: %lld -> %lld", Element->Num,
                  Element->ElementTrace->Num);
   return 1;
 }
@@ -221,7 +224,7 @@ int Get_NextElementTrace(Element *Element)
   i_ElementTrace++;
   if(i_ElementTrace >= (int)Element->ElementTraceCandidates.size()) return 0;
   Element->ElementTrace = Element->ElementTraceCandidates[i_ElementTrace];
-  Message::Debug("Next element trace: %d -> %d", Element->Num,
+  Message::Debug("Next element trace: %lld -> %lld", Element->Num,
                  Element->ElementTrace->Num);
   return 1;
 }

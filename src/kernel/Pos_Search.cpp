@@ -284,7 +284,7 @@ static void Init_ElementSearch(struct GeoData *GeoData)
   // for twins: the search is then only slower)
   std::unordered_set<std::uint64_t> hashes;
   hashes.reserve(NbrGeoElements);
-  std::vector<int> nodes;
+  std::vector<long long> nodes;
 
   for(int dim = 2; dim >= 0; dim--) {
     S->NbrOfDim[dim] = 0;
@@ -308,8 +308,7 @@ static void Init_ElementSearch(struct GeoData *GeoData)
         nodes.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
         std::sort(nodes.begin(), nodes.end());
         std::uint64_t h = 14695981039346656037ull ^ (std::uint64_t)ge->Type;
-        for(int n : nodes)
-          h = (h ^ (std::uint64_t)(unsigned)n) * 1099511628211ull;
+        for(long long n : nodes) h = (h ^ (std::uint64_t)n) * 1099511628211ull;
         if(!hashes.insert(h).second) S->HasTwins = true;
       }
     }

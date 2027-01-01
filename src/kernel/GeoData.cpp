@@ -42,7 +42,8 @@ static FILE *File_GEO;
 static const char *name;
 
 static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part = false);
-static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element);
+static int Geo_FindElementIndex(struct GeoData *GeoData_P,
+                                long long Num_Element);
 static void Geo_FreeElements(List_T *elements);
 
 #if defined(HAVE_GMSH)
@@ -111,7 +112,7 @@ static void Geo_Bisect(struct GeoData *GeoData_P, const std::vector<double> x[3]
 // The node of a given number: its position in the list of the nodes is
 // tabulated (see Geo_NumberIndex), which replaces a binary search for each
 // node of each element by a direct access.
-static struct Geo_Node *Geo_FindNode(struct GeoData *GeoData_P, int Num)
+static struct Geo_Node *Geo_FindNode(struct GeoData *GeoData_P, long long Num)
 {
   struct Geo_NumberIndex &index = *GeoData_P->NodeIndex;
   int n = List_Nbr(GeoData_P->Nodes);
@@ -149,7 +150,7 @@ void Geo_ForEachElementContaining(struct GeoData *GeoData_P,
     int nc = Geo_GetNbrVerticesOfElementType(ge->Type);
     if(!nc) nc = std::min(ge->NbrNodes, 8);
     for(int k = 0; k < nc; k++) {
-      struct Geo_Node *node = Geo_FindNode(GeoData_P, abs(ge->NumNodes[k]));
+      struct Geo_Node *node = Geo_FindNode(GeoData_P, llabs(ge->NumNodes[k]));
       if(!node) return -1;
       c[k] = (int)(node - node0);
     }
@@ -258,7 +259,7 @@ static void Geo_SetPartitions(struct GeoData *GeoData_P)
       dim = std::max(dim, (int)dimOf[i]);
       for(int j = 0; j < ele->NbrNodes; j++) {
         struct Geo_Node *node_P;
-        if((node_P = Geo_FindNode(GeoData_P, abs(ele->NumNodes[j])))) {
+        if((node_P = Geo_FindNode(GeoData_P, llabs(ele->NumNodes[j])))) {
           x[0][i] += node_P->x / ele->NbrNodes;
           x[1][i] += node_P->y / ele->NbrNodes;
           x[2][i] += node_P->z / ele->NbrNodes;
@@ -391,9 +392,10 @@ void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
     struct Geo_Element *ge =
       (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
     for(int k = 0; k < ge->NbrNodes; k++)
-      keepNode[Geo_FindNode(GeoData_P, abs(ge->NumNodes[k])) - node0] = 1;
-    for(int k = 0; k < ge->NbrEdges; k++) keepEdge[abs(ge->NumEdges[k])] = 1;
-    for(int k = 0; k < ge->NbrFacets; k++) keepFacet[abs(ge->NumFacets[k])] = 1;
+      keepNode[Geo_FindNode(GeoData_P, llabs(ge->NumNodes[k])) - node0] = 1;
+    for(int k = 0; k < ge->NbrEdges; k++) keepEdge[llabs(ge->NumEdges[k])] = 1;
+    for(int k = 0; k < ge->NbrFacets; k++)
+      keepFacet[llabs(ge->NumFacets[k])] = 1;
   }
   List_T *elements = List_Create(GeoData_P->FirstRankPart->size() + 1, 1000,
                                  sizeof(struct Geo_Element));
@@ -428,7 +430,7 @@ void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P)
   if(GeoData_P->Overlap) {
     auto &o = *GeoData_P->Overlap;
     o.erase(std::remove_if(o.begin(), o.end(),
-                           [](const std::pair<int, int> &p) {
+                           [](const std::pair<int, long long> &p) {
                              return Geo_RankOfPartition(p.first) != 0;
                            }),
             o.end());
@@ -480,12 +482,12 @@ double Geo_CountNodesOverRanks(struct GeoData *GeoData_P)
       (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
     const int rank = Geo_RankOfPartition(ge->Partition);
     for(int k = 0; k < ge->NbrNodes; k++) {
-      int i = (int)(Geo_FindNode(GeoData_P, abs(ge->NumNodes[k])) - node0);
+      int i = (int)(Geo_FindNode(GeoData_P, llabs(ge->NumNodes[k])) - node0);
       lowest[i] = std::min(lowest[i], rank);
     }
   }
   std::vector<double> count(1, 0.);
-  std::vector<int> inNoElement;
+  std::vector<long long> inNoElement;
   for(int i = 0; i < nNodes; i++) {
     if(lowest[i] == me)
       count[0] += 1.;
@@ -518,8 +520,8 @@ Geo_ElementsOfRanks(struct GeoData *GeoData_P)
   auto element = [&](int e) {
     return (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
   };
-  auto nodeIndex = [&](int num) {
-    return (int)(Geo_FindNode(GeoData_P, abs(num)) - node0);
+  auto nodeIndex = [&](long long num) {
+    return (int)(Geo_FindNode(GeoData_P, llabs(num)) - node0);
   };
 
   // the nodes of the regions of the Link constraints
@@ -634,8 +636,8 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
   auto element = [&](int e) {
     return (struct Geo_Element *)List_Pointer(GeoData_P->Elements, e);
   };
-  auto nodeIndex = [&](int num) {
-    return (int)(Geo_FindNode(GeoData_P, abs(num)) - node0);
+  auto nodeIndex = [&](long long num) {
+    return (int)(Geo_FindNode(GeoData_P, llabs(num)) - node0);
   };
   std::vector<std::vector<int> > elementsOfRank =
     Geo_ElementsOfRanks(GeoData_P);
@@ -644,10 +646,12 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
   // pairs, and the positions of the elements of the boundaries of its
   // subdomains (sorted by rank once, instead of a loop on all of them for each
   // rank)
-  std::vector<std::vector<int> > overlapOfRank(np), boundaryOfRank(np);
+  std::vector<std::vector<long long> > overlapOfRank(np);
+  std::vector<std::vector<int> > boundaryOfRank(np);
   if(GeoData_P->Overlap) {
     for(auto &o : *GeoData_P->Overlap) {
-      std::vector<int> &overlap = overlapOfRank[Geo_RankOfPartition(o.first)];
+      std::vector<long long> &overlap =
+        overlapOfRank[Geo_RankOfPartition(o.first)];
       overlap.push_back(o.first);
       overlap.push_back(o.second);
     }
@@ -660,11 +664,14 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
 
   std::vector<int> stamp(nNodes, 0);
   for(int rank = 1; rank < np; rank++) {
-    std::vector<int> ints, nodes;
+    // (the numbers of the elements and of their nodes are in 64 bits)
+    std::vector<long long> ints;
+    std::vector<int> nodes;
     for(int e : elementsOfRank[rank]) {
       struct Geo_Element *ge = element(e);
-      int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
-                     ge->Partition, ge->NbrNodes};
+      long long head[6] = {ge->Num,       ge->Type,
+                           ge->Region,    ge->ElementaryRegion,
+                           ge->Partition, ge->NbrNodes};
       ints.insert(ints.end(), head, head + 6);
       ints.insert(ints.end(), ge->NumNodes, ge->NumNodes + ge->NbrNodes);
       for(int k = 0; k < ge->NbrNodes; k++) {
@@ -676,7 +683,7 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
       }
     }
     std::sort(nodes.begin(), nodes.end());
-    std::vector<int> nums(nodes.size());
+    std::vector<long long> nums(nodes.size());
     std::vector<double> reals(3 * nodes.size() + 7);
     for(std::size_t i = 0; i < nodes.size(); i++) {
       nums[i] = node0[nodes[i]].Num;
@@ -689,14 +696,15 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
                      GeoData_P->CharacteristicLength};
     std::copy(box, box + 7, reals.end() - 7);
     // the overlap of its partitions
-    const std::vector<int> &overlap = overlapOfRank[rank];
+    const std::vector<long long> &overlap = overlapOfRank[rank];
     // and the elements of the boundaries of its subdomains (as the elements)
-    std::vector<int> boundary;
+    std::vector<long long> boundary;
     for(int i : boundaryOfRank[rank]) {
       struct Geo_Element *ge =
         (struct Geo_Element *)List_Pointer(GeoData_P->SubdomainBoundary, i);
-      int head[6] = {ge->Num, ge->Type, ge->Region, ge->ElementaryRegion,
-                     ge->Partition, ge->NbrNodes};
+      long long head[6] = {ge->Num,       ge->Type,
+                           ge->Region,    ge->ElementaryRegion,
+                           ge->Partition, ge->NbrNodes};
       boundary.insert(boundary.end(), head, head + 6);
       boundary.insert(boundary.end(), ge->NumNodes, ge->NumNodes + ge->NbrNodes);
     }
@@ -712,16 +720,16 @@ static void Geo_SendParts(struct GeoData *GeoData_P)
       return;
     }
     MPI_Send(sizes, 7, MPI_LONG_LONG, rank, 0, MPI_COMM_WORLD);
-    MPI_Send(ints.empty() ? NULL : &ints[0], (int)ints.size(), MPI_INT, rank, 0,
-             MPI_COMM_WORLD);
-    MPI_Send(nums.empty() ? NULL : &nums[0], (int)nums.size(), MPI_INT, rank, 0,
-             MPI_COMM_WORLD);
+    MPI_Send(ints.empty() ? NULL : &ints[0], (int)ints.size(), MPI_LONG_LONG,
+             rank, 0, MPI_COMM_WORLD);
+    MPI_Send(nums.empty() ? NULL : &nums[0], (int)nums.size(), MPI_LONG_LONG,
+             rank, 0, MPI_COMM_WORLD);
     MPI_Send(&reals[0], (int)reals.size(), MPI_DOUBLE, rank, 0, MPI_COMM_WORLD);
     if(!overlap.empty())
-      MPI_Send(&overlap[0], (int)overlap.size(), MPI_INT, rank, 0,
+      MPI_Send(&overlap[0], (int)overlap.size(), MPI_LONG_LONG, rank, 0,
                MPI_COMM_WORLD);
     if(!boundary.empty())
-      MPI_Send(&boundary[0], (int)boundary.size(), MPI_INT, rank, 0,
+      MPI_Send(&boundary[0], (int)boundary.size(), MPI_LONG_LONG, rank, 0,
                MPI_COMM_WORLD);
   }
   Geo_SetFirstRankPart(GeoData_P, elementsOfRank[0]);
@@ -731,39 +739,39 @@ static void Geo_ReceivePart(struct GeoData *GeoData_P)
 {
   long long sizes[7];
   MPI_Recv(sizes, 7, MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-  std::vector<int> ints(sizes[1] + 1), nums(sizes[2] + 1);
+  std::vector<long long> ints(sizes[1] + 1), nums(sizes[2] + 1);
   std::vector<double> reals(3 * sizes[2] + 7);
-  MPI_Recv(&ints[0], (int)sizes[1], MPI_INT, 0, 0, MPI_COMM_WORLD,
+  MPI_Recv(&ints[0], (int)sizes[1], MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD,
            MPI_STATUS_IGNORE);
-  MPI_Recv(&nums[0], (int)sizes[2], MPI_INT, 0, 0, MPI_COMM_WORLD,
+  MPI_Recv(&nums[0], (int)sizes[2], MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD,
            MPI_STATUS_IGNORE);
   MPI_Recv(&reals[0], (int)reals.size(), MPI_DOUBLE, 0, 0, MPI_COMM_WORLD,
            MPI_STATUS_IGNORE);
   if(sizes[5] >= 0) {
-    std::vector<int> overlap(sizes[5]);
+    std::vector<long long> overlap(sizes[5]);
     if(sizes[5])
-      MPI_Recv(&overlap[0], (int)sizes[5], MPI_INT, 0, 0, MPI_COMM_WORLD,
+      MPI_Recv(&overlap[0], (int)sizes[5], MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD,
                MPI_STATUS_IGNORE);
-    GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
+    GeoData_P->Overlap = new std::vector<std::pair<int, long long> >;
     for(long long i = 0; i + 1 < sizes[5]; i += 2)
-      GeoData_P->Overlap->push_back({overlap[i], overlap[i + 1]});
+      GeoData_P->Overlap->push_back({(int)overlap[i], overlap[i + 1]});
   }
   if(sizes[6] > 0) {
-    std::vector<int> b(sizes[6]);
-    MPI_Recv(&b[0], (int)sizes[6], MPI_INT, 0, 0, MPI_COMM_WORLD,
+    std::vector<long long> b(sizes[6]);
+    MPI_Recv(&b[0], (int)sizes[6], MPI_LONG_LONG, 0, 0, MPI_COMM_WORLD,
              MPI_STATUS_IGNORE);
     GeoData_P->SubdomainBoundary =
       List_Create(1000, 1000, sizeof(struct Geo_Element));
     for(long long i = 0; i < sizes[6];) {
       struct Geo_Element ge;
       ge.Num = b[i];
-      ge.Type = b[i + 1];
-      ge.Region = b[i + 2];
-      ge.ElementaryRegion = b[i + 3];
-      ge.Partition = b[i + 4];
-      ge.NbrNodes = b[i + 5];
-      ge.NumNodes = (int *)Malloc(ge.NbrNodes * sizeof(int));
-      memcpy(ge.NumNodes, &b[i + 6], ge.NbrNodes * sizeof(int));
+      ge.Type = (int)b[i + 1];
+      ge.Region = (int)b[i + 2];
+      ge.ElementaryRegion = (int)b[i + 3];
+      ge.Partition = (int)b[i + 4];
+      ge.NbrNodes = (int)b[i + 5];
+      ge.NumNodes = (long long *)Malloc(ge.NbrNodes * sizeof(long long));
+      memcpy(ge.NumNodes, &b[i + 6], ge.NbrNodes * sizeof(long long));
       ge.NbrEdges = ge.NbrFacets = 0;
       ge.NumEdges = ge.NumFacets = NULL;
       List_Add(GeoData_P->SubdomainBoundary, &ge);
@@ -793,17 +801,17 @@ static void Geo_ReceivePart(struct GeoData *GeoData_P)
 
   GeoData_P->Elements =
     List_Create(sizes[0] + 1, 1000, sizeof(struct Geo_Element));
-  const int *p = &ints[0];
+  const long long *p = &ints[0];
   for(long long e = 0; e < sizes[0]; e++) {
     struct Geo_Element ge;
     ge.Num = p[0];
-    ge.Type = p[1];
-    ge.Region = p[2];
-    ge.ElementaryRegion = p[3];
-    ge.Partition = p[4];
-    ge.NbrNodes = p[5];
-    ge.NumNodes = (int *)Malloc(ge.NbrNodes * sizeof(int));
-    memcpy(ge.NumNodes, p + 6, ge.NbrNodes * sizeof(int));
+    ge.Type = (int)p[1];
+    ge.Region = (int)p[2];
+    ge.ElementaryRegion = (int)p[3];
+    ge.Partition = (int)p[4];
+    ge.NbrNodes = (int)p[5];
+    ge.NumNodes = (long long *)Malloc(ge.NbrNodes * sizeof(long long));
+    memcpy(ge.NumNodes, p + 6, ge.NbrNodes * sizeof(long long));
     ge.NbrEdges = ge.NbrFacets = 0;
     ge.NumEdges = ge.NumFacets = NULL;
     List_Add(GeoData_P->Elements, &ge);
@@ -986,8 +994,8 @@ static void Geo_AddPartitionToGmsh(struct GeoData *GeoData_P)
     auto &block = elements[{dim, e->ElementaryRegion, type}];
     block.first.push_back(e->Num);
     for(int j = 0; j < e->NbrNodes; j++) {
-      block.second.push_back(abs(e->NumNodes[j]));
-      nodeTags.push_back(abs(e->NumNodes[j]));
+      block.second.push_back(llabs(e->NumNodes[j]));
+      nodeTags.push_back(llabs(e->NumNodes[j]));
     }
     if(e->Region > 0) regions[{dim, e->Region}].insert(e->ElementaryRegion);
   }
@@ -996,9 +1004,9 @@ static void Geo_AddPartitionToGmsh(struct GeoData *GeoData_P)
   std::vector<double> coord;
   coord.reserve(3 * nodeTags.size());
   for(std::size_t tag : nodeTags) {
-    struct Geo_Node *n = Geo_FindNode(GeoData_P, (int)tag);
+    struct Geo_Node *n = Geo_FindNode(GeoData_P, (long long)tag);
     if(!n) {
-      Message::Error("Unknown node %d in the mesh", (int)tag);
+      Message::Error("Unknown node %lld in the mesh", (long long)tag);
       return;
     }
     coord.insert(coord.end(), {n->x, n->y, n->z});
@@ -1274,7 +1282,7 @@ int Geo_GetDimOfElement(int Type)
 
 void Geo_ReverseElement(Geo_Element *Geo_Element)
 {
-  int tmp;
+  long long tmp;
   switch(Geo_Element->Type) {
   case POINT_ELEMENT: break;
   case LINE:
@@ -1356,17 +1364,17 @@ void Geo_SaveMesh(struct GeoData *GeoData_P, List_T *InitialList,
   fprintf(file, "$NOD\n%d\n", List_Nbr(GeoData.Nodes));
   for(int i = 0; i < List_Nbr(GeoData.Nodes); i++) {
     List_Read(GeoData.Nodes, i, &Geo_Node);
-    fprintf(file, "%d %.16g %.16g %.16g\n", Geo_Node.Num, Geo_Node.x,
+    fprintf(file, "%lld %.16g %.16g %.16g\n", Geo_Node.Num, Geo_Node.x,
             Geo_Node.y, Geo_Node.z);
   }
   fprintf(file, "$ENDNOD\n$ELM\n%d\n", List_Nbr(GeoData.Elements));
   for(int i = 0; i < List_Nbr(GeoData.Elements); i++) {
     List_Read(GeoData.Elements, i, &Geo_Element);
     int Type = GetDP2Gmsh(Geo_Element.Type);
-    fprintf(file, "%d %d %d %d %d ", Geo_Element.Num, Type, Geo_Element.Region,
-            Geo_Element.Region, Geo_Element.NbrNodes);
+    fprintf(file, "%lld %d %d %d %d ", Geo_Element.Num, Type,
+            Geo_Element.Region, Geo_Element.Region, Geo_Element.NbrNodes);
     for(int j = 0; j < Geo_Element.NbrNodes; j++)
-      fprintf(file, "%d ", Geo_Element.NumNodes[j]);
+      fprintf(file, "%lld ", Geo_Element.NumNodes[j]);
     fprintf(file, "\n");
   }
   fprintf(file, "$ENDELM\n");
@@ -1442,7 +1450,7 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
   const int lastPartition =
     part ? Message::GetCommRank() + 1 : GeoData_P->NbrPartitions;
   if(!GeoData_P->Overlap)
-    GeoData_P->Overlap = new std::vector<std::pair<int, int> >;
+    GeoData_P->Overlap = new std::vector<std::pair<int, long long> >;
   std::vector<int> elementTypes;
   std::vector<std::vector<std::size_t> > elementTags, elementNodeTags;
   std::vector<std::pair<int, int> > boundaries; // (entity, partition)
@@ -1493,7 +1501,8 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
         for(auto &tags : elementTags)
           for(std::size_t tag : tags)
             for(std::size_t phys = 0; phys < physicals.size(); phys++)
-              GeoData_P->Overlap->push_back({p, (int)(tag + phys * maxTag)});
+              GeoData_P->Overlap->push_back(
+                {p, (long long)(tag + phys * maxTag)});
       }
     }
   }
@@ -1523,14 +1532,14 @@ static void Geo_ReadOverlap(struct GeoData *GeoData_P,
       e.Type = Gmsh2GetDP(elementTypes[i]);
       e.NbrNodes = elementNodeTags[i].size() / elementTags[i].size();
       for(std::size_t j = 0; j < elementTags[i].size(); j++) {
-        e.Num = (int)elementTags[i][j];
+        e.Num = (long long)elementTags[i][j];
         // (the region is set by Geo_GetSubdomainBoundaryOfThisRank)
         e.Region = 0;
         e.ElementaryRegion = 0;
         e.Partition = b.second;
-        e.NumNodes = (int *)Malloc(e.NbrNodes * sizeof(int));
+        e.NumNodes = (long long *)Malloc(e.NbrNodes * sizeof(long long));
         for(int k = 0; k < e.NbrNodes; k++)
-          e.NumNodes[k] = (int)elementNodeTags[i][e.NbrNodes * j + k];
+          e.NumNodes[k] = (long long)elementNodeTags[i][e.NbrNodes * j + k];
         List_Add(GeoData_P->SubdomainBoundary, &e);
       }
     }
@@ -1588,7 +1597,7 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
       List_Create(nodeTags.size(), 1000, sizeof(struct Geo_Node));
 
   for(unsigned int i = 0; i < nodeTags.size(); i++) {
-    Geo_Node.Num = nodeTags[i];
+    Geo_Node.Num = (long long)nodeTags[i];
     Geo_Node.x = coord[3 * i + 0];
     Geo_Node.y = coord[3 * i + 1];
     Geo_Node.z = coord[3 * i + 2];
@@ -1716,15 +1725,15 @@ static void Geo_ReadFileWithGmsh(struct GeoData *GeoData_P, bool part)
           // tags) for all additional groups - this is consistent with the
           // behavior of the old MSH2 file format; their tags only depend on
           // the element, also when each rank reads its part of the mesh
-          Geo_Element.Num = elementTags[i][j] + phys * maxTag;
+          Geo_Element.Num = (long long)(elementTags[i][j] + phys * maxTag);
           Geo_Element.Region = physicalsTags[phys];
           Geo_Element.ElementaryRegion = elementary;
           Geo_Element.Partition = partitions.empty() ? 0 : partitions[0];
           Geo_Element.NumNodes =
-            (int *)Malloc(Geo_Element.NbrNodes * sizeof(int));
+            (long long *)Malloc(Geo_Element.NbrNodes * sizeof(long long));
           for(int k = 0; k < Geo_Element.NbrNodes; k++)
             Geo_Element.NumNodes[k] =
-              elementNodeTags[i][Geo_Element.NbrNodes * j + k];
+              (long long)elementNodeTags[i][Geo_Element.NbrNodes * j + k];
           if(Geo_Element.Region < 0) {
             Geo_ReverseElement(&Geo_Element);
             Geo_Element.Region = -Geo_Element.Region;
@@ -1868,7 +1877,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       for(i = 0; i < Nbr; i++) {
         if(!parametric) {
           if(!binary) {
-            if(fscanf(File_GEO, "%d %lf %lf %lf", &Geo_Node.Num, &Geo_Node.x,
+            if(fscanf(File_GEO, "%lld %lf %lf %lf", &Geo_Node.Num, &Geo_Node.x,
                       &Geo_Node.y, &Geo_Node.z) != 4)
               return;
             if(Opt.MshScaling != 1.0) {
@@ -1878,8 +1887,11 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             }
           }
           else {
-            if(fread(&Geo_Node.Num, sizeof(int), 1, File_GEO) != 1) return;
-            if(swap) swapBytes((char *)&Geo_Node.Num, sizeof(int), 1);
+            // (the numbers are in 32 bits in these formats)
+            int num;
+            if(fread(&num, sizeof(int), 1, File_GEO) != 1) return;
+            if(swap) swapBytes((char *)&num, sizeof(int), 1);
+            Geo_Node.Num = num;
             double xyz[3];
             if(fread(xyz, sizeof(double), 3, File_GEO) != 3) return;
             if(swap) swapBytes((char *)xyz, sizeof(double), 3);
@@ -1897,7 +1909,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
           int dim = -1, entity;
           if(!binary) {
             if(Version < 3.0) {
-              if(fscanf(File_GEO, "%d %lf %lf %lf %d %d", &Geo_Node.Num,
+              if(fscanf(File_GEO, "%lld %lf %lf %lf %d %d", &Geo_Node.Num,
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &dim,
                         &entity) != 6)
                 return;
@@ -1908,7 +1920,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
               }
             }
             else {
-              if(fscanf(File_GEO, "%d %lf %lf %lf %d", &Geo_Node.Num,
+              if(fscanf(File_GEO, "%lld %lf %lf %lf %d", &Geo_Node.Num,
                         &Geo_Node.x, &Geo_Node.y, &Geo_Node.z, &entity) != 5)
                 return;
               if(Opt.MshScaling != 1.0) {
@@ -1922,8 +1934,11 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             }
           }
           else {
-            if(fread(&Geo_Node.Num, sizeof(int), 1, File_GEO) != 1) return;
-            if(swap) swapBytes((char *)&Geo_Node.Num, sizeof(int), 1);
+            // (the numbers are in 32 bits in these formats)
+            int num;
+            if(fread(&num, sizeof(int), 1, File_GEO) != 1) return;
+            if(swap) swapBytes((char *)&num, sizeof(int), 1);
+            Geo_Node.Num = num;
             double xyz[3];
             if(fread(xyz, sizeof(double), 3, File_GEO) != 3) return;
             if(swap) swapBytes((char *)xyz, sizeof(double), 3);
@@ -2052,15 +2067,15 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
       if(!binary) {
         for(i = 0; i < Nbr; i++) {
           if(Version == 1.0) {
-            if(fscanf(File_GEO, "%d %d %d %d %d", &Geo_Element.Num, &Type,
+            if(fscanf(File_GEO, "%lld %d %d %d %d", &Geo_Element.Num, &Type,
                       &Geo_Element.Region, &Geo_Element.ElementaryRegion,
                       &Geo_Element.NbrNodes) != 5)
               return;
             Geo_Element.Type = Gmsh2GetDP(Type);
           }
           else if(Version < 3.0) {
-            if(fscanf(File_GEO, "%d %d %d", &Geo_Element.Num, &Type, &NbTags) !=
-               3)
+            if(fscanf(File_GEO, "%lld %d %d", &Geo_Element.Num, &Type,
+                      &NbTags) != 3)
               return;
             Geo_Element.Region = Geo_Element.ElementaryRegion = 1;
             for(j = 0; j < NbTags; j++) {
@@ -2076,7 +2091,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
           }
           else {
             int numData;
-            if(fscanf(File_GEO, "%d %d %d %d", &Geo_Element.Num, &Type,
+            if(fscanf(File_GEO, "%lld %d %d %d", &Geo_Element.Num, &Type,
                       &Geo_Element.ElementaryRegion, &numData) != 4)
               return;
             Geo_Element.Type = Gmsh2GetDP(Type);
@@ -2085,7 +2100,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
               entities[Geo_GetDimOfElement(Geo_Element.Type)]
                       [Geo_Element.ElementaryRegion];
             if(phys.empty()) {
-              Message::Error("No physical group provided for element %d",
+              Message::Error("No physical group provided for element %lld",
                              Geo_Element.Num);
               return;
             }
@@ -2099,9 +2114,9 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
           }
 
           Geo_Element.NumNodes =
-            (int *)Malloc(Geo_Element.NbrNodes * sizeof(int));
+            (long long *)Malloc(Geo_Element.NbrNodes * sizeof(long long));
           for(j = 0; j < Geo_Element.NbrNodes; j++) {
-            if(fscanf(File_GEO, "%d", &Geo_Element.NumNodes[j]) != 1) return;
+            if(fscanf(File_GEO, "%lld", &Geo_Element.NumNodes[j]) != 1) return;
           }
           if(Geo_Element.Region < 0) {
             Geo_ReverseElement(&Geo_Element);
@@ -2132,7 +2147,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
               Geo_Element.Region = (numTags > 0) ? data[1] : 0;
               Geo_Element.ElementaryRegion = (numTags > 1) ? data[2] : 0;
               Geo_Element.NumNodes =
-                (int *)Malloc(Geo_Element.NbrNodes * sizeof(int));
+                (long long *)Malloc(Geo_Element.NbrNodes * sizeof(long long));
               for(j = 0; j < Geo_Element.NbrNodes; j++)
                 Geo_Element.NumNodes[j] = data[numTags + 1 + j];
               List_Add(GeoData_P->Elements, &Geo_Element);
@@ -2143,9 +2158,10 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
         }
         else {
           for(i = 0; i < Nbr; i++) {
-            int numData;
-            if(fread(&Geo_Element.Num, sizeof(int), 1, File_GEO) != 1) return;
-            if(swap) swapBytes((char *)&Geo_Element.Num, sizeof(int), 1);
+            int numData, num; // (the number is in 32 bits in this format)
+            if(fread(&num, sizeof(int), 1, File_GEO) != 1) return;
+            if(swap) swapBytes((char *)&num, sizeof(int), 1);
+            Geo_Element.Num = num;
             if(fread(&Type, sizeof(int), 1, File_GEO) != 1) return;
             if(swap) swapBytes((char *)&Type, sizeof(int), 1);
             if(fread(&Geo_Element.ElementaryRegion, sizeof(int), 1, File_GEO) !=
@@ -2166,7 +2182,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
             Geo_Element.Type = Gmsh2GetDP(Type);
             Geo_Element.NbrNodes = Geo_GetNbNodesPerElement(Geo_Element.Type);
             Geo_Element.NumNodes =
-              (int *)Malloc(Geo_Element.NbrNodes * sizeof(int));
+              (long long *)Malloc(Geo_Element.NbrNodes * sizeof(long long));
             if((int)data.size() >= Geo_Element.NbrNodes) {
               for(j = 0; j < Geo_Element.NbrNodes; j++) {
                 Geo_Element.NumNodes[j] =
@@ -2174,7 +2190,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
               }
             }
             else {
-              Message::Error("Missing node tags in element %d",
+              Message::Error("Missing node tags in element %lld",
                              Geo_Element.Num);
               return;
             }
@@ -2182,7 +2198,7 @@ void Geo_ReadFile(struct GeoData *GeoData_P)
               entities[Geo_GetDimOfElement(Geo_Element.Type)]
                       [Geo_Element.ElementaryRegion];
             if(phys.empty()) {
-              Message::Error("No physical group provided for element %d",
+              Message::Error("No physical group provided for element %lld",
                              Geo_Element.Num);
               return;
             }
@@ -2243,14 +2259,14 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
         break;
       }
       for(i = 0; i < Nbr; i++) {
-        if(fscanf(File_GEO, "%d %lf %lf %lf", &Geo_Element.Num, &E, &H, &P) !=
+        if(fscanf(File_GEO, "%lld %lf %lf %lf", &Geo_Element.Num, &E, &H, &P) !=
            4) {
           Message::Error("Could not read adaptation data");
           break;
         }
         if(!(Geo_Element_P = (struct Geo_Element *)List_PQuery(
                GeoData_P->Elements, &Geo_Element, fcmp_Elm))) {
-          Message::Error("Element %d not found in database", Geo_Element.Num);
+          Message::Error("Element %lld not found in database", Geo_Element.Num);
           break;
         }
         Index_GeoElement = Geo_GetGeoElementIndex(Geo_Element_P);
@@ -2272,12 +2288,16 @@ void Geo_ReadFileAdapt(struct GeoData *GeoData_P)
 
 int fcmp_Elm(const void *a, const void *b)
 {
-  return ((struct Geo_Element *)a)->Num - ((struct Geo_Element *)b)->Num;
+  const long long na = ((struct Geo_Element *)a)->Num;
+  const long long nb = ((struct Geo_Element *)b)->Num;
+  return (na < nb) ? -1 : (na > nb) ? 1 : 0;
 }
 
 int fcmp_Nod(const void *a, const void *b)
 {
-  return ((struct Geo_Node *)a)->Num - ((struct Geo_Node *)b)->Num;
+  const long long x = ((struct Geo_Node *)a)->Num;
+  const long long y = ((struct Geo_Node *)b)->Num;
+  return (x < y) ? -1 : (x > y) ? 1 : 0;
 }
 
 int Geo_GetNbrGeoElements(void)
@@ -2305,12 +2325,12 @@ const std::vector<int> &Geo_GetElementOrder()
   const int n = Geo_GetNbrGeoElements();
   if((int)order.size() == n) return order;
   // (the smallest node number of each element, and its position)
-  std::vector<std::pair<int, int> > key(n);
+  std::vector<std::pair<long long, int> > key(n);
   for(int i = 0; i < n; i++) {
     struct Geo_Element *e = Geo_GetGeoElement(i);
-    int node = INT_MAX;
+    long long node = LLONG_MAX;
     for(int k = 0; k < e->NbrNodes; k++)
-      node = std::min(node, abs(e->NumNodes[k]));
+      node = std::min(node, llabs(e->NumNodes[k]));
     key[i] = {node, i};
   }
   std::sort(key.begin(), key.end());
@@ -2328,7 +2348,8 @@ int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement)
 // The element of a given number: as for the nodes (see Geo_FindNode), the
 // positions of the elements are tabulated, instead of a binary search (which
 // first sorts the list, each time)
-static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element)
+static int Geo_FindElementIndex(struct GeoData *GeoData_P,
+                                long long Num_Element)
 {
   struct Geo_NumberIndex &index = *GeoData_P->ElementIndex;
   int n = List_Nbr(GeoData_P->Elements);
@@ -2340,7 +2361,7 @@ static int Geo_FindElementIndex(struct GeoData *GeoData_P, int Num_Element)
   return index.find(Num_Element);
 }
 
-struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element)
+struct Geo_Element *Geo_GetGeoElementOfNum(long long Num_Element)
 {
   int i = Geo_FindElementIndex(Current.GeoData, Num_Element);
   return (i < 0) ? NULL :
@@ -2377,12 +2398,13 @@ static bool Geo_IsElementInSubdomainOfThisRank(int Index_Element)
 }
 
 // Whether the element has all the nodes nodes
-static bool Geo_HasNodes(const struct Geo_Element *ge, const int *nodes, int n)
+static bool Geo_HasNodes(const struct Geo_Element *ge, const long long *nodes,
+                         int n)
 {
   for(int k = 0; k < n; k++) {
     bool found = false;
     for(int l = 0; l < ge->NbrNodes && !found; l++)
-      found = (abs(ge->NumNodes[l]) == abs(nodes[k]));
+      found = (llabs(ge->NumNodes[l]) == llabs(nodes[k]));
     if(!found) return false;
   }
   return true;
@@ -2391,8 +2413,9 @@ static bool Geo_HasNodes(const struct Geo_Element *ge, const int *nodes, int n)
 // Adds to ends a point (one node) or a line (its two vertices, then its other
 // nodes in their order from the first one) of the boundary of the subdomain of
 // this rank, numbered after num
-static void Geo_AddEnd(const std::vector<int> &nodes, int region, int partition,
-                       int &num, std::vector<struct Geo_Element> &ends)
+static void Geo_AddEnd(const std::vector<long long> &nodes, int region,
+                       int partition, long long &num,
+                       std::vector<struct Geo_Element> &ends)
 {
   struct Geo_Element e;
   e.Num = ++num;
@@ -2407,7 +2430,7 @@ static void Geo_AddEnd(const std::vector<int> &nodes, int region, int partition,
   e.ElementaryRegion = 0;
   e.Partition = partition;
   e.NbrNodes = (int)nodes.size();
-  e.NumNodes = (int *)Malloc(nodes.size() * sizeof(int));
+  e.NumNodes = (long long *)Malloc(nodes.size() * sizeof(long long));
   std::copy(nodes.begin(), nodes.end(), e.NumNodes);
   e.NbrEdges = e.NbrFacets = 0;
   e.NumEdges = e.NumFacets = NULL;
@@ -2424,11 +2447,11 @@ static void Geo_AddEnd(const std::vector<int> &nodes, int region, int partition,
 static int Geo_GetPartOfSubdomainBoundary(const struct Geo_Element *b,
                                           const struct Geo_Element *inside)
 {
-  const struct Geo_Node *p = Geo_GetGeoNodeOfNum(abs(b->NumNodes[0]));
+  const struct Geo_Node *p = Geo_GetGeoNodeOfNum(llabs(b->NumNodes[0]));
   double t[2][3] = {{0., 0., 0.}, {0., 0., 0.}}, n[3] = {0., 0., 0.};
   const int dim = Geo_GetDimOfElement(b->Type);
   for(int i = 0; i < dim && i < 2; i++) {
-    const struct Geo_Node *q = Geo_GetGeoNodeOfNum(abs(b->NumNodes[i + 1]));
+    const struct Geo_Node *q = Geo_GetGeoNodeOfNum(llabs(b->NumNodes[i + 1]));
     t[i][0] = q->x - p->x;
     t[i][1] = q->y - p->y;
     t[i][2] = q->z - p->z;
@@ -2444,7 +2467,8 @@ static int Geo_GetPartOfSubdomainBoundary(const struct Geo_Element *b,
     const double tt = t[0][0] * t[0][0] + t[0][1] * t[0][1] + t[0][2] * t[0][2];
     double farthest = -1.;
     for(int k = 0; k < inside->NbrNodes; k++) {
-      const struct Geo_Node *q = Geo_GetGeoNodeOfNum(abs(inside->NumNodes[k]));
+      const struct Geo_Node *q =
+        Geo_GetGeoNodeOfNum(llabs(inside->NumNodes[k]));
       double d[3] = {q->x - p->x, q->y - p->y, q->z - p->z};
       const double dt = d[0] * t[0][0] + d[1] * t[0][1] + d[2] * t[0][2];
       if(tt > 0.)
@@ -2503,44 +2527,44 @@ Geo_GetPartitions(const std::vector<struct Geo_Element *> &mine,
 static void Geo_AddEndsOfParts(int dim,
                                const std::vector<struct Geo_Element *> &mine,
                                int nbr, std::vector<int> &neighbors,
-                               std::vector<int> &parts, int &num,
+                               std::vector<int> &parts, long long &num,
                                std::vector<struct Geo_Element> &ends)
 {
   if(dim < 2) return;
   // the elements of the boundary (their position in mine) around each vertex
   // and, in 3D, around each edge (its two vertices)
-  std::map<int, std::vector<int> > aroundVertex;
-  std::map<std::pair<int, int>, std::vector<int> > aroundEdge;
+  std::map<long long, std::vector<int> > aroundVertex;
+  std::map<std::pair<long long, long long>, std::vector<int> > aroundEdge;
   for(int i = 0; i < nbr; i++) {
     int nbrVertices = 2;
     if(dim == 3) Geo_GetIM_Den(mine[i]->Type, &nbrVertices);
     for(int k = 0; k < nbrVertices; k++)
-      aroundVertex[abs(mine[i]->NumNodes[k])].push_back(i);
+      aroundVertex[llabs(mine[i]->NumNodes[k])].push_back(i);
     if(dim < 3) continue;
     for(int k = 0; k < nbrVertices; k++) {
       const int *edge = Geo_GetNodesOfEdgeInElement(mine[i], k);
-      const int v0 = abs(mine[i]->NumNodes[abs(edge[0]) - 1]);
-      const int v1 = abs(mine[i]->NumNodes[abs(edge[1]) - 1]);
+      const long long v0 = llabs(mine[i]->NumNodes[abs(edge[0]) - 1]);
+      const long long v1 = llabs(mine[i]->NumNodes[abs(edge[1]) - 1]);
       aroundEdge[{std::min(v0, v1), std::max(v0, v1)}].push_back(i);
     }
   }
-  std::vector<int> nodes;
+  std::vector<long long> nodes;
   if(dim == 3) {
     for(auto &a : aroundEdge) {
       // the vertices of the line, then the other nodes that its elements share
       // for a curved line, from the first vertex to the second one
       nodes = {a.first.first, a.first.second};
-      std::vector<int> inner;
+      std::vector<long long> inner;
       const struct Geo_Element *any = mine[a.second[0]];
       for(int k = 0; k < any->NbrNodes; k++) {
-        const int v = abs(any->NumNodes[k]);
+        const long long v = llabs(any->NumNodes[k]);
         if(v == nodes[0] || v == nodes[1]) continue;
         bool shared = true;
         for(int e : a.second) shared = shared && Geo_HasNodes(mine[e], &v, 1);
         if(shared) inner.push_back(v);
       }
       const struct Geo_Node *p = Geo_GetGeoNodeOfNum(nodes[0]);
-      std::sort(inner.begin(), inner.end(), [&](int a, int b) {
+      std::sort(inner.begin(), inner.end(), [&](long long a, long long b) {
         const struct Geo_Node *na = Geo_GetGeoNodeOfNum(a);
         const struct Geo_Node *nb = Geo_GetGeoNodeOfNum(b);
         return std::hypot(std::hypot(na->x - p->x, na->y - p->y),
@@ -2601,19 +2625,18 @@ static void Geo_AddEndsOfParts(int dim,
 // created here, with the region of the surface, in ends, with the neighbor and
 // the part of the element of the boundary that they are in (neighbors and parts
 // have those of each element of mine), and numbered after num.
-static void
-Geo_AddEndsOfSurfaces(int dim,
-                      const std::unordered_map<int, std::vector<int> > &around,
-                      const std::vector<struct Geo_Element *> &mine,
-                      std::vector<int> &neighbors, std::vector<int> &parts,
-                      int &num, std::vector<struct Geo_Element> &ends)
+static void Geo_AddEndsOfSurfaces(
+  int dim, const std::unordered_map<long long, std::vector<int> > &around,
+  const std::vector<struct Geo_Element *> &mine, std::vector<int> &neighbors,
+  std::vector<int> &parts, long long &num,
+  std::vector<struct Geo_Element> &ends)
 {
   if(dim < 2) return;
   // the elements of the boundary (their position in mine) around each node
-  std::unordered_map<int, std::vector<int> > boundary;
+  std::unordered_map<long long, std::vector<int> > boundary;
   for(int i = 0; i < (int)mine.size(); i++) {
     for(int k = 0; k < mine[i]->NbrNodes; k++)
-      boundary[abs(mine[i]->NumNodes[k])].push_back(i);
+      boundary[llabs(mine[i]->NumNodes[k])].push_back(i);
   }
 
   // the ends of the elements of the surfaces that touch the boundary: their
@@ -2622,27 +2645,27 @@ Geo_AddEndsOfSurfaces(int dim,
     int nbr;
     struct Geo_Element *surface;
     int boundary; // (position in mine)
-    int first, second; // the vertices, in the order of the surface
+    long long first, second; // the vertices, in the order of the surface
   };
-  std::map<std::vector<int>, End> all;
-  std::set<std::vector<int> > surfaces; // (each one once)
+  std::map<std::vector<long long>, End> all;
+  std::set<std::vector<long long> > surfaces; // (each one once)
   for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
     struct Geo_Element *s = Geo_GetGeoElement(i);
     if(Geo_GetDimOfElement(s->Type) != dim - 1) continue;
     bool touches = false;
     for(int k = 0; k < s->NbrNodes && !touches; k++)
-      touches = boundary.count(abs(s->NumNodes[k]));
+      touches = boundary.count(llabs(s->NumNodes[k]));
     if(!touches) continue;
     bool in = false;
-    auto top = around.find(abs(s->NumNodes[0]));
+    auto top = around.find(llabs(s->NumNodes[0]));
     if(top != around.end())
       for(std::size_t k = 0; k < top->second.size() && !in; k++)
         in = Geo_IsElementInSubdomainOfThisRank(top->second[k]) &&
              Geo_HasNodes(Geo_GetGeoElement(top->second[k]), s->NumNodes,
                           s->NbrNodes);
     if(!in) continue;
-    std::vector<int> key(s->NumNodes, s->NumNodes + s->NbrNodes);
-    for(int &v : key) v = abs(v);
+    std::vector<long long> key(s->NumNodes, s->NumNodes + s->NbrNodes);
+    for(long long &v : key) v = llabs(v);
     // (not a surface that is on the boundary of the subdomain)
     bool on = false;
     auto near = boundary.find(key[0]);
@@ -2658,13 +2681,15 @@ Geo_AddEndsOfSurfaces(int dim,
     Geo_GetIM_Den(s->Type, &nbr);
     if(dim == 2) nbr = 2;
     for(int k = 0; k < nbr; k++) {
-      int v[2] = {k, k};
+      // (the positions of the vertices in the element, then their numbers)
+      int position[2] = {k, k};
       if(dim == 3) {
         const int *edge = Geo_GetNodesOfEdgeInElement(s, k);
-        v[0] = abs(edge[0]) - 1;
-        v[1] = abs(edge[1]) - 1;
+        position[0] = abs(edge[0]) - 1;
+        position[1] = abs(edge[1]) - 1;
       }
-      for(int &w : v) w = abs(s->NumNodes[w]);
+      long long v[2] = {llabs(s->NumNodes[position[0]]),
+                        llabs(s->NumNodes[position[1]])};
       auto it = boundary.find(v[0]);
       if(it == boundary.end()) continue;
       int b = -1;
@@ -2672,7 +2697,10 @@ Geo_AddEndsOfSurfaces(int dim,
         if(b < 0 && Geo_HasNodes(mine[e], v, 2)) b = e;
       if(b < 0) continue;
       End end = {0, s, b, v[0], v[1]};
-      all.insert({{s->Region, std::min(v[0], v[1]), std::max(v[0], v[1])}, end})
+      all
+        .insert(
+          {{(long long)s->Region, std::min(v[0], v[1]), std::max(v[0], v[1])},
+           end})
         .first->second.nbr++;
     }
   }
@@ -2682,18 +2710,18 @@ Geo_AddEndsOfSurfaces(int dim,
     if(end.nbr != 1) continue;
     // the nodes of the end: its vertices, and the other nodes that the surface
     // and the boundary share for a curved line
-    std::vector<int> nodes(1, end.first);
+    std::vector<long long> nodes(1, end.first);
     if(dim == 3) {
       nodes.push_back(end.second);
-      std::vector<int> inner;
+      std::vector<long long> inner;
       for(int k = 0; k < end.surface->NbrNodes; k++) {
-        const int v = abs(end.surface->NumNodes[k]);
+        const long long v = llabs(end.surface->NumNodes[k]);
         if(v != end.first && v != end.second &&
            Geo_HasNodes(mine[end.boundary], &v, 1))
           inner.push_back(v);
       }
       // (from the first vertex to the second one)
-      std::sort(inner.begin(), inner.end(), [&](int a, int b) {
+      std::sort(inner.begin(), inner.end(), [&](long long a, long long b) {
         const struct Geo_Node *p = Geo_GetGeoNodeOfNum(end.first);
         const struct Geo_Node *na = Geo_GetGeoNodeOfNum(a);
         const struct Geo_Node *nb = Geo_GetGeoNodeOfNum(b);
@@ -2777,31 +2805,31 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
   if(dim < 0) return mine;
 
   // the elements of the dimension of the subdomains around each node
-  std::unordered_map<int, std::vector<int> > around;
+  std::unordered_map<long long, std::vector<int> > around;
   for(int e = 0; e < n; e++) {
     struct Geo_Element *ge = Geo_GetGeoElement(e);
     if(Geo_GetDimOfElement(ge->Type) != dim) continue;
     for(int k = 0; k < ge->NbrNodes; k++)
-      around[abs(ge->NumNodes[k])].push_back(e);
+      around[llabs(ge->NumNodes[k])].push_back(e);
   }
-  std::vector<int> top, nodes;
-  std::set<std::vector<int> > done; // the nodes of the elements of mine
+  std::vector<long long> top, nodes;
+  std::set<std::vector<long long> > done; // the nodes of the elements of mine
   for(int i = 0; i < nb; i++) {
     struct Geo_Element *b = &b0[i];
     if(Geo_RankOfPartition(b->Partition) != me || !b->NbrNodes) continue;
     b->Region = 0;
     // the elements of the subdomain that have all its nodes (the copies of an
     // element in several regions, which have the same nodes, count once)
-    std::vector<std::vector<int> > keys;
+    std::vector<std::vector<long long> > keys;
     int first = -1, outside = -1;
-    for(int e : around[abs(b->NumNodes[0])]) {
+    for(int e : around[llabs(b->NumNodes[0])]) {
       struct Geo_Element *ge = Geo_GetGeoElement(e);
       top.assign(ge->NumNodes, ge->NumNodes + ge->NbrNodes);
-      for(int &t : top) t = abs(t);
+      for(long long &t : top) t = llabs(t);
       std::sort(top.begin(), top.end());
       bool all = true;
       for(int k = 1; k < b->NbrNodes && all; k++)
-        all = std::binary_search(top.begin(), top.end(), abs(b->NumNodes[k]));
+        all = std::binary_search(top.begin(), top.end(), llabs(b->NumNodes[k]));
       if(!all) continue;
       if(!Geo_IsElementInSubdomainOfThisRank(e)) {
         outside = e;
@@ -2817,7 +2845,7 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
     // are always on this rank, see Geo_ElementsOfRanks.)
     if(keys.size() != 1 || outside < 0) continue;
     nodes.assign(b->NumNodes, b->NumNodes + b->NbrNodes);
-    for(int &t : nodes) t = abs(t);
+    for(long long &t : nodes) t = llabs(t);
     std::sort(nodes.begin(), nodes.end());
     if(!done.insert(nodes).second) continue;
     b->Region = Geo_GetGeoElement(first)->Region;
@@ -2832,7 +2860,7 @@ const std::vector<struct Geo_Element *> &Geo_GetSubdomainBoundaryOfThisRank()
       Geo_GetPartOfSubdomainBoundary(b, Geo_GetGeoElement(first)));
   }
   // the ends and the corners, numbered after the elements
-  int num = 0;
+  long long num = 0;
   for(int e = 0; e < n; e++) num = std::max(num, Geo_GetGeoElement(e)->Num);
   for(struct Geo_Element *b : mine) num = std::max(num, b->Num);
   const int nbrBoundary = (int)mine.size();
@@ -2871,18 +2899,18 @@ struct Geo_Node *Geo_GetGeoNode(int Index_Node)
   return ((struct Geo_Node *)List_Pointer(Current.GeoData->Nodes, Index_Node));
 }
 
-struct Geo_Node *Geo_GetGeoNodeOfNum(int Num_Node)
+struct Geo_Node *Geo_GetGeoNodeOfNum(long long Num_Node)
 { return Geo_FindNode(Current.GeoData, Num_Node); }
 
-void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
-                             double *z)
+void Geo_GetNodesCoordinates(int Nbr_Node, long long *Num_Node, double *x,
+                             double *y, double *z)
 {
   int i;
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
-      Message::Error("Node %d does not exist", abs(Num_Node[i]));
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, llabs(Num_Node[i])))) {
+      Message::Error("Node %lld does not exist", llabs(Num_Node[i]));
       break;
     }
 
@@ -2892,8 +2920,8 @@ void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   }
 }
 
-void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
-                             double *z)
+void Geo_SetNodesCoordinates(int Nbr_Node, long long *Num_Node, double *x,
+                             double *y, double *z)
 {
   Geo_GeometryChanged(Current.GeoData);
   if(Current.GeoData) Current.GeoData->Moved = true;
@@ -2901,8 +2929,8 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
-      Message::Error("Node %d does not exist", abs(Num_Node[i]));
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, llabs(Num_Node[i])))) {
+      Message::Error("Node %lld does not exist", llabs(Num_Node[i]));
       break;
     }
 
@@ -2912,7 +2940,7 @@ void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
   }
 }
 
-void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
+void Geo_SetNodesCoordinatesX(int Nbr_Node, long long *Num_Node, double *x)
 {
   Geo_GeometryChanged(Current.GeoData);
   if(Current.GeoData) Current.GeoData->Moved = true;
@@ -2920,8 +2948,8 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
-      Message::Error("Node %d does not exist", abs(Num_Node[i]));
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, llabs(Num_Node[i])))) {
+      Message::Error("Node %lld does not exist", llabs(Num_Node[i]));
       break;
     }
 
@@ -2929,7 +2957,7 @@ void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x)
   }
 }
 
-void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
+void Geo_SetNodesCoordinatesY(int Nbr_Node, long long *Num_Node, double *y)
 {
   Geo_GeometryChanged(Current.GeoData);
   if(Current.GeoData) Current.GeoData->Moved = true;
@@ -2937,8 +2965,8 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
-      Message::Error("Node %d does not exist", abs(Num_Node[i]));
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, llabs(Num_Node[i])))) {
+      Message::Error("Node %lld does not exist", llabs(Num_Node[i]));
       break;
     }
 
@@ -2946,7 +2974,7 @@ void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y)
   }
 }
 
-void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
+void Geo_SetNodesCoordinatesZ(int Nbr_Node, long long *Num_Node, double *z)
 {
   Geo_GeometryChanged(Current.GeoData);
   if(Current.GeoData) Current.GeoData->Moved = true;
@@ -2954,8 +2982,8 @@ void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z)
   struct Geo_Node *Geo_Node_P;
 
   for(i = 0; i < Nbr_Node; i++) {
-    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, abs(Num_Node[i])))) {
-      Message::Error("Node %d does not exist", abs(Num_Node[i]));
+    if(!(Geo_Node_P = Geo_FindNode(Current.GeoData, llabs(Num_Node[i])))) {
+      Message::Error("Node %lld does not exist", llabs(Num_Node[i]));
       break;
     }
 

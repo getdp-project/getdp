@@ -291,9 +291,10 @@ void GF_LaplacexForm(GF_ARGX)
         }
         else {
           if(!(r0m + s0m))
-            Message::Error("1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %d "
-                           "Obs %.15e %.15e %.15e",
-                           Element->ElementSource->Num, x, y, z);
+            Message::Error(
+              "1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %lld "
+              "Obs %.15e %.15e %.15e",
+              Element->ElementSource->Num, x, y, z);
           f20 = log((r0p + s0p) / (r0m + s0m));
           B0 = atan(t00 * s0p / (r00_2 + fabs(zl) * r0p)) -
                atan(t00 * s0m / (r00_2 + fabs(zl) * r0m));
@@ -305,9 +306,10 @@ void GF_LaplacexForm(GF_ARGX)
         }
         else {
           if(!(r0p + s1m))
-            Message::Error("1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %d "
-                           "Obs %.15e %.15e %.15e",
-                           Element->ElementSource->Num, x, y, z);
+            Message::Error(
+              "1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %lld "
+              "Obs %.15e %.15e %.15e",
+              Element->ElementSource->Num, x, y, z);
           f21 = log((r1p + s1p) / (r0p + s1m));
           B1 = atan(t10 * s1p / (r10_2 + fabs(zl) * r1p)) -
                atan(t10 * s1m / (r10_2 + fabs(zl) * r0p));
@@ -319,9 +321,10 @@ void GF_LaplacexForm(GF_ARGX)
         }
         else {
           if(!(r1p + s2m))
-            Message::Error("1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %d "
-                           "Obs %.15e %.15e %.15e",
-                           Element->ElementSource->Num, x, y, z);
+            Message::Error(
+              "1/0 in GF_LaplacexForm (case _3D TRIANGLE) Num %lld "
+              "Obs %.15e %.15e %.15e",
+              Element->ElementSource->Num, x, y, z);
           f22 = log((r0m + s2p) / (r1p + s2m));
           B2 = atan(t20 * s2p / (r20_2 + fabs(zl) * r0m)) -
                atan(t20 * s2m / (r20_2 + fabs(zl) * r1p));

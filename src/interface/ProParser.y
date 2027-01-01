@@ -50,7 +50,7 @@ std::set<std::string> CommandLineLists;
 std::map<std::string, std::vector<std::string> > CommandLineStrings;
 std::map<std::string, std::vector<double> > GetDPNumbers;
 std::map<std::string, std::vector<std::string> > GetDPStrings;
-std::map<std::string, std::map<int, std::vector<double> > > GetDPNumbersMap;
+std::map<std::string, std::map<long long, std::vector<double> > > GetDPNumbersMap;
 
 // Static parser variables (accessible only in this file)
 
@@ -5869,7 +5869,7 @@ OperationTerm :
       Operation_P->Case.ChangeOfCoordinates.GroupIndex =
 	Num_Group(&Group_S, strSave("OP_ChgCoord"), $3);
       Operation_P->Case.ChangeOfCoordinates.ExpressionIndex = $5;
-      Operation_P->Case.ChangeOfCoordinates.NumNode = (int)$7;
+      Operation_P->Case.ChangeOfCoordinates.NumNode = (long long)$7;
       Operation_P->Case.ChangeOfCoordinates.ExpressionIndex2 = $9;
     }
 
@@ -12024,18 +12024,19 @@ void Read_Table(const std::string &FileName, const std::string &TableName,
   Message::Info("Reading table '%s' from file '%s'", TableName.c_str(),
                 FileName.c_str());
 
-  std::map<int, std::vector<double> > table;
+  std::map<long long, std::vector<double> > table;
 
   // FIXME: generalize this to handle table of vectors
   double d;
-  int index, count = 0;
+  long long index = 0;
+  int count = 0;
   while(!feof(File)){
     int ret = fscanf(File, "%lf", &d);
     if(ret == 1){
       if(TableData) List_Add(TableData, &d);
       if(count) {
         if(count % 2)
-          index = (int)d;
+          index = (long long)d;
         else {
           table[index] = std::vector<double>(1, d);
         }

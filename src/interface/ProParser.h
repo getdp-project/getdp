@@ -492,7 +492,7 @@ extern std::map<std::string, std::vector<std::string> > GetDPStrings;
 // lexer and the lookups of ProDefine.cpp, listed after the problem is read
 void Pro_NoteOlderName(const void *Table, const char *Name);
 std::string Pro_OlderNamesUsed();
-extern std::map<std::string, std::map<int, std::vector<double> > >
+extern std::map<std::string, std::map<long long, std::vector<double> > >
   GetDPNumbersMap;
 
 int getdp_yyparse();

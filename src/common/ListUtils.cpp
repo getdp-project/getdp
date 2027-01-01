@@ -19,6 +19,21 @@
 #include "TreeUtils.h"
 #include "Message.h"
 
+// (the numbers of the entities of the mesh: these are not in Gmsh)
+
+int fcmp_longlong(const void *a, const void *b)
+{
+  const long long x = *(const long long *)a, y = *(const long long *)b;
+  return (x < y) ? -1 : (x > y) ? 1 : 0;
+}
+
+int fcmp_abslonglong(const void *a, const void *b)
+{
+  const long long x = llabs(*(const long long *)a);
+  const long long y = llabs(*(const long long *)b);
+  return (x < y) ? -1 : (x > y) ? 1 : 0;
+}
+
 #if !defined(HAVE_GMSH)
 
 int fcmp_int(const void *a, const void *b) { return (*(int *)a - *(int *)b); }

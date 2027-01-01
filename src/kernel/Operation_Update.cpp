@@ -186,9 +186,9 @@ static void Add_PastPart(int *init, gMatrix *M2, gMatrix *M3, gVector *past,
   LinAlg_CreateVector(&r3, D, D->NbrDof);
   LinAlg_ZeroVector(&r2);
   LinAlg_ZeroVector(&r3);
-  int low, high;
+  long long low, high;
   LinAlg_GetLocalVectorRange(&v, &low, &high);
-  for(int i = low; i < high; i++) {
+  for(long long i = low; i < high; i++) {
     double f = i * 0.6180339887498949;
     LinAlg_SetDoubleInVector(1. + f - (long)f, &v, i);
   }
@@ -196,7 +196,7 @@ static void Add_PastPart(int *init, gMatrix *M2, gMatrix *M3, gVector *past,
   if(init[2]) LinAlg_ProdMatrixVector(M2, &v, &r2);
   if(init[3]) LinAlg_ProdMatrixVector(M3, &v, &r3);
   LinAlg_StartElementCache();
-  for(int i = low; i < high; i++) {
+  for(long long i = low; i < high; i++) {
     double d2, d3, d;
     LinAlg_GetDoubleInVector(&d2, &r2, i);
     LinAlg_GetDoubleInVector(&d3, &r3, i);
@@ -389,8 +389,9 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
   LinAlg_DestroyVector(&TmpVect);
   LinAlg_DestroyVector(&PastVect);
 
-  LinAlg_GetVectorSize(&DofData_P->b, &i);
-  if(!i) Message::Info("Generated system is of dimension zero");
+  long long size;
+  LinAlg_GetVectorSize(&DofData_P->b, &size);
+  if(!size) Message::Info("Generated system is of dimension zero");
 
   Free_UnusedSolutions(DofData_P);
 }

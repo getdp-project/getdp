@@ -60,7 +60,7 @@ void F_QuadraturePointIndex(F_ARG)
 // GetVariable (no string key, no export), and a value stored for another
 // element is an error, not a stale value.
 struct QuadraturePointValue {
-  int ElementNum;
+  long long ElementNum;
   struct Value Value;
 };
 
@@ -90,12 +90,13 @@ void F_QuadraturePointValue(F_ARG)
   std::size_t slot = (A->Type == SCALAR && A->Val[0] >= 0) ?
                        (std::size_t)A->Val[0] : QuadraturePointValues.size();
   std::size_t qp = (std::size_t)Current.QuadraturePointIndex;
-  int ele = Current.Element ? Current.Element->Num : -1;
+  long long ele = Current.Element ? Current.Element->Num : -1;
   if(slot >= QuadraturePointValues.size() ||
      qp >= QuadraturePointValues[slot].size() ||
      QuadraturePointValues[slot][qp].ElementNum != ele) {
     Message::Error("QuadraturePointValue[%g]: no value stored for element "
-                   "%d at quadrature point %d", A->Val[0], ele, (int)qp);
+                   "%lld at quadrature point %d",
+                   A->Val[0], ele, (int)qp);
     Cal_ZeroValue(V);
     V->Type = SCALAR;
     return;
@@ -299,12 +300,13 @@ void F_ValueFromMap(F_ARG)
     return;
   }
 
-  std::map<int, std::vector<double> > &table(GetDPNumbersMap[Fct->String]);
-  int key = (int)A->Val[0];
+  std::map<long long, std::vector<double> > &table(
+    GetDPNumbersMap[Fct->String]);
+  long long key = (long long)A->Val[0];
   std::vector<double> &val(table[key]);
   if(val.size() == 0) {
-    Message::Error("No entry found in map '%s' for key '%d'",
-                   Fct->String, key);
+    Message::Error("No entry found in map '%s' for key '%lld'", Fct->String,
+                   key);
     return;
   }
   if(val.size() == 1) {
@@ -327,7 +329,8 @@ void F_ValueFromTable(F_ARG)
     return;
   }
 
-  std::map<int, std::vector<double> > &table(GetDPNumbersMap[Fct->String]);
+  std::map<long long, std::vector<double> > &table(
+    GetDPNumbersMap[Fct->String]);
   std::vector<double> &val(table[Current.NumEntity]);
   if(val.size() == 1) {
     V->Val[0] = val[0];
@@ -394,7 +397,7 @@ static bool NodeShapeGradient(const char *name, bool assDiag, double dsdx[3])
 
   if(assDiag) Current.flagAssDiag = 1; // provisional
 
-  int numNode = Current.NumEntity;
+  long long numNode = Current.NumEntity;
 
   int i = 0;
   while(i < Current.Element->GeoElement->NbrNodes &&

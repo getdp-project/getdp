@@ -204,7 +204,8 @@ void Cal_SolidAngle(int Source, struct Element *Element,
   struct Geo_Node *GeoNode1, *GeoNode2, *GeoNode3;
 
   double X, Y, Atan;
-  int In, TypEnt, NumNode, NbrElements, *NumElements;
+  int In, TypEnt, NbrElements;
+  long long NumNode, *NumElements;
   int i, j;
 
   if(Nbr_Dof != QuantityStorage->NbrElementaryBasisFunction) {
@@ -259,7 +260,7 @@ void Cal_SolidAngle(int Source, struct Element *Element,
       }
 
       GeoNode2 = Geo_GetGeoNodeOfNum(NumNode);
-      GeoElement = Geo_GetGeoElementOfNum(abs(NumElements[0]));
+      GeoElement = Geo_GetGeoElementOfNum(llabs(NumElements[0]));
 
       if(GeoElement->Type != LINE) {
         Message::Error("SolidAngle not done for Elements other than LINE");
@@ -268,7 +269,7 @@ void Cal_SolidAngle(int Source, struct Element *Element,
 
       if(NumElements[0] > 0) {
         GeoNode1 = Geo_GetGeoNodeOfNum(GeoElement->NumNodes[0]);
-        GeoElement = Geo_GetGeoElementOfNum(abs(NumElements[1]));
+        GeoElement = Geo_GetGeoElementOfNum(llabs(NumElements[1]));
         GeoNode3 = Geo_GetGeoNodeOfNum(GeoElement->NumNodes[1]);
       }
       else {
@@ -287,10 +288,10 @@ void Cal_SolidAngle(int Source, struct Element *Element,
       Stack[i][Index].Val[0] = (Atan >= 0) ? Atan : (Atan + 2. * M_PI);
 
       if(Message::GetVerbosity() > 5) {
-        printf("Solid angle=%g node=%d, region=%s, elms=",
+        printf("Solid angle=%g node=%lld, region=%s, elms=",
                Stack[i][Index].Val[0] * 180 / M_PI, NumNode,
                ((struct Group *)List_Pointer(Problem_S.Group, In))->Name);
-        for(j = 0; j < NbrElements; j++) printf("%d ", NumElements[j]);
+        for(j = 0; j < NbrElements; j++) printf("%lld ", NumElements[j]);
         printf("\n");
       }
     }

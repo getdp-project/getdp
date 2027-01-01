@@ -552,7 +552,8 @@ public:
 
 private:
   struct QuantityStorage *_q;
-  int _for, _nbr, _type;
+  long long _for;
+  int _nbr, _type;
   std::vector<QuantityStorageBasisFunction> _functions;
 };
 

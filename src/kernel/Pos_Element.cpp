@@ -32,7 +32,8 @@
 void Alloc_PostElement(struct PostElement *PostElement)
 {
   // (-1: a point that is not a node of the mesh, unless its number is given)
-  PostElement->NumNodes = (int *)Malloc(PostElement->NbrNodes * sizeof(int));
+  PostElement->NumNodes =
+    (long long *)Malloc(PostElement->NbrNodes * sizeof(long long));
   for(int i = 0; i < PostElement->NbrNodes; i++) PostElement->NumNodes[i] = -1;
   // allocate as much as possible in one step
   PostElement->u = (double *)Malloc(6 * PostElement->NbrNodes * sizeof(double));

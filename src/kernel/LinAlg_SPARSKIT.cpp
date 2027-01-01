@@ -9,6 +9,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <limits.h>
 #include "GetDPConfig.h"
 #include "LinAlg.h"
 #include "ProData.h"
@@ -112,16 +113,26 @@ void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName)
 
 void LinAlg_SetSolverOptions(const std::string &opt) {}
 
-void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
+// (the unknowns are numbered in 64 bits in GetDP, and with int in Sparskit)
+static void _checkSize(long long n)
 {
-  init_vector(n, &V->V);
-  V->N = n;
+  if(n > INT_MAX) Message::Fatal("%lld unknowns: too many for Sparskit", n);
+}
+
+void LinAlg_CreateVector(gVector *V, struct DofData *D, long long n,
+                         bool sequential)
+{
+  _checkSize(n);
+  init_vector((int)n, &V->V);
+  V->N = (int)n;
   V->D = D;
 }
 
-void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, long long n,
+                         long long m)
 {
-  init_matrix(n, &M->M, &D->Solver.Params);
+  _checkSize(n);
+  init_matrix((int)n, &M->M, &D->Solver.Params);
   M->D = D;
 }
 
@@ -133,7 +144,7 @@ void LinAlg_DestroySolver(gSolver *Solver)
 void LinAlg_DestroyVector(gVector *V) { Free(V->V); }
 
 void LinAlg_DestroyMatrix(gMatrix *M) { free_matrix(&M->M); }
-void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
+void LinAlg_RecreateMatrix(gMatrix *M, long long n, long long m)
 {
   LinAlg_DestroyMatrix(M);
   LinAlg_CreateMatrix(M, M->D, n, m);
@@ -230,15 +241,15 @@ void LinAlg_WriteVector(FILE *file, gVector *V)
   fprintf(file, "\n");
 }
 
-void LinAlg_GetVectorSize(gVector *V, int *i) { *i = V->N; }
+void LinAlg_GetVectorSize(gVector *V, long long *i) { *i = V->N; }
 
-void LinAlg_GetLocalVectorRange(gVector *V, int *low, int *high)
+void LinAlg_GetLocalVectorRange(gVector *V, long long *low, long long *high)
 {
   *low = 0;
   *high = V->N;
 }
 
-void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high)
+void LinAlg_GetLocalMatrixRange(gMatrix *M, long long *low, long long *high)
 {
   *low = 0;
   *high = M->M.N;
@@ -251,16 +262,19 @@ void LinAlg_GetComplexInScalar(double *d1, double *d2, gScalar *S)
   Message::Error("'LinAlg_GetComplexInScalar' not available with this Solver");
 }
 
-void LinAlg_GetScalarInVector(gScalar *S, gVector *V, int i) { S->s = V->V[i]; }
+void LinAlg_GetScalarInVector(gScalar *S, gVector *V, long long i)
+{ S->s = V->V[i]; }
 
-void LinAlg_GetDoubleInVector(double *d, gVector *V, int i) { *d = V->V[i]; }
+void LinAlg_GetDoubleInVector(double *d, gVector *V, long long i)
+{ *d = V->V[i]; }
 
-void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, int i)
+void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, long long i)
 {
   *d = fabs(V->V[i]);
 }
 
-void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i, int j)
+void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, long long i,
+                               long long j)
 {
   *d1 = V->V[i];
   *d2 = V->V[j];
@@ -268,12 +282,16 @@ void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i, int j)
 
 void LinAlg_SetScalar(gScalar *S, double *d) { S->s = d[0]; }
 
-void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i) { V->V[i] = S->s; }
-void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, int i) { V->V[i] = S->s; }
+void LinAlg_SetScalarInVector(gScalar *S, gVector *V, long long i)
+{ V->V[i] = S->s; }
+void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, long long i)
+{ V->V[i] = S->s; }
 
-void LinAlg_SetDoubleInVector(double d, gVector *V, int i) { V->V[i] = d; }
+void LinAlg_SetDoubleInVector(double d, gVector *V, long long i)
+{ V->V[i] = d; }
 
-void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j)
+void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j)
 {
   V->V[i] = d1;
   V->V[j] = d2;
@@ -290,7 +308,7 @@ void LinAlg_DummyVector(gVector *V)
     if(DummyDof[i]) V->V[i] = 0;
 }
 
-void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
+void LinAlg_AddScalarInVector(gScalar *S, gVector *V, long long i)
 {
   int *DummyDof;
 
@@ -300,7 +318,7 @@ void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
   V->V[i] += S->s;
 }
 
-void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
+void LinAlg_AddDoubleInVector(double d, gVector *V, long long i)
 {
   int *DummyDof;
 
@@ -310,7 +328,8 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
   V->V[i] += d;
 }
 
-void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
+void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j)
 {
   int *DummyDof, iok, jok;
 
@@ -326,18 +345,19 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
   if(jok) V->V[j] += d2;
 }
 
-void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
+void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, long long i, long long j)
 {
   int *DummyDof;
 
   if((DummyDof = M->D->DummyDof))
     if(Dof_IsDummyCoupling(DummyDof, i, j)) return;
 
-  add_matrix_double(&M->M, i + 1, j + 1, d);
+  add_matrix_double(&M->M, (int)i + 1, (int)j + 1, d);
 }
 
-void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
-                           const double *re, const double *im)
+void LinAlg_AddRowInMatrix(gMatrix *M, long long i, int n,
+                           const long long *cols, const double *re,
+                           const double *im)
 {
   if(im) {
     Message::Error("Complex rows cannot be added to a real matrix");
@@ -347,8 +367,8 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
 }
 
 // (the couplings of the dummy Dofs are left out, see LinAlg_AddDoubleInMatrix)
-void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, int i, int j,
-                               int k, int l)
+void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, long long i,
+                               long long j, long long k, long long l)
 {
   if(d1) {
     LinAlg_AddDoubleInMatrix(d1, M, i, j);

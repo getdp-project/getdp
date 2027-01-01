@@ -14,8 +14,12 @@
 struct PostElement {
   // Index is the position of the element in the mesh of the rank; NumElement
   // is the number of the element if it is not in this mesh (0 otherwise)
-  int Index, NumElement, Type, Depth;
-  int NbrNodes, *NumNodes;
+  int Index;
+  long long NumElement;
+  int Type, Depth;
+  // (the numbers of the nodes of the mesh, or -1)
+  int NbrNodes;
+  long long *NumNodes;
   double *u, *v, *w, *x, *y, *z;
   struct Value *Value;
 };

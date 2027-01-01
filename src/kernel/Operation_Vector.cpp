@@ -177,13 +177,14 @@ void Operation_CopyVector(struct Operation *Operation_P,
   }
 
   if(from && to) {
-    int n1, n2;
+    long long n1, n2;
     LinAlg_GetVectorSize(from, &n1);
     LinAlg_GetVectorSize(to, &n2);
     if(n1 == n2)
       LinAlg_CopyVector(from, to);
     else
-      Message::Error("Incompatible sizes for vector copy (%d != %d)", n1, n2);
+      Message::Error("Incompatible sizes for vector copy (%lld != %lld)", n1,
+                     n2);
   }
   else {
     Message::Error("Missing vector for copy");
@@ -240,14 +241,15 @@ void Operation_AddVector(struct Operation *Operation_P,
   manageVectorMap(VV_GET_AND_ADD_IF_NOT_EXIST, Operation_P->Case.AddVector.v3,
                   &v3, DofData_P);
   // Check the sizes and perform the operation if OK
-  int n1, n2, n3;
+  long long n1, n2, n3;
   LinAlg_GetVectorSize(v1, &n1);
   LinAlg_GetVectorSize(v2, &n2);
   LinAlg_GetVectorSize(v3, &n3);
   if(n1 == n2 && n1 == n3)
     LinAlg_AddProdVectorDoubleProdVectorDouble(alpha, v1, beta, v2, v3);
   else
-    Message::Error("Incompatible sizes for vector manipulation (%d, %d and %d)",
+    Message::Error("Incompatible sizes for vector manipulation (%lld, %lld and "
+                   "%lld)",
                    n1, n2, n3);
 }
 

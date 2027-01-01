@@ -104,7 +104,7 @@ static void Add_OnlyMatrices(struct DofData *DofData_P)
 
 // Generate_System
 
-static void ZeroMatrix(gMatrix *M, int N)
+static void ZeroMatrix(gMatrix *M, long long N)
 {
   // We recreate the matrix instead of using LinAlg_ZeroMatrix: the nonzero
   // pattern changes when the topology of the mesh does (remeshing, moving
@@ -655,10 +655,10 @@ static void Add_PastSteps(struct DofData *DofData_P, bool past)
   if(!past) return;
 
   // (the entries are added together, as those of an element)
-  int low, high;
+  long long low, high;
   LinAlg_GetLocalVectorRange(&DofData_P->PastSteps, &low, &high);
   LinAlg_StartElementCache();
-  for(int i = low; i < high; i++) {
+  for(long long i = low; i < high; i++) {
     double marked = 1., d;
     if(!Run.Midpoint) LinAlg_GetDoubleInVector(&marked, &DofData_P->DtRows, i);
     if(!marked) continue;
@@ -765,7 +765,7 @@ static void Finalize_System(struct DofData *DofData_P, int Flag_Jac,
                     (int)DofData_P->ListOfRHS.size(),
                     DofData_P->TotalNumberOfRHS);
     }
-    int n;
+    long long n;
     LinAlg_GetVectorSize(&DofData_P->b, &n);
     if(!n) Message::Info("Generated system is of dimension zero");
   }
@@ -917,7 +917,7 @@ void ReGenerate_System(struct DefineSystem *DefineSystem_P,
     Add_OnlyMatrices(DofData_P);
   else
     Add_MHMoving(DofData_P, true);
-  int n;
+  long long n;
   LinAlg_GetVectorSize(&DofData_P->b, &n);
   if(!n) Message::Info("ReGenerated system is of dimension zero");
   if(Flag_Jac) LinAlg_AssembleMatrix(&DofData_P->Jac);

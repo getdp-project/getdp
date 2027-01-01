@@ -127,16 +127,17 @@ void LinAlg_CreateSolver(gSolver *Solver, const char *SolverDataFileName);
 void LinAlg_SetSolverOptions(const std::string &opt);
 // A vector of n entries and a matrix of n rows and m columns of the system D;
 // a sequential vector is not distributed over the ranks
-void LinAlg_CreateVector(gVector *V, struct DofData *D, int n,
+void LinAlg_CreateVector(gVector *V, struct DofData *D, long long n,
                          bool sequential = false);
-void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m);
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, long long n,
+                         long long m);
 
 void LinAlg_DestroySolver(gSolver *Solver);
 void LinAlg_DestroyVector(gVector *V);
 void LinAlg_DestroyMatrix(gMatrix *M);
 // Empties the matrix for a new assembly: as a destruction followed by a
 // creation, but what can be used again is kept
-void LinAlg_RecreateMatrix(gMatrix *M, int n, int m);
+void LinAlg_RecreateMatrix(gMatrix *M, long long n, long long m);
 
 // Copies the first argument in the second one
 void LinAlg_CopyVector(gVector *V1, gVector *V2);
@@ -171,11 +172,11 @@ void LinAlg_WriteVector(FILE *file, gVector *V);
 // otherwise.
 bool LinAlg_PrintOwnedEntries(gVector *V, bool binary, std::string &text);
 
-void LinAlg_GetVectorSize(gVector *V, int *i);
+void LinAlg_GetVectorSize(gVector *V, long long *i);
 // The entries of the vector and the rows of the matrix that the rank owns: low
 // to high - 1
-void LinAlg_GetLocalVectorRange(gVector *V, int *low, int *high);
-void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high);
+void LinAlg_GetLocalVectorRange(gVector *V, long long *low, long long *high);
+void LinAlg_GetLocalMatrixRange(gMatrix *M, long long *low, long long *high);
 
 // In a vector, a complex value d1 + i d2 is the entry i with complex scalars,
 // and two entries otherwise: its real part (i) and its imaginary part (j).
@@ -183,33 +184,36 @@ void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high);
 // A rank gets the entries that it owns and its ghosts.
 void LinAlg_GetDoubleInScalar(double *d, gScalar *S);
 void LinAlg_GetComplexInScalar(double *d1, double *d2, gScalar *S);
-void LinAlg_GetScalarInVector(gScalar *S, gVector *V, int i);
-void LinAlg_GetDoubleInVector(double *d, gVector *V, int i);
-void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, int i);
-void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i,
-                               int j);
+void LinAlg_GetScalarInVector(gScalar *S, gVector *V, long long i);
+void LinAlg_GetDoubleInVector(double *d, gVector *V, long long i);
+void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, long long i);
+void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, long long i,
+                               long long j);
 
 // A rank only sets the entries that it owns (the others are ignored), except
 // with OffProcess
 void LinAlg_SetScalar(gScalar *S, double *d);
-void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i);
-void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, int i);
-void LinAlg_SetDoubleInVector(double d, gVector *V, int i);
-void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j);
+void LinAlg_SetScalarInVector(gScalar *S, gVector *V, long long i);
+void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, long long i);
+void LinAlg_SetDoubleInVector(double d, gVector *V, long long i);
+void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j);
 
-void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i);
-void LinAlg_AddDoubleInVector(double d, gVector *V, int i);
-void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j);
-void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j);
+void LinAlg_AddScalarInVector(gScalar *S, gVector *V, long long i);
+void LinAlg_AddDoubleInVector(double d, gVector *V, long long i);
+void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j);
+void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, long long i, long long j);
 // Adds n entries to row i, given in the order of their columns (the same
 // column can be given several times); im is NULL for real values, and can only
 // be given with complex scalars
-void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
-                           const double *re, const double *im);
+void LinAlg_AddRowInMatrix(gMatrix *M, long long i, int n,
+                           const long long *cols, const double *re,
+                           const double *im);
 // Adds d1 + i d2 to the entry (i, j) with complex scalars, and otherwise d1 to
 // the entries (i, j) and (k, l), -d2 to (i, l) and d2 to (k, j)
-void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, int i, int j,
-                               int k, int l);
+void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, long long i,
+                               long long j, long long k, long long l);
 
 // Sums, differences and products. The result is the last argument:
 // - V3 = V1 + V2, V3 = V1 + d V2 and V3 = V1 - V2 (and the same sums of

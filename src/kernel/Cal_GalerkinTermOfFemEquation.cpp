@@ -85,7 +85,7 @@
 // AssDiag[] (assemble).
 
 // the unknowns whose diagonal entry was already set by AssDiag[] in this term
-static std::map<int, bool> assDiag_done;
+static std::map<long long, bool> assDiag_done;
 
 // Reference values
 
@@ -1410,7 +1410,7 @@ namespace {
         Run.AddAllRows = false;
         for(int i = 0; i < Nbr_Equ; i++) {
           if(equ(i)->Type != DOF_UNKNOWN) continue;
-          int num = equ(i)->Case.Unknown.NumDof - 1;
+          long long num = equ(i)->Case.Unknown.NumDof - 1;
           if(assDiag_done.find(num) != assDiag_done.end()) continue;
           assDiag_done[num] = true;
           // (1, 0) at every frequency

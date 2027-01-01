@@ -18,22 +18,23 @@
 // The position in a list of the item (node, element) of each number: a table
 // indexed by the number if the numbers are dense enough (the usual case), and
 // otherwise (e.g. in a part of a mesh, which has few of the numbers of the
-// whole mesh) a hash table.
+// whole mesh) a hash table. The numbers are in 64 bits, as those of the
+// elements are (see Geo_Element).
 struct Geo_NumberIndex {
   int size = -1; // number of items in the list when the index was built
   bool dense = true;
   std::vector<int> table;
-  std::unordered_map<int, int> hash;
+  std::unordered_map<long long, int> hash;
   // builds the index of the n items whose numbers are given by num(i)
   template <class Num> void build(int n, Num num)
   {
     size = n;
     table.clear();
     hash.clear();
-    int min = 0, max = 0;
+    long long min = 0, max = 0;
     for(int i = 0; i < n; i++) {
-      min = std::min(min, num(i));
-      max = std::max(max, num(i));
+      min = std::min(min, (long long)num(i));
+      max = std::max(max, (long long)num(i));
     }
     dense = (min >= 0 && max / 4 <= n + 1000);
     if(dense) {
@@ -46,9 +47,10 @@ struct Geo_NumberIndex {
     }
   }
   // the position of the item of a given number, or -1 if there is none
-  int find(int num) const
+  int find(long long num) const
   {
-    if(dense) return (num < 0 || num >= (int)table.size()) ? -1 : table[num];
+    if(dense)
+      return (num < 0 || num >= (long long)table.size()) ? -1 : table[num];
     auto it = hash.find(num);
     return (it == hash.end()) ? -1 : it->second;
   }
@@ -59,8 +61,8 @@ struct Geo_NumberIndex {
 // potential(master) for each (slave, master), and the edges of the slave
 // groups, whose values are given by the links
 struct Geo_TreeLinks {
-  std::map<std::pair<int, int>, double> relations;
-  std::unordered_set<int> slaveEdges;
+  std::map<std::pair<long long, long long>, double> relations;
+  std::unordered_set<long long> slaveEdges;
   std::unordered_set<int> spaces; // (the function spaces already treated)
 };
 
@@ -68,7 +70,7 @@ struct GeoData {
   int Num;
   const char *Name;
   List_T *Nodes, *Elements;
-  int NumCurrentEdge, NumCurrentFacet;
+  long long NumCurrentEdge, NumCurrentFacet;
   class GeoEntityTable *EdgesXNodes, *FacetsXEdges;
 
   Tree_T *NodesXElements;
@@ -88,7 +90,7 @@ struct GeoData {
 
   // slave node -> (master node, link), the link being identified by the index
   // of its slave group (filled from the facet links, see Generate_Link)
-  std::map<int, std::pair<int, int> > *PeriodicNodes;
+  std::map<long long, std::pair<long long, int> > *PeriodicNodes;
 
   // the periodic links of edges, for the trees of edges (see
   // Generate_TreeLinks and Geo_GenerateEdgesOfTree)
@@ -138,7 +140,7 @@ struct GeoData {
   // which make its subdomain with those of its partition (see
   // Dof_GetSubdomainEquations); a rank that only has its part of the mesh
   // only has its overlap. NULL if not read.
-  std::vector<std::pair<int, int> > *Overlap;
+  std::vector<std::pair<int, long long> > *Overlap;
 
   // The boundaries of the subdomains (Gamma_i, gmsh -overlap): elements of the
   // dimension of the mesh minus one (new ones, created by Gmsh), of the
@@ -190,7 +192,7 @@ int Geo_GetNbrGeoElements(void);
 struct Geo_Element *Geo_GetGeoElement(int Index_Element);
 const std::vector<int> &Geo_GetElementOrder();
 int Geo_GetGeoElementIndex(struct Geo_Element *GeoElement);
-struct Geo_Element *Geo_GetGeoElementOfNum(int Num_Element);
+struct Geo_Element *Geo_GetGeoElementOfNum(long long Num_Element);
 // whether the element of the current mesh at this position is in the overlap
 // of the partition of this rank (and not in the partition: see Overlap)
 bool Geo_IsElementInOverlapOfThisRank(int Index_Element);
@@ -216,16 +218,16 @@ void Geo_ForEachElementContaining(struct GeoData *GeoData_P,
 
 int Geo_GetNbrGeoNodes(void);
 struct Geo_Node *Geo_GetGeoNode(int Index_Node);
-struct Geo_Node *Geo_GetGeoNodeOfNum(int Num_Node);
+struct Geo_Node *Geo_GetGeoNodeOfNum(long long Num_Node);
 
-void Geo_GetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
-                             double *z);
-void Geo_SetNodesCoordinates(int Nbr_Node, int *Num_Node, double *x, double *y,
-                             double *z);
+void Geo_GetNodesCoordinates(int Nbr_Node, long long *Num_Node, double *x,
+                             double *y, double *z);
+void Geo_SetNodesCoordinates(int Nbr_Node, long long *Num_Node, double *x,
+                             double *y, double *z);
 
-void Geo_SetNodesCoordinatesX(int Nbr_Node, int *Num_Node, double *x);
-void Geo_SetNodesCoordinatesY(int Nbr_Node, int *Num_Node, double *y);
-void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z);
+void Geo_SetNodesCoordinatesX(int Nbr_Node, long long *Num_Node, double *x);
+void Geo_SetNodesCoordinatesY(int Nbr_Node, long long *Num_Node, double *y);
+void Geo_SetNodesCoordinatesZ(int Nbr_Node, long long *Num_Node, double *z);
 
 // The key of a node for the orientation of the edges and facets of an element
 // from the order of their nodes, so that an entity and its periodic
@@ -242,11 +244,11 @@ void Geo_SetNodesCoordinatesZ(int Nbr_Node, int *Num_Node, double *z);
 //   (0, 0, Lz) are as many copies away but through different links);
 // - the tag of the node itself, for the remaining ties (inside the cell).
 struct Geo_NodeKey {
-  int tag;
+  long long tag;
   std::vector<int> links;
-  int orig;
+  long long orig;
 };
-void Geo_GetNodeKey(int Num_Node, struct Geo_NodeKey &Key);
+void Geo_GetNodeKey(long long Num_Node, struct Geo_NodeKey &Key);
 bool Geo_IsNodeKeyBefore(const struct Geo_NodeKey &a,
                          const struct Geo_NodeKey &b);
 
@@ -270,10 +272,10 @@ const int *Geo_GetIM_Dfe_Xp(int Type_Element, int *Nbf, int *Nbe);
 
 void Geo_CreateEntitiesOfElement(int Nbr_Entities2, const int *D_Element,
                                  int Geo_Element_NbrEntities1,
-                                 int *Geo_Element_NumEntities1,
+                                 long long *Geo_Element_NumEntities1,
                                  int *Geo_Element_NbrEntities2,
-                                 int **Geo_Element_NumEntities2,
-                                 int *Geo_NumCurrentEntity2,
+                                 long long **Geo_Element_NumEntities2,
+                                 long long *Geo_NumCurrentEntity2,
                                  class GeoEntityTable *Geo_Entities2XEntities1);
 
 void Geo_GenerateEdgesOfTree(List_T *InitialList, bool isInitialListEL,
@@ -299,8 +301,8 @@ void Geo_ReadFilePRE(struct GeoData *GeoData_P, int NbrGeoData,
 
 void Geo_AddGroupForPRE(int Num, bool byRank = false);
 
-void Geo_CreateNodesXElements(int NumNode, int InIndex, int *NbrElements,
-                              int **NumElements);
+void Geo_CreateNodesXElements(long long NumNode, int InIndex, int *NbrElements,
+                              long long **NumElements);
 
 void Geo_CreateNormal(int Type, double *x, double *y, double *z, double *N);
 

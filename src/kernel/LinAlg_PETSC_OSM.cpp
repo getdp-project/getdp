@@ -201,8 +201,8 @@ static void _addProduct(const _Rows &M, PetscScalar factor,
 static void _getEndEquations(const std::vector<PetscInt> &rows, PetscInt nu,
                              PetscInt nbrDof, int rank, _Storage &T,
                              const std::vector<int> &owners,
-                             const std::vector<int> &keys,
-                             std::map<std::vector<PetscInt>, PetscInt> &ends)
+                             const std::vector<long long> &keys,
+                             std::map<std::vector<long long>, PetscInt> &ends)
 {
   ends.clear();
   for(PetscInt i = nu; i < (PetscInt)rows.size(); i++) {
@@ -226,10 +226,12 @@ static void _setupInterfaces(_Substructured &s,
 
   // each side sends the keys of the auxiliary equations that it has data for,
   // at the ends of the interface
-  std::vector<int> owners, keys;
+  // (a key has the number of an entity of the mesh: in 64 bits)
+  std::vector<int> owners;
+  std::vector<long long> keys;
   Dof_GetAuxiliaryEquations(DofData_P, owners, keys);
-  std::vector<std::map<std::vector<PetscInt>, PetscInt> > ends(np);
-  std::vector<std::vector<PetscInt> > endKeys(np), endKeys2;
+  std::vector<std::map<std::vector<long long>, PetscInt> > ends(np);
+  std::vector<std::vector<long long> > endKeys(np), endKeys2;
   int withEnds = 0;
   for(auto &t : terms) {
     _getEndEquations(rows, nu, nbrDof, t.first, t.second, owners, keys,
@@ -516,7 +518,7 @@ KSP _solveSubstructured(gMatrix *A, const std::vector<Vec> &B,
     _drop(s);
     s.generation = generation;
     s.n = (PetscInt)rows->size();
-    _setupInterfaces(s, *rows, A->D->NbrDof, *terms, A->D);
+    _setupInterfaces(s, *rows, (PetscInt)A->D->NbrDof, *terms, A->D);
     // (options with the prefix sub_, as for PCASM)
     s.local.ksp = _createSubdomainSolver(M, "sub_");
     if(s.nu < s.n && !s.ends) {

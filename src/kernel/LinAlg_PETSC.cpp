@@ -12,6 +12,7 @@
 #include <cmath>
 #include <complex>
 #include <climits>
+#include <limits>
 #include <map>
 #include <set>
 #include <unordered_map>
@@ -240,50 +241,61 @@ static bool _usePartitions(const struct DofData *D)
   return false; // partitioning does not match the number of ranks
 }
 
+// The unknowns are numbered in 64 bits in GetDP, and with PetscInt in PETSc:
+// in 32 bits unless PETSc is configured with --with-64-bit-indices
+static void _checkSize(long long n)
+{
+  if(n > (long long)std::numeric_limits<PetscInt>::max())
+    Message::Fatal("%lld unknowns: beyond %lld PETSc must be configured with "
+                   "--with-64-bit-indices",
+                   n, (long long)std::numeric_limits<PetscInt>::max());
+}
+
 // the number of entries owned by this rank in a vector of n entries (or the
 // number of its rows in a matrix of n rows) of the system D
-static int _getLocalSize(const struct DofData *D, int n)
+static PetscInt _getLocalSize(const struct DofData *D, PetscInt n)
 {
-  int s = PETSC_DECIDE;
+  PetscInt s = PETSC_DECIDE;
 
   if(_usePartitions(D)) {
-    const std::vector<int> &split = D->PartitionSplit;
+    const std::vector<long long> &split = D->PartitionSplit;
     if(split.back() != n) {
       // the partition split of the system describes a different number of
       // DoFs than the object being created; using its local sizes would
       // silently produce an inconsistent parallel layout (PETSc only checks
       // that the local sizes sum to the global size in debug builds)
-      Message::Warning("Partition split total %d of the system does not "
-                       "match requested global size %d - using default layout",
-                       split.back(), n);
+      Message::Warning("Partition split total %lld of the system does not "
+                       "match requested global size %lld - using default "
+                       "layout",
+                       split.back(), (long long)n);
       return s;
     }
     int r = Message::GetCommRank();
     if(r == Message::GetCommSize() - 1) {
       // add any non-partitioned/global equations in the last partition
-      s = split.back() - split[r];
+      s = (PetscInt)(split.back() - split[r]);
     }
     else {
-      s = split[r + 1] - split[r];
+      s = (PetscInt)(split[r + 1] - split[r]);
     }
-    Message::Debug("localsize = %d", s);
+    Message::Debug("localsize = %lld", (long long)s);
   }
   return s;
 }
 
 // whether row i of a vector or of a matrix is owned by this rank
-static bool _isInLocalRange(gVector *V, int i)
+static bool _isInLocalRange(gVector *V, long long i)
 {
   if(Message::GetCommSize() == 1) return true;
-  int imin, imax;
+  long long imin, imax;
   LinAlg_GetLocalVectorRange(V, &imin, &imax);
   return (i >= imin && i < imax);
 }
 
-static bool _isInLocalRange(gMatrix *M, int i)
+static bool _isInLocalRange(gMatrix *M, long long i)
 {
   if(Message::GetCommSize() == 1) return true;
-  int imin, imax;
+  long long imin, imax;
   LinAlg_GetLocalMatrixRange(M, &imin, &imax);
   return (i >= imin && i < imax);
 }
@@ -292,7 +304,7 @@ static bool _isInLocalRange(gMatrix *M, int i)
 // rank, whoever owns their row (see Dof_IsPartitionOfThisRank); the other terms
 // (e.g. global terms), which every rank computes, only add the entries of the
 // rows the rank owns
-template <class T> static bool _addsRow(T *MV, int i)
+template <class T> static bool _addsRow(T *MV, long long i)
 { return Run.AddAllRows || _isInLocalRange(MV, i); }
 
 // The matrices are assembled in a storage of our own (see SparseRows.h), and
@@ -319,7 +331,7 @@ template <class T> static bool _addsRow(T *MV, int i)
 
 struct _Assembly {
   _Storage rows;
-  std::unordered_map<int, std::map<int, PetscScalar> > nonLocalRows;
+  std::unordered_map<PetscInt, std::map<PetscInt, PetscScalar> > nonLocalRows;
   bool isNew = false; // the PETSc matrix was just created: preallocate it
   // the matrix that this one replaces, while the rows are added in its array
   // (see _addInPrevious): its pattern (ia, ja) and its array
@@ -472,7 +484,7 @@ static bool _addInSubdomain(gMatrix *M, PetscInt i, PetscInt j, PetscScalar v)
   return !_sub.only && !_sub.apart;
 }
 
-static void _addInMatrix(gMatrix *M, int i, int j, PetscScalar v)
+static void _addInMatrix(gMatrix *M, PetscInt i, PetscInt j, PetscScalar v)
 {
   if(!_addInSubdomain(M, i, j, v)) return;
   if(!M->D->NonLocalEquations.empty() && Dof_IsNonLocalEquation(M->D, i))
@@ -543,7 +555,7 @@ static void _gatherRows(Mat M)
   }
   for(auto &row : rows)
     for(auto &e : row.second) S.add(row.first, e.first, e.second);
-  std::unordered_map<int, std::map<int, PetscScalar> >().swap(rows);
+  std::unordered_map<PetscInt, std::map<PetscInt, PetscScalar> >().swap(rows);
 }
 
 // Preallocates a PETSc matrix that was just created for the rows of the storage
@@ -813,8 +825,10 @@ static gGhosts *_getGhosts(struct DofData *D, Vec V)
     g->num.erase(std::unique(g->num.begin(), g->num.end()), g->num.end());
     if((PetscInt)g->num.size() == n - (hi - lo)) g->all = true;
     if(g->all) g->num.clear();
-    Message::Debug("Vectors of %d entries: %d owned and %d from other ranks",
-                   (int)n, (int)(hi - lo), (int)(g->all ? n - (hi - lo) : g->num.size()));
+    Message::Debug("Vectors of %lld entries: %lld owned and %lld from other "
+                   "ranks",
+                   (long long)n, (long long)(hi - lo),
+                   (long long)(g->all ? n - (hi - lo) : g->num.size()));
     _ghosts[D->Id] = g;
   }
   if(dofs != D->DofList) List_Delete(dofs);
@@ -835,19 +849,21 @@ static PetscInt _getNumGhosts(Vec V, const gGhosts *g)
 static long _seqCount = 0;
 static std::map<long, gVector> _seqStale; // number -> vector
 
-void LinAlg_CreateVector(gVector *V, struct DofData *D, int n, bool sequential)
+void LinAlg_CreateVector(gVector *V, struct DofData *D, long long n,
+                         bool sequential)
 {
   V->Vseq = NULL;
   V->G = NULL;
   V->D = D;
 
+  _checkSize(n);
   if(sequential) {
-    _try(VecCreateSeq(PETSC_COMM_SELF, n, &V->V));
+    _try(VecCreateSeq(PETSC_COMM_SELF, (PetscInt)n, &V->V));
     return;
   }
 
   _try(VecCreate(MyComm, &V->V));
-  _try(VecSetSizes(V->V, _getLocalSize(D, n), n));
+  _try(VecSetSizes(V->V, _getLocalSize(D, (PetscInt)n), (PetscInt)n));
 
   // override the default options with the ones from the option
   // database (if any)
@@ -928,8 +944,9 @@ PetscScalar _getValue(gVector *V, PetscInt i)
       else {
         auto it = std::lower_bound(g->num.begin(), g->num.end(), i);
         if(it == g->num.end() || *it != i) {
-          Message::Error("The value of unknown %d is not available on rank %d "
-                         "(use -all-dofs)", (int)i + 1, Message::GetCommRank());
+          Message::Error("The value of unknown %lld is not available on rank "
+                         "%d (use -all-dofs)",
+                         (long long)i + 1, Message::GetCommRank());
           return 0.;
         }
         i = it - g->num.begin();
@@ -967,14 +984,21 @@ static bool _gather(gVector *V, std::vector<PetscScalar> &all)
   MPI_Comm_size(comm, &np);
   const PetscInt *ranges;
   _try(VecGetOwnershipRanges(V->V, &ranges));
+  // (MPI counts the entries with int)
+  if(n > INT_MAX) {
+    Message::Error("A vector of %lld entries cannot be gathered on one rank",
+                   (long long)n);
+    all.clear();
+    return false;
+  }
   std::vector<int> counts(np), displs(np);
   for(int r = 0; r < np; r++) {
-    counts[r] = ranges[r + 1] - ranges[r];
-    displs[r] = ranges[r];
+    counts[r] = (int)(ranges[r + 1] - ranges[r]);
+    displs[r] = (int)ranges[r];
   }
   _try(VecGetArrayRead(V->V, &a));
-  MPI_Gatherv(a, nloc, MPIU_SCALAR, all.data(), counts.data(), displs.data(),
-              MPIU_SCALAR, 0, comm);
+  MPI_Gatherv(a, (int)nloc, MPIU_SCALAR, all.data(), counts.data(),
+              displs.data(), MPIU_SCALAR, 0, comm);
   _try(VecRestoreArrayRead(V->V, &a));
   if(!Message::GetCommRank()) return true;
   all.clear();
@@ -990,7 +1014,8 @@ void LinAlg_GetVectorOnFirstRank(gVector *V, std::vector<gScalar> &values)
   for(std::size_t i = 0; i < all.size(); i++) values[i].s = all[i];
 }
 
-void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
+void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, long long n,
+                         long long m)
 {
   M->D = D;
 
@@ -999,11 +1024,13 @@ void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
 
   // the matrix is preallocated when it is assembled for the first time, once
   // its nonzero pattern is known (see _handOver)
+  _checkSize(n);
+  _checkSize(m);
   bool seq = _isSequential();
-  PetscInt nloc = seq ? n : _getLocalSize(D, n);
-  PetscInt mloc = seq ? m : nloc;
+  PetscInt nloc = seq ? (PetscInt)n : _getLocalSize(D, (PetscInt)n);
+  PetscInt mloc = seq ? (PetscInt)m : nloc;
   _try(MatCreate(seq ? PETSC_COMM_SELF : MyComm, &M->M));
-  _try(MatSetSizes(M->M, nloc, mloc, n, m));
+  _try(MatSetSizes(M->M, nloc, mloc, (PetscInt)n, (PetscInt)m));
   _try(MatSetType(M->M, MATAIJ));
   _try(MatSeqAIJSetPreallocation(M->M, 0, NULL));
   _try(MatMPIAIJSetPreallocation(M->M, 0, NULL, 0, NULL));
@@ -1022,7 +1049,7 @@ void LinAlg_CreateMatrix(gMatrix *M, struct DofData *D, int n, int m)
 // _openPrevious). The nonzero pattern of the matrix is then the previous one
 // as long as the new assemblies fit in it, and that of the new assembly
 // otherwise: it does not grow with each assembly.
-void LinAlg_RecreateMatrix(gMatrix *M, int n, int m)
+void LinAlg_RecreateMatrix(gMatrix *M, long long n, long long m)
 {
   _Storage rows = std::move(_getAssembly(M->M).rows);
   rows.clear();
@@ -1306,28 +1333,25 @@ void LinAlg_WriteVector(FILE *file, gVector *V)
   fprintf(file, "\n");
 }
 
-void LinAlg_GetVectorSize(gVector *V, int *i)
+void LinAlg_GetVectorSize(gVector *V, long long *i)
 {
   PetscInt t;
   _try(VecGetSize(V->V, &t));
-  if(t > INT_MAX) Message::Error("Problem too big");
   *i = t;
 }
 
-void LinAlg_GetLocalVectorRange(gVector *V, int *low, int *high)
+void LinAlg_GetLocalVectorRange(gVector *V, long long *low, long long *high)
 {
   PetscInt tlow, thigh;
   _try(VecGetOwnershipRange(V->V, &tlow, &thigh));
-  if(tlow > INT_MAX || thigh > INT_MAX) Message::Error("Problem too big");
   *low = tlow;
   *high = thigh;
 }
 
-void LinAlg_GetLocalMatrixRange(gMatrix *M, int *low, int *high)
+void LinAlg_GetLocalMatrixRange(gMatrix *M, long long *low, long long *high)
 {
   PetscInt tlow, thigh;
   _try(MatGetOwnershipRange(M->M, &tlow, &thigh));
-  if(tlow > INT_MAX || thigh > INT_MAX) Message::Error("Problem too big");
   *low = tlow;
   *high = thigh;
 }
@@ -1351,30 +1375,25 @@ void LinAlg_GetComplexInScalar(double *d1, double *d2, gScalar *S)
 #endif
 }
 
-void LinAlg_GetScalarInVector(gScalar *S, gVector *V, int i)
-{
-  S->s = _getValue(V, i);
-}
+void LinAlg_GetScalarInVector(gScalar *S, gVector *V, long long i)
+{ S->s = _getValue(V, (PetscInt)i); }
 
-void LinAlg_GetDoubleInVector(double *d, gVector *V, int i)
-{
-  *d = PetscRealPart(_getValue(V, i));
-}
+void LinAlg_GetDoubleInVector(double *d, gVector *V, long long i)
+{ *d = PetscRealPart(_getValue(V, (PetscInt)i)); }
 
-void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, int i)
-{
-  *d = fabs(PetscRealPart(_getValue(V, i)));
-}
+void LinAlg_GetAbsDoubleInVector(double *d, gVector *V, long long i)
+{ *d = fabs(PetscRealPart(_getValue(V, (PetscInt)i))); }
 
-void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, int i, int j)
+void LinAlg_GetComplexInVector(double *d1, double *d2, gVector *V, long long i,
+                               long long j)
 {
 #if defined(PETSC_USE_COMPLEX)
-  PetscScalar s = _getValue(V, i);
+  PetscScalar s = _getValue(V, (PetscInt)i);
   *d1 = real(s);
   *d2 = imag(s);
 #else
-  *d1 = _getValue(V, i);
-  *d2 = _getValue(V, j);
+  *d1 = _getValue(V, (PetscInt)i);
+  *d2 = _getValue(V, (PetscInt)j);
 #endif
 }
 
@@ -1387,38 +1406,39 @@ void LinAlg_SetScalar(gScalar *S, double *d)
 #endif
 }
 
-void LinAlg_SetScalarInVector(gScalar *S, gVector *V, int i)
+void LinAlg_SetScalarInVector(gScalar *S, gVector *V, long long i)
 {
   if(!_isInLocalRange(V, i)) return;
-  PetscInt ti = i;
+  PetscInt ti = (PetscInt)i;
   _try(VecSetValues(V->V, 1, &ti, &S->s, INSERT_VALUES));
 }
 
-void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, int i)
+void LinAlg_SetScalarInVectorOffProcess(gScalar *S, gVector *V, long long i)
 {
-  PetscInt ti = i;
+  PetscInt ti = (PetscInt)i;
   _try(VecSetValues(V->V, 1, &ti, &S->s, INSERT_VALUES));
 }
 
-void LinAlg_SetDoubleInVector(double d, gVector *V, int i)
+void LinAlg_SetDoubleInVector(double d, gVector *V, long long i)
 {
   if(!_isInLocalRange(V, i)) return;
   PetscScalar tmp = d;
-  PetscInt ti = i;
+  PetscInt ti = (PetscInt)i;
   _try(VecSetValues(V->V, 1, &ti, &tmp, INSERT_VALUES));
 }
 
-void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, int i, int j)
+void LinAlg_SetComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j)
 {
   PetscScalar tmp;
 #if defined(PETSC_USE_COMPLEX)
   if(_isInLocalRange(V, i)) {
-    PetscInt ti = i;
+    PetscInt ti = (PetscInt)i;
     tmp = d1 + PETSC_i * d2;
     _try(VecSetValues(V->V, 1, &ti, &tmp, INSERT_VALUES));
   }
 #else
-  PetscInt ti = i, tj = j;
+  PetscInt ti = (PetscInt)i, tj = (PetscInt)j;
   if(_isInLocalRange(V, i)) {
     tmp = d1;
     _try(VecSetValues(V->V, 1, &ti, &tmp, INSERT_VALUES));
@@ -1445,18 +1465,18 @@ void LinAlg_DummyVector(gVector *V)
   _markseq(V);
 }
 
-void LinAlg_AddScalarInVector(gScalar *S, gVector *V, int i)
+void LinAlg_AddScalarInVector(gScalar *S, gVector *V, long long i)
 {
   if(!_addsRow(V, i)) return;
 
   if(V->D->DummyDof)
     if(V->D->DummyDof[i]) return;
 
-  PetscInt ti = i;
+  PetscInt ti = (PetscInt)i;
   _addInVector(V->V, ti, S->s);
 }
 
-void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
+void LinAlg_AddDoubleInVector(double d, gVector *V, long long i)
 {
   if(!_addsRow(V, i)) return;
 
@@ -1464,11 +1484,12 @@ void LinAlg_AddDoubleInVector(double d, gVector *V, int i)
     if(V->D->DummyDof[i]) return;
 
   PetscScalar tmp = d;
-  PetscInt ti = i;
+  PetscInt ti = (PetscInt)i;
   _addInVector(V->V, ti, tmp);
 }
 
-void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
+void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, long long i,
+                               long long j)
 {
   PetscScalar tmp;
   int iok = 1, jok = 1;
@@ -1481,12 +1502,12 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
 
 #if defined(PETSC_USE_COMPLEX)
   if(_addsRow(V, i) && iok && jok) {
-    PetscInt ti = i;
+    PetscInt ti = (PetscInt)i;
     tmp = d1 + PETSC_i * d2;
     _addInVector(V->V, ti, tmp);
   }
 #else
-  PetscInt ti = i, tj = j;
+  PetscInt ti = (PetscInt)i, tj = (PetscInt)j;
   if(_addsRow(V, i) && iok) {
     tmp = d1;
     _addInVector(V->V, ti, tmp);
@@ -1498,18 +1519,19 @@ void LinAlg_AddComplexInVector(double d1, double d2, gVector *V, int i, int j)
 #endif
 }
 
-void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, int i, int j)
+void LinAlg_AddDoubleInMatrix(double d, gMatrix *M, long long i, long long j)
 {
   if(!_addsRow(M, i)) return;
 
   if(M->D->DummyDof)
     if(Dof_IsDummyCoupling(M->D->DummyDof, i, j)) return;
 
-  _addInMatrix(M, i, j, d);
+  _addInMatrix(M, (PetscInt)i, (PetscInt)j, d);
 }
 
-void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
-                           const double *re, const double *im)
+void LinAlg_AddRowInMatrix(gMatrix *M, long long i, int n,
+                           const long long *cols, const double *re,
+                           const double *im)
 {
   if(n <= 0 || !_addsRow(M, i)) return;
   static std::vector<PetscInt> c;
@@ -1517,7 +1539,7 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
   c.resize(n);
   v.resize(n);
   for(int k = 0; k < n; k++) {
-    c[k] = cols[k];
+    c[k] = (PetscInt)cols[k];
 #if defined(PETSC_USE_COMPLEX)
     v[k] = im ? (re[k] + PETSC_i * im[k]) : PetscScalar(re[k]);
 #else
@@ -1530,14 +1552,14 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
     // one entry at a time
     for(int k = 0; k < n; k++) {
       if(DummyDof && Dof_IsDummyCoupling(DummyDof, i, cols[k])) continue;
-      _addInMatrix(M, i, cols[k], v[k]);
+      _addInMatrix(M, (PetscInt)i, c[k], v[k]);
     }
     return;
   }
   if(_sub.A) {
     if(_isSubdomainSource(M)) {
       // (the positions of sorted columns are sorted)
-      PetscInt li = _subdomainIndex(i);
+      PetscInt li = _subdomainIndex((PetscInt)i);
       static std::vector<PetscInt> lc;
       static std::vector<PetscScalar> lv;
       lc.clear();
@@ -1554,20 +1576,21 @@ void LinAlg_AddRowInMatrix(gMatrix *M, int i, int n, const int *cols,
     if(_sub.only || _sub.apart) return;
   }
   _Assembly &A = _getAssembly(M->M);
-  if(A.previous && _addInPrevious(A, i, n, c.data(), v.data())) return;
-  A.rows.row(i).addSorted(n, c.data(), v.data());
+  if(A.previous && _addInPrevious(A, (PetscInt)i, n, c.data(), v.data()))
+    return;
+  A.rows.row((PetscInt)i).addSorted(n, c.data(), v.data());
 }
 
 // The complex value d1 + i d2 at (i, j): in real arithmetic, the 2x2 block of
 // the real and imaginary parts, on the rows i and k and the columns j and l.
 // The couplings of the dummy Dofs are left out (see LinAlg_AddDoubleInMatrix).
-void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, int i, int j,
-                               int k, int l)
+void LinAlg_AddComplexInMatrix(double d1, double d2, gMatrix *M, long long i,
+                               long long j, long long k, long long l)
 {
   const int *DummyDof = M->D->DummyDof;
-  auto add = [&](int r, int c, PetscScalar v) {
+  auto add = [&](long long r, long long c, PetscScalar v) {
     if(DummyDof && Dof_IsDummyCoupling(DummyDof, r, c)) return;
-    _addInMatrix(M, r, c, v);
+    _addInMatrix(M, (PetscInt)r, (PetscInt)c, v);
   };
 #if defined(PETSC_USE_COMPLEX)
   if(_addsRow(M, i)) add(i, j, d1 + PETSC_i * d2);

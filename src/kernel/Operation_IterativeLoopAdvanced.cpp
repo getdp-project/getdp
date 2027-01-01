@@ -24,7 +24,8 @@ double CalcMaxErrorRatio(Resolution *Resolution_P, DofData *DofData_P0,
   Solution *Solution_P;
   gVector *xPrevious_P, *xCurrent_P; // new and last solution vector
   gVector xError; // Local Truncation Error vector
-  int NbrSolutions, PostOpSolLength;
+  int NbrSolutions;
+  long long PostOpSolLength;
   double ErrorRatio, MaxErrorRatio;
 
   MaxErrorRatio = 0.;

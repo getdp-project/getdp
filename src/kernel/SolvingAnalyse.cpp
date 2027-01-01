@@ -155,11 +155,11 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
     Dof_NumberUnknownDof();
 
     if(Dof_UseLocalDofs())
-      Message::Info(-3, "System %d/%d: %d Dofs, %d defined on this rank", i + 1,
-                    Nbr_DefineSystem, DofData_P->NbrDof,
+      Message::Info(-3, "System %d/%d: %lld Dofs, %d defined on this rank",
+                    i + 1, Nbr_DefineSystem, DofData_P->NbrDof,
                     Tree_Nbr(DofData_P->DofTree));
     else
-      Message::Info(-3, "System %d/%d: %d Dofs", i + 1, Nbr_DefineSystem,
+      Message::Info(-3, "System %d/%d: %lld Dofs", i + 1, Nbr_DefineSystem,
                     DofData_P->NbrDof);
   }
 

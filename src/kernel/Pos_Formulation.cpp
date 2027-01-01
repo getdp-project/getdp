@@ -303,7 +303,8 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
   double OriginalStopTime, *OriginalTime_P, *OriginalValueR_P,
     *OriginalValueI_P;
   double InterpValueRe, InterpValueIm;
-  int OriginalNbrOfSolutions, NewNbrOfSolutions, xLength;
+  int OriginalNbrOfSolutions, NewNbrOfSolutions;
+  long long xLength;
   Solution *Solution_P, Solution_S;
   List_T *NewSolutions_L;
 
@@ -354,7 +355,7 @@ void Pos_ResampleTime(struct PostOperation *PostOperation_P)
     List_Add(NewSolutions_L, &Solution_S);
   }
 
-  for(int i = 0; i < xLength; i++) {
+  for(long long i = 0; i < xLength; i++) {
     if(gSCALAR_SIZE == 1) {
       for(int j = 0; j < OriginalNbrOfSolutions; j++) {
         Solution_P =

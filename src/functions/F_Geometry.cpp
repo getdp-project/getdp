@@ -602,7 +602,7 @@ void F_SquNormEdgeValues(F_ARG)
 
     CodeExist = ((Dof_P = Dof_GetDofStruct(
                     Current.DofData_P0 + numDofData, Code_BasisFunction,
-                    abs(GeoElement->NumEdges[i]), 0)) != NULL);
+                    llabs(GeoElement->NumEdges[i]), 0)) != NULL);
 
     if(CodeExist) {
       sizeEdge =

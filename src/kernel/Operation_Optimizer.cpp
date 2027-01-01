@@ -121,8 +121,8 @@ public:
       List_Read(nameConstraintsSensitivity, i, &c);
       constraintsSensitivity.push_back(c);
     }
-    std::map<std::string, std::map<int, std::vector<double> > >::iterator itv =
-      GetDPNumbersMap.find(currentPoint);
+    std::map<std::string, std::map<long long, std::vector<double> > >::iterator
+      itv = GetDPNumbersMap.find(currentPoint);
     nvar = itv->second.size();
 
     // FIXME: get actual number of constraints
@@ -181,12 +181,13 @@ static optimizerContext *context = 0;
 static void UpdateCurrentPointList(const std::string &name, const Vec &data)
 {
   double datav;
-  std::map<std::string, std::map<int, std::vector<double> > >::iterator itv =
-    GetDPNumbersMap.find(name);
+  std::map<std::string, std::map<long long, std::vector<double> > >::iterator
+    itv = GetDPNumbersMap.find(name);
   if(itv != GetDPNumbersMap.end()) {
     printf(" - table Current Point \n");
     int ii = 0;
-    for(std::map<int, std::vector<double> >::iterator it = itv->second.begin();
+    for(std::map<long long, std::vector<double> >::iterator it =
+          itv->second.begin();
         it != itv->second.end(); it++) {
       GetValueVector(datav, ii, data);
       for(unsigned int i = 0; i < it->second.size(); i++) {
@@ -214,12 +215,13 @@ static void UpdateCurrentPointList(const std::string &name, const Vec &data)
 static void UpdateVecFromInput(const std::string &type, const std::string &name,
                                Vec &vv, int idGlobal = 0)
 {
-  std::map<std::string, std::map<int, std::vector<double> > >::iterator itv =
-    GetDPNumbersMap.find(name);
+  std::map<std::string, std::map<long long, std::vector<double> > >::iterator
+    itv = GetDPNumbersMap.find(name);
   if(itv != GetDPNumbersMap.end()) {
     printf(" - table %s:\n", type.c_str());
     int ii = 0;
-    for(std::map<int, std::vector<double> >::iterator it = itv->second.begin();
+    for(std::map<long long, std::vector<double> >::iterator it =
+          itv->second.begin();
         it != itv->second.end(); it++) {
       UpdateVector(it->second[0], idGlobal + ii, vv);
       ii++;
@@ -243,13 +245,14 @@ static void UpdateVecFromInput(const std::string &type, const std::string &name,
 static void UpdateMatFromInput(const std::string &type, const std::string &name,
                                Mat &vv, int idGlobal = 0)
 {
-  std::map<std::string, std::map<int, std::vector<double> > >::iterator itv =
-    GetDPNumbersMap.find(name);
+  std::map<std::string, std::map<long long, std::vector<double> > >::iterator
+    itv = GetDPNumbersMap.find(name);
   if(itv != GetDPNumbersMap.end()) {
     printf(" - table %s:\n", type.c_str());
     double myvecvals[itv->second.size()];
     int ii = 0;
-    for(std::map<int, std::vector<double> >::iterator it = itv->second.begin();
+    for(std::map<long long, std::vector<double> >::iterator it =
+          itv->second.begin();
         it != itv->second.end(); it++) {
       myvecvals[ii] = it->second[0];
       ii++;

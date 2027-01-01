@@ -56,7 +56,7 @@ struct DofIndex {
 
 static inline uint64_t Dof_Hash(const struct Dof *Dof_P)
 {
-  uint64_t h = (uint64_t)(uint32_t)Dof_P->Entity * 0x9E3779B97F4A7C15ULL;
+  uint64_t h = (uint64_t)Dof_P->Entity * 0x9E3779B97F4A7C15ULL;
   h ^= ((uint64_t)(uint32_t)Dof_P->NumType << 32 |
         (uint64_t)(uint32_t)Dof_P->Harmonic) * 0xC2B2AE3D27D4EB4FULL;
   return h ^ (h >> 29);
@@ -155,13 +155,12 @@ static struct Dof *Dof_Add(struct DofData *DofData_P, struct Dof *Dof_P)
 
 int fcmp_Dof(const void *a, const void *b)
 {
-  int Result;
+  const struct Dof *x = (const struct Dof *)a, *y = (const struct Dof *)b;
 
-  if((Result = ((struct Dof *)a)->NumType - ((struct Dof *)b)->NumType) != 0)
-    return Result;
-  if((Result = ((struct Dof *)a)->Entity - ((struct Dof *)b)->Entity) != 0)
-    return Result;
-  return ((struct Dof *)a)->Harmonic - ((struct Dof *)b)->Harmonic;
+  if(x->NumType != y->NumType) return x->NumType - y->NumType;
+  // (the numbers of the entities are in 64 bits)
+  if(x->Entity != y->Entity) return (x->Entity < y->Entity) ? -1 : 1;
+  return x->Harmonic - y->Harmonic;
 }
 
 void Dof_InitDofData(struct DofData *DofData_P, int Num, int ResolutionIndex,
@@ -529,7 +528,8 @@ void Dof_ReadFilePRE0(int *Num_Resolution, int *Nbr_DofData)
 }
 
 // Binary format of the Dofs in .pre files (written with -bin): for each Dof,
-// the 6 integers {NumType, Entity, Harmonic, Type, a, b}, followed by the
+// the 6 integers {NumType, Entity, Harmonic, Type, a, b}, in 64 bits (Entity
+// and EntityRef are numbers of entities of the mesh), followed by the
 // doubles d of its type, scalars being always stored as (real, imaginary):
 //   DOF_UNKNOWN:             a = NumDof, b = PartitionOrNonLocal
 //   DOF_FIXEDWITHASSOCIATE:  a = NumDof, b = TimeFunctionIndex, d = Val
@@ -563,8 +563,8 @@ static void Dof_GetScalarPRE(gScalar *S, double *d)
 
 static void Dof_WriteDofBinaryPRE(struct Dof *Dof_P)
 {
-  int i[6] = {Dof_P->NumType, Dof_P->Entity, Dof_P->Harmonic, Dof_P->Type, 0,
-              0};
+  long long i[6] = {
+    Dof_P->NumType, Dof_P->Entity, Dof_P->Harmonic, Dof_P->Type, 0, 0};
   double d[4] = {0., 0., 0., 0.};
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
@@ -600,23 +600,23 @@ static void Dof_WriteDofBinaryPRE(struct Dof *Dof_P)
     d[1] = (Dof_P->Type == DOF_LINKCPLX) ? Dof_P->Case.Link.Coef2 : 0.;
     break;
   }
-  SectionPRE.append((const char *)i, 6 * sizeof(int));
+  SectionPRE.append((const char *)i, 6 * sizeof(long long));
   SectionPRE.append((const char *)d,
                     Dof_NbrDoublesPRE(Dof_P->Type) * sizeof(double));
 }
 
 static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
 {
-  int i[6];
+  long long i[6];
   double d[4];
-  if(fread(i, sizeof(int), 6, File_PRE) != 6) {
+  if(fread(i, sizeof(long long), 6, File_PRE) != 6) {
     Message::Error("Could not read dof");
     return false;
   }
-  Dof_P->NumType = i[0];
+  Dof_P->NumType = (int)i[0];
   Dof_P->Entity = i[1];
-  Dof_P->Harmonic = i[2];
-  Dof_P->Type = i[3];
+  Dof_P->Harmonic = (int)i[2];
+  Dof_P->Type = (int)i[3];
   int n = Dof_NbrDoublesPRE(Dof_P->Type);
   if(n && (int)fread(d, sizeof(double), n, File_PRE) != n) {
     Message::Error("Could not read dof");
@@ -625,25 +625,25 @@ static bool Dof_ReadDofBinaryPRE(struct Dof *Dof_P)
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
     Dof_P->Case.Unknown.NumDof = i[4];
-    Dof_P->Case.Unknown.PartitionOrNonLocal = i[5];
+    Dof_P->Case.Unknown.PartitionOrNonLocal = (int)i[5];
     break;
   case DOF_FIXEDWITHASSOCIATE:
     Dof_P->Case.FixedAssociate.NumDof = i[4];
-    Dof_P->Case.FixedAssociate.TimeFunctionIndex = i[5];
+    Dof_P->Case.FixedAssociate.TimeFunctionIndex = (int)i[5];
     LinAlg_SetScalar(&Dof_P->Val, d);
     break;
   case DOF_FIXEDWITHASSOCIATE_SOLVE:
     Dof_P->Case.FixedAssociate.NumDof = i[4];
-    Dof_P->Case.FixedAssociate.TimeFunctionIndex = i[5];
+    Dof_P->Case.FixedAssociate.TimeFunctionIndex = (int)i[5];
     break;
   case DOF_FIXED:
   case DOF_FIXED_SOLVE:
-    Dof_P->Case.FixedAssociate.TimeFunctionIndex = i[5];
+    Dof_P->Case.FixedAssociate.TimeFunctionIndex = (int)i[5];
     if(n) LinAlg_SetScalar(&Dof_P->Val, d);
     break;
   case DOF_UNKNOWN_INIT:
     Dof_P->Case.Unknown.NumDof = i[4];
-    Dof_P->Case.Unknown.PartitionOrNonLocal = i[5];
+    Dof_P->Case.Unknown.PartitionOrNonLocal = (int)i[5];
     LinAlg_SetScalar(&Dof_P->Val, d);
     LinAlg_SetScalar(&Dof_P->Val2, d + 2);
     break;
@@ -664,7 +664,7 @@ static void Dof_WriteDofPRE(void *a, void *b);
 // each one once
 static void Dof_SortSubdomainDofs(struct DofData *DofData_P)
 {
-  std::vector<std::pair<int, int> > &dofs = DofData_P->SubdomainDofs;
+  std::vector<std::pair<int, long long> > &dofs = DofData_P->SubdomainDofs;
   std::sort(dofs.begin(), dofs.end());
   dofs.erase(std::unique(dofs.begin(), dofs.end()), dofs.end());
 }
@@ -675,17 +675,17 @@ static void Dof_SortSubdomainDofs(struct DofData *DofData_P)
 // entity), for a later run on the same number of ranks (-cal after -pre): each
 // rank in its section, or the first rank for all the ranks if it writes the
 // whole file (-all-dofs)
-static void Dof_WriteSubdomainDofsPRE(int rank, const int *pairs, int n)
+static void Dof_WriteSubdomainDofsPRE(int rank, const long long *pairs, int n)
 {
   Dof_PrintfPRE("$SubdomainDofs\n%d %d %d%s\n", rank, Message::GetCommSize(), n,
                 Dof_BinaryPRE ? " binary" : "");
   if(Dof_BinaryPRE) {
-    SectionPRE.append((const char *)pairs, 2 * n * sizeof(int));
+    SectionPRE.append((const char *)pairs, 2 * n * sizeof(long long));
     Dof_PrintfPRE("\n");
   }
   else
     for(int i = 0; i < n; i++)
-      Dof_PrintfPRE("%d %d\n", pairs[2 * i], pairs[2 * i + 1]);
+      Dof_PrintfPRE("%lld %lld\n", pairs[2 * i], pairs[2 * i + 1]);
   Dof_PrintfPRE("$EndSubdomainDofs\n");
 }
 
@@ -695,13 +695,14 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
   const bool byRank = Dof_SectionsByRankPRE();
 
   // (as pairs, gathered on the first rank if it writes them all)
-  std::vector<int> subdomain, sizes;
+  std::vector<long long> subdomain;
+  std::vector<int> sizes;
   const bool subdomains = Opt.MeshSubdomains && Message::GetCommSize() > 1 &&
                           Message::GetIsCommWorld();
   if(subdomains) {
     Dof_SortSubdomainDofs(DofData_P);
     for(auto &d : DofData_P->SubdomainDofs)
-      subdomain.insert(subdomain.end(), {d.first, d.second});
+      subdomain.insert(subdomain.end(), {(long long)d.first, d.second});
     sizes.push_back((int)DofData_P->SubdomainDofs.size());
     if(!byRank) {
       Message::Gather(sizes, false);
@@ -739,16 +740,17 @@ void Dof_WriteFilePRE(struct DofData *DofData_P)
     Dof_PrintfPRE("1 0");
   else {
     Dof_PrintfPRE("%d", (int)DofData_P->PartitionSplit.size());
-    for(int split : DofData_P->PartitionSplit) Dof_PrintfPRE(" %d", split);
+    for(long long split : DofData_P->PartitionSplit)
+      Dof_PrintfPRE(" %lld", split);
   }
   Dof_PrintfPRE("\n");
 
   // with -bin, the Dofs are written in binary (see Dof_WriteDofPRE)
   Dof_BinaryPRE = Opt.Binary;
-  Dof_PrintfPRE("%d %d%s\n",
-          (DofData_P->DofTree) ? Tree_Nbr(DofData_P->DofTree) :
-                                 DofData_P->NbrAnyDof,
-          DofData_P->NbrDof, Dof_BinaryPRE ? " binary" : "");
+  Dof_PrintfPRE("%d %lld%s\n",
+                (DofData_P->DofTree) ? Tree_Nbr(DofData_P->DofTree) :
+                                       DofData_P->NbrAnyDof,
+                DofData_P->NbrDof, Dof_BinaryPRE ? " binary" : "");
 
   if(DofData_P->DofTree)
     Tree_Action(DofData_P->DofTree, Dof_WriteDofPRE);
@@ -793,16 +795,16 @@ static void Dof_WriteDofPRE(void *a, void *b)
     return;
   }
 
-  Dof_PrintfPRE("%d %d %d %d ", Dof_P->NumType, Dof_P->Entity,
-          Dof_P->Harmonic, Dof_P->Type);
+  Dof_PrintfPRE("%d %lld %d %d ", Dof_P->NumType, Dof_P->Entity,
+                Dof_P->Harmonic, Dof_P->Type);
 
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
-    Dof_PrintfPRE("%d %d\n", Dof_P->Case.Unknown.NumDof,
-            Dof_P->Case.Unknown.PartitionOrNonLocal);
+    Dof_PrintfPRE("%lld %d\n", Dof_P->Case.Unknown.NumDof,
+                  Dof_P->Case.Unknown.PartitionOrNonLocal);
     break;
   case DOF_FIXEDWITHASSOCIATE:
-    Dof_PrintfPRE("%d ", Dof_P->Case.FixedAssociate.NumDof);
+    Dof_PrintfPRE("%lld ", Dof_P->Case.FixedAssociate.NumDof);
     Dof_PrintScalarPRE(&Dof_P->Val);
     Dof_PrintfPRE(" %d\n", Dof_P->Case.FixedAssociate.TimeFunctionIndex);
     break;
@@ -814,23 +816,23 @@ static void Dof_WriteDofPRE(void *a, void *b)
     Dof_PrintfPRE("%d\n", Dof_P->Case.FixedAssociate.TimeFunctionIndex);
     break;
   case DOF_FIXEDWITHASSOCIATE_SOLVE:
-    Dof_PrintfPRE("%d %d\n", Dof_P->Case.FixedAssociate.NumDof,
-            Dof_P->Case.FixedAssociate.TimeFunctionIndex);
+    Dof_PrintfPRE("%lld %d\n", Dof_P->Case.FixedAssociate.NumDof,
+                  Dof_P->Case.FixedAssociate.TimeFunctionIndex);
     break;
   case DOF_UNKNOWN_INIT:
-    Dof_PrintfPRE("%d ", Dof_P->Case.Unknown.NumDof);
+    Dof_PrintfPRE("%lld ", Dof_P->Case.Unknown.NumDof);
     Dof_PrintScalarPRE(&Dof_P->Val);
     Dof_PrintfPRE(" ");
     Dof_PrintScalarPRE(&Dof_P->Val2);
     Dof_PrintfPRE(" %d\n", Dof_P->Case.Unknown.PartitionOrNonLocal);
     break;
   case DOF_LINK:
-    Dof_PrintfPRE("%.17g %d\n", Dof_P->Case.Link.Coef,
-            Dof_P->Case.Link.EntityRef);
+    Dof_PrintfPRE("%.17g %lld\n", Dof_P->Case.Link.Coef,
+                  Dof_P->Case.Link.EntityRef);
     break;
   case DOF_LINKCPLX:
-    Dof_PrintfPRE("%.17g %.17g %d\n", Dof_P->Case.Link.Coef,
-            Dof_P->Case.Link.Coef2, Dof_P->Case.Link.EntityRef);
+    Dof_PrintfPRE("%.17g %.17g %lld\n", Dof_P->Case.Link.Coef,
+                  Dof_P->Case.Link.Coef2, Dof_P->Case.Link.EntityRef);
     break;
   }
 }
@@ -838,7 +840,7 @@ static void Dof_WriteDofPRE(void *a, void *b)
 // Reads a Dof written in text by Dof_WriteDofPRE
 static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
 {
-  if(fscanf(File_PRE, "%d %d %d %d", &Dof_P->NumType, &Dof_P->Entity,
+  if(fscanf(File_PRE, "%d %lld %d %d", &Dof_P->NumType, &Dof_P->Entity,
             &Dof_P->Harmonic, &Dof_P->Type) != 4) {
     Message::Error("Could not read dof");
     return false;
@@ -846,14 +848,14 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
 
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
-    if(fscanf(File_PRE, "%d %d", &Dof_P->Case.Unknown.NumDof,
+    if(fscanf(File_PRE, "%lld %d", &Dof_P->Case.Unknown.NumDof,
               &Dof_P->Case.Unknown.PartitionOrNonLocal) != 2) {
       Message::Error("Could not read DOF_UNKNOWN");
       return false;
     }
     break;
   case DOF_FIXEDWITHASSOCIATE:
-    if(fscanf(File_PRE, "%d", &Dof_P->Case.FixedAssociate.NumDof) != 1) {
+    if(fscanf(File_PRE, "%lld", &Dof_P->Case.FixedAssociate.NumDof) != 1) {
       Message::Error("Could not read DOF_FIXEDWITHASSOCIATE");
       return false;
     }
@@ -880,14 +882,14 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
     }
     break;
   case DOF_FIXEDWITHASSOCIATE_SOLVE:
-    if(fscanf(File_PRE, "%d %d", &Dof_P->Case.FixedAssociate.NumDof,
+    if(fscanf(File_PRE, "%lld %d", &Dof_P->Case.FixedAssociate.NumDof,
               &Dof_P->Case.FixedAssociate.TimeFunctionIndex) != 2) {
       Message::Error("Could not read DOF_FIXEDWITHASSOCIATE_SOLVE");
       return false;
     }
     break;
   case DOF_UNKNOWN_INIT:
-    if(fscanf(File_PRE, "%d", &Dof_P->Case.Unknown.NumDof) != 1) {
+    if(fscanf(File_PRE, "%lld", &Dof_P->Case.Unknown.NumDof) != 1) {
       Message::Error("Could not read DOF_UNKNOWN_INIT");
       return false;
     }
@@ -899,7 +901,7 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
     }
     break;
   case DOF_LINK:
-    if(fscanf(File_PRE, "%lf %d", &Dof_P->Case.Link.Coef,
+    if(fscanf(File_PRE, "%lf %lld", &Dof_P->Case.Link.Coef,
               &Dof_P->Case.Link.EntityRef) != 2) {
       Message::Error("Could not read DOF_LINK");
       return false;
@@ -907,7 +909,7 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
     Dof_P->Case.Link.Dof = NULL;
     break;
   case DOF_LINKCPLX:
-    if(fscanf(File_PRE, "%lf %lf %d", &Dof_P->Case.Link.Coef,
+    if(fscanf(File_PRE, "%lf %lf %lld", &Dof_P->Case.Link.Coef,
               &Dof_P->Case.Link.Coef2, &Dof_P->Case.Link.EntityRef) != 3) {
       Message::Error("Could not read DOF_LINKCPLX");
       return false;
@@ -922,9 +924,10 @@ static bool Dof_ReadDofTextPRE(struct Dof *Dof_P)
 // equations to NonLocalEquations; last is the last unknown of each mesh
 // partition.
 static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
-                               std::map<int, int> &last)
+                               std::map<int, long long> &last)
 {
   int i, Nbr_Index, Int, Dummy, Nbr_Dof;
+  long long Split;
   struct Dof Dof;
   char String[256];
 
@@ -979,14 +982,14 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
     }
     DofData_P->PartitionSplit.clear();
     for(i = 0; i < Dummy; i++) {
-      if(fscanf(File_PRE, "%d", &Int) != 1) {
+      if(fscanf(File_PRE, "%lld", &Split) != 1) {
         Message::Error("Format error");
         return false;
       }
-      DofData_P->PartitionSplit.push_back(Int);
+      DofData_P->PartitionSplit.push_back(Split);
     }
 
-    if(fscanf(File_PRE, "%d %d", &Nbr_Dof, &DofData_P->NbrDof) != 2) {
+    if(fscanf(File_PRE, "%d %lld", &Nbr_Dof, &DofData_P->NbrDof) != 2) {
       Message::Error("Could not read number of dofs");
       return false;
     }
@@ -1013,7 +1016,7 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
       if(Dof.Case.Unknown.PartitionOrNonLocal < 0)
         DofData_P->NonLocalEquations.push_back(Dof.Case.Unknown.NumDof);
       else {
-        int &l = last[Dof.Case.Unknown.PartitionOrNonLocal];
+        long long &l = last[Dof.Case.Unknown.PartitionOrNonLocal];
         l = std::max(l, Dof.Case.Unknown.NumDof);
       }
     }
@@ -1035,13 +1038,14 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
       Message::Error("Could not read the Dofs of a subdomain");
       return false;
     }
-    std::vector<int> pairs(2 * n);
+    std::vector<long long> pairs(2 * n);
     bool ok = true;
     if(strstr(String, "binary"))
-      ok = (int)fread(pairs.data(), sizeof(int), 2 * n, File_PRE) == 2 * n;
+      ok =
+        (int)fread(pairs.data(), sizeof(long long), 2 * n, File_PRE) == 2 * n;
     else
       for(int k = 0; k < 2 * n && ok; k++)
-        ok = fscanf(File_PRE, "%d", &pairs[k]) == 1;
+        ok = fscanf(File_PRE, "%lld", &pairs[k]) == 1;
     if(!ok) {
       Message::Error("Could not read the Dofs of a subdomain");
       return false;
@@ -1050,7 +1054,7 @@ static bool Dof_ReadSectionPRE(struct DofData *DofData_P, bool first,
     DofData_P->HasSubdomain = true;
     DofData_P->SubdomainDofs.clear();
     for(int k = 0; k < n; k++)
-      DofData_P->SubdomainDofs.push_back({pairs[2 * k], pairs[2 * k + 1]});
+      DofData_P->SubdomainDofs.push_back({(int)pairs[2 * k], pairs[2 * k + 1]});
   }
   return true;
 }
@@ -1078,7 +1082,7 @@ void Dof_ReadFilePRE(struct DofData *DofData_P)
 {
   Message::Barrier();
 
-  std::map<int, int> last;
+  std::map<int, long long> last;
   const bool own = Dof_ReadsOwnSectionsPRE() && Dof_HasOnlyOwnDofs();
   if(own) {
     Dof_SkipOtherSectionsPRE();
@@ -1096,7 +1100,7 @@ void Dof_ReadFilePRE(struct DofData *DofData_P)
       n ? (struct Dof *)List_Pointer(DofData_P->DofList, 0) : NULL, n);
     List_Delete(DofData_P->DofList);
     DofData_P->DofList = all;
-    std::vector<int> &nl = DofData_P->NonLocalEquations;
+    std::vector<long long> &nl = DofData_P->NonLocalEquations;
     std::sort(nl.begin(), nl.end());
     nl.erase(std::unique(nl.begin(), nl.end()), nl.end());
   }
@@ -1276,7 +1280,7 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
     return;
   }
 
-  std::map<int, std::map<int, std::complex<double> > > unknowns;
+  std::map<int, std::map<long long, std::complex<double> > > unknowns;
 
   List_T *l = !DofData_P->DofList ? Tree2List(DofData_P->DofTree) : 0;
   int N = l ? List_Nbr(l) : List_Nbr(DofData_P->DofList);
@@ -1305,7 +1309,7 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
       v += s.s;
   }
 
-  for(std::map<int, std::map<int, std::complex<double> > >::iterator it =
+  for(std::map<int, std::map<long long, std::complex<double> > >::iterator it =
         unknowns.begin();
       it != unknowns.end(); it++) {
     // create files that can be interpreted by ListFromFile and
@@ -1352,15 +1356,15 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
         fprintf(fpIm, "%d\n", n);
         exportIm.push_back(n);
       }
-      for(std::map<int, std::complex<double> >::iterator it2 =
+      for(std::map<long long, std::complex<double> >::iterator it2 =
             it->second.begin();
           it2 != it->second.end(); it2++) {
-        fprintf(fpRe, "%d %.16g\n", it2->first, it2->second.real());
-        exportRe.push_back(it2->first);
+        fprintf(fpRe, "%lld %.16g\n", it2->first, it2->second.real());
+        exportRe.push_back((double)it2->first);
         exportRe.push_back(it2->second.real());
         if(fpIm) {
-          fprintf(fpIm, "%d %.16g\n", it2->first, it2->second.imag());
-          exportIm.push_back(it2->first);
+          fprintf(fpIm, "%lld %.16g\n", it2->first, it2->second.imag());
+          exportIm.push_back((double)it2->first);
           exportIm.push_back(it2->second.imag());
         }
       }
@@ -1374,12 +1378,12 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
       List_Delete(Group_P->ExtendedList);
       Generate_ExtendedGroup(Group_P);
       // the entities to write (SuppList assumed to be "Not"!)
-      std::vector<int> nums;
+      std::vector<long long> nums;
       for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
-        int num;
+        long long num;
         List_Read(Group_P->ExtendedList, i, &num);
         if(!Group_P->InitialSuppList ||
-           (!List_Search(Group_P->ExtendedSuppList, &num, fcmp_int)))
+           (!List_Search(Group_P->ExtendedSuppList, &num, fcmp_longlong)))
           nums.push_back(num);
       }
       int n = (int)nums.size();
@@ -1390,26 +1394,26 @@ void Dof_WriteFileRES_WithEntityNum(char *Name_File, struct DofData *DofData_P,
         exportIm.push_back(n);
       }
       for(int i = 0; i < n; i++) {
-        int num = nums[i];
+        long long num = nums[i];
         if(it->second.count(num)) {
           std::complex<double> s = it->second[num];
-          fprintf(fpRe, "%d %.16g\n", num, s.real());
-          exportRe.push_back(num);
+          fprintf(fpRe, "%lld %.16g\n", num, s.real());
+          exportRe.push_back((double)num);
           exportRe.push_back(s.real());
           if(fpIm) {
-            fprintf(fpIm, "%d %.16g\n", num, s.imag());
-            exportIm.push_back(num);
+            fprintf(fpIm, "%lld %.16g\n", num, s.imag());
+            exportIm.push_back((double)num);
             exportIm.push_back(s.imag());
           }
         }
         else {
           // yes, write zero: that's on purpose for the iterative schemes
-          fprintf(fpRe, "%d 0\n", num);
-          exportRe.push_back(num);
+          fprintf(fpRe, "%lld 0\n", num);
+          exportRe.push_back((double)num);
           exportRe.push_back(0);
           if(fpIm) {
-            fprintf(fpIm, "%d 0\n", num);
-            exportIm.push_back(num);
+            fprintf(fpIm, "%lld 0\n", num);
+            exportIm.push_back((double)num);
             exportIm.push_back(0);
           }
         }
@@ -1438,19 +1442,19 @@ static void Dof_ReadSolutionOfFrequencies(struct DofData *DofData_P, int Format,
   // the entries of an entity in the file and in the system
   const int nf = (int)Pulsation.size(), nFile = nf * gCOMPLEX_INCREMENT;
   const int n = nh ? nh * gCOMPLEX_INCREMENT : 1;
-  int lo, hi;
+  long long lo, hi;
   LinAlg_GetLocalVectorRange(x, &lo, &hi);
   gVector xFile; // all the ranks read the whole solution
   LinAlg_CreateVector(&xFile, DofData_P, DofData_P->NbrDof / n * nFile, true);
   Format ? LinAlg_ReadVector(File_RES, &xFile) :
            LinAlg_ScanVector(File_RES, &xFile);
   LinAlg_ZeroVector(x);
-  for(int i = lo; i < hi; i++) {
-    const int j = i / n * nFile;
+  for(long long i = lo; i < hi; i++) {
+    const long long j = i / n * nFile;
     if(!nh) {
       double v = 0., re, im;
       for(int f = 0; f < nf; f++) {
-        const int k = j + f * gCOMPLEX_INCREMENT;
+        const long long k = j + f * gCOMPLEX_INCREMENT;
         LinAlg_GetComplexInVector(&re, &im, &xFile, k, k + 1);
         v += re * cos(Pulsation[f] * Time) - im * sin(Pulsation[f] * Time);
       }
@@ -1698,7 +1702,7 @@ void Dof_InitDofType(struct DofData *DofData_P)
                            Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
         if(Dof_P->Case.Link.Dof == NULL)
           Message::Error(
-            "Wrong Link Constraint: reference Dof (%d %d %d) does not exist",
+            "Wrong Link Constraint: reference Dof (%d %lld %d) does not exist",
             Dof_P->NumType, Dof_P->Case.Link.EntityRef, Dof_P->Harmonic);
       }
       break;
@@ -1812,7 +1816,7 @@ void Dof_SetPulsationsOfCurrentSolution(struct DofData *DofData_P)
 // restricted additive Schwarz methods, which take each unknown from its owner,
 // need it to converge well with basis functions of order 2 and more.
 template <class SetFunction>
-static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set,
+static void Dof_DefineDofs(int D1, long long D2, int NbrHar, SetFunction Set,
                            int Partition = 0)
 {
   struct Dof Dof;
@@ -1834,7 +1838,7 @@ static void Dof_DefineDofs(int D1, int D2, int NbrHar, SetFunction Set,
 }
 
 // A fixed value (Assign), which also replaces an unknown defined before
-void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
+void Dof_DefineAssignFixedDof(int D1, long long D2, int NbrHar, double *Val,
                               int Index_TimeFunction, int PartitionOrNonLocal)
 {
   auto setFixed = [&](struct Dof &Dof, int k) {
@@ -1869,7 +1873,7 @@ void Dof_DefineAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
 }
 
 // A fixed value given by another resolution (AssignFromResolution)
-void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
+void Dof_DefineAssignSolveDof(int D1, long long D2, int NbrHar,
                               int Index_TimeFunction, int PartitionOrNonLocal)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
@@ -1888,7 +1892,7 @@ void Dof_DefineAssignSolveDof(int D1, int D2, int NbrHar,
 }
 
 // An unknown with an initial value (Init)
-void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
+void Dof_DefineInitFixedDof(int D1, long long D2, int NbrHar, double *Val,
                             double *Val2, int PartitionOrNonLocal)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
@@ -1902,7 +1906,7 @@ void Dof_DefineInitFixedDof(int D1, int D2, int NbrHar, double *Val,
 
 // An unknown with an initial value given by another resolution
 // (InitFromResolution)
-void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
+void Dof_DefineInitSolveDof(int D1, long long D2, int NbrHar,
                             int PartitionOrNonLocal)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
@@ -1917,7 +1921,8 @@ void Dof_DefineInitSolveDof(int D1, int D2, int NbrHar,
 }
 
 // A Dof linked to the Dof of another entity, times a real coefficient (Link)
-void Dof_DefineLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
+void Dof_DefineLinkDof(int D1, long long D2, int NbrHar, double Value[],
+                       long long D2_Link)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
     Dof.Type = DOF_LINK;
@@ -1928,8 +1933,8 @@ void Dof_DefineLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
 }
 
 // The same with a complex coefficient (LinkCplx)
-void Dof_DefineLinkCplxDof(int D1, int D2, int NbrHar, double Value[],
-                           int D2_Link)
+void Dof_DefineLinkCplxDof(int D1, long long D2, int NbrHar, double Value[],
+                           long long D2_Link)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
     Dof.Type = DOF_LINKCPLX;
@@ -1941,7 +1946,8 @@ void Dof_DefineLinkCplxDof(int D1, int D2, int NbrHar, double Value[],
 }
 
 // An unknown, numbered later (see Dof_NumberUnknownDof)
-void Dof_DefineUnknownDof(int D1, int D2, int NbrHar, int PartitionOrNonLocal)
+void Dof_DefineUnknownDof(int D1, long long D2, int NbrHar,
+                          int PartitionOrNonLocal)
 {
   Dof_DefineDofs(D1, D2, NbrHar, [&](struct Dof &Dof, int k) {
     Dof.Type = DOF_UNKNOWN;
@@ -2069,25 +2075,28 @@ static void GetUnnumberedLocalDofs(void *a, void *b)
 // partition for which the rank has defined it), and what it gets back (its
 // number and its partition)
 struct DofKey {
-  int type, entity, harmonic, partition;
+  long long entity;
+  int type, harmonic, partition;
 };
 struct DofNumber {
-  int num, partition;
+  long long num;
+  int partition;
 };
 
 // The home rank of the Dofs of an entity
-static int Dof_HomeRank(int entity, int maxEntity)
+static int Dof_HomeRank(long long entity, long long maxEntity)
 {
   const int np = Message::GetCommSize();
   if(entity < 0) entity = -entity;
-  return (int)std::min((long long)np - 1,
-                       (long long)entity * np / ((long long)maxEntity + 1));
+  // (in floating point: the product can exceed 64 bits)
+  return (int)std::min((double)(np - 1),
+                       (double)entity * np / ((double)maxEntity + 1.));
 }
 
 // Sends the keys of the unnumbered Dofs of this rank to their home rank, each
 // Dof being the pos[i]-th of the keys sent there; returns the keys received
 // from each rank
-static std::vector<std::vector<DofKey> > Dof_SendKeysHome(int maxEntity,
+static std::vector<std::vector<DofKey> > Dof_SendKeysHome(long long maxEntity,
                                                           std::vector<int> &pos)
 {
   std::vector<std::vector<DofKey> > send(Message::GetCommSize()), recv;
@@ -2096,7 +2105,7 @@ static std::vector<std::vector<DofKey> > Dof_SendKeysHome(int maxEntity,
     struct Dof *d = UnnumberedLocalDofs[i];
     std::vector<DofKey> &keys = send[Dof_HomeRank(d->Entity, maxEntity)];
     pos[i] = (int)keys.size();
-    keys.push_back({d->NumType, d->Entity, d->Harmonic,
+    keys.push_back({d->Entity, d->NumType, d->Harmonic,
                     d->Case.Unknown.PartitionOrNonLocal});
   }
   Message::Exchange(send, recv);
@@ -2149,7 +2158,7 @@ static std::vector<int> Dof_GroupKeys(const std::vector<DofKey> &keys,
 // of each partition, followed by the number of equations.
 static std::vector<std::vector<DofNumber> >
 Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
-               std::vector<int> &split)
+               std::vector<long long> &split)
 {
   const int np = Message::GetCommSize(), me = Message::GetCommRank();
   const int blocks = np + 1;
@@ -2167,9 +2176,9 @@ Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
                 MPI_COMM_WORLD);
 
   // the first number of each block on this home rank, and the partition split
-  std::vector<int> next(blocks);
+  std::vector<long long> next(blocks);
   split.assign(1, 0);
-  int total = Current.DofData->NbrDof;
+  long long total = Current.DofData->NbrDof;
   for(int b = 0; b < blocks; b++) {
     next[b] = total;
     for(int h = 0; h < np; h++) {
@@ -2181,7 +2190,7 @@ Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
   split.push_back(total);
 
   // number the Dofs and answer in the order of the received keys
-  std::vector<int> num(partitionOf.size());
+  std::vector<long long> num(partitionOf.size());
   for(std::size_t g = 0; g < partitionOf.size(); g++)
     num[g] = ++next[blockOf(partitionOf[g])];
   std::vector<std::vector<DofNumber> > numbers(np);
@@ -2195,7 +2204,7 @@ Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
 // the unnumbered Dofs of this rank (see Dof_SendKeysHome)
 static void
 Dof_SendNumbersBack(const std::vector<std::vector<DofNumber> > &numbers,
-                    int maxEntity, const std::vector<int> &pos)
+                    long long maxEntity, const std::vector<int> &pos)
 {
   std::vector<std::vector<DofNumber> > recv;
   Message::Exchange(numbers, recv);
@@ -2214,13 +2223,13 @@ static void Dof_ShareGlobalDofs()
   for(struct Dof *d : UnnumberedLocalDofs)
     if(d->Case.Unknown.PartitionOrNonLocal <= 0) globals.push_back(*d);
   Message::Gather(globals, true);
-  std::set<int> nonLocalEquations;
+  std::set<long long> nonLocalEquations;
   for(struct Dof &d : globals) {
     if(!Dof_Find(Current.DofData, &d, true)) Dof_Add(Current.DofData, &d);
     if(d.Case.Unknown.PartitionOrNonLocal < 0)
       nonLocalEquations.insert(d.Case.Unknown.NumDof);
   }
-  for(int n : nonLocalEquations)
+  for(long long n : nonLocalEquations)
     Current.DofData->NonLocalEquations.push_back(n);
 }
 
@@ -2248,24 +2257,26 @@ static void Dof_NumberUnknownDofLocal(void)
   // (see Dof_DefineAssociateDof), and they belong to the first rank as with
   // all the Dofs on all the ranks. All the ranks treat the global terms, in the
   // same order, so that they must all have given the same numbers.
-  int base[2] = {Current.DofData->NbrDof, -Current.DofData->NbrDof};
-  MPI_Allreduce(MPI_IN_PLACE, base, 2, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+  long long base[2] = {Current.DofData->NbrDof, -Current.DofData->NbrDof};
+  MPI_Allreduce(MPI_IN_PLACE, base, 2, MPI_LONG_LONG, MPI_MIN, MPI_COMM_WORLD);
   if(base[0] != -base[1]) {
     Message::Error("Rank-local Dofs (use -all-dofs): the ranks have numbered "
-                   "different associated Dofs (between %d and %d)",
+                   "different associated Dofs (between %lld and %lld)",
                    base[0], -base[1]);
     return;
   }
 
-  int maxEntity = 0;
+  long long maxEntity = 0;
   for(auto d : UnnumberedLocalDofs)
     if(d->Case.Unknown.PartitionOrNonLocal > 0)
       maxEntity = std::max(maxEntity, d->Entity);
-  MPI_Allreduce(MPI_IN_PLACE, &maxEntity, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &maxEntity, 1, MPI_LONG_LONG, MPI_MAX,
+                MPI_COMM_WORLD);
 
   // send the keys of the Dofs to their home rank, which numbers them and sends
   // their numbers back
-  std::vector<int> pos, split;
+  std::vector<int> pos;
+  std::vector<long long> split;
   std::vector<std::vector<DofKey> > keys = Dof_SendKeysHome(maxEntity, pos);
   Dof_SendNumbersBack(Dof_NumberKeys(keys, split), maxEntity, pos);
 
@@ -2346,8 +2357,8 @@ void Dof_NumberUnknownDof(void)
 // are numbered here, when they are defined: before the unknowns numbered by
 // Dof_NumberUnknownDof, and in the same order on all the ranks, which all treat
 // the global terms.
-void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
-                            bool Init, double *Val, double *Val2)
+void Dof_DefineAssociateDof(int E1, long long E2, int D1, long long D2,
+                            int NbrHar, bool Init, double *Val, double *Val2)
 {
   struct Dof Dof, Equ, *Equ_P;
 
@@ -2409,7 +2420,7 @@ void Dof_DefineAssociateDof(int E1, int E2, int D1, int D2, int NbrHar,
 
 // Whether the Dof (D1, D2) of the first harmonic is defined in the current
 // system (in its tree in the pre-processing, in its list otherwise)
-bool Dof_IsDefined(int D1, int D2)
+bool Dof_IsDefined(int D1, long long D2)
 {
   struct Dof Dof;
   Dof.NumType = D1;
@@ -2444,7 +2455,8 @@ static struct Dof *Dof_FindAuxiliary(struct DofData *DofData_P, int neighbor,
   return NULL;
 }
 
-struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, int D2, int D3)
+struct Dof *Dof_GetDofStruct(struct DofData *DofData_P, int D1, long long D2,
+                             int D3)
 {
   struct Dof Dof;
 
@@ -2525,10 +2537,11 @@ static bool SubdomainElement = false;
 
 void Dof_SetSubdomainElement(bool in) { SubdomainElement = in; }
 
-void Dof_AddSubdomainDof(int D1, int D2)
+void Dof_AddSubdomainDof(int D1, long long D2)
 {
   if(!SubdomainElement) return;
-  std::vector<std::pair<int, int> > &dofs = Current.DofData->SubdomainDofs;
+  std::vector<std::pair<int, long long> > &dofs =
+    Current.DofData->SubdomainDofs;
   // (the Dofs of an element are those of its neighbors: remove the duplicates
   // as they pile up)
   static std::size_t unique = 0;
@@ -2545,7 +2558,8 @@ void Dof_AddSubdomainDof(int D1, int D2)
 // unknowns of fixed Dofs) or that are linked to unknowns, through the whole
 // chain of the Link constraints (e.g. a corner linked twice by periodicity);
 // fixed Dofs are not in it. The rows owned by the rank are not added here.
-void Dof_GetSubdomainEquations(struct DofData *DofData_P, std::vector<int> &equ)
+void Dof_GetSubdomainEquations(struct DofData *DofData_P,
+                               std::vector<long long> &equ)
 {
   equ.clear();
   Dof_SortSubdomainDofs(DofData_P);
@@ -2581,7 +2595,7 @@ void Dof_SearchAuxiliaryDofs(bool search, int neighbor, bool end)
 
 void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
                                std::vector<int> &neighbors,
-                               std::vector<int> &keys)
+                               std::vector<long long> &keys)
 {
   neighbors.assign(DofData_P->NbrAuxiliaryDofs, -1);
   keys.assign(3 * DofData_P->NbrAuxiliaryDofs, 0);
@@ -2593,7 +2607,7 @@ void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
     for(std::size_t d = all[i].second; d < end; d++) {
       if(dofs[d].Type != DOF_AUXILIARY || !dofs[d].Case.Unknown.NumDof)
         continue;
-      const int e = dofs[d].Case.Unknown.NumDof - DofData_P->NbrDof - 1;
+      const int e = (int)(dofs[d].Case.Unknown.NumDof - DofData_P->NbrDof - 1);
       neighbors[e] = all[i].first;
       keys[3 * e] = dofs[d].NumType;
       keys[3 * e + 1] = dofs[d].Entity;
@@ -2602,11 +2616,11 @@ void Dof_GetAuxiliaryEquations(struct DofData *DofData_P,
   }
 }
 
-static bool Dof_IsInSubdomain(struct DofData *DofData_P, int D1, int D2)
+static bool Dof_IsInSubdomain(struct DofData *DofData_P, int D1, long long D2)
 {
   return std::binary_search(DofData_P->SubdomainDofs.begin(),
                             DofData_P->SubdomainDofs.end(),
-                            std::pair<int, int>(D1, D2));
+                            std::pair<int, long long>(D1, D2));
 }
 
 // (Dof_DefineAuxiliaryDof looks for the Dofs in those of the subdomain, which
@@ -2617,14 +2631,14 @@ void Dof_StartAuxiliaryDofs(struct DofData *DofData_P)
   DofData_P->DefinedAuxiliaryDofs.clear();
 }
 
-void Dof_DefineAuxiliaryDof(int D1, int D2, int Constraint,
-                            const double Value[], int D2_Link)
+void Dof_DefineAuxiliaryDof(int D1, long long D2, int Constraint,
+                            const double Value[], long long D2_Link)
 {
   if(Dof_IsInSubdomain(Current.DofData, D1, D2)) return;
   // (an initial value leaves it unknown)
   if(Constraint == INIT || Constraint == INITFROMRESOLUTION) Constraint = NONE;
   struct DefinedAuxiliaryDof a = {
-    NeighborOfAuxiliaryDofs, D1, D2, Constraint, 0, 1., 0., EndOfAuxiliaryDofs};
+    NeighborOfAuxiliaryDofs, D1, Constraint, D2, 0, 1., 0., EndOfAuxiliaryDofs};
   if(Constraint == CST_LINK || Constraint == CST_LINKCPLX) {
     a.EntityRef = D2_Link;
     a.Coef = Value[0];
@@ -2661,7 +2675,7 @@ void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
   // the definitions of the ends: none for a Dof that another element defines,
   // for whatever neighbor, and no neighbor (-2) for the other ones if the
   // unknowns are by neighbor
-  std::set<std::pair<int, int> > notOfEnds;
+  std::set<std::pair<int, long long> > notOfEnds;
   for(const struct DefinedAuxiliaryDof &a : all)
     if(!a.End) notOfEnds.insert({a.NumType, a.Entity});
   std::vector<struct DefinedAuxiliaryDof> kept;
@@ -2681,7 +2695,7 @@ void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
     if((a.Constraint == CST_LINK || a.Constraint == CST_LINKCPLX) &&
        !Dof_IsInSubdomain(DofData_P, a.NumType, a.EntityRef))
       all.push_back(
-        {a.Neighbor, a.NumType, a.EntityRef, NONE, 0, 1., 0., a.End});
+        {a.Neighbor, a.NumType, NONE, a.EntityRef, 0, 1., 0., a.End});
   }
   Dof_SortDefinedAuxiliaryDofs(all);
 
@@ -2736,14 +2750,14 @@ void Dof_NumberAuxiliaryDofs(struct DofData *DofData_P)
   // (the array of the dummy Dofs of a multi-harmonic system is read for all
   // the equations)
   if(DofData_P->DummyDof) {
-    const int n = DofData_P->NbrDof + DofData_P->NbrAuxiliaryDofs;
+    const long long n = DofData_P->NbrDof + DofData_P->NbrAuxiliaryDofs;
     DofData_P->DummyDof =
       (int *)Realloc(DofData_P->DummyDof, (n + 1) * sizeof(int));
-    for(int k = DofData_P->NbrDof; k < n; k++) DofData_P->DummyDof[k] = 0;
+    for(long long k = DofData_P->NbrDof; k < n; k++) DofData_P->DummyDof[k] = 0;
   }
 }
 
-void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
+void Dof_UpdateAssignFixedDof(int D1, long long D2, int NbrHar, double *Val,
                               double *Val2)
 {
   struct Dof Dof, *Dof_P;
@@ -2760,7 +2774,8 @@ void Dof_UpdateAssignFixedDof(int D1, int D2, int NbrHar, double *Val,
   }
 }
 
-void Dof_UpdateLinkDof(int D1, int D2, int NbrHar, double Value[], int D2_Link)
+void Dof_UpdateLinkDof(int D1, long long D2, int NbrHar, double Value[],
+                       long long D2_Link)
 {
   struct Dof Dof, *Dof_P;
   int k;
@@ -2793,18 +2808,18 @@ bool Dof_HasRankPartitions()
 
 // Whether equation n (starting at 0) of the system is non-local, i.e. a global
 // quantity coupled to many entities, whose equation belongs to the last rank
-bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, int n)
+bool Dof_IsNonLocalEquation(const struct DofData *DofData_P, long long n)
 {
   static int id = -1; // of the system in equ
   static std::size_t nb = 0;
-  static std::unordered_set<int> equ;
-  const std::vector<int> &nl = DofData_P->NonLocalEquations;
+  static std::unordered_set<long long> equ;
+  const std::vector<long long> &nl = DofData_P->NonLocalEquations;
   if(nl.empty()) return false;
   if(id != DofData_P->Id || nb != nl.size()) {
     id = DofData_P->Id;
     nb = nl.size();
     equ.clear();
-    for(int e : nl) equ.insert(e - 1); // equation numbers start at 1
+    for(long long e : nl) equ.insert(e - 1); // equation numbers start at 1
   }
   return equ.count(n) > 0;
 }
@@ -3039,7 +3054,8 @@ void Dof_FlushElementaryMatrix()
   if(!Pending.Mat) return;
   const int NbrEqu = (int)Pending.Equ.size(), NbrDof = (int)Pending.Dof.size();
   const int NbrHar = Pending.NbrHar;
-  static std::vector<int> row, col, order, cols;
+  static std::vector<long long> row, col, cols;
+  static std::vector<int> order;
   static std::vector<double> rowCoef, colCoef, re, im;
 
   // follows the links with real coefficients
@@ -3514,7 +3530,7 @@ void Dof_TransferDof(struct DofData *DofData_P1, struct DofData **DofData_P2)
   // a surface whose elements belong to the other ranks). The ranks tell each
   // other which Dofs still wait, and those that have them send their values.
   std::vector<struct Dof *> waiting;
-  std::vector<int> keys;
+  std::vector<long long> keys;
   const bool tree1 = (DofData_P1->DofTree != NULL);
   WaitingDofs = &waiting;
   if((*DofData_P2)->DofTree)
@@ -3540,9 +3556,9 @@ void Dof_TransferDof(struct DofData *DofData_P1, struct DofData **DofData_P2)
   std::vector<double> answers;
   for(i = 0; i < (int)keys.size() / 3; i++) {
     struct Dof Dof;
-    Dof.NumType = keys[3 * i];
+    Dof.NumType = (int)keys[3 * i];
     Dof.Entity = keys[3 * i + 1];
-    Dof.Harmonic = keys[3 * i + 2];
+    Dof.Harmonic = (int)keys[3 * i + 2];
     if(!(Dof_P = Dof_Find(DofData_P1, &Dof, tree1))) continue;
     double d[5] = {(double)i, 0., 0., 0., 0.};
     Dof_GetValuesToTransfer(DofData_P1, Dof_P, &Val, &Val2);
@@ -3592,11 +3608,11 @@ void Print_DofNumber(struct Dof *Dof_P)
 {
   switch(Dof_P->Type) {
   case DOF_UNKNOWN:
-    printf("%d(%d) ", Dof_P->Case.Unknown.NumDof, Dof_P->Entity);
+    printf("%lld(%lld) ", Dof_P->Case.Unknown.NumDof, Dof_P->Entity);
     break;
-  case DOF_FIXED: printf("Fixed(%d) ", Dof_P->Entity); break;
+  case DOF_FIXED: printf("Fixed(%lld) ", Dof_P->Entity); break;
   case DOF_FIXEDWITHASSOCIATE:
-    printf("Assoc-%d ", Dof_P->Case.FixedAssociate.NumDof);
+    printf("Assoc-%lld ", Dof_P->Case.FixedAssociate.NumDof);
     break;
   case DOF_LINK:
     printf("Link-");
@@ -3622,7 +3638,8 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
   struct GlobalQuantity *GlobalQuantity_P;
   struct Dof *Dof_P;
 
-  int i, j, k, l, iDof, ii, iit, iNum, iHar;
+  int i, j, k, l, ii, iit, iNum, iHar;
+  long long iDof;
   int Nbr_Formulation, Index_Formulation;
   int *DummyDof;
   double FrequencySpectrum, *Val_Pulsation;
@@ -3666,8 +3683,8 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
               FunctionSpace_P->BasisFunction, k);
             iNum = ((struct BasisFunction *)BasisFunction_P)->Num;
             ii = iit = 0;
-            for(iDof = 0; iDof < List_Nbr(DofData_P->DofList); iDof++) {
-              Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, iDof);
+            for(int d = 0; d < List_Nbr(DofData_P->DofList); d++) {
+              Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, d);
               if(Dof_P->Type == DOF_UNKNOWN && Dof_P->NumType == iNum) {
                 iit++;
                 if(Dof_P->Harmonic == iHar || Dof_P->Harmonic == iHar + 1) {
@@ -3691,8 +3708,8 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
               FunctionSpace_P->GlobalQuantity, k);
             iNum = ((struct GlobalQuantity *)GlobalQuantity_P)->Num;
             ii = iit = 0;
-            for(iDof = 0; iDof < List_Nbr(DofData_P->DofList); iDof++) {
-              Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, iDof);
+            for(int d = 0; d < List_Nbr(DofData_P->DofList); d++) {
+              Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, d);
               if(Dof_P->Type == DOF_UNKNOWN && Dof_P->NumType == iNum) {
                 iit++;
                 if(Dof_P->Harmonic == iHar || Dof_P->Harmonic == iHar + 1) {
@@ -3720,13 +3737,13 @@ void Dof_GetDummies(struct DefineSystem *DefineSystem_P,
     if(DummyDof[iDof]) i++;
 
     if(Message::GetVerbosity() == 99) {
-      Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, iDof);
-      Message::Debug("Dof Num iHar, Entity %d %d %d", iDof, Dof_P->NumType,
-                     Dof_P->Harmonic, Dof_P->Entity);
+      Dof_P = (struct Dof *)List_Pointer(DofData_P->DofList, (int)iDof);
+      Message::Debug("Dof Num iHar, Entity %lld %d %d %lld", iDof,
+                     Dof_P->NumType, Dof_P->Harmonic, Dof_P->Entity);
     }
   }
 
-  Message::Info("N: %d - N with FrequencySpectrum: %d", DofData_P->NbrDof, i);
+  Message::Info("N: %lld - N with FrequencySpectrum: %d", DofData_P->NbrDof, i);
 }
 
 void Dof_GetOnlyMatrix(struct DofData *DofData_P, int k, gMatrix **A,

@@ -693,6 +693,13 @@ the @file{.res} file if the resolution saves its solutions). A large run that
 does its post-processing itself needs neither: the @code{-no-pre-res} option
 then saves the time and the space they take.
 
+The numbers of the nodes, edges, facets and elements of the mesh are 64-bit
+integers, as in Gmsh, and so are the numbers of the unknowns: a problem can
+have more than two billion of them. Each process still holds fewer than two
+billion elements and degrees of freedom, so that such a mesh is given as one
+file for each partition, and beyond two billion unknowns PETSc must be
+configured with 64-bit indices (@code{--with-64-bit-indices}).
+
 Some features need all the degrees of freedom on all the processes: GetDP
 then defines them all, as with the @code{-all-dofs} option, and says so in an
 information message. This is the case for a moving band, integral quantities,
@@ -8838,7 +8845,12 @@ the application of constraints.
 @item
 Each degree of freedom is coded with three integer values, which are the
 associated basis function, entity and harmonic numbers, i.e.,
-@var{dof-basis-function-number}, @var{dof-entity} and @var{dof-harmonic}.
+@var{dof-basis-function-number}, @var{dof-entity} and @var{dof-harmonic}. The
+entity is the number of a node, an edge, a facet or an element of the mesh (or
+of a region, for a global quantity): these numbers are 64-bit integers, as in
+Gmsh, and can exceed two billion on large meshes. So are the numbers of the
+equations (@var{equation-number}, @var{dof-associate-dof-number},
+@var{first-equation-of-partition} and @var{number-of-dof}).
 @item
 @var{nnz} is an internal number (the mesh partition, or negative for a
 nonlocal unknown). In complex arithmetic, each @var{dof-value} is written as
@@ -8846,9 +8858,9 @@ two numbers (real and imaginary parts).
 @item
 With @code{-bin}, the line @var{number-of-any-dof} @var{number-of-dof} ends
 with @code{binary}, and the degrees of freedom that follow are written in
-binary: for each one, the six integers @var{dof-basis-function-number},
+binary: for each one, six 64-bit integers (@var{dof-basis-function-number},
 @var{dof-entity}, @var{dof-harmonic}, @var{dof-type} and two integers of its
-@var{dof-data}, followed by its values as doubles (real and imaginary
+@var{dof-data}), followed by its values as doubles (real and imaginary
 parts): 2 for the types 2, 3, 7 and 8 (the value, or the coefficient of the
 link), 4 for the type 5 and none for the others.
 @item
@@ -8861,7 +8873,8 @@ process writes its own in its @code{$DofData} fields, or the process that
 writes the file writes those of all the processes. A later run with
 @code{-getdp_mesh_overlap} on the same number of processes reads them to build
 the subdomains of the domain decomposition preconditioners. With
-@code{-bin}, the pairs of integers are written in binary after the line of
+@code{-bin}, the pairs of integers are written in binary (as 64-bit
+integers) after the line of
 @var{number-of-subdomain-dofs}, which then ends with @code{binary}.
 @item
 The file also holds fields with the geometrical data that the later stages

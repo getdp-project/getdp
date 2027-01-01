@@ -150,7 +150,7 @@ void Pos_PrintGroup(struct PostSubOperation *PSO_P)
         if(!GeoElement->NbrEdges) Geo_CreateEdgesOfElement(GeoElement);
         for(i = 0; i < GeoElement->NbrEdges; i++) {
           if(List_Search(Group_P->ExtendedList, &GeoElement->NumEdges[i],
-                         fcmp_absint)) {
+                         fcmp_abslonglong)) {
             NumNodes = Geo_GetNodesOfEdgeInElement(GeoElement, i);
             SL->Index = iGeo;
             SL->x[0] = x[abs(NumNodes[0]) - 1];
@@ -170,7 +170,7 @@ void Pos_PrintGroup(struct PostSubOperation *PSO_P)
         if(!GeoElement->NbrFacets) Geo_CreateFacetsOfElement(GeoElement);
         for(i = 0; i < GeoElement->NbrFacets; i++) {
           if(List_Search(Group_P->ExtendedList, &GeoElement->NumFacets[i],
-                         fcmp_absint)) {
+                         fcmp_abslonglong)) {
             NumNodes = Geo_GetNodesOfFacetInElement(GeoElement, i);
             if(!NumNodes[3]) { // we have triangle
               ST->Index = iGeo;

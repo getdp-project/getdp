@@ -53,13 +53,13 @@ static bool _getSubdomainRows(struct DofData *D, PetscInt n, PetscInt lo,
   int recorded = D->HasSubdomain;
   MPI_Allreduce(MPI_IN_PLACE, &recorded, 1, MPI_INT, MPI_MIN, comm);
   if(!recorded) return false;
-  std::vector<int> equ;
+  std::vector<long long> equ;
   Dof_GetSubdomainEquations(D, equ);
   rows.clear();
   rows.reserve(equ.size() + hi - lo);
   for(PetscInt i = lo; i < hi; i++) rows.push_back(i);
-  for(int e : equ)
-    if(e >= 0 && e < n && (e < lo || e >= hi)) rows.push_back(e);
+  for(long long e : equ)
+    if(e >= 0 && e < n && (e < lo || e >= hi)) rows.push_back((PetscInt)e);
   std::sort(rows.begin(), rows.end());
   return true;
 }

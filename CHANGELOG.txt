@@ -1,15 +1,16 @@
 4.0.0 (Work-in-progress): new documentation with a step-by-step tutorial; faster
 parsing, assembly, integral quantities and post-processing, with less memory;
 improved MPI support (meshes partitioned when read, each process holding the
-unknowns of its partition, parallel output); hierarchical function spaces of
-arbitrary order (BF_*Legendre) and 2nd order edge elements on all element types;
-automatic entities, Jacobians and integration rules (Auto); automatic iterative
-solvers (-getdp_solver auto) and domain decomposition, overlapping or
-substructured, with optimized transmission conditions; inexact Newton, line
-search and PETSc SNES in SolveNL; 2nd order time stepping for nonlinear problems
-and circuits (TimeLoopMidpoint, TimeLoopBDF); faster multi-harmonic analysis,
-which can start a time stepping; mesh-based field maps on high-order elements
-and VTU output; new ReadTable, SingleProcess and ValueFromMap.
+unknowns of its partition, parallel output, 64-bit numbers for the mesh entities
+and the unknowns); hierarchical function spaces of arbitrary order
+(BF_*Legendre) and 2nd order edge elements on all element types; automatic
+entities, Jacobians and integration rules (Auto); automatic iterative solvers
+(-getdp_solver auto) and domain decomposition, overlapping or substructured,
+with optimized transmission conditions; inexact Newton, line search and PETSc
+SNES in SolveNL; 2nd order time stepping for nonlinear problems and circuits
+(TimeLoopMidpoint, TimeLoopBDF); faster multi-harmonic analysis, which can start
+a time stepping; mesh-based field maps on high-order elements and VTU output;
+new ReadTable, SingleProcess and ValueFromMap.
 Incompatible changes: output files are relative to the main file; SLEPc is the
 default eigensolver; new .res (1.2) and .pre formats (the .pre files of older
 versions with edges or facets are not read any more); quantities without Dof{}

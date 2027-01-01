@@ -22,12 +22,12 @@
 // and what is computed on them is then combined over the ranks. Returns the
 // range of entries of this rank, and true if the vector is distributed (the
 // ranks can also all have the same sequential vector).
-static bool Get_OwnedRange(gVector *x, int *low, int *high)
+static bool Get_OwnedRange(gVector *x, long long *low, long long *high)
 {
   LinAlg_GetLocalVectorRange(x, low, high);
 #if defined(HAVE_MPI)
   if(Message::GetCommSize() > 1 && Message::GetIsCommWorld()) {
-    int n;
+    long long n;
     LinAlg_GetVectorSize(x, &n);
     long long owned = *high - *low, total = 0;
     MPI_Allreduce(&owned, &total, 1, MPI_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
@@ -47,7 +47,7 @@ static void Combine(bool distributed, double *sums, int nsums, double *max)
 #endif
 }
 
-static double Get_AbsInVector(gVector *x, int i)
+static double Get_AbsInVector(gVector *x, long long i)
 {
   double re, im = 0.;
   if(gSCALAR_SIZE == 1)
@@ -64,14 +64,14 @@ void Cal_SolutionErrorRatio(gVector *dx, gVector *x, double reltol,
   // this call (e.g. xCurrent - xPrevious)
   LinAlg_UpdateGhosts();
 
-  int xLength, low, high;
+  long long xLength, low, high;
   LinAlg_GetVectorSize(dx, &xLength);
   bool distributed = Get_OwnedRange(dx, &low, &high);
 
   // sum, sum of squares, number of invalid values and largest value of the
   // error ratios
   double sums[3] = {0., 0., 0.}, max = 0.;
-  for(int i = low; i < high; i++) {
+  for(long long i = low; i < high; i++) {
     double ratio =
       Get_AbsInVector(dx, i) / (abstol + reltol * Get_AbsInVector(x, i));
     if(ratio != ratio || // Solution is NaN
@@ -113,14 +113,14 @@ void Cal_SolutionError(gVector *dx, gVector *x, double *MeanError)
   // see Cal_SolutionErrorRatio (dx may just have been scaled)
   LinAlg_UpdateGhosts();
 
-  int n, low, high;
+  long long n, low, high;
   LinAlg_GetVectorSize(dx, &n);
   bool distributed = Get_OwnedRange(dx, &low, &high);
 
   // the norm of each entry of x and of dx
   std::vector<double> nx(high - low), ndx(high - low);
   double moy[2] = {0., 0.};
-  for(int i = low; i < high; i++) {
+  for(long long i = low; i < high; i++) {
     nx[i - low] = Get_AbsInVector(x, i);
     ndx[i - low] = Get_AbsInVector(dx, i);
     moy[0] += nx[i - low];
@@ -131,7 +131,7 @@ void Cal_SolutionError(gVector *dx, gVector *x, double *MeanError)
 
   if(xmoy > 1.e-30) {
     double tol = xmoy * 1.e-10, errsqr = 0.;
-    for(int i = low; i < high; i++)
+    for(long long i = low; i < high; i++)
       errsqr += (nx[i - low] > tol) ? ndx[i - low] / nx[i - low] : ndx[i - low];
     Combine(distributed, &errsqr, 1, NULL);
     *MeanError = errsqr / (double)n;

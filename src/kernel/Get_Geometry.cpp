@@ -1951,7 +1951,7 @@ void ChangeOfCoordinates(int Type,
 // dimension (e.g. a surface not in the plane z = 0 in 3D)
 static void Error_NullDeterminant(struct Element *Element, const char *Name)
 {
-  Message::Error("Null determinant in '%s' on element %d (%s) of region %d: "
+  Message::Error("Null determinant in '%s' on element %lld (%s) of region %d: "
                  "degenerate element, or Jacobian of the volume (Vol...) on an "
                  "element of lower dimension (use Sur... on surfaces, Lin... "
                  "on curves)",

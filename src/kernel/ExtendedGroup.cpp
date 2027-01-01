@@ -26,30 +26,35 @@
 #include <mpi.h>
 #endif
 
-int fcmp_int2(const void *a, const void *b)
+int fcmp_num2(const void *a, const void *b)
 {
-  static int result;
-  if((result = ((struct TwoInt *)a)->Int1 - ((struct TwoInt *)b)->Int1) != 0)
-    return result;
-  return ((struct TwoInt *)a)->Int2 - ((struct TwoInt *)b)->Int2;
+  const struct TwoNum *x = (const struct TwoNum *)a;
+  const struct TwoNum *y = (const struct TwoNum *)b;
+  if(x->Num1 != y->Num1) return (x->Num1 < y->Num1) ? -1 : 1;
+  if(x->Num2 != y->Num2) return (x->Num2 < y->Num2) ? -1 : 1;
+  return 0;
 }
 
-int fcmp_absint2(const void *a, const void *b)
+int fcmp_absnum2(const void *a, const void *b)
 {
-  static int result;
-  if((result =
-        abs(((struct TwoInt *)a)->Int1) - abs(((struct TwoInt *)b)->Int1)) != 0)
-    return result;
-  return abs(((struct TwoInt *)a)->Int2) - abs(((struct TwoInt *)b)->Int2);
+  const struct TwoNum *x = (const struct TwoNum *)a;
+  const struct TwoNum *y = (const struct TwoNum *)b;
+  if(llabs(x->Num1) != llabs(y->Num1))
+    return (llabs(x->Num1) < llabs(y->Num1)) ? -1 : 1;
+  if(llabs(x->Num2) != llabs(y->Num2))
+    return (llabs(x->Num2) < llabs(y->Num2)) ? -1 : 1;
+  return 0;
 }
 
-// Membership test in the sorted lists of integers of groups (List_Search with
-// fcmp_int), done for every Dof of every element when treating constraints:
-// large lists get a bitmap, cached until the list changes or groups are
-// (re)generated
+// Membership test in the sorted lists of integers of groups (List_Search),
+// done for every Dof of every element when treating constraints: large lists
+// get a bitmap, cached until the list changes or groups are (re)generated.
+// The lists of regions hold int (IsIntInList), those of the entities of the
+// mesh (nodes, edges, facets, elements) hold long long (IsNumInList).
 struct EntityBitmap {
   const void *array = nullptr;
-  int n = 0, min = 0;
+  int n = 0;
+  long long min = 0;
   bool use = false; // false if the entity range is too sparse for a bitmap
   std::vector<bool> bits;
 };
@@ -66,12 +71,16 @@ static void ClearEntityBitmaps()
   LastEntityBitmap = nullptr;
 }
 
-static bool IsIntInList(List_T *List, int Entity)
+// (T is the type of the integers of the list, int or long long, and fcmp the
+// function that compares them)
+template <class T>
+static bool IsInSortedList(List_T *List, T Entity,
+                           int (*fcmp)(const void *a, const void *b))
 {
   int n = List_Nbr(List);
-  if(n < 64) return List_Search(List, &Entity, fcmp_int);
+  if(n < 64) return List_Search(List, &Entity, fcmp);
   // (without marking the list as unsorted: List_Search would sort it again)
-  int *a = (int *)List_Pointer_NoChange(List, 0);
+  T *a = (T *)List_Pointer_NoChange(List, 0);
   if(List != LastEntityList || !LastEntityBitmap) {
     LastEntityList = List;
     LastEntityBitmap = &EntityBitmaps[List];
@@ -80,7 +89,7 @@ static bool IsIntInList(List_T *List, int Entity)
   if(b.array != (const void *)a || b.n != n) {
     b.array = a;
     b.n = n;
-    int min = a[0], max = a[0];
+    T min = a[0], max = a[0];
     for(int i = 1; i < n; i++) {
       min = std::min(min, a[i]);
       max = std::max(max, a[i]);
@@ -93,10 +102,16 @@ static bool IsIntInList(List_T *List, int Entity)
       for(int i = 0; i < n; i++) b.bits[a[i] - min] = true;
     }
   }
-  if(!b.use) return List_Search(List, &Entity, fcmp_int);
+  if(!b.use) return List_Search(List, &Entity, fcmp);
   return Entity >= b.min && (size_t)(Entity - b.min) < b.bits.size() &&
          b.bits[Entity - b.min];
 }
+
+static bool IsIntInList(List_T *List, int Entity)
+{ return IsInSortedList<int>(List, Entity, fcmp_int); }
+
+static bool IsNumInList(List_T *List, long long Entity)
+{ return IsInSortedList<long long>(List, Entity, fcmp_longlong); }
 
 // Whether a group of elements can be a domain (the In of a term, a support).
 // The list of ElementsOf[..., ConnectedTo ...] holds pairs for Trace (an
@@ -115,7 +130,8 @@ bool Check_IsElementsOfDomain(struct Group *Group_P)
   return false;
 }
 
-int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
+int Check_IsEntityInExtendedGroup(struct Group *Group_P, long long Entity,
+                                  int Flag)
 {
   // (the entities of a group are those of the mesh for which it was first
   // used: they are not generated again for another one)
@@ -140,18 +156,18 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
       ((!Group_P->InitialList &&
         !(Group_P->FunctionType == EDGESOF &&
           Group_P->SuppListType == SUPPLIST_CONNECTEDTO)) ||
-       (IsIntInList(Group_P->ExtendedList, Entity))) &&
+       (IsNumInList(Group_P->ExtendedList, Entity))) &&
       (!Group_P->InitialSuppList ||
        ((Group_P->SuppListType == SUPPLIST_CONNECTEDTO) ||
         // anything remaining in ExtendedSuppList is checked as an exclusion
-        !IsIntInList(Group_P->ExtendedSuppList, Entity))));
+        !IsNumInList(Group_P->ExtendedSuppList, Entity))));
 
   case ELEMENTSOF:
     if(!Check_IsElementsOfDomain(Group_P)) return 0;
   case EDGESOFTREEIN:
   case FACETSOFTREEIN:
     if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
-    return (IsIntInList(Group_P->ExtendedList, Entity));
+    return (IsNumInList(Group_P->ExtendedList, Entity));
 
   case GROUPSOFNODESOF:
   case GROUPSOFEDGESOF:
@@ -159,7 +175,8 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
   case REGION:
   case GROUPOFREGIONSOF:
   case GLOBAL:
-    return ((Flag) ? IsIntInList(Group_P->InitialList, Entity) : 1);
+    // (the entity is a region)
+    return ((Flag) ? IsIntInList(Group_P->InitialList, (int)Entity) : 1);
 
   case GROUPSOFEDGESONNODESOF:
     // the entities are nodes; for a constraint (Flag), the nodes of the
@@ -169,11 +186,11 @@ int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag)
       if(!Group_P->ExtendedSuppList2)
         Generate_ElementaryEntities(Group_P->InitialList,
                                     &Group_P->ExtendedSuppList2, NODESOF);
-      if(!IsIntInList(Group_P->ExtendedSuppList2, Entity)) return 0;
+      if(!IsNumInList(Group_P->ExtendedSuppList2, Entity)) return 0;
     }
     if(!Group_P->InitialSuppList) return 1;
     if(!Group_P->ExtendedSuppList) Generate_ExtendedGroup(Group_P);
-    return !IsIntInList(Group_P->ExtendedSuppList, Entity);
+    return !IsNumInList(Group_P->ExtendedSuppList, Entity);
 
   default:
     Message::Error("Unknown function type for Group '%s'", Group_P->Name);
@@ -255,12 +272,12 @@ void Generate_TreesOverRanks()
       n = List_Nbr(Group_P->ExtendedList);
     }
     MPI_Bcast(&n, 1, MPI_INT, 0, MPI_COMM_WORLD);
-    std::vector<int> entities(n + 1);
+    std::vector<long long> entities(n + 1);
     if(!Message::GetCommRank())
       for(int k = 0; k < n; k++) List_Read(Group_P->ExtendedList, k, &entities[k]);
-    MPI_Bcast(&entities[0], n, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&entities[0], n, MPI_LONG_LONG, 0, MPI_COMM_WORLD);
     if(Message::GetCommRank()) {
-      Group_P->ExtendedList = List_Create(n + 1, 1000, sizeof(int));
+      Group_P->ExtendedList = List_Create(n + 1, 1000, sizeof(long long));
       for(int k = 0; k < n; k++) List_Add(Group_P->ExtendedList, &entities[k]);
       Geo_AddGroupForPRE(Group_P->Num);
     }
@@ -378,9 +395,9 @@ void Generate_ExtendedGroup(struct Group *Group_P)
     // create multimap for fast searches in the extended group, even when
     // multi-valued
     for(int i = 0; i < List_Nbr(Group_P->ExtendedList); i++) {
-      TwoInt k;
+      TwoNum k;
       List_Read(Group_P->ExtendedList, i, &k);
-      Group_P->ExtendedListForSearch.insert(std::make_pair(abs(k.Int1), k));
+      Group_P->ExtendedListForSearch.insert(std::make_pair(llabs(k.Num1), k));
     }
     break;
   }
@@ -397,11 +414,12 @@ void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
                                  int Type_Entity)
 {
   struct Geo_Element *GeoElement;
-  int Nbr_Element, i_Element, Num_Entity;
-  int Nbr_Entity = 0, i_Entity, *Num_Entities = NULL;
+  int Nbr_Element, i_Element;
+  int Nbr_Entity = 0, i_Entity;
+  long long Num_Entity, *Num_Entities = NULL, Num_Volume = 0;
 
   if(InitialList != NULL) {
-    std::vector<int> Entities;
+    std::vector<long long> Entities;
 
     Nbr_Element = Geo_GetNbrGeoElements();
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
@@ -427,11 +445,12 @@ void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
         case VOLUMESOF:
         case GROUPOFREGIONSOF:
           Nbr_Entity = 1;
-          Num_Entities = &GeoElement->Num;
+          Num_Volume = GeoElement->Num;
+          Num_Entities = &Num_Volume;
           break;
         }
         for(i_Entity = 0; i_Entity < Nbr_Entity; i_Entity++) {
-          Num_Entity = abs(Num_Entities[i_Entity]);
+          Num_Entity = llabs(Num_Entities[i_Entity]);
           Entities.push_back(Num_Entity);
         }
       }
@@ -440,8 +459,8 @@ void Generate_ElementaryEntities(List_T *InitialList, List_T **ExtendedList,
     std::sort(Entities.begin(), Entities.end());
     Entities.erase(std::unique(Entities.begin(), Entities.end()),
                    Entities.end());
-    *ExtendedList = List_Create(std::max(1, (int)Entities.size()), 1,
-                                sizeof(int));
+    *ExtendedList =
+      List_Create(std::max(1, (int)Entities.size()), 1, sizeof(long long));
     for(auto e : Entities) List_Add(*ExtendedList, &e);
   }
 }
@@ -451,19 +470,19 @@ void Generate_GroupsOfNodes(List_T *InitialList, List_T **ExtendedList)
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity;
-  struct TwoInt Num_GroupOfNodes;
+  struct TwoNum Num_GroupOfNodes;
 
-  Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_int2);
+  Entity_Tr = Tree_Create(sizeof(struct TwoNum), fcmp_num2);
 
   Nbr_Element = Geo_GetNbrGeoElements();
   for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     GeoElement = Geo_GetGeoElement(i_Element);
 
     if(List_Search(InitialList, &GeoElement->Region, fcmp_int)) {
-      Num_GroupOfNodes.Int2 = GeoElement->Region;
+      Num_GroupOfNodes.Num2 = GeoElement->Region;
 
       for(i_Entity = 0; i_Entity < GeoElement->NbrNodes; i_Entity++) {
-        Num_GroupOfNodes.Int1 = GeoElement->NumNodes[i_Entity];
+        Num_GroupOfNodes.Num1 = GeoElement->NumNodes[i_Entity];
 
         if(!Tree_Search(Entity_Tr, &Num_GroupOfNodes)) {
           Tree_Add(Entity_Tr, &Num_GroupOfNodes);
@@ -481,17 +500,17 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
-  int Nbr_Element, i_Element, i_Entity, Num_Element;
-  int Num_Node;
+  int Nbr_Element, i_Element, i_Entity;
+  long long Num_Element, Num_Node;
   const int *Num_Nodes;
-  struct TwoInt Num_GroupOfEdges, *Key1_P, *Key2_P;
+  struct TwoNum Num_GroupOfEdges, *Key1_P, *Key2_P;
   List_T *ExtendedAuxList;
   struct Group *GroupForSupport_P;
   int MultiValuedGroup = 0;
 
   switch(Type_SuppList) {
   case SUPPLIST_INSUPPORT:
-    Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_absint2);
+    Entity_Tr = Tree_Create(sizeof(struct TwoNum), fcmp_absnum2);
     if(List_Nbr(InitialList)) {
       Generate_GroupsOfNodes(InitialList, &ExtendedAuxList);
 
@@ -529,21 +548,21 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
         for(i_Entity = 0; i_Entity < GeoElement->NbrEdges; i_Entity++) {
           Num_Nodes = Geo_GetNodesOfEdgeInElement(GeoElement, i_Entity);
           Num_Node = GeoElement->NumNodes[abs(Num_Nodes[0]) - 1];
-          Key1_P =
-            (struct TwoInt *)List_PQuery(ExtendedAuxList, &Num_Node, fcmp_int);
+          Key1_P = (struct TwoNum *)List_PQuery(ExtendedAuxList, &Num_Node,
+                                                fcmp_longlong);
           Num_Node = GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
-          Key2_P =
-            (struct TwoInt *)List_PQuery(ExtendedAuxList, &Num_Node, fcmp_int);
+          Key2_P = (struct TwoNum *)List_PQuery(ExtendedAuxList, &Num_Node,
+                                                fcmp_longlong);
 
-          if(Key1_P && (!Key2_P || (Key2_P->Int2 != Key1_P->Int2))) {
-            Num_GroupOfEdges.Int1 = -GeoElement->NumEdges[i_Entity];
-            Num_GroupOfEdges.Int2 = Key1_P->Int2;
+          if(Key1_P && (!Key2_P || (Key2_P->Num2 != Key1_P->Num2))) {
+            Num_GroupOfEdges.Num1 = -GeoElement->NumEdges[i_Entity];
+            Num_GroupOfEdges.Num2 = Key1_P->Num2;
             if(!Tree_Search(Entity_Tr, &Num_GroupOfEdges))
               Tree_Add(Entity_Tr, &Num_GroupOfEdges);
           }
-          if(Key2_P && (!Key1_P || (Key1_P->Int2 != Key2_P->Int2))) {
-            Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity];
-            Num_GroupOfEdges.Int2 = Key2_P->Int2;
+          if(Key2_P && (!Key1_P || (Key1_P->Num2 != Key2_P->Num2))) {
+            Num_GroupOfEdges.Num1 = GeoElement->NumEdges[i_Entity];
+            Num_GroupOfEdges.Num2 = Key2_P->Num2;
             if(!Tree_Search(Entity_Tr, &Num_GroupOfEdges))
               Tree_Add(Entity_Tr, &Num_GroupOfEdges);
           }
@@ -560,7 +579,7 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
   case SUPPLIST_NONE:
   default:
     MultiValuedGroup = 1;
-    *ExtendedList = List_Create(10, 10, sizeof(struct TwoInt));
+    *ExtendedList = List_Create(10, 10, sizeof(struct TwoNum));
     if(List_Nbr(InitialList)) {
       Generate_GroupsOfNodes(InitialList, &ExtendedAuxList);
       Nbr_Element = Geo_GetNbrGeoElements();
@@ -576,14 +595,14 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
           for(i_Entity = 0; i_Entity < GeoElement->NbrEdges; i_Entity++) {
             Num_Nodes = Geo_GetNodesOfEdgeInElement(GeoElement, i_Entity);
             Num_Node = GeoElement->NumNodes[abs(Num_Nodes[0]) - 1];
-            Key1_P = (struct TwoInt *)List_PQuery(ExtendedAuxList, &Num_Node,
-                                                  fcmp_int);
+            Key1_P = (struct TwoNum *)List_PQuery(ExtendedAuxList, &Num_Node,
+                                                  fcmp_longlong);
             Num_Node = GeoElement->NumNodes[abs(Num_Nodes[1]) - 1];
-            Key2_P = (struct TwoInt *)List_PQuery(ExtendedAuxList, &Num_Node,
-                                                  fcmp_int);
+            Key2_P = (struct TwoNum *)List_PQuery(ExtendedAuxList, &Num_Node,
+                                                  fcmp_longlong);
             if(Key1_P && Key2_P) {
-              Num_GroupOfEdges.Int1 = GeoElement->NumEdges[i_Entity];
-              Num_GroupOfEdges.Int2 = GeoElement->Region;
+              Num_GroupOfEdges.Num1 = GeoElement->NumEdges[i_Entity];
+              Num_GroupOfEdges.Num2 = GeoElement->Region;
               List_Add(*ExtendedList, &Num_GroupOfEdges);
             }
           }
@@ -593,7 +612,7 @@ void Generate_GroupsOfEdges(List_T *InitialList, int Type_SuppList,
     }
     // prune list if we are not in the "forced" multivalued case
     if(!MultiValuedGroup) {
-      Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_absint2);
+      Entity_Tr = Tree_Create(sizeof(struct TwoNum), fcmp_absnum2);
       for(i_Entity = 0; i_Entity < List_Nbr(*ExtendedList); i_Entity++) {
         List_Read(*ExtendedList, i_Entity, &Num_GroupOfEdges);
         if(!Tree_Search(Entity_Tr, &Num_GroupOfEdges))
@@ -612,14 +631,14 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement;
   int Nbr_Element, i_Element, i_Entity;
-  int Num_Node;
+  long long Num_Node;
   const int *Num_Nodes;
-  struct TwoInt Num_GroupOfFacets;
+  struct TwoNum Num_GroupOfFacets;
   List_T *ExtendedAuxList;
 
   int MultiValuedGroup = 1;
 
-  *ExtendedList = List_Create(10, 10, sizeof(struct TwoInt));
+  *ExtendedList = List_Create(10, 10, sizeof(struct TwoNum));
 
   if(List_Nbr(InitialList)) {
     Generate_GroupsOfNodes(InitialList, &ExtendedAuxList);
@@ -642,15 +661,15 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
           int i = 0;
           while(Num_Nodes[i]) {
             Num_Node = GeoElement->NumNodes[abs(Num_Nodes[i]) - 1];
-            if(!List_PQuery(ExtendedAuxList, &Num_Node, fcmp_int)) {
+            if(!List_PQuery(ExtendedAuxList, &Num_Node, fcmp_longlong)) {
               found = false;
               break;
             }
             i++;
           }
           if(found) {
-            Num_GroupOfFacets.Int1 = GeoElement->NumFacets[i_Entity];
-            Num_GroupOfFacets.Int2 = GeoElement->Region;
+            Num_GroupOfFacets.Num1 = GeoElement->NumFacets[i_Entity];
+            Num_GroupOfFacets.Num2 = GeoElement->Region;
             List_Add(*ExtendedList, &Num_GroupOfFacets);
           }
         }
@@ -661,7 +680,7 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
 
   // prune list if we are not in the "forced" multivalued case
   if(!MultiValuedGroup) {
-    Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_absint2);
+    Entity_Tr = Tree_Create(sizeof(struct TwoNum), fcmp_absnum2);
     for(i_Entity = 0; i_Entity < List_Nbr(*ExtendedList); i_Entity++) {
       List_Read(*ExtendedList, i_Entity, &Num_GroupOfFacets);
       if(!Tree_Search(Entity_Tr, &Num_GroupOfFacets))
@@ -676,7 +695,7 @@ void Generate_GroupsOfFacets(List_T *InitialList, List_T **ExtendedList)
 void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
                                       List_T **ExtendedList)
 {
-  Tree_T *Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
+  Tree_T *Entity_Tr = Tree_Create(sizeof(long long), fcmp_longlong);
   int Nbr_Element = Geo_GetNbrGeoElements();
   for(int i_Element = 0; i_Element < Nbr_Element; i_Element++) {
     struct Geo_Element *Geo_Element = Geo_GetGeoElement(i_Element);
@@ -685,11 +704,11 @@ void Generate_EdgesConnectedToNodesOf(List_T *InitialList, List_T *NodeList,
       for(int i_Entity = 0; i_Entity < Geo_Element->NbrEdges; i_Entity++) {
         const int *Num_Nodes =
           Geo_GetNodesOfEdgeInElement(Geo_Element, i_Entity);
-        int N1 = Geo_Element->NumNodes[abs(Num_Nodes[0]) - 1];
-        int N2 = Geo_Element->NumNodes[abs(Num_Nodes[1]) - 1];
-        if(List_Search(NodeList, &N1, fcmp_absint) ^
-           List_Search(NodeList, &N2, fcmp_absint)) {
-          int Num_Edge = abs(Geo_Element->NumEdges[i_Entity]);
+        long long N1 = Geo_Element->NumNodes[abs(Num_Nodes[0]) - 1];
+        long long N2 = Geo_Element->NumNodes[abs(Num_Nodes[1]) - 1];
+        if(List_Search(NodeList, &N1, fcmp_abslonglong) ^
+           List_Search(NodeList, &N2, fcmp_abslonglong)) {
+          long long Num_Edge = llabs(Geo_Element->NumEdges[i_Entity]);
           if(!Tree_Search(Entity_Tr, &Num_Edge)) Tree_Add(Entity_Tr, &Num_Edge);
         }
       }
@@ -749,7 +768,7 @@ public:
   struct Geo_Element *geoElement;
 };
 
-typedef std::pair<int, ElementInBubble> K_ElementInBubble;
+typedef std::pair<long long, ElementInBubble> K_ElementInBubble;
 
 class EntityOnSur {
 public:
@@ -759,7 +778,8 @@ public:
 public:
   double X[3], X_normal[3];
   // its vertices (those of its first order element), in order
-  int NbrNodes, NumNodes[4];
+  int NbrNodes;
+  long long NumNodes[4];
 };
 
 template <class K, class T> class Map {
@@ -767,7 +787,7 @@ public:
   Map() {}
   ~Map() {}
 
-  T *Find(int num)
+  T *Find(K num)
   {
     typename std::map<K, T>::iterator it;
     if((it = _ts.find(num)) != _ts.end())
@@ -815,7 +835,7 @@ private:
   }
 
   void get_Entities(struct Geo_Element *geoElement, int level_operator_d,
-                    int *nbr_Entity, int **num_Entities);
+                    int *nbr_Entity, long long **num_Entities);
 
   void add_FacetsOnSur(struct Geo_Element *geoElement);
   void add_EdgesAndNodesOnSurBorder(struct Geo_Element *geoElement);
@@ -837,23 +857,23 @@ private:
   // On a part of the mesh (in parallel, see GeoData::IsPart), the nodes of the
   // elements of the partition of the rank
   bool _isPart;
-  std::unordered_set<int> _partitionNodes;
+  std::unordered_set<long long> _partitionNodes;
   // whether the elements of the overlap that touch the surface at a node of
   // the partition are kept too (see is_Kept)
   bool _withOverlap;
 
   int _side, _type_Dimension_Sur;
   int _type_SuppList2, _flag_SuppList2_Type_Not, _flag_selectBubbleLater;
-  class Map<int, EntityOnSur> _facetsOnSur;
+  class Map<long long, EntityOnSur> _facetsOnSur;
   // The facets on the reference surface around each of its nodes
-  std::unordered_map<int, std::vector<int> > _facetsOnSurAroundNode;
-  std::set<int> _entitiesOnSurBorder[2];
-  std::set<int> _entitiesOnStartingOn;
+  std::unordered_map<long long, std::vector<long long> > _facetsOnSurAroundNode;
+  std::set<long long> _entitiesOnSurBorder[2];
+  std::set<long long> _entitiesOnStartingOn;
 
   std::list<Bubble> _bubbles;
 
   std::list<K_ElementInBubble> _elementsInBubbles;
-  class Map<int, EntityInBubble> _facetsInBubbles;
+  class Map<long long, EntityInBubble> _facetsInBubbles;
 
   int _nb_bubble;
   class Bubble *_bubble_perNum_P[2];
@@ -944,7 +964,7 @@ List_T *GenEle_OnPositiveSideOf::gen_ExtendedList(List_T *InitialList,
         nb_nodesOnSur = 0;
         for(i_Node = 0; i_Node < nb_Node; i_Node++)
           if(List_Search(ExtendedSuppList, &(geoElement->NumNodes[i_Node]),
-                         fcmp_int)) {
+                         fcmp_longlong)) {
             // At least one node of element is on surface Supp => element
             // selected
             //   Put the selected element in a sub-bubble
@@ -969,13 +989,14 @@ List_T *GenEle_OnPositiveSideOf::gen_ExtendedList(List_T *InitialList,
     return select_ElementsInBubbleNum();
   }
   else {
-    return List_Create(1, 1, sizeof(int));
+    return List_Create(1, 1, sizeof(long long));
   }
 }
 
 void GenEle_OnPositiveSideOf::get_Entities(struct Geo_Element *geoElement,
                                            int level_operator_d,
-                                           int *nbr_Entity, int **num_Entities)
+                                           int *nbr_Entity,
+                                           long long **num_Entities)
 {
   if(_type_Dimension_Sur - level_operator_d == DIM_0D) {
     *nbr_Entity = geoElement->NbrNodes;
@@ -1000,7 +1021,8 @@ void GenEle_OnPositiveSideOf::get_Entities(struct Geo_Element *geoElement,
 
 void GenEle_OnPositiveSideOf::add_FacetsOnSur(struct Geo_Element *geoElement)
 {
-  int nbr_Entity, *num_Entities, i_Entity, num_Entity;
+  int nbr_Entity, i_Entity;
+  long long *num_Entities, num_Entity;
   int i;
 
   class EntityOnSur entityOnSur;
@@ -1014,7 +1036,7 @@ void GenEle_OnPositiveSideOf::add_FacetsOnSur(struct Geo_Element *geoElement)
   // Facet (or Edge/Node) on reference surface (in general: nbr_Entity = 1)
 
   for(i_Entity = 0; i_Entity < nbr_Entity; i_Entity++) {
-    num_Entity = abs(num_Entities[i_Entity]);
+    num_Entity = llabs(num_Entities[i_Entity]);
     if(!_facetsOnSur.Find(num_Entity)) {
       Geo_GetNodesCoordinates(geoElement->NbrNodes, geoElement->NumNodes, x, y,
                               z);
@@ -1093,7 +1115,7 @@ int GenEle_OnPositiveSideOf::get_SideOfSurAtNodes(
   };
 
   struct Ray { // an edge of the surface from the node, with its normal
-    int Node;
+    long long Node;
     double e[3], N[3];
   };
   std::vector<Ray> rays;
@@ -1109,18 +1131,19 @@ int GenEle_OnPositiveSideOf::get_SideOfSurAtNodes(
   for(int i = 0; i < geoElement->NbrNodes; i++) {
     auto it = _facetsOnSurAroundNode.find(geoElement->NumNodes[i]);
     if(it == _facetsOnSurAroundNode.end()) continue;
-    const int node = geoElement->NumNodes[i];
+    const long long node = geoElement->NumNodes[i];
     const double v[3] = {P[0] - x[i], P[1] - y[i], P[2] - z[i]};
     const double v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
     double Nnode[3] = {0., 0., 0.};
     rays.clear();
 
-    for(int num : it->second) {
+    for(long long num : it->second) {
       class EntityOnSur *F = _facetsOnSur.Find(num);
       const double *N = F->X_normal;
       // the unit vectors of the (one or two) edges of the facet from the node
       double e[2][3];
-      int other[2], nbrEdges = 0;
+      long long other[2];
+      int nbrEdges = 0;
       for(int k = 0; k < F->NbrNodes; k++) {
         if(F->NumNodes[k] != node) continue;
         if(F->NbrNodes == 2)
@@ -1194,20 +1217,21 @@ int GenEle_OnPositiveSideOf::get_SideOfSurAtNodes(
 void GenEle_OnPositiveSideOf::add_EdgesAndNodesOnSurBorder(
   struct Geo_Element *geoElement)
 {
-  int nbr_Entity[2], *num_Entities[2], i_Entity, num_Entity;
+  int nbr_Entity[2], i_Entity;
+  long long *num_Entities[2], num_Entity;
 
   get_Entities(geoElement, 1, &nbr_Entity[0], &num_Entities[0]);
   get_Entities(geoElement, 2, &nbr_Entity[1], &num_Entities[1]);
 
   // Edge (or Node) on border (in general: nbr_Entity[0] = 1)
   for(i_Entity = 0; i_Entity < nbr_Entity[0]; i_Entity++) {
-    num_Entity = abs(num_Entities[0][i_Entity]);
+    num_Entity = llabs(num_Entities[0][i_Entity]);
     _entitiesOnSurBorder[0].insert(num_Entity);
   }
   // Nodes
   if(_type_Dimension_Sur == DIM_2D) {
     for(i_Entity = 0; i_Entity < nbr_Entity[1]; i_Entity++) {
-      num_Entity = abs(num_Entities[1][i_Entity]);
+      num_Entity = llabs(num_Entities[1][i_Entity]);
       _entitiesOnSurBorder[1].insert(num_Entity);
     }
   }
@@ -1216,12 +1240,13 @@ void GenEle_OnPositiveSideOf::add_EdgesAndNodesOnSurBorder(
 void GenEle_OnPositiveSideOf::add_EdgesOfStartingOn(
   struct Geo_Element *geoElement)
 {
-  int i_Entity, num_Entity;
+  int i_Entity;
+  long long num_Entity;
 
   // Edge on StartingOn (in general: nbr_Entity = 1)
   if(geoElement->NbrEdges == 0) Geo_CreateEdgesOfElement(geoElement);
   for(i_Entity = 0; i_Entity < geoElement->NbrEdges; i_Entity++) {
-    num_Entity = abs(geoElement->NumEdges[i_Entity]);
+    num_Entity = llabs(geoElement->NumEdges[i_Entity]);
     _entitiesOnStartingOn.insert(num_Entity);
   }
 }
@@ -1230,7 +1255,8 @@ void GenEle_OnPositiveSideOf::add_Facets(
   struct Geo_Element *geoElement, int nb_nodesOnSur,
   K_ElementInBubble *k_elementInBubble_exist_P)
 {
-  int nbr_Entity[3], *num_Entities[3], i_Entity[3], num_Entity[3];
+  int nbr_Entity[3], i_Entity[3];
+  long long *num_Entities[3], num_Entity[3];
   int sideOfSur_perEntity[NBR_MAX_ENTITIES_IN_ELEMENT];
 
   class Bubble *bubble_P;
@@ -1268,7 +1294,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
 
     // For all facets of selected element
     for(i_Entity[0] = 0; i_Entity[0] < nbr_Entity[0]; i_Entity[0]++) {
-      num_Entity[0] = abs(num_Entities[0][i_Entity[0]]);
+      num_Entity[0] = llabs(num_Entities[0][i_Entity[0]]);
 
       if((entityOnSur_P = _facetsOnSur.Find(num_Entity[0]))) {
         flag_onSur = 1; // Facet on reference surface
@@ -1303,7 +1329,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
     if(!flag_onSur) {
       // An Edge/Node of current element could be on Sur border
       for(i_Entity[1] = 0; i_Entity[1] < nbr_Entity[1]; i_Entity[1]++) {
-        num_Entity[1] = abs(num_Entities[1][i_Entity[1]]);
+        num_Entity[1] = llabs(num_Entities[1][i_Entity[1]]);
         if(_entitiesOnSurBorder[0].find(num_Entity[1]) !=
            _entitiesOnSurBorder[0].end()) {
           flag_OnBorder = 1;
@@ -1314,7 +1340,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       if(!flag_OnBorder && nb_nodesOnSur == 1 &&
          _type_Dimension_Sur == DIM_2D) {
         for(i_Entity[2] = 0; i_Entity[2] < nbr_Entity[2]; i_Entity[2]++) {
-          num_Entity[2] = abs(num_Entities[2][i_Entity[2]]);
+          num_Entity[2] = llabs(num_Entities[2][i_Entity[2]]);
           if(_entitiesOnSurBorder[1].find(num_Entity[2]) !=
              _entitiesOnSurBorder[1].end()) {
             flag_OnBorder = 1;
@@ -1345,7 +1371,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
     // An Edge (for _type_Dimension_Sur == 1 or 0) of current element could be
     // on StartingOn
     for(i_Entity[0] = 0; i_Entity[0] < nbr_Entity[0]; i_Entity[0]++) {
-      num_Entity[0] = abs(num_Entities[0][i_Entity[0]]);
+      num_Entity[0] = llabs(num_Entities[0][i_Entity[0]]);
       if(_type_Dimension_Sur == DIM_1D) {
         if(_entitiesOnStartingOn.find(num_Entity[0]) !=
            _entitiesOnStartingOn.end()) {
@@ -1359,7 +1385,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
       else if(_type_Dimension_Sur == DIM_0D) {
         if(geoElement->NbrEdges == 0) Geo_CreateEdgesOfElement(geoElement);
         if(geoElement->NbrEdges >= 1 &&
-           _entitiesOnStartingOn.find(abs(geoElement->NumEdges[0])) !=
+           _entitiesOnStartingOn.find(llabs(geoElement->NumEdges[0])) !=
              _entitiesOnStartingOn.end()) {
           sideOfSur_perEntity[i_Entity[0]] =
             1; // Only one side (#1) is considered
@@ -1389,7 +1415,7 @@ void GenEle_OnPositiveSideOf::add_Facets(
   entityInBubble.bubble_P = bubble_P;
 
   for(i_Entity[0] = 0; i_Entity[0] < nbr_Entity[0]; i_Entity[0]++) {
-    num_Entity[0] = abs(num_Entities[0][i_Entity[0]]);
+    num_Entity[0] = llabs(num_Entities[0][i_Entity[0]]);
 
     if(!_flag_selectBubbleLater && !k_elementInBubble_exist_P &&
        sideOfSur_perEntity[i_Entity[0]]) {
@@ -1480,7 +1506,7 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
     }
     else if(!_flag_SuppList2_Type_Not)
       Message::Warning("OnPositiveSideOf: unexpected bubble (%d) for element "
-                       "%d (not %d nor %d)",
+                       "%lld (not %d nor %d)",
                        num_bubble, it->first, num_bubble_selected,
                        num_bubble_other);
   }
@@ -1489,14 +1515,14 @@ List_T *GenEle_OnPositiveSideOf::select_ElementsInBubbleNum()
   int Nb = nbrElementsInBubbleNum[0];
   if(!Nb) Nb = 1;
 
-  _elements_L = List_Create(Nb, 1, sizeof(int));
-  int num_element;
+  _elements_L = List_Create(Nb, 1, sizeof(long long));
+  long long num_element;
 
   for(std::list<K_ElementInBubble>::iterator it = _elementsInBubbles.begin();
       it != _elementsInBubbles.end(); ++it) {
     if(is_Kept(it->second.geoElement) &&
        it->second.bubble_P->get_numBubble() == num_bubble) {
-      num_element = abs(it->first);
+      num_element = it->first;
       List_Add(_elements_L, &num_element);
     }
   }
@@ -1537,7 +1563,7 @@ bool GenEle_OnPositiveSideOf::is_Kept(struct Geo_Element *geoElement)
   if(!_isPart || Dof_IsPartitionOfThisRank(geoElement->Partition)) return true;
   if(!_withOverlap) return false;
   for(int i = 0; i < geoElement->NbrNodes; i++) {
-    int n = geoElement->NumNodes[i];
+    long long n = geoElement->NumNodes[i];
     if(_partitionNodes.count(n) && _facetsOnSurAroundNode.count(n))
       return true;
   }
@@ -1558,7 +1584,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 {
   Tree_T *Entity_Tr;
   struct Geo_Element *GeoElement, *GeoElement2;
-  struct TwoInt Pair;
+  struct TwoNum Pair;
   int k, side = 1;
   int Nbr_Element, i_Element, i_Element2, Nbr_Node, i_Node, i_Node2;
   List_T *ExtendedSuppList;
@@ -1572,7 +1598,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
   switch(Type_SuppList) {
   case SUPPLIST_ONONESIDEOF:
-    Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
+    Entity_Tr = Tree_Create(sizeof(long long), fcmp_longlong);
     if(List_Nbr(InitialSuppList)) {
       Generate_GroupsOfNodes(InitialSuppList, &ExtendedSuppList);
 
@@ -1582,8 +1608,9 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
           Nbr_Node = GeoElement->NbrNodes;
           for(i_Node = 0; i_Node < Nbr_Node; i_Node++)
             if(List_Search(ExtendedSuppList, &(GeoElement->NumNodes[i_Node]),
-                           fcmp_int)) {
-              Tree_Add(Entity_Tr, &GeoElement->Num);
+                           fcmp_longlong)) {
+              long long Num_Element = GeoElement->Num;
+              Tree_Add(Entity_Tr, &Num_Element);
               break; // at least one node of element is on surface Supp
             }
         }
@@ -1599,7 +1626,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
   case SUPPLIST_DISJOINTOF:
     // with an empty support, all the elements of InitialList are disjoint
-    Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
+    Entity_Tr = Tree_Create(sizeof(long long), fcmp_longlong);
     ExtendedSuppList = NULL;
     if(List_Nbr(InitialSuppList))
       Generate_ElementaryEntities(InitialSuppList, &ExtendedSuppList, NODESOF);
@@ -1611,12 +1638,15 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
         bool touch = false;
         for(i_Node = 0; i_Node < Nbr_Node && ExtendedSuppList; i_Node++) {
           if(List_Search(ExtendedSuppList, &(GeoElement->NumNodes[i_Node]),
-                         fcmp_int)) {
+                         fcmp_longlong)) {
             touch = true;
             break;
           }
         }
-        if(!touch) Tree_Add(Entity_Tr, &GeoElement->Num);
+        if(!touch) {
+          long long Num_Element = GeoElement->Num;
+          Tree_Add(Entity_Tr, &Num_Element);
+        }
       }
     }
     List_Delete(ExtendedSuppList);
@@ -1635,7 +1665,7 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
   }
 
   case SUPPLIST_CONNECTEDTO:
-    Entity_Tr = Tree_Create(sizeof(struct TwoInt), fcmp_int2);
+    Entity_Tr = Tree_Create(sizeof(struct TwoNum), fcmp_num2);
     ExtendedSuppList = List_Create(100, 100, sizeof(int));
 
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
@@ -1661,9 +1691,9 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
             }
           }
           if(k == GeoElement2->NbrNodes) {
-            Pair.Int1 =
-              GeoElement2->Num; // Number of the element on the boundary
-            Pair.Int2 = i_Element; // Index of the element connected to all the
+            // Number of the element on the boundary
+            Pair.Num1 = GeoElement2->Num;
+            Pair.Num2 = i_Element; // Index of the element connected to all the
                                    // nodes of the element on the boundary
             Tree_Add(Entity_Tr, &Pair);
           }
@@ -1679,11 +1709,13 @@ void Generate_Elements(List_T *InitialList, int Type_SuppList,
 
   case SUPPLIST_NONE:
   default:
-    Entity_Tr = Tree_Create(sizeof(int), fcmp_int);
+    Entity_Tr = Tree_Create(sizeof(long long), fcmp_longlong);
     for(i_Element = 0; i_Element < Nbr_Element; i_Element++) {
       GeoElement = Geo_GetGeoElement(i_Element);
-      if(IsRegionInInitialList(InitialList, GeoElement->Region))
-        Tree_Add(Entity_Tr, &GeoElement->Num);
+      if(IsRegionInInitialList(InitialList, GeoElement->Region)) {
+        long long Num_Element = GeoElement->Num;
+        Tree_Add(Entity_Tr, &Num_Element);
+      }
     }
     *ExtendedList = Tree2List(Entity_Tr);
     Tree_Delete(Entity_Tr);

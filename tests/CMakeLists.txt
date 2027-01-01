@@ -2110,6 +2110,26 @@ getdp_test(NAME sliding_surface MPI_ONLY GMSH "sliding_surface.geo -2"
 getdp_test(NAME parallel_scaling MPI_ONLY GMSH "scaling.geo -3 -setnumber N 6"
            GETDP "scaling.pro -solve Solve")
 
+# node, edge, facet and element numbers above 2^31 (64-bit integers in GetDP,
+# as in Gmsh), on meshes numbered from 2^31 - 1: the chained links of
+# link_chain.pro (nodes), the tree and the periodic edges of tree_periodic.pro,
+# the facets of facet_link.pro, and a pre-processing done by another run of
+# getdp (the numbers in the .pre file, in binary)
+set(big "-setnumber Mesh.FirstNodeTag 2147483647 \
+         -setnumber Mesh.FirstElementTag 2147483647")
+getdp_test(NAME big_numbers_nodes GMSH "link_chain.geo -3 ${big}"
+           GETDP "link_chain.pro -solve Check")
+getdp_test(NAME big_numbers_edges
+           GMSH "legendre.geo -3 -setnumber dim 3 -setnumber per 1 \
+                 -setnumber lc 0.2 ${big}"
+           GETDP "tree_periodic.pro -msh legendre.msh -setnumber per 1 \
+                  -setnumber c -1 -solve R -pos P")
+getdp_test(NAME big_numbers_facets GMSH "facet_link.geo -3 ${big}"
+           GETDP "facet_link.pro -solve Project -pos Check")
+getdp_test(NAME big_numbers_separate MPI_ONLY GMSH "parallel.geo -2 ${big}"
+           GETDP "parallel.pro -pre Laplace -bin" "parallel.pro -cal -bin"
+                 "parallel.pro -pos Points" "parallel.pro -pos Elements")
+
 # 8. Domain decomposition (only run on several ranks): the subdomains of the
 # preconditioners are the mesh partitions with their overlap (gmsh -overlap,
 # getdp -getdp_mesh_overlap). The 6 partitions of the meshes are merged for 2

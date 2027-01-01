@@ -61,21 +61,24 @@
 struct AMSEdges {
   static const int LINKED = -2; // row of an edge linked to an unknown
   struct Edge {
-    int num, row;
-    int v[2]; // its nodes (numbers), the first one with 1 in G
+    long long num; // (the numbers of the edges and of the nodes are in 64 bits)
+    long long row;
+    long long v[2]; // its nodes (numbers), the first one with 1 in G
     int n[2]; // the index of their final master in nodes
     double s[2]; // the factor of each node with respect to its master
     bool own; // in an element of the mesh partition of this rank
   };
   std::vector<Edge> edges;
-  std::unordered_map<int, int> nodeIndex; // node number -> index in nodes
-  std::vector<int> nodes, minRow;
+  // node number -> index in nodes
+  std::unordered_map<long long, int> nodeIndex;
+  std::vector<long long> nodes;
+  std::vector<long long> minRow;
   std::vector<char> outside;
   // node number -> (number of its final master, factor), for the periodic
   // copies of the nodes
-  std::unordered_map<int, std::pair<int, double> > periodic;
+  std::unordered_map<long long, std::pair<long long, double> > periodic;
   // the final master of a node and its factor
-  int masterOf(int num, double &s) const
+  long long masterOf(long long num, double &s) const
   {
     auto it = periodic.find(num);
     if(it == periodic.end()) {
@@ -86,7 +89,7 @@ struct AMSEdges {
     return it->second.first;
   }
   // the index in nodes of (the final master of) a node, or -1
-  int indexOf(int num) const
+  int indexOf(long long num) const
   {
     double s;
     auto it = nodeIndex.find(masterOf(num, s));
@@ -97,18 +100,18 @@ struct AMSEdges {
 // Asks each rank r about the numbers ask[r] (all the ranks call it): rank r
 // gives answer(number) for each of them, and these answers replace ask[r]
 template <class F>
-static void _askRanks(std::vector<std::vector<int> > &ask, F answer)
+static void _askRanks(std::vector<std::vector<long long> > &ask, F answer)
 {
-  std::vector<std::vector<int> > recv;
+  std::vector<std::vector<long long> > recv;
   Message::Exchange(ask, recv);
   for(auto &numbers : recv)
-    for(int &num : numbers) num = answer(num);
+    for(long long &num : numbers) num = answer(num);
   Message::Exchange(recv, ask);
 }
 
 // Replaces the rows of A by the rows of the matrix of the field, or -1 for the
 // rows that are not in the field (all the ranks call it)
-static void _rowsInField(const AMSField &field, std::vector<int> &rows)
+static void _rowsInField(const AMSField &field, std::vector<long long> &rows)
 {
   // the field has the rows of each rank in increasing order, after those of
   // the previous ranks
@@ -122,27 +125,29 @@ static void _rowsInField(const AMSField &field, std::vector<int> &rows)
   MPI_Comm_rank(comm, &rank);
   MPI_Exscan(&n, &first, 1, MPIU_INT, MPI_SUM, comm);
   if(!rank) first = 0;
-  auto rowInField = [&](int row) {
+  auto rowInField = [&](long long row) {
     const PetscInt *it = std::lower_bound(idx, idx + n, (PetscInt)row);
-    return (it == idx + n || *it != row) ? -1 : (int)(first + (it - idx));
+    return (it == idx + n || *it != row) ? -1 : (long long)(first + (it - idx));
   };
   // a rank asks the rows it does not own to their owner
   const PetscInt *ranges;
   _try(MatGetOwnershipRanges(field.A, &ranges));
-  std::vector<std::vector<int> > ask(size), where(size);
+  std::vector<std::vector<long long> > ask(size);
+  std::vector<std::vector<int> > where(size);
   for(std::size_t i = 0; i < rows.size(); i++) {
     if(rows[i] < 0) continue;
-    int owner = _ownerOf(ranges, size, rows[i]);
+    int owner = _ownerOf(ranges, size, (PetscInt)rows[i]);
     if(owner == rank)
       rows[i] = rowInField(rows[i]);
     else {
       ask[owner].push_back(rows[i]);
-      where[owner].push_back(i);
+      where[owner].push_back((int)i);
     }
   }
   if(size > 1) _askRanks(ask, rowInField);
   for(int r = 0; r < size; r++)
-    for(std::size_t j = 0; j < ask[r].size(); j++) rows[where[r][j]] = ask[r][j];
+    for(std::size_t j = 0; j < ask[r].size(); j++)
+      rows[where[r][j]] = ask[r][j];
   _try(ISRestoreIndices(field.is, &idx));
 }
 
@@ -166,11 +171,12 @@ template <class EdgeMap>
 static void _getAMSPeriodicNodes(struct DofData *DofData_P, int NumType,
                                  const EdgeMap &edges, AMSEdges &a)
 {
-  std::unordered_map<int, std::pair<int, int> > nodesOf; // edge -> its nodes
+  // edge -> its nodes
+  std::unordered_map<long long, std::pair<long long, long long> > nodesOf;
   for(auto &e : edges) nodesOf[e.second.num] = e.first;
   // the nodes of an edge sorted by key, and 1 if it is their order in the
   // edge, -1 otherwise
-  auto byKey = [](const std::pair<int, int> &n, int k[2]) {
+  auto byKey = [](const std::pair<long long, long long> &n, long long k[2]) {
     struct Geo_NodeKey k0, k1;
     Geo_GetNodeKey(n.first, k0);
     Geo_GetNodeKey(n.second, k1);
@@ -180,7 +186,8 @@ static void _getAMSPeriodicNodes(struct DofData *DofData_P, int NumType,
     return swap ? -1. : 1.;
   };
   // the links of the nodes: phi(node) = factor * phi(other node), both ways
-  std::unordered_map<int, std::vector<std::pair<int, double> > > links;
+  std::unordered_map<long long, std::vector<std::pair<long long, double> > >
+    links;
   for(auto &e : edges) {
     struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, NumType, e.second.num, 0);
     if(!Dof_P || Dof_P->Type != DOF_LINK) continue;
@@ -188,7 +195,7 @@ static void _getAMSPeriodicNodes(struct DofData *DofData_P, int NumType,
     if(!Master_P || Master_P->NumType != NumType) continue;
     auto it = nodesOf.find(Master_P->Entity);
     if(it == nodesOf.end()) continue;
-    int k[2], km[2];
+    long long k[2], km[2];
     double s = Dof_P->Case.Link.Coef * byKey(e.first, k) * byKey(it->second, km);
     for(int j = 0; j < 2; j++) {
       if(k[j] == km[j]) continue;
@@ -200,31 +207,31 @@ static void _getAMSPeriodicNodes(struct DofData *DofData_P, int NumType,
   // the sets of linked nodes, walked from their final master (the smallest
   // node that is its own final master, or the smallest node if there is
   // none), in increasing order of the node numbers (the same on all the ranks)
-  std::vector<int> all;
+  std::vector<long long> all;
   for(auto &l : links) all.push_back(l.first);
   std::sort(all.begin(), all.end());
-  std::unordered_set<int> done;
-  std::vector<int> set;
-  for(int start : all) {
+  std::unordered_set<long long> done;
+  std::vector<long long> set;
+  for(long long start : all) {
     if(done.count(start)) continue;
     set.assign(1, start);
     done.insert(start);
     for(std::size_t q = 0; q < set.size(); q++)
       for(auto &l : links[set[q]])
         if(done.insert(l.first).second) set.push_back(l.first);
-    int master = -1;
-    for(int num : set) {
+    long long master = -1;
+    for(long long num : set) {
       struct Geo_NodeKey key;
       Geo_GetNodeKey(num, key);
       if(key.tag == num && (master < 0 || num < master)) master = num;
     }
     if(master < 0) master = *std::min_element(set.begin(), set.end());
     // phi(u) = f phi(v) = s(u) phi(master)
-    std::unordered_map<int, double> factor;
+    std::unordered_map<long long, double> factor;
     factor[master] = 1.;
     set.assign(1, master);
     for(std::size_t q = 0; q < set.size(); q++) {
-      int u = set[q];
+      long long u = set[q];
       for(auto &l : links[u]) {
         if(factor.count(l.first)) continue;
         factor[l.first] = factor[u] / l.second;
@@ -253,7 +260,7 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
   }
   // the row of an edge, LINKED if it is linked (through any number of links)
   // to an unknown, -1 if it is not an unknown
-  auto rowOf = [&](int num) {
+  auto rowOf = [&](long long num) -> long long {
     struct Dof *Dof_P = Dof_GetDofStruct(DofData_P, NumType, num, 0);
     if(!Dof_P) return -1;
     bool linked = false;
@@ -272,21 +279,22 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
   // the partition of this rank, and otherwise the rank of an element that
   // has them
   struct EdgeInfo {
-    int num = 0, other = -1;
+    long long num = 0;
+    int other = -1;
     bool own = false;
   };
   const int np = Message::GetCommSize();
-  std::map<std::pair<int, int>, EdgeInfo> edges;
+  std::map<std::pair<long long, long long>, EdgeInfo> edges;
   for(int i = 0; i < Geo_GetNbrGeoElements(); i++) {
     struct Geo_Element *ge = Geo_GetGeoElement(i);
     const bool own = Dof_IsPartitionOfThisRank(ge->Partition);
     for(int k = 0; k < ge->NbrEdges; k++) {
       const int *local = Geo_GetNodesOfEdgeInElement(ge, k);
       if(!local[0] || !local[1] || local[2]) continue;
-      int n0 = abs(ge->NumNodes[abs(local[0]) - 1]);
-      int n1 = abs(ge->NumNodes[abs(local[1]) - 1]);
+      long long n0 = llabs(ge->NumNodes[abs(local[0]) - 1]);
+      long long n1 = llabs(ge->NumNodes[abs(local[1]) - 1]);
       EdgeInfo &e = edges[std::make_pair(std::min(n0, n1), std::max(n0, n1))];
-      e.num = abs(ge->NumEdges[k]);
+      e.num = llabs(ge->NumEdges[k]);
       if(own) e.own = true;
       e.other = Geo_RankOfPartition(ge->Partition);
     }
@@ -295,8 +303,9 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
   // the rows of the edges: with rank-local Dofs a rank only has the Dofs of
   // the edges of its own elements, and asks the rows of the others to the
   // rank of an element that has them
-  std::vector<int> rows(edges.size(), -1);
-  std::vector<std::vector<int> > send(np), asked(np);
+  std::vector<long long> rows(edges.size(), -1);
+  std::vector<std::vector<long long> > send(np);
+  std::vector<std::vector<int> > asked(np);
   int i = 0;
   for(auto &e : edges) {
     if(e.second.own || !Dof_UseLocalDofs())
@@ -318,19 +327,19 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
 
   i = 0;
   for(auto &e : edges) {
-    const int nodes[2] = {e.first.first, e.first.second};
+    const long long nodes[2] = {e.first.first, e.first.second};
     AMSEdges::Edge ed;
     ed.num = e.second.num;
     ed.own = e.second.own;
     ed.row = rows[i++];
     for(int j = 0; j < 2; j++) {
       ed.v[j] = nodes[j];
-      int num = a.masterOf(nodes[j], ed.s[j]);
+      long long num = a.masterOf(nodes[j], ed.s[j]);
       auto it = a.nodeIndex.find(num);
       if(it == a.nodeIndex.end()) {
         it = a.nodeIndex.insert(std::make_pair(num, (int)a.nodes.size())).first;
         a.nodes.push_back(num);
-        a.minRow.push_back(INT_MAX);
+        a.minRow.push_back(LLONG_MAX);
         a.outside.push_back(0);
       }
       ed.n[j] = it->second;
@@ -350,11 +359,13 @@ static bool _getAMSEdges(struct DofData *DofData_P, AMSEdges &a,
 // returns the number of columns, and in gradients the number of nodes whose
 // edges are all unknowns (all the ranks call it).
 static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
-                                std::vector<int> &myNodes, PetscInt &gradients)
+                                std::vector<long long> &myNodes,
+                                PetscInt &gradients)
 {
-  const std::vector<int> &nodes = a.nodes, &minRow = a.minRow;
+  const std::vector<long long> &nodes = a.nodes;
+  const std::vector<long long> &minRow = a.minRow;
   const std::vector<char> &outside = a.outside;
-  auto inG = [&](std::size_t i) { return minRow[i] != INT_MAX; };
+  auto inG = [&](std::size_t i) { return minRow[i] != LLONG_MAX; };
   PetscInt nin = 0;
   PetscMPIInt size, rank;
   MPI_Comm comm = PetscObjectComm((PetscObject)A);
@@ -374,7 +385,7 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
     struct Geo_Element *ge = Geo_GetGeoElement(e);
     if(!Dof_IsPartitionOfThisRank(ge->Partition)) continue;
     for(int k = 0; k < ge->NbrNodes; k++) {
-      int i = a.indexOf(abs(ge->NumNodes[k]));
+      int i = a.indexOf(llabs(ge->NumNodes[k]));
       if(i >= 0) complete[i] = 1;
     }
   }
@@ -390,13 +401,14 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
   MPI_Exscan(&nloc, &first, 1, MPIU_INT, MPI_SUM, comm);
   if(!rank) first = 0;
   MPI_Allreduce(&nloc, &ncols, 1, MPIU_INT, MPI_SUM, comm);
-  auto columnOf = [&](int num) {
+  auto columnOf = [&](long long num) {
     auto it = std::lower_bound(myNodes.begin(), myNodes.end(), num);
     return (it == myNodes.end() || *it != num) ?
              -1 :
              (int)(first + (it - myNodes.begin()));
   };
-  std::vector<std::vector<int> > send(size), asked(size);
+  std::vector<std::vector<long long> > send(size);
+  std::vector<std::vector<int> > asked(size);
   std::vector<char> requested(nodes.size(), 0);
   for(auto &ed : a.edges) {
     if(ed.row < ranges[rank] || ed.row >= ranges[rank + 1]) continue;
@@ -404,7 +416,7 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
       int k = ed.n[j];
       if(requested[k]) continue; // (the nodes of an edge unknown are in G)
       requested[k] = 1;
-      int owner = _ownerOf(ranges, size, minRow[k]);
+      int owner = _ownerOf(ranges, size, (PetscInt)minRow[k]);
       if(owner == rank)
         col[k] = columnOf(nodes[k]);
       else {
@@ -416,7 +428,7 @@ static PetscInt _numberAMSNodes(Mat A, const AMSEdges &a, std::vector<int> &col,
   if(size > 1) _askRanks(send, columnOf);
   for(int r = 0; r < size; r++)
     for(std::size_t j = 0; j < send[r].size(); j++)
-      col[asked[r][j]] = send[r][j];
+      col[asked[r][j]] = (int)send[r][j];
   MPI_Allreduce(&nin, &gradients, 1, MPIU_INT, MPI_SUM,
                 PetscObjectComm((PetscObject)A));
   return ncols;
@@ -488,19 +500,19 @@ static Mat _selectGradients(Mat G, const std::vector<char> &inside,
   return GS;
 }
 
-// Sets of connected numbers, each known by its smallest one (the same whatever
-// the partition of the mesh)
+// Sets of connected numbers (of nodes, in 64 bits, or labels), each known by
+// its smallest one (the same whatever the partition of the mesh)
 struct ConnectedSets {
-  std::unordered_map<PetscInt, PetscInt> parent;
-  PetscInt find(PetscInt num)
+  std::unordered_map<long long, long long> parent;
+  long long find(long long num)
   {
     parent.emplace(num, num);
     while(parent[num] != num) num = parent[num] = parent[parent[num]];
     return num;
   }
-  void connect(PetscInt num0, PetscInt num1)
+  void connect(long long num0, long long num1)
   {
-    PetscInt r0 = find(num0), r1 = find(num1);
+    long long r0 = find(num0), r1 = find(num1);
     parent[std::max(r0, r1)] = std::min(r0, r1);
   }
 };
@@ -518,7 +530,7 @@ struct ConnectedSets {
 // with a source that reaches the boundary). All these gradients sum to zero: one
 // of the sets with a boundary is left out.
 static Mat _getKernelGradients(Mat G, const AMSEdges &a,
-                               const std::vector<int> &myNodes,
+                               const std::vector<long long> &myNodes,
                                const std::vector<char> &inside,
                                const std::vector<PetscInt> &label,
                                PetscInt &nbFloating)
@@ -530,14 +542,14 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
   // same boundary, whether the potential must be 0 there, e.g. with
   // antiperiodic links)
   ConnectedSets boundaries;
-  std::map<PetscInt, int> zero; // node -> 1 if the potential must be 0
+  std::map<long long, int> zero; // node -> 1 if the potential must be 0
   for(auto &ed : a.edges) {
     if(ed.row >= 0 || ed.row == AMSEdges::LINKED) continue;
     boundaries.connect(a.nodes[ed.n[0]], a.nodes[ed.n[1]]);
     for(int j = 0; j < 2; j++)
       zero[a.nodes[ed.n[j]]] |= (ed.s[0] != ed.s[1]);
   }
-  std::vector<PetscInt> all;
+  std::vector<long long> all;
   for(auto &z : zero) {
     all.push_back(z.first);
     all.push_back(boundaries.find(z.first));
@@ -551,11 +563,12 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
     zero[boundaries.find(all[k])] |= (int)all[k + 2];
 
   // the labels and the boundary (or -1) of their nodes
-  std::set<std::pair<PetscInt, PetscInt> > touch;
+  std::set<std::pair<long long, long long> > touch;
   for(std::size_t i = 0; i < myNodes.size(); i++) {
     if(inside[i]) continue;
     bool outside = a.outside[a.nodeIndex.at(myNodes[i])];
-    touch.insert({label[i], outside ? boundaries.find(myNodes[i]) : -1});
+    const long long boundary = outside ? boundaries.find(myNodes[i]) : -1;
+    touch.insert({(long long)label[i], boundary});
   }
   all.clear();
   for(auto &t : touch) {
@@ -566,7 +579,7 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
 
   // the sets: the labels connected by the boundaries
   ConnectedSets sets;
-  std::map<PetscInt, PetscInt> labelOf; // boundary -> one of its labels
+  std::map<long long, long long> labelOf; // boundary -> one of its labels
   for(std::size_t k = 0; k + 1 < all.size(); k += 2) {
     sets.find(all[k]);
     if(all[k + 1] < 0) continue;
@@ -574,7 +587,7 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
     sets.connect(all[k], it->second);
   }
   const int BOUNDARY = 1, ZERO = 2;
-  std::map<PetscInt, int> properties;
+  std::map<long long, int> properties;
   bool leaveOut = true;
   for(std::size_t k = 0; k + 1 < all.size(); k += 2) {
     int &p = properties[sets.find(all[k])];
@@ -582,7 +595,7 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
     p |= BOUNDARY;
     if(zero[all[k + 1]]) p |= ZERO, leaveOut = false;
   }
-  std::map<PetscInt, PetscInt> index;
+  std::map<long long, PetscInt> index;
   nbFloating = 0;
   for(auto &p : properties) {
     if(p.second & ZERO) continue;
@@ -624,7 +637,7 @@ static Mat _getKernelGradients(Mat G, const AMSEdges &a,
 // of N above the rounding errors. Removing the part of the right-hand side on
 // the gradients of the interior nodes only would make it incompatible on these.
 static Mat _setAMSInteriorNodes(PC pc, Mat A, Mat G, const AMSEdges &a,
-                                const std::vector<int> &myNodes)
+                                const std::vector<long long> &myNodes)
 {
   Mat Gclean = NULL;
 #if PETSC_VERSION_GE(3, 18, 0) // PCHYPREAMSSetInteriorNodes
@@ -792,7 +805,8 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   }
   AMSEdges a;
   if(!_getAMSEdges(D, a, field)) return;
-  std::vector<int> col, myNodes;
+  std::vector<int> col;
+  std::vector<long long> myNodes;
   PetscInt gradients = 0;
   PetscInt ncols = _numberAMSNodes(A, a, col, myNodes, gradients);
   if(!gradients) { // (the same on all the ranks)
@@ -818,7 +832,7 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   _try(VecDuplicate(cst[0], &cst[2]));
   for(auto &ed : a.edges) {
     if(ed.row < rstart || ed.row >= rend) continue;
-    PetscInt r = ed.row;
+    PetscInt r = (PetscInt)ed.row;
     for(int j = 0; j < 2; j++) {
       PetscInt c = col[ed.n[j]];
       // (added: both nodes of an edge can be copies of the same node)
@@ -861,11 +875,12 @@ void _setupAMS(struct DofData *D, PC pc, Mat A, const AMSField *field)
   }
   PetscInt nrows;
   _try(MatGetSize(A, &nrows, NULL));
-  Message::Info("AMS: discrete gradient with %d edge unknowns and %d nodes%s%s",
-                (int)nrows, (int)ncols,
-                a.periodic.empty() ? "" : " (periodic copies merged)",
-                zeroBeta ? (found ? ", no mass term (found)" : ", no mass term")
-                         : "");
+  Message::Info(
+    "AMS: discrete gradient with %lld edge unknowns and %lld "
+    "nodes%s%s",
+    (long long)nrows, (long long)ncols,
+    a.periodic.empty() ? "" : " (periodic copies merged)",
+    zeroBeta ? (found ? ", no mass term (found)" : ", no mass term") : "");
   _try(PetscObjectCompose((PetscObject)pc, "getdp_ams_G", (PetscObject)G));
   PetscBool clean = PETSC_FALSE;
   _try(PetscOptionsGetBool(NULL, NULL, "-getdp_ams_clean_rhs", &clean, NULL));
@@ -932,7 +947,8 @@ bool _needsAMSSetup(PC pc)
 // EdgesOfTreeIn; the tree is built with the periodic links of the edges of the
 // function spaces of the system D, as the tree of a constraint would be (see
 // Geo_GenerateEdgesOfTree)
-static bool _getTreeEdges(char *name, struct DofData *D, std::set<int> &tree)
+static bool _getTreeEdges(char *name, struct DofData *D,
+                          std::set<long long> &tree)
 {
   int i = List_ISearchSeq(Problem_S.Group, name, fcmp_Group_Name);
   if(i < 0) {
@@ -949,9 +965,9 @@ static bool _getTreeEdges(char *name, struct DofData *D, std::set<int> &tree)
       Problem_S.FunctionSpace, *(int *)List_Pointer(D->FunctionSpaceIndex, j)));
   if(!Group_P->ExtendedList) Generate_ExtendedGroup(Group_P);
   for(int j = 0; j < List_Nbr(Group_P->ExtendedList); j++) {
-    int num;
+    long long num;
     List_Read(Group_P->ExtendedList, j, &num);
-    tree.insert(abs(num));
+    tree.insert(llabs(num));
   }
   return true;
 }
@@ -970,9 +986,9 @@ static bool _getTreeEdges(char *name, struct DofData *D, std::set<int> &tree)
 // whether these are outside G, and 3 values in allVals: the value of a and the
 // factors of its two nodes with respect to their masters (periodic links),
 // i.e. their entries in G.
-static void _walkTree(std::vector<int> &allInts,
+static void _walkTree(std::vector<long long> &allInts,
                       const std::vector<double> &allVals,
-                      std::vector<int> &nodes, std::vector<double> &psi)
+                      std::vector<long long> &nodes, std::vector<double> &psi)
 {
   const int total = (int)allVals.size() / 3;
   for(int e = 0; e < total; e++) {
@@ -981,7 +997,7 @@ static void _walkTree(std::vector<int> &allInts,
   }
   std::sort(nodes.begin(), nodes.end());
   nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
-  auto index = [&](int num) {
+  auto index = [&](long long num) {
     return (int)(std::lower_bound(nodes.begin(), nodes.end(), num) -
                  nodes.begin());
   };
@@ -1002,7 +1018,7 @@ static void _walkTree(std::vector<int> &allInts,
     return (parent[n] == n) ? n : (parent[n] = root(parent[n]));
   };
   for(int e = 0; e < total; e++) {
-    int k0 = allInts[4 * e], k1 = allInts[4 * e + 1];
+    int k0 = (int)allInts[4 * e], k1 = (int)allInts[4 * e + 1];
     if(outside[k0] && outside[k1]) parent[root(k0)] = root(k1);
   }
   std::vector<std::vector<int> > members(nodes.size());
@@ -1034,7 +1050,7 @@ static void _walkTree(std::vector<int> &allInts,
         for(int e : adj[k]) {
           // an edge goes from its first node (entry s_0 in G) to its second
           // (entry -s_1): j is the end of the edge at u
-          int j = (allInts[4 * e] == k) ? 1 : 0, u = allInts[4 * e + j];
+          int j = (allInts[4 * e] == k) ? 1 : 0, u = (int)allInts[4 * e + j];
           if(done[u]) continue;
           // (G psi)_e = s_k psi_k + s_u psi_u must equal a_e (0 if fixed)
           double sk = j ? allVals[3 * e + 1] : -allVals[3 * e + 2];
@@ -1065,13 +1081,13 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
   _try(PetscOptionsGetString(NULL, NULL, "-getdp_ams_tree_group",
                              name, sizeof(name), &set));
   if(!set || !_getAMSGradient(pc)) return;
-  std::set<int> tree;
+  std::set<long long> tree;
   if(!_getTreeEdges(name, X->D, tree)) return;
 
   AMSEdges a;
   if(!_getAMSEdges(X->D, a)) return;
   auto value = [&](const AMSEdges::Edge &ed) {
-    return (ed.row >= 0) ? PetscRealPart(_getValue(X, ed.row)) : 0.;
+    return (ed.row >= 0) ? PetscRealPart(_getValue(X, (PetscInt)ed.row)) : 0.;
   };
 
   // the tree edges of this rank: the numbers of (the final masters of) their
@@ -1080,7 +1096,7 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
   // its value is that of its master, which the gauge does not set, and its
   // nodes, those of its master, are reached through the master if it is in
   // the tree
-  std::vector<int> ints;
+  std::vector<long long> ints;
   std::vector<double> vals;
   for(auto &ed : a.edges) {
     if(!ed.own || !tree.count(ed.num) || ed.row == AMSEdges::LINKED)
@@ -1100,16 +1116,16 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
   }
 
   // psi at the nodes of the tree, computed by the first rank
-  std::vector<int> nodes;
+  std::vector<long long> nodes;
   std::vector<double> psi;
   if(!me) _walkTree(ints, vals, nodes, psi);
   int nbNodes = (int)nodes.size();
   MPI_Bcast(&nbNodes, 1, MPI_INT, 0, comm);
   nodes.resize(nbNodes);
   psi.resize(nbNodes);
-  MPI_Bcast(nodes.data(), nbNodes, MPI_INT, 0, comm);
+  MPI_Bcast(nodes.data(), nbNodes, MPI_LONG_LONG, 0, comm);
   MPI_Bcast(psi.data(), nbNodes, MPI_DOUBLE, 0, comm);
-  auto psiOf = [&](int num) {
+  auto psiOf = [&](long long num) {
     auto it = std::lower_bound(nodes.begin(), nodes.end(), num);
     return (it == nodes.end() || *it != num) ? 0. : psi[it - nodes.begin()];
   };
@@ -1125,7 +1141,7 @@ void _gaugeOnTreeForAMS(PC pc, gVector *X)
       g += (j ? -1. : 1.) * ed.s[j] * psiOf(a.nodes[ed.n[j]]);
     double v = value(ed) - g;
     if(tree.count(ed.num)) treeMax = std::max(treeMax, fabs(v));
-    rows.push_back(ed.row);
+    rows.push_back((PetscInt)ed.row);
     newVals.push_back(v);
   }
   _try(VecSetValues(X->V, rows.size(), rows.data(), newVals.data(),

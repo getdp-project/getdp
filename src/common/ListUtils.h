@@ -66,6 +66,9 @@ List_T *List_CreateFromFileOld(int n, int incr, int size, FILE *file,
 
 int fcmp_int(const void *a, const void *b);
 int fcmp_absint(const void *a, const void *b);
+// (for the numbers of the entities of the mesh, which are in 64 bits)
+int fcmp_longlong(const void *a, const void *b);
+int fcmp_abslonglong(const void *a, const void *b);
 int fcmp_double(const void *a, const void *b);
 
 #endif

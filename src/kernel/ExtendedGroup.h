@@ -10,7 +10,8 @@
 #include "ListUtils.h"
 
 bool Check_IsElementsOfDomain(struct Group *Group_P);
-int Check_IsEntityInExtendedGroup(struct Group *Group_P, int Entity, int Flag);
+int Check_IsEntityInExtendedGroup(struct Group *Group_P, long long Entity,
+                                  int Flag);
 void Generate_ExtendedGroup(struct Group *Group_P);
 bool Group_IsTreeOverRanks(struct Group *Group_P);
 void Generate_TreesOverRanks();

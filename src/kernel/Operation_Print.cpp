@@ -125,8 +125,8 @@ static void Print_Dofs(struct Operation *Operation_P, struct DofData *DofData_P,
   for(int i = 0; i < List_Nbr(Print.DofNumber); i++) {
     int j = *(int *)List_Pointer(Print.DofNumber, i);
     if(j < 0 || j >= DofData_P->NbrDof) {
-      Message::Warning("Wrong number of Dof to Print (%d is out of [0,%d])", j,
-                       DofData_P->NbrDof - 1);
+      Message::Warning("Wrong number of Dof to Print (%d is out of [0,%lld])",
+                       j, DofData_P->NbrDof - 1);
       continue;
     }
     if(!Print.TimeStep) {
