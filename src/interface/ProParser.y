@@ -121,6 +121,9 @@ static struct JacobianCase             JacobianCase_S;
 static struct IntegrationMethod      IntegrationMethod_S;
 static struct IntegrationCase          IntegrationCase_S;
 static struct Quadrature               QuadratureCase_S;
+// the degree given for a type of element instead of a number of points (-1 if
+// there is none)
+static int QuadratureCase_Degree = -1;
 static struct FunctionSpace          FunctionSpace_S;
 static struct BasisFunction            BasisFunction_S;
 static struct GlobalBasisFunction        GlobalBasisFunction_S;
@@ -147,6 +150,7 @@ static int Get_AutoJacobianMethod();
 static void Set_AutoMethodsOfLocalTerm();
 static void Warn_BuiltInVariable(const char *name);
 static int Get_AutoIntegrationMethod(int extra);
+static int Get_DegreeIntegrationMethod(int degree);
 static void Add_BasisFunctionIndex(List_T *list, int i);
 static struct Formulation            Formulation_S;
 static struct DefineQuantity           DefineQuantity_S;
@@ -337,7 +341,7 @@ struct doubleXstring{
 
 %token  tIntegration
 %token    tType tSubType tCriterion tGeoElement
-%token      tNumberOfPoints
+%token      tNumberOfPoints tDegree
 
 %token  tFunctionSpace
 %token    tName
@@ -2168,8 +2172,10 @@ IntegrationCase :
     {
       IntegrationCase_S.Type = GAUSS;
       IntegrationCase_S.SubType = STANDARD;
+      IntegrationCase_S.Case = NULL;
       IntegrationCase_S.Auto = 0;
       IntegrationCase_S.AutoExtra = 0;
+      IntegrationCase_S.Degree = -1;
     }
 
   | IntegrationCase IntegrationCaseTerm
@@ -2199,6 +2205,10 @@ IntegrationCaseTerm :
 
   | tCase '{' QuadratureCases '}'
     { IntegrationCase_S.Case = $3; }
+
+  // the quadrature of this degree for the elements of all types
+  | tDegree FExpr tEND
+    { IntegrationCase_S.Degree = ($2 > 0.) ? (int)$2 : 0; }
  ;
 
 QuadratureCases :
@@ -2207,7 +2217,22 @@ QuadratureCases :
     { $$ = List_Create(5, 5, sizeof (struct Quadrature)); }
 
   | QuadratureCases  '{' QuadratureCase '}'
-    { List_Add($$ = $1, &QuadratureCase_S); }
+    {
+      // the quadrature of the degree given instead of a number of points
+      if(QuadratureCase_Degree >= 0) {
+#if defined(HAVE_KERNEL)
+        struct Quadrature *Q =
+          Get_QuadratureOfDegree(IntegrationCase_S.Type,
+                                 QuadratureCase_S.ElementType,
+                                 QuadratureCase_Degree);
+        if(Q) {
+          QuadratureCase_S.NumberOfPoints = Q->NumberOfPoints;
+          QuadratureCase_S.Function = Q->Function;
+        }
+#endif
+      }
+      List_Add($$ = $1, &QuadratureCase_S);
+    }
  ;
 
 QuadratureCase :
@@ -2216,6 +2241,7 @@ QuadratureCase :
     { QuadratureCase_S.ElementType = TRIANGLE;
       QuadratureCase_S.NumberOfPoints = 4;
       QuadratureCase_S.Function = NULL;
+      QuadratureCase_Degree = -1;
     }
 
   | QuadratureCase QuadratureCaseTerm
@@ -2278,6 +2304,9 @@ QuadratureCaseTerm :
 
   | tNumberOfPoints FExpr tEND
     { QuadratureCase_S.NumberOfPoints = (int)$2; }
+
+  | tDegree FExpr tEND
+    { QuadratureCase_Degree = ($2 > 0.) ? (int)$2 : 0; }
  ;
 
 // Constraint
@@ -3949,6 +3978,12 @@ DefineQuantityTerm :
       Free($2);
     }
 
+  | tIntegration tDegree '{' FExpr '}' tEND
+    {
+      DefineQuantity_S.IntegralQuantity.IntegrationMethodIndex =
+        Get_DegreeIntegrationMethod((int)$4);
+    }
+
   | tJacobian tAuto tEND
     {
       DefineQuantity_S.IntegralQuantity.JacobianMethodIndex =
@@ -4309,6 +4344,12 @@ LocalTermTerm  :
     {
       EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex =
         Get_AutoIntegrationMethod((int)$4);
+    }
+
+  | tIntegration tDegree '{' FExpr '}' tEND
+    {
+      EquationTerm_S.Case.LocalTerm.IntegrationMethodIndex =
+        Get_DegreeIntegrationMethod((int)$4);
     }
 
   | tJacobian String__Index tEND
@@ -7384,6 +7425,12 @@ SubPostQuantityTerm :
     {
       PostQuantityTerm_S.IntegrationMethodIndex =
         Get_AutoIntegrationMethod((int)$4);
+    }
+
+  | tIntegration tDegree '{' FExpr '}' tEND
+    {
+      PostQuantityTerm_S.IntegrationMethodIndex =
+        Get_DegreeIntegrationMethod((int)$4);
     }
 
   | tJacobian String__Index tEND
@@ -11181,6 +11228,36 @@ static int Get_AutoIntegrationMethod(int extra)
   C.Case = NULL;
   C.Auto = 1;
   C.AutoExtra = extra;
+  C.Degree = -1;
+  struct IntegrationMethod M;
+  M.Name = strSave(name);
+  M.CriterionIndex = -1;
+  M.IntegrationCase = List_Create(1, 1, sizeof(struct IntegrationCase));
+  List_Add(M.IntegrationCase, &C);
+  List_Add(Problem_S.IntegrationMethod, &M);
+  return List_Nbr(Problem_S.IntegrationMethod) - 1;
+}
+
+// The integration method of a term with Integration Degree{n}: the quadrature
+// of degree n for the elements of all types
+static int Get_DegreeIntegrationMethod(int degree)
+{
+  if(degree < 0) degree = 0;
+  char name[64];
+  snprintf(name, sizeof(name), "Degree_%d", degree);
+  if(!Problem_S.IntegrationMethod)
+    Problem_S.IntegrationMethod =
+      List_Create(5, 5, sizeof(struct IntegrationMethod));
+  int i = List_ISearchSeq(Problem_S.IntegrationMethod, name,
+                          fcmp_IntegrationMethod_Name);
+  if(i >= 0) return i;
+  struct IntegrationCase C;
+  C.Type = GAUSS;
+  C.SubType = STANDARD;
+  C.Case = NULL;
+  C.Auto = 0;
+  C.AutoExtra = 0;
+  C.Degree = degree;
   struct IntegrationMethod M;
   M.Name = strSave(name);
   M.CriterionIndex = -1;

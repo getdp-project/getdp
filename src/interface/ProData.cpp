@@ -1009,6 +1009,13 @@ void Print_Integration()
       IC = (struct IntegrationCase *)List_Pointer(IM->IntegrationCase, j);
       Message::Check("       { Type %s;",
                      Get_StringForDefine(Integration_Type, IC->Type));
+      if(IC->Auto || IC->Degree >= 0) {
+        if(IC->Auto)
+          Message::Check(" /* Auto, %d more degree(s) */ }\n", IC->AutoExtra);
+        else
+          Message::Check(" Degree %d; }\n", IC->Degree);
+        continue;
+      }
       switch(IC->Type) {
       case GAUSS:
         Message::Check("\n");

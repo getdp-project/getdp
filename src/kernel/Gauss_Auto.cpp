@@ -3,8 +3,8 @@
 // See the LICENSE.txt file for license information. Please report all
 // issues on https://gitlab.onelab.info/getdp/getdp/issues.
 
-// Automatic choice of a quadrature rule: the rule with the fewest points that
-// integrates exactly the polynomials of a given degree on an element (the
+// Choice of a quadrature rule from a degree: the rule with the fewest points
+// that integrates exactly the polynomials of a given degree on an element (the
 // total degree on the simplices, the degree in each variable on the
 // quadrangle and the hexahedron, both on the prism: the total degree in the
 // plane of the triangles and the degree along the axis, and the degree in each
@@ -17,12 +17,18 @@
 // degrees). On the pyramids, the product rule of GetDP in the collapsed
 // coordinates is always used: the basis functions are rational functions of
 // (u, v, w), which the rules for polynomials only integrate approximately.
+//
+// The degree is computed from the integrand (Integration Auto), or given
+// (Degree, in a term or in an Integration object), in which case the product
+// of Gauss-Legendre rules for the degree can also be asked for (Type
+// GaussLegendre).
 
 #include <map>
 #include <utility>
 #include <vector>
 #include "GetDPConfig.h"
 #include "ProData.h"
+#include "ProDefine.h"
 #include "Gauss.h"
 #include "Message.h"
 
@@ -74,12 +80,44 @@ namespace {
 
   typedef void (*Rule)(int, int, double *, double *, double *, double *);
 
-  // the product rule of the pyramid for the degree
-  int getPyramidRule(int degree, Rule *rule)
+  // the product of Gauss-Legendre rules for the degree (see Gauss.h for the
+  // degree of the rule with m points per direction on each shape); returns
+  // its number of points
+  int getProductRule(int shape, int degree, Rule *rule)
   {
-    *rule = GaussLegendre_Pyramid;
-    const int m = degree / 2 + 2;
-    return m * m * m;
+    int m = 0;
+    switch(shape) {
+    case PNT: *rule = Gauss_Point; return 1;
+    case LIN:
+      *rule = Gauss_Line;
+      m = degree / 2 + 1;
+      return (m <= 20) ? m : 0;
+    case TRI:
+      *rule = GaussLegendre_Triangle;
+      m = (degree + 3) / 2;
+      return (m <= MAX_LINE_POINTS) ? m * m : 0;
+    case QUA:
+      *rule = GaussLegendre_Quadrangle;
+      m = degree / 2 + 1;
+      return (m <= MAX_LINE_POINTS) ? m * m : 0;
+    case TET:
+      *rule = GaussLegendre_Tetrahedron;
+      m = (degree <= 1) ? 1 : (degree + 4) / 2;
+      return (m <= MAX_LINE_POINTS) ? m * m * m : 0;
+    case HEX:
+      *rule = GaussLegendre_Hexahedron;
+      m = degree / 2 + 1;
+      return (m <= MAX_LINE_POINTS) ? m * m * m : 0;
+    case PRI:
+      *rule = GaussLegendre_Prism;
+      m = (degree + 3) / 2;
+      return (m <= MAX_LINE_POINTS) ? m * m * m : 0;
+    case PYR:
+      *rule = GaussLegendre_Pyramid;
+      m = degree / 2 + 2;
+      return (m <= MAX_LINE_POINTS) ? m * m * m : 0;
+    }
+    return 0;
   }
 
 #if defined(HAVE_GMSH)
@@ -186,15 +224,17 @@ namespace {
     return true;
   }
 
-  // The rule of Gmsh for the degree; returns its number of points. Some rules
-  // of Gmsh have points outside the element (on the tetrahedra for the degree
-  // 9, on the triangles for the degrees 11, 15, 16, 18 and 20): the rule of the
-  // next degree with all its points in the element is used instead, as the
-  // integrand may not be defined outside, e.g. beyond the outer boundary of a
-  // shell transformation (#251).
-  int getRule(int shape, int degree, Rule *rule)
+  // The rule of Gmsh for the degree; returns its number of points, and the
+  // degree of the rule. Some rules of Gmsh have points outside the element (on
+  // the triangles for the degrees 11, 15, 16, 18 and 20, and on the tetrahedra
+  // for the degree 9 up to Gmsh 5.0.0): the rule of the next degree with all
+  // its points in the element is used instead, as the integrand may not be
+  // defined outside, e.g. beyond the outer boundary of a shell transformation
+  // (#251).
+  int getRule(int shape, int degree, Rule *rule, int *ruleDegree)
   {
-    if(shape == PYR) return getPyramidRule(degree, rule);
+    *ruleDegree = degree;
+    if(shape == PYR) return getProductRule(shape, degree, rule);
     *rule = gmshRule[shape];
     if(shape == PNT) return 1;
     for(int d = degree; d <= degree + 10; d++) {
@@ -203,6 +243,7 @@ namespace {
       if(n <= 0) return 0;
       if(!isInside(shape, n, p)) continue;
       gmshRules[shape][n] = p;
+      *ruleDegree = d;
       return n;
     }
     return 0;
@@ -210,25 +251,24 @@ namespace {
 
 #else
 
-  // the rule of GetDP for the degree (see Gauss.h); returns its number of
-  // points
-  int getRule(int shape, int degree, Rule *rule)
+  // the rule of GetDP for the degree (see Gauss.h): the symmetric rules of
+  // the triangles, the tetrahedra and the prisms up to the degrees they are
+  // given for, and the product rules otherwise; returns its number of points,
+  // and the degree of the rule
+  int getRule(int shape, int degree, Rule *rule, int *ruleDegree)
   {
+    *ruleDegree = degree;
     // the smallest of the n given rules with at least the degree, if any
     auto pick = [&](int n, const int points[], const int degrees[]) {
       for(int i = 0; i < n; i++)
-        if(degrees[i] >= degree) return points[i];
+        if(degrees[i] >= degree) {
+          *ruleDegree = degrees[i];
+          return points[i];
+        }
       return 0;
     };
-    int n, m;
+    int n;
     switch(shape) {
-    case PNT:
-      *rule = Gauss_Point;
-      return 1;
-    case LIN:
-      *rule = Gauss_Line;
-      n = degree / 2 + 1;
-      return (n <= 20) ? n : 0;
     case TRI: {
       static const int points[] = {1, 3, 4, 6, 7, 12, 13, 16};
       static const int degrees[] = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -236,14 +276,8 @@ namespace {
         *rule = Gauss_Triangle;
         return n;
       }
-      *rule = GaussLegendre_Triangle;
-      m = (degree + 3) / 2;
-      return m * m;
+      break;
     }
-    case QUA:
-      *rule = GaussLegendre_Quadrangle;
-      m = degree / 2 + 1;
-      return m * m;
     case TET: {
       static const int points[] = {1, 4, 5, 15, 29};
       static const int degrees[] = {1, 2, 3, 5, 6};
@@ -251,14 +285,8 @@ namespace {
         *rule = Gauss_Tetrahedron;
         return n;
       }
-      *rule = GaussLegendre_Tetrahedron;
-      m = (degree + 4) / 2;
-      return m * m * m;
+      break;
     }
-    case HEX:
-      *rule = GaussLegendre_Hexahedron;
-      m = degree / 2 + 1;
-      return m * m * m;
     case PRI: {
       static const int points[] = {6, 21};
       static const int degrees[] = {2, 5};
@@ -266,37 +294,61 @@ namespace {
         *rule = Gauss_Prism;
         return n;
       }
-      *rule = GaussLegendre_Prism;
-      m = (degree + 3) / 2;
-      return m * m * m;
+      break;
     }
-    case PYR: return getPyramidRule(degree, rule);
     }
-    return 0;
+    return getProductRule(shape, degree, rule);
   }
 
 #endif
+
+  // The quadrature of the elements of a type for a degree: the rule with the
+  // fewest points, or the product of Gauss-Legendre rules. The quadratures
+  // are kept, and each one is reported when it is chosen (with -v 6).
+  struct Quadrature *getQuadrature(int ElementType, int Degree, bool product)
+  {
+    static std::map<std::pair<int, int>, struct Quadrature> quadratures[2];
+    if(Degree < 0) Degree = 0;
+    auto key = std::make_pair(ElementType, Degree);
+    auto it = quadratures[product].find(key);
+    if(it != quadratures[product].end()) return &it->second;
+
+    int shape = getShape(ElementType);
+    Rule rule = nullptr;
+    int ruleDegree = Degree;
+    int n = 0;
+    if(shape >= 0) {
+      if(product)
+        n = getProductRule(shape, Degree, &rule);
+      else
+        n = getRule(shape, Degree, &rule, &ruleDegree);
+    }
+    if(n <= 0) {
+      Message::Error("No quadrature of degree %d for the elements of type %s",
+                     Degree, Get_StringForDefine(Element_Type, ElementType));
+      return NULL;
+    }
+    if(ruleDegree != Degree)
+      Message::Info(6,
+                    "Quadrature of degree %d on %s: %d point%s (rule of "
+                    "degree %d)",
+                    Degree, Get_StringForDefine(Element_Type, ElementType), n,
+                    (n > 1) ? "s" : "", ruleDegree);
+    else
+      Message::Info(6, "Quadrature of degree %d on %s: %d point%s%s", Degree,
+                    Get_StringForDefine(Element_Type, ElementType), n,
+                    (n > 1) ? "s" : "", product ? " (product rule)" : "");
+    struct Quadrature Q;
+    Q.ElementType = ElementType;
+    Q.NumberOfPoints = n;
+    Q.Function = (void (*)())rule;
+    return &quadratures[product].insert(std::make_pair(key, Q)).first->second;
+  }
 } // namespace
 
 struct Quadrature *Get_AutomaticQuadrature(int ElementType, int Degree)
-{
-  static std::map<std::pair<int, int>, struct Quadrature> quadratures;
-  if(Degree < 0) Degree = 0;
-  auto key = std::make_pair(ElementType, Degree);
-  auto it = quadratures.find(key);
-  if(it != quadratures.end()) return &it->second;
+{ return getQuadrature(ElementType, Degree, false); }
 
-  int shape = getShape(ElementType);
-  Rule rule = nullptr;
-  int n = (shape >= 0) ? getRule(shape, Degree, &rule) : 0;
-  if(n <= 0) {
-    Message::Error("No automatic quadrature of degree %d for this type of "
-                   "element (%d)", Degree, ElementType);
-    return NULL;
-  }
-  struct Quadrature Q;
-  Q.ElementType = ElementType;
-  Q.NumberOfPoints = n;
-  Q.Function = (void (*)())rule;
-  return &quadratures.insert(std::make_pair(key, Q)).first->second;
-}
+struct Quadrature *Get_QuadratureOfDegree(int IntegrationType, int ElementType,
+                                          int Degree)
+{ return getQuadrature(ElementType, Degree, IntegrationType == GAUSSLEGENDRE); }

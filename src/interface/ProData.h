@@ -366,6 +366,9 @@ struct IntegrationCase {
   // the quadrature is chosen for each element from the degree of the
   // integrand (Integration Auto), plus AutoExtra
   int Auto, AutoExtra;
+  // or from a given degree, for the elements of all types (-1 if there is
+  // none)
+  int Degree;
 };
 
 // IntegrationCase.Type

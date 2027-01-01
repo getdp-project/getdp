@@ -42,8 +42,8 @@ void Cal_InitIntegralQuantity(struct Element *Element,
                      "quantities: define an Integration method");
       return;
     }
-    Quadrature_P = (struct Quadrature *)List_PQuery(
-      IQA->IntegrationCase_P->Case, &ElementSourceType, fcmp_int);
+    Quadrature_P = Get_QuadratureOfElement(IQA->IntegrationCase_P,
+                                           Element->ElementSource, -1);
 
     if(!Quadrature_P) {
       Message::Error("Unknown type of Element (%s) for Integration method (%s)",

@@ -65,15 +65,18 @@ struct IntegrationCase *Get_IntegrationCase(struct Element *Element,
                                                  (int)Criterion.Val[0]));
 }
 
-// The quadrature of an integration case for an element: the one given for
-// the type of the element or, with Integration Auto, the smallest rule that
-// is exact for the polynomials of the given degree (a negative Degree means
-// that the degree of the integrand is not known). Returns NULL if there is
-// none.
+// The quadrature of an integration case for an element: the one of the
+// degree of the case if it has one, the one given for the type of the element
+// or, with Integration Auto, the smallest rule that is exact for the
+// polynomials of the given degree (a negative Degree means that the degree of
+// the integrand is not known). Returns NULL if there is none.
 struct Quadrature *Get_QuadratureOfElement(
   struct IntegrationCase *IntegrationCase_P, struct Element *Element,
   int Degree)
 {
+  if(IntegrationCase_P->Degree >= 0)
+    return Get_QuadratureOfDegree(IntegrationCase_P->Type, Element->Type,
+                                  IntegrationCase_P->Degree);
   if(!IntegrationCase_P->Auto)
     return (struct Quadrature *)List_PQuery(IntegrationCase_P->Case,
                                             &Element->Type, fcmp_int);

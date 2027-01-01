@@ -575,7 +575,8 @@ version information of GetDP, see below).
 Sets the verbosity level (5 by default). A value of 0 means that no
 information will be displayed during the processing; 1 shows the errors, 2
 also the warnings, 3 also the results printed on screen, 4 and 5 also
-information, and 99 also debug messages.
+information, 6 also the quadratures chosen from a degree, and 99 also debug
+messages.
 
 @item -cpu
 
@@ -4788,6 +4789,7 @@ x, y or z axis.
 @tindex Type
 @tindex GeoElement
 @tindex NumberOfPoints
+@tindex Degree
 @tindex Analytic
 
 @vindex @var{integration-id}
@@ -4812,9 +4814,11 @@ Integration @{
     Case @{
     < @{ Type @var{integration-type}; < SubType Standard | Singular; >
         Case @{
-          @{ GeoElement @var{element-type}; NumberOfPoints @var{expression-cst}; @} @dots{}
+          @{ GeoElement @var{element-type};
+            NumberOfPoints @var{expression-cst} | Degree @var{expression-cst}; @} @dots{}
         @}
       @} @dots{} >
+    < @{ Type @var{integration-type}; Degree @var{expression-cst}; @} @dots{} >
     < @{ Type Analytic; @} @dots{} >
     @}
   @} @dots{}
@@ -4856,7 +4860,8 @@ the test functions are multiplied by the quantities of the term if there are
 some, and otherwise by given data, which is integrated as if it had one
 degree more than the test functions of H1, and two degrees more than the
 others. @code{Integration Auto@{@var{n}@}} adds @var{n} degrees, e.g., for
-coefficients that vary within the elements. The quadratures are those of
+coefficients that vary within the elements (@var{n} can be negative, e.g.,
+for given data that is smoother than assumed). The quadratures are those of
 Gmsh when GetDP is built with Gmsh (except the ones with points outside the
 element, which are replaced by the next one of higher degree), and the
 @code{Gauss} and
@@ -4865,6 +4870,22 @@ functions are rational, and they are integrated exactly by a product of
 Gauss-Legendre rules in collapsed coordinates, which is always used.
 @code{Integration Auto} cannot be used
 for integral quantities (@pxref{Formulation}).
+@item
+A quadrature can also be given by its @code{Degree} instead of its number of
+points: it is then the one that @code{Integration Auto} would choose for
+this degree with @code{Type Gauss} (the one with the fewest points that
+integrates exactly the polynomials of this degree), and the product of
+Gauss-Legendre rules that does so with @code{Type GaussLegendre}. The degree
+is the total degree on the triangles and the tetrahedra, and the degree in
+each variable on the quadrangles and the hexahedra (on the prisms, the total
+degree in the plane of the triangles and the degree along the axis). A
+@code{Degree} given in a case of the method without @code{GeoElement}
+applies to the elements of all types and orders. A term can also use
+@code{Integration Degree@{@var{n}@}} instead of the name of an
+@code{Integration} object, for the quadrature of degree @var{n} of
+@code{Type Gauss} on all the elements. With the verbosity level 6
+(@pxref{GetDP command-line interface}), each quadrature chosen from a degree, computed or
+given, is reported with its number of points when it is first used.
 @item
 A @code{Case} with @code{GeoElement} applies to the elements of that type
 only: the elements of higher order need their own cases (e.g.
@@ -5057,7 +5078,8 @@ Formulation @{
                   < [ @var{sub-space-id} | @var{global-quantity-id} ] >;
         < Symmetry @var{integer}; >
         < [ @var{expression} ]; In @var{group-def};
-          Jacobian @var{jacobian-id} | Auto; Integration @var{integration-id}; >
+          Jacobian @var{jacobian-id} | Auto;
+          Integration @var{integration-id} | Degree @{ @var{expression-cst} @}; >
         < IndexOfSystem @var{integer}; >
         < FrequencySpectrum @var{expression-cst-list}; >  @} @dots{}
     @}
@@ -5065,7 +5087,8 @@ Formulation @{
      < @var{local-term-type}
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
            In @var{group-def}; < Jacobian @var{jacobian-id} | Auto; >
-           < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
+           < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} > |
+               Degree @{ @var{expression-cst} @}; >
            < MatrixIndex[@var{expression-cst}]; > @} > @dots{}
      < GlobalTerm
          @{ < @var{term-op-type} > [ @var{expression}, @var{expression} ];
@@ -7001,7 +7024,8 @@ PostProcessing @{
 
 @var{integral-value}:
   [ @var{expression} ]; < In @var{group-def}; >
-  < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} >; >
+  < Integration @var{integration-id} | Auto < @{ @var{expression-cst} @} > |
+      Degree @{ @var{expression-cst} @}; >
   < Jacobian @var{jacobian-id} | Auto; >
 @end example
 

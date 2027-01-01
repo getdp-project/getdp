@@ -1341,6 +1341,11 @@ getdp_test(NAME print_append NO_MPI GMSH "print_append.geo -2"
 getdp_test(NAME gauss_singular GMSH "gauss_singular.geo -2"
            GETDP "gauss_singular.pro -msh gauss_singular.msh -solve R")
 
+# quadratures given by their degree, in the terms and in the Integration
+# objects (see integration_degree.pro)
+getdp_test(NAME integration_degree GMSH "integration_degree.geo -3"
+           GETDP "integration_degree.pro -msh integration_degree.msh -solve R")
+
 # integral quantities with the Laplace and BiotSavart kernels at two
 # frequencies: the same at both (see integral_quantity_frequencies.pro)
 getdp_test(NAME integral_quantity_frequencies

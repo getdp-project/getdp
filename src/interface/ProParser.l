@@ -167,6 +167,7 @@ CurrentFileName              return tCurrentFileName;
 DTime                        return tDTime;
 Date                         return tDate;
 DecomposeInSimplex           return tDecomposeInSimplex;
+Degree                       return tDegree;
 DefineConstant               return tDefineConstant;
 DefineFunction               return tDefineFunction;
 DefineGroup                  return tDefineGroup;

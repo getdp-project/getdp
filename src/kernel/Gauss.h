@@ -63,6 +63,12 @@ void GaussLegendre_Pyramid(GAUSS_ARGS);
 // if there is none
 struct Quadrature *Get_AutomaticQuadrature(int ElementType, int Degree);
 
+// The same for the integrations of type Gauss, and the product of
+// Gauss-Legendre rules that is exact for the degree for those of type
+// GaussLegendre
+struct Quadrature *Get_QuadratureOfDegree(int IntegrationType, int ElementType,
+                                          int Degree);
+
 void Collocation_Line(GAUSS_ARGS);
 void Collocation_Triangle(GAUSS_ARGS);
 
