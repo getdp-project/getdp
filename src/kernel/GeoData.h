@@ -171,6 +171,7 @@ void Geo_SetMeshInGmsh(bool needed);
 
 void Geo_GetLinkRegions(std::unordered_set<int> &regions);
 void Geo_KeepPartOnFirstRank(struct GeoData *GeoData_P);
+int Geo_GetElementTypes(struct GeoData *GeoData_P);
 void Geo_GeometryChanged(struct GeoData *GeoData_P);
 int Geo_RankOfPartition(int partition);
 double Geo_CountNodesOverRanks(struct GeoData *GeoData_P);

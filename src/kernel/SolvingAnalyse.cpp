@@ -117,8 +117,49 @@ void Treatment_Preprocessing(int Nbr_DefineSystem, struct DofData *DofData_P0,
       // The edges and facets are numbered when they are first met, and these
       // numbers identify their Dofs: all the ranks must have the same ones,
       // before they only treat the elements of their partition.
+      //
+      // A group that is the Entity of basis functions, or of the constraints
+      // on their coefficients, does not count if none of these functions
+      // exists on a type of element of the mesh: e.g. the facets of
+      // BF_H1Legendre at order 2, which only bear a function if they are
+      // quadrangles, are neither created nor numbered for a mesh of
+      // tetrahedra.
+      const int nbrGroups = List_Nbr(Problem_S.Group);
+      const int types = Geo_GetElementTypes(Current.GeoData);
+      std::vector<bool> entityOfFunctions(nbrGroups, false);
+      std::vector<bool> borneByElements(nbrGroups, false);
+      for(int s = 0; s < List_Nbr(Problem_S.FunctionSpace); s++) {
+        struct FunctionSpace *FunctionSpace_P =
+          (struct FunctionSpace *)List_Pointer(Problem_S.FunctionSpace, s);
+        for(int b = 0; b < List_Nbr(FunctionSpace_P->BasisFunction); b++) {
+          struct BasisFunction *BasisFunction_P =
+            (struct BasisFunction *)List_Pointer(FunctionSpace_P->BasisFunction,
+                                                 b);
+          const int g = BasisFunction_P->EntityIndex;
+          if(g < 0 || g >= nbrGroups) continue;
+          entityOfFunctions[g] = true;
+          if(BasisFunction_P->ElementType & types) borneByElements[g] = true;
+        }
+        for(int c = 0; c < List_Nbr(FunctionSpace_P->Constraint); c++) {
+          struct ConstraintInFS *Constraint_P =
+            (struct ConstraintInFS *)List_Pointer(FunctionSpace_P->Constraint,
+                                                  c);
+          const int g = Constraint_P->EntityIndex;
+          const int b = Constraint_P->ReferenceIndex;
+          if(Constraint_P->QuantityType != LOCALQUANTITY || g < 0 ||
+             g >= nbrGroups || b < 0 ||
+             b >= List_Nbr(FunctionSpace_P->BasisFunction))
+            continue;
+          struct BasisFunction *BasisFunction_P =
+            (struct BasisFunction *)List_Pointer(FunctionSpace_P->BasisFunction,
+                                                 b);
+          entityOfFunctions[g] = true;
+          if(BasisFunction_P->ElementType & types) borneByElements[g] = true;
+        }
+      }
       bool edges = false, facets = false;
-      for(int g = 0; g < List_Nbr(Problem_S.Group); g++) {
+      for(int g = 0; g < nbrGroups; g++) {
+        if(entityOfFunctions[g] && !borneByElements[g]) continue;
         switch(((struct Group *)List_Pointer(Problem_S.Group, g))->FunctionType) {
         case EDGESOF:
         case EDGESOFTREEIN:

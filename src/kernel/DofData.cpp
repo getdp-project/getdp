@@ -2170,24 +2170,29 @@ Dof_NumberKeys(const std::vector<std::vector<DofKey> > &keys,
     all.insert(all.end(), keys[r].begin(), keys[r].end());
   std::vector<int> dofOf;
   std::vector<int> partitionOf = Dof_GroupKeys(all, dofOf);
-  std::vector<int> count(blocks, 0), allCounts(blocks * np);
+
+  // the number of Dofs of each block on this home rank, on the home ranks
+  // before it and on all the home ranks (and not the numbers of each home
+  // rank: a table of the size of the number of ranks squared on each rank)
+  std::vector<long long> count(blocks, 0), before(blocks, 0), total(blocks, 0);
   for(int part : partitionOf) count[blockOf(part)]++;
-  MPI_Allgather(&count[0], blocks, MPI_INT, &allCounts[0], blocks, MPI_INT,
+  MPI_Exscan(&count[0], &before[0], blocks, MPI_LONG_LONG, MPI_SUM,
+             MPI_COMM_WORLD);
+  // (MPI_Exscan does not define what the first rank gets)
+  if(me == 0) before.assign(blocks, 0);
+  MPI_Allreduce(&count[0], &total[0], blocks, MPI_LONG_LONG, MPI_SUM,
                 MPI_COMM_WORLD);
 
   // the first number of each block on this home rank, and the partition split
   std::vector<long long> next(blocks);
   split.assign(1, 0);
-  long long total = Current.DofData->NbrDof;
+  long long first = Current.DofData->NbrDof;
   for(int b = 0; b < blocks; b++) {
-    next[b] = total;
-    for(int h = 0; h < np; h++) {
-      if(h < me) next[b] += allCounts[h * blocks + b];
-      total += allCounts[h * blocks + b];
-    }
-    if(b < np) split.push_back(total);
+    next[b] = first + before[b];
+    first += total[b];
+    if(b < np) split.push_back(first);
   }
-  split.push_back(total);
+  split.push_back(first);
 
   // number the Dofs and answer in the order of the received keys
   std::vector<long long> num(partitionOf.size());
@@ -2266,6 +2271,7 @@ static void Dof_NumberUnknownDofLocal(void)
     return;
   }
 
+  Message::Info("Numbering the unknowns over the ranks");
   long long maxEntity = 0;
   for(auto d : UnnumberedLocalDofs)
     if(d->Case.Unknown.PartitionOrNonLocal > 0)

@@ -2300,6 +2300,20 @@ int fcmp_Nod(const void *a, const void *b)
   return (x < y) ? -1 : (x > y) ? 1 : 0;
 }
 
+// The types of the elements of the mesh (the bits of all of them), over all the
+// ranks when each one only has its part of the mesh
+int Geo_GetElementTypes(struct GeoData *GeoData_P)
+{
+  int types = 0;
+  for(int e = 0; e < List_Nbr(GeoData_P->Elements); e++)
+    types |= ((struct Geo_Element *)List_Pointer(GeoData_P->Elements, e))->Type;
+#if defined(HAVE_MPI)
+  if(Geo_IsDistributed(GeoData_P))
+    MPI_Allreduce(MPI_IN_PLACE, &types, 1, MPI_INT, MPI_BOR, MPI_COMM_WORLD);
+#endif
+  return types;
+}
+
 int Geo_GetNbrGeoElements(void)
 { return (List_Nbr(Current.GeoData->Elements)); }
 
