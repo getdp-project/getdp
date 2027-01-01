@@ -228,7 +228,7 @@ void Operation_Update(struct DefineSystem *DefineSystem_P,
                       struct DofData *DofData_P, struct DofData *DofData_P0,
                       int TimeFunctionIndex)
 {
-  int i, i_TimeStep;
+  int i_TimeStep;
   struct Solution *Solution_P, Solution_S;
   struct Value Value;
 
