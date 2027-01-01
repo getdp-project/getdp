@@ -4857,7 +4857,9 @@ some, and otherwise by given data, which is integrated as if it had one
 degree more than the test functions of H1, and two degrees more than the
 others. @code{Integration Auto@{@var{n}@}} adds @var{n} degrees, e.g., for
 coefficients that vary within the elements. The quadratures are those of
-Gmsh when GetDP is built with Gmsh, and the @code{Gauss} and
+Gmsh when GetDP is built with Gmsh (except the ones with points outside the
+element, which are replaced by the next one of higher degree), and the
+@code{Gauss} and
 @code{GaussLegendre} ones otherwise, except on the pyramids: their basis
 functions are rational, and they are integrated exactly by a product of
 Gauss-Legendre rules in collapsed coordinates, which is always used.
