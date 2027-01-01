@@ -187,36 +187,38 @@ namespace {
     return p ? n : 0;
   }
 
-  // whether all the points of a rule are in the reference element (or on its
-  // boundary)
+  // whether all the points of a rule are inside the reference element, at
+  // more than a small distance from its boundary (in the coordinates of the
+  // reference element)
   bool isInside(int shape, int n, const IntPt *p)
   {
-    const double tol = 1.e-12;
+    const double margin = 1.e-6;
     for(int i = 0; i < n; i++) {
       const double u = p[i].pt[0], v = p[i].pt[1], w = p[i].pt[2];
       switch(shape) {
       case LIN:
-        if(u < -1. - tol || u > 1. + tol) return false;
+        if(u < -1. + margin || u > 1. - margin) return false;
         break;
       case TRI:
-        if(u < -tol || v < -tol || u + v > 1. + tol) return false;
+        if(u < margin || v < margin || u + v > 1. - margin) return false;
         break;
       case QUA:
-        if(u < -1. - tol || u > 1. + tol || v < -1. - tol || v > 1. + tol)
+        if(u < -1. + margin || u > 1. - margin || v < -1. + margin ||
+           v > 1. - margin)
           return false;
         break;
       case TET:
-        if(u < -tol || v < -tol || w < -tol || u + v + w > 1. + tol)
+        if(u < margin || v < margin || w < margin || u + v + w > 1. - margin)
           return false;
         break;
       case HEX:
-        if(u < -1. - tol || u > 1. + tol || v < -1. - tol || v > 1. + tol ||
-           w < -1. - tol || w > 1. + tol)
+        if(u < -1. + margin || u > 1. - margin || v < -1. + margin ||
+           v > 1. - margin || w < -1. + margin || w > 1. - margin)
           return false;
         break;
       case PRI:
-        if(u < -tol || v < -tol || u + v > 1. + tol || w < -1. - tol ||
-           w > 1. + tol)
+        if(u < margin || v < margin || u + v > 1. - margin ||
+           w < -1. + margin || w > 1. - margin)
           return false;
         break;
       }
@@ -227,10 +229,12 @@ namespace {
   // The rule of Gmsh for the degree; returns its number of points, and the
   // degree of the rule. Some rules of Gmsh have points outside the element (on
   // the triangles for the degrees 11, 15, 16, 18 and 20, and on the tetrahedra
-  // for the degree 9 up to Gmsh 5.0.0): the rule of the next degree with all
-  // its points in the element is used instead, as the integrand may not be
-  // defined outside, e.g. beyond the outer boundary of a shell transformation
-  // (#251).
+  // for the degree 9 up to Gmsh 5.0.0), on its boundary (on the tetrahedra for
+  // the degree 7) or next to it (on the tetrahedra for the degrees 9 and 13,
+  // at 3e-9 and 2e-7 of a face): the rule of the next degree with all its
+  // points inside the element is used instead, as the integrand may not be
+  // defined there, e.g. on the outer boundary of a shell transformation, where
+  // the Jacobian is infinite (#251).
   int getRule(int shape, int degree, Rule *rule, int *ruleDegree)
   {
     *ruleDegree = degree;

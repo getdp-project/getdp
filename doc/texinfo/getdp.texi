@@ -4685,7 +4685,14 @@ regions in @var{n}-D geometries, @var{n} = 2 or 3. For @var{n}=2,
 @code{VolCylShell} reverts to @code{VolSphShell} and takes its parameters:
 the @var{axis} parameter below must then be omitted (it would be read as
 @var{center-X}). An external radius of 0 can be used for the Kelvin
-(inversion) transformation.
+(inversion) transformation. For @var{n}=3 the coordinate along the axis is
+not transformed, and the derivative of a field along the axis is multiplied
+by a Jacobian that is infinite at the external radius: the fields should not
+depend on this coordinate in the shell. For a problem that does not depend
+on it, mesh the shell by extrusion along the axis (e.g. with prisms), so
+that the discrete fields do not depend on it either; on an unstructured mesh
+of tetrahedra they do, slightly, and the integrals in the shell (e.g. of the
+energy) then change with the quadrature.
 
 @i{Parameters}: @var{radius-internal}, @var{radius-external}
                <, @var{axis}, @var{center-X}, @var{center-Y},
@@ -4863,7 +4870,8 @@ others. @code{Integration Auto@{@var{n}@}} adds @var{n} degrees, e.g., for
 coefficients that vary within the elements (@var{n} can be negative, e.g.,
 for given data that is smoother than assumed). The quadratures are those of
 Gmsh when GetDP is built with Gmsh (except the ones with points outside the
-element, which are replaced by the next one of higher degree), and the
+element or on its boundary, where e.g. the Jacobian of a shell transformation
+is infinite: they are replaced by the next one of higher degree), and the
 @code{Gauss} and
 @code{GaussLegendre} ones otherwise, except on the pyramids: their basis
 functions are rational, and they are integrated exactly by a product of
