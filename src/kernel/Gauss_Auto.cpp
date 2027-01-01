@@ -114,12 +114,9 @@ namespace {
     Gauss_Point,    GaussGmsh<LIN>, GaussGmsh<TRI>, GaussGmsh<QUA>,
     GaussGmsh<TET>, GaussGmsh<HEX>, GaussGmsh<PRI>, GaussGmsh<PYR>};
 
-  // the rule of Gmsh for the degree; returns its number of points
-  int getRule(int shape, int degree, Rule *rule)
+  // the points of the rule of Gmsh for the degree; returns their number
+  int getGmshPoints(int shape, int degree, IntPt **points)
   {
-    if(shape == PYR) return getPyramidRule(degree, rule);
-    *rule = gmshRule[shape];
-    if(shape == PNT) return 1;
     int n = 0;
     IntPt *p = nullptr;
     switch(shape) {
@@ -148,9 +145,67 @@ namespace {
       p = getGQPriPts(degree);
       break;
     }
-    if(n <= 0 || !p) return 0;
-    gmshRules[shape][n] = p;
-    return n;
+    *points = p;
+    return p ? n : 0;
+  }
+
+  // whether all the points of a rule are in the reference element (or on its
+  // boundary)
+  bool isInside(int shape, int n, const IntPt *p)
+  {
+    const double tol = 1.e-12;
+    for(int i = 0; i < n; i++) {
+      const double u = p[i].pt[0], v = p[i].pt[1], w = p[i].pt[2];
+      switch(shape) {
+      case LIN:
+        if(u < -1. - tol || u > 1. + tol) return false;
+        break;
+      case TRI:
+        if(u < -tol || v < -tol || u + v > 1. + tol) return false;
+        break;
+      case QUA:
+        if(u < -1. - tol || u > 1. + tol || v < -1. - tol || v > 1. + tol)
+          return false;
+        break;
+      case TET:
+        if(u < -tol || v < -tol || w < -tol || u + v + w > 1. + tol)
+          return false;
+        break;
+      case HEX:
+        if(u < -1. - tol || u > 1. + tol || v < -1. - tol || v > 1. + tol ||
+           w < -1. - tol || w > 1. + tol)
+          return false;
+        break;
+      case PRI:
+        if(u < -tol || v < -tol || u + v > 1. + tol || w < -1. - tol ||
+           w > 1. + tol)
+          return false;
+        break;
+      }
+    }
+    return true;
+  }
+
+  // The rule of Gmsh for the degree; returns its number of points. Some rules
+  // of Gmsh have points outside the element (on the tetrahedra for the degree
+  // 9, on the triangles for the degrees 11, 15, 16, 18 and 20): the rule of the
+  // next degree with all its points in the element is used instead, as the
+  // integrand may not be defined outside, e.g. beyond the outer boundary of a
+  // shell transformation (#251).
+  int getRule(int shape, int degree, Rule *rule)
+  {
+    if(shape == PYR) return getPyramidRule(degree, rule);
+    *rule = gmshRule[shape];
+    if(shape == PNT) return 1;
+    for(int d = degree; d <= degree + 10; d++) {
+      IntPt *p = nullptr;
+      int n = getGmshPoints(shape, d, &p);
+      if(n <= 0) return 0;
+      if(!isInside(shape, n, p)) continue;
+      gmshRules[shape][n] = p;
+      return n;
+    }
+    return 0;
   }
 
 #else
